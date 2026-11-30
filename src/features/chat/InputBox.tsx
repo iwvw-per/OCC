@@ -181,6 +181,8 @@ export interface InputBoxProps {
   sessionId?: string | null
   // Undo/Redo
   revertedText?: string
+  /** 撤销目标消息的稳定 id:用于判断「撤销目标是否换了」,避免同一次撤销被重复填充 */
+  revertedMessageId?: string
   revertedAttachments?: Attachment[]
   canRedo?: boolean
   revertSteps?: number
@@ -229,6 +231,7 @@ function InputBoxComponent({
   rootPath = '',
   sessionId,
   revertedText,
+  revertedMessageId,
   revertedAttachments,
   canRedo = false,
   revertSteps = 0,
@@ -305,7 +308,15 @@ function InputBoxComponent({
   const toolbarRef = useRef<HTMLDivElement>(null)
   const mentionMenuRef = useRef<MentionMenuHandle>(null)
   const slashMenuRef = useRef<SlashCommandMenuHandle>(null)
-  const prevRevertedTextRef = useRef<string | undefined>(undefined)
+  /**
+   * 已回填过的「撤销目标」标识(`messageId + 文本`)。
+   *
+   * 撤销态每次按服务端快照重建时,`history` 会重新映射、`attachments` 变成新的
+   * 数组引用;旧实现只看依赖变化就回填,于是用户改到一半的输入会被重置回原消息
+   * (报障:「重编辑时修改的内容总是被撤销」)。这里用「目标消息 id + 文本」做稳定
+   * 标识,只有撤销目标真的换了才回填。
+   */
+  const appliedRevertKeyRef = useRef<string | null>(null)
   const latestDraftRef = useRef<HistoryEntry>({ text: '', attachments: [] })
   const contentWrapRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLDivElement>(null)
@@ -356,32 +367,37 @@ function InputBoxComponent({
 
   useEffect(() => {
     let frameId: number | null = null
+    // 用「目标消息 id + 文本」作为撤销目标标识。只有目标真的换了才回填:
+    // 同一目标下的重渲染(attachments 数组引用变化、流式刷新)不得覆盖用户编辑。
+    const revertKey = revertedText === undefined ? null : `${revertedMessageId ?? ''}\u0000${revertedText}`
 
-    if (revertedText !== undefined) {
-      frameId = requestAnimationFrame(() => {
-        setText(revertedText)
-        setAttachments(revertedAttachments || [])
-        // 聚焦并移动光标到末尾
-        if (textareaRef.current) {
-          textareaRef.current.focus()
-          textareaRef.current.setSelectionRange(revertedText.length, revertedText.length)
-        }
-      })
-    } else if (prevRevertedTextRef.current !== undefined && revertedText === undefined && !isSubmitting) {
-      frameId = requestAnimationFrame(() => {
-        setText('')
-        setAttachments([])
-      })
+    if (revertKey !== appliedRevertKeyRef.current) {
+      appliedRevertKeyRef.current = revertKey
+      if (revertedText !== undefined) {
+        const restoreText = revertedText
+        frameId = requestAnimationFrame(() => {
+          setText(restoreText)
+          setAttachments(revertedAttachments || [])
+          // 聚焦并移动光标到末尾
+          if (textareaRef.current) {
+            textareaRef.current.focus()
+            textareaRef.current.setSelectionRange(restoreText.length, restoreText.length)
+          }
+        })
+      } else if (!isSubmitting) {
+        frameId = requestAnimationFrame(() => {
+          setText('')
+          setAttachments([])
+        })
+      }
     }
-
-    prevRevertedTextRef.current = revertedText
 
     return () => {
       if (frameId !== null) {
         cancelAnimationFrame(frameId)
       }
     }
-  }, [revertedText, revertedAttachments, isSubmitting])
+  }, [revertedText, revertedAttachments, revertedMessageId, isSubmitting])
 
   // 会话切换：草稿按会话分桶，互不串台。
   // - 切走：把当前输入保存到旧会话的桶

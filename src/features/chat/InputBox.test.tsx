@@ -546,3 +546,51 @@ describe('InputBox slash command selection', () => {
     })
   })
 })
+
+describe('InputBox 撤回重编辑', () => {
+  it('用户改动后,父组件仅因 attachments 引用变化重渲染,不应把改动覆盖回原消息', async () => {
+    const { rerender } = render(
+      <InputBox paneId="pane-test" onSend={vi.fn()} revertedText="original" revertedAttachments={[]} />,
+    )
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    await waitFor(() => expect(textarea.value).toBe('original'))
+
+    fireEvent.change(textarea, { target: { value: 'edited' } })
+    expect(textarea.value).toBe('edited')
+
+    // 模拟撤销态被服务端快照重建:文本没变,但 attachments 是新的数组引用
+    rerender(
+      <InputBox paneId="pane-test" onSend={vi.fn()} revertedText="original" revertedAttachments={[]} />,
+    )
+
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 40))
+    })
+    expect(textarea.value).toBe('edited')
+  })
+
+  it('撤销目标换成另一条消息时会回填新内容(redo)', async () => {
+    const { rerender } = render(
+      <InputBox
+        paneId="pane-test"
+        onSend={vi.fn()}
+        revertedText="first"
+        revertedMessageId="m1"
+        revertedAttachments={[]}
+      />,
+    )
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    await waitFor(() => expect(textarea.value).toBe('first'))
+
+    rerender(
+      <InputBox
+        paneId="pane-test"
+        onSend={vi.fn()}
+        revertedText="second"
+        revertedMessageId="m2"
+        revertedAttachments={[]}
+      />,
+    )
+    await waitFor(() => expect(textarea.value).toBe('second'))
+  })
+})
