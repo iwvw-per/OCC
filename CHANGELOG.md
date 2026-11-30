@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.21] - 2026-11-30
+
+- fix(chat): 撤销回填只按目标变化,修复重编辑内容被覆盖 (f8be488c)
+- fix(chat): slash 技能改走 prompt skills 附件,修复 /deepsearch 发送无反应 (633ddb9f)
+
 ## [v2.2.20] - 2026-11-25
 
 - fix(attachment): 多端同步下按来源主机回读图片附件 (9074989f)
