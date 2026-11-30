@@ -36,6 +36,8 @@ import {
   getSessionChildren,
   getSessionStatus,
   executeCommand,
+  executeSkill,
+  findSkillId,
   summarizeSession,
   updateSession,
   forkSession,
@@ -1220,6 +1222,31 @@ export function useChatSession({
             }
           })
 
+          return true
+        }
+
+        // v2 把 skill 与 command 拆开:session.command 只解析命令注册表,把技能
+        // 名字/id 传给它会 404(CommandNotFoundError)。命中技能时改走 prompt 的
+        // skills 附件(见 executeSkill)。必须放在 session.command 之前判断,
+        // 否则技能永远走不到这里。
+        const skillId = await findSkillId(command, effectiveDirectory, paneServerId)
+        if (skillId) {
+          // 技能会真的跑一轮模型,先乐观置忙,让侧栏/停止按钮立刻有反馈。
+          activeSessionStore.applyOptimisticBusy(sessionId)
+          void executeSkill(sessionId, skillId, trimmed, effectiveDirectory, paneServerId).catch(err => {
+            handleError('execute skill', err)
+            // 技能激活失败不能只进日志:统一错误处理目前仍是 TODO(不弹提示),
+            // 只留日志会让用户再次看到「点了没反应」。这里显式提示。
+            const failure = describeSendFailure(err)
+            notificationStore.push(
+              'error',
+              i18n.t(`chat:${failure.titleKey}`),
+              i18n.t(`chat:${failure.bodyKey}`, failure.params),
+              sessionId ?? '',
+              effectiveDirectory,
+            )
+            if (sessionId) activeSessionStore.updateStatus(sessionId, { type: 'idle' })
+          })
           return true
         }
 

@@ -3,7 +3,8 @@
 // ============================================
 
 import { getV2Client } from './sdkV2'
-import { nativeListCommands, nativeListSkills } from './v2NativeCommand'
+import { nativeListCommands } from './v2NativeCommand'
+import { getSkills } from './skill'
 import { resolveSessionTarget } from '../utils/sessionKey'
 import { directoryCacheKey } from '../utils/directoryUtils'
 import { serverStore } from '../store/serverStore'
@@ -13,10 +14,15 @@ export interface Command {
   name: string
   description?: string
   keybind?: string
-  source: 'frontend' | 'api'
+  /**
+   * - `api`:服务端 command 注册表(/api/command),走 session.command;
+   * - `skill`:v2 技能(/api/skill),走 prompt 的 skills 附件;
+   * - `frontend`:纯前端命令(new / compact)。
+   */
+  source: 'frontend' | 'api' | 'skill'
+  /** skill 专用:激活技能用的稳定 id(session.skill / prompt.skills 都按它查找) */
+  skillId?: string
 }
-
-type ApiCommand = Omit<Command, 'source'>
 
 // Frontend-added slash commands that do not come from GET /command.
 // These are executed locally or via dedicated session actions.
@@ -41,34 +47,43 @@ function getCommandCacheKey(directory?: string, serverId?: string): string {
 async function fetchCommands(directory?: string, serverId?: string): Promise<Command[]> {
   const apiCommands = await fetchApiCommands(directory, serverId)
   const frontendCommands = getFrontendCommands()
-  const commandsFromApi: Command[] = apiCommands.map(command => ({ ...command, source: 'api' }))
-  const apiNames = new Set(commandsFromApi.map(c => c.name))
-  return [...commandsFromApi, ...frontendCommands.filter(c => !apiNames.has(c.name))]
+  const apiNames = new Set(apiCommands.map(c => c.name))
+  return [...apiCommands, ...frontendCommands.filter(c => !apiNames.has(c.name))]
 }
 
-async function fetchApiCommands(directory?: string, serverId?: string): Promise<ApiCommand[]> {
-  let apiCommands: ApiCommand[] = []
+async function fetchApiCommands(directory?: string, serverId?: string): Promise<Command[]> {
+  let apiCommands: Command[] = []
   try {
-    apiCommands = await nativeListCommands(serverId, { directory })
+    const commands = await nativeListCommands(serverId, { directory })
+    apiCommands = commands.map(command => ({ ...command, source: 'api' as const }))
   } catch {
     // Backend unreachable — frontend commands still available
   }
 
-  // v2 把 command 与 skill 拆开（/api/command 只返回纯命令）。这里额外合并
-  // skill，使 slash 面板能继续通过 / 调出 skill。
+  // v2 把 command 与 skill 拆开(/api/command 只返回纯命令)。这里额外合并
+  // skill,使 slash 面板能继续通过 / 调出 skill。
+  //
+  // ⚠️ 必须用 skill.id 而不是 name:
+  //   - name 是展示名,可能含空格(例如 "Deep Search"),而斜杠 token 不能含空格:
+  //     用 name 拼出的 `/Deep Search` 会被解析成 command="Deep" + args="Search",
+  //     session.command 必然 404;
+  //   - id 才是 v2 激活技能的稳定标识(session.skill / prompt.skills 都按 id 查找)。
   const existingNames = new Set(apiCommands.map(c => c.name))
-  const skillCommands: ApiCommand[] = []
+  const skillCommands: Command[] = []
   try {
-    const skills = await nativeListSkills(serverId, { directory })
+    const skills = await getSkills(directory, serverId)
     for (const skill of skills) {
       if (!skill || typeof skill !== 'object') continue
-      const name = (skill as { name?: string }).name
-      if (!name || existingNames.has(name)) continue
+      const id = (skill as { id?: string }).id
+      // 没有 id 的技能无法被激活:宁可不显示,也不要给用户一个点了没反应的条目。
+      if (!id || existingNames.has(id)) continue
       skillCommands.push({
-        name,
+        name: id,
         description: (skill as { description?: string }).description,
+        source: 'skill',
+        skillId: id,
       })
-      existingNames.add(name)
+      existingNames.add(id)
     }
   } catch {
     // Skill 拉取失败不阻塞命令面板，纯命令仍可用
@@ -120,4 +135,51 @@ export async function executeCommand(
     text: args,
   })
   return undefined
+}
+
+/**
+ * 按 id 查是否存在同名 skill,返回可执行的技能 id(不存在返回 null)。
+ *
+ * v2 的 session.command 只会从 command 注册表解析名字,技能名/技能 id 传给它
+ * 一律返回 CommandNotFoundError(实测 404)。所以技能必须单独识别并走 executeSkill。
+ *
+ * 用 `getCommands`(已合并 command + skill 且按 id 去重)而不是直接查技能表:
+ * 这样与 command 重名的 skill 不会被误判成技能,复用同一份缓存。
+ */
+export async function findSkillId(
+  name: string,
+  directory?: string,
+  serverId?: string,
+): Promise<string | null> {
+  if (!name) return null
+  try {
+    const commands = await getCommands(directory, serverId)
+    const match = commands.find(command => command.source === 'skill' && command.name === name)
+    return match?.skillId ?? null
+  } catch {
+    // 命令列表拿不到时按「不是技能」处理,命令路径照常尝试
+  }
+  return null
+}
+
+/**
+ * 激活技能(v2)。
+ *
+ * v2 没有「技能即命令」这回事:`session.command` 只认命令注册表。技能是通过
+ * `session.prompt` 的 `skills` 附件注入的(实测 `{skills:[{id}]}` 会被展开成
+ * user 消息 + `<skill_content>`)。`text` 原样保留用户输入,便于对话流回显。
+ */
+export async function executeSkill(
+  sessionId: string,
+  skillId: string,
+  text: string = '',
+  _directory?: string,
+  serverId?: string,
+): Promise<void> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  await getV2Client(target.serverId).session.prompt({
+    sessionID: target.sessionId,
+    text,
+    skills: [{ id: skillId }],
+  })
 }

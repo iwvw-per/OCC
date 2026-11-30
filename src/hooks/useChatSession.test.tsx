@@ -6,6 +6,8 @@ const {
   createSessionMock,
   summarizeSessionMock,
   executeCommandMock,
+  executeSkillMock,
+  findSkillIdMock,
   getSelectableAgentsMock,
   registerSessionConsumerMock,
   updateConsumerSessionIdMock,
@@ -31,6 +33,8 @@ const {
   createSessionMock: vi.fn(),
   summarizeSessionMock: vi.fn(),
   executeCommandMock: vi.fn(),
+  executeSkillMock: vi.fn(),
+  findSkillIdMock: vi.fn(),
   getSelectableAgentsMock: vi.fn(),
   registerSessionConsumerMock: vi.fn(),
   updateConsumerSessionIdMock: vi.fn(),
@@ -179,6 +183,8 @@ vi.mock('../api', () => ({
   prefetchRootDirectory: vi.fn(() => Promise.resolve()),
   getSessionChildren: vi.fn(() => Promise.resolve([])),
   executeCommand: (...args: unknown[]) => executeCommandMock(...args),
+  executeSkill: executeSkillMock,
+  findSkillId: findSkillIdMock,
   summarizeSession: (...args: unknown[]) => summarizeSessionMock(...args),
   updateSession: vi.fn(),
   forkSession: vi.fn(),
@@ -227,6 +233,9 @@ describe('useChatSession handleCommand', () => {
     createSessionMock.mockReset()
     summarizeSessionMock.mockReset()
     executeCommandMock.mockReset()
+    executeSkillMock.mockReset()
+    executeSkillMock.mockReturnValue(Promise.resolve())
+    findSkillIdMock.mockReset()
     getSelectableAgentsMock.mockReset()
     registerSessionConsumerMock.mockReset()
     updateConsumerSessionIdMock.mockReset()
@@ -370,6 +379,37 @@ describe('useChatSession handleCommand', () => {
     expect(executeCommandMock).toHaveBeenCalledWith('session-1', 'review', 'src/App.tsx', '/workspace/demo', 'local')
     expect(settled).toBe(true)
     expect(commandResult).toBe(true)
+  })
+
+  it('routes a skill id to executeSkill instead of session.command', async () => {
+    findSkillIdMock.mockResolvedValue('deepsearch')
+
+    const { result } = renderHook(() =>
+      useChatSession({
+        paneId: 'pane-1',
+        chatAreaRef: { current: null },
+        currentModel: { id: 'model-1', providerId: 'provider-1', variants: [] } as never,
+        refetchModels: vi.fn(async () => {}),
+        sessionId: 'session-1',
+        navigateToSession: vi.fn(),
+        navigateHome: vi.fn(),
+      }),
+    )
+
+    await act(async () => {
+      await result.current.handleCommand('/deepsearch 量子计算')
+    })
+
+    expect(findSkillIdMock).toHaveBeenCalledWith('deepsearch', '/workspace/demo', 'local')
+    expect(executeSkillMock).toHaveBeenCalledWith(
+      'session-1',
+      'deepsearch',
+      '/deepsearch 量子计算',
+      '/workspace/demo',
+      'local',
+    )
+    // 技能必须走 skills 附件,不能落到 session.command(v2 会 404)
+    expect(executeCommandMock).not.toHaveBeenCalled()
   })
 
   it('refreshes pending permissions when session full auto pending sweep is enabled', async () => {
@@ -562,6 +602,9 @@ describe('useChatSession busy UI signal', () => {
     createSessionMock.mockReset()
     summarizeSessionMock.mockReset()
     executeCommandMock.mockReset()
+    executeSkillMock.mockReset()
+    executeSkillMock.mockReturnValue(Promise.resolve())
+    findSkillIdMock.mockReset()
     getSelectableAgentsMock.mockReset()
     registerSessionConsumerMock.mockReset()
     updateConsumerSessionIdMock.mockReset()

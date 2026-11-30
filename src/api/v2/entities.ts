@@ -175,6 +175,9 @@ export function adaptProviders(providersRaw: unknown, modelsRaw: unknown): Array
 export function adaptSkill(raw: unknown): Record<string, unknown> {
   const s = rec(raw)
   return {
+    // v2 的 Skill.Info 同时带 id 与 name。id 是激活技能用的稳定标识
+    // (session.skill / prompt.skills 都按 id 查找),name 只是展示名。
+    id: str(s.id) ?? '',
     name: str(s.name) ?? '',
     description: str(s.description),
     slash: s.slash === true,
