@@ -1139,28 +1139,23 @@ function FolderRecentSection({
               </button>
             </NativeTooltip>
           )}
-          {/* 状态指示：紧挨时间，hover 时隐藏给操作按钮让位。
-              状态分档与项目内会话行（minimal SessionListItem）保持一致：
-              - working：旋转 spinner（不是点），表示有会话正在跑
-              - permission / question / retry：彩色点
-              - unread：主色未读点
-              旋转图标比点更大，容器用 w-3.5 并在右侧留 0.5 间距，避免贴住时间。 */}
-          {folderStatus && (
+          {/* 行尾:运行状态优先占用时间的位置并右对齐;无状态时才显示最后使用时间。
+              running spinner 不再和时间并排把标题挤窄,也不会压住时间文字。
+              hover 时统一隐藏,给 + / 移除按钮让位。 */}
+          {folderStatus ? (
             <NativeTooltip>
               <span
-                className="relative shrink-0 flex items-center justify-center w-4 h-4 group-hover/folder:hidden"
+                className="shrink-0 flex items-center justify-center w-4 h-4 group-hover/folder:hidden"
                 title={folderStatus.count ? `${folderStatus.label} (${folderStatus.count})` : folderStatus.label}
               >
                 {folderStatus.kind === 'working' ? (
                   <Spinner size="xs" tone="accent" variant="grid-orbit" />
                 ) : (
-                  <span className={`absolute w-1.5 h-1.5 rounded-full ${folderStatus.dot}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full ${folderStatus.dot}`} />
                 )}
               </span>
             </NativeTooltip>
-          )}
-          {/* 最后使用时间放行尾；hover 时隐藏，给 + / 移除按钮让位 */}
-          {lastUsedAt ? (
+          ) : lastUsedAt ? (
             <NativeTooltip>
               <span
                 className="shrink-0 pl-1 pr-1.5 text-ui-xs text-text-500 group-hover/folder:hidden"
