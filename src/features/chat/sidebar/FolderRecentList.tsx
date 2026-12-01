@@ -1177,9 +1177,10 @@ function FolderRecentSection({
             <div onTouchStart={e => e.stopPropagation()}>
               {!hasActivated || isLoading ? (
                 // 与 minimal SessionListItem 对齐：状态点占位 + 像素格子 spinner + 扫光文案
-                <div className="flex items-center gap-2 px-2 py-1" aria-busy="true">
-                  <span className="size-5 shrink-0" aria-hidden="true" />
-                  <Spinner size="xs" tone="accent" variant="pixel" />
+                <div className="flex items-center gap-1.5 px-2 py-1" aria-busy="true">
+                  <span className="size-5 shrink-0 flex items-center justify-center" aria-hidden="true">
+                    <Spinner size="xs" tone="accent" variant="pixel" />
+                  </span>
                   <span className="reasoning-shimmer-text text-ui-sm">{t('sidebar.loadingChats')}</span>
                 </div>
               ) : error && filteredSessions.length === 0 ? (
