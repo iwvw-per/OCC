@@ -19,7 +19,7 @@ import { workStatusStore } from '../../store/workStatusStore'
 const SECTION_CLASS =
   'relative flex flex-col [&:not(:first-child)]:mt-2.5 [&:not(:first-child)]:pt-2.5 [&:not(:first-child)]:before:absolute [&:not(:first-child)]:before:content-[\'\'] [&:not(:first-child)]:before:inset-x-[-0.625rem] [&:not(:first-child)]:before:top-0 [&:not(:first-child)]:before:h-px [&:not(:first-child)]:before:bg-border-200/40'
 
-const HEADING_CLASS = 'text-ui-sm font-semibold text-text-100'
+const HEADING_CLASS = 'text-ui-sm font-normal text-text-100'
 
 export function WorkStatusSection({
   title,
