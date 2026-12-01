@@ -8,7 +8,7 @@ import { memo, useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NativeTooltip } from './ui/Tooltip'
 import {
-  PlugIcon,
+  McpIcon,
   RetryIcon,
   KeyIcon,
   ExternalLinkIcon,
@@ -210,6 +210,7 @@ export const McpPanel = memo(function McpPanel({ isResizing: _isResizing, onClos
       {/* Header */}
       <div className="relative flex h-10 items-center justify-between px-3">
         <div className="flex h-6 min-w-0 items-center gap-1.5 text-text-100 text-ui-sm font-medium">
+          <McpIcon size={14} className="shrink-0 text-text-400" />
           <span>{t('mcpPanel.title')}</span>
           {!loading && (
             <span className="inline-flex h-4 items-center text-ui-sm leading-none text-text-400">
@@ -278,7 +279,7 @@ export const McpPanel = memo(function McpPanel({ isResizing: _isResizing, onClos
           </div>
         ) : servers.length === 0 && !showAddForm ? (
           <div className="flex flex-col items-center justify-center h-full text-text-400 text-ui-base gap-2 px-4 text-center">
-            <PlugIcon size={24} className="opacity-30" />
+            <McpIcon size={24} className="opacity-30" />
             <span>{t('mcpPanel.noServers')}</span>
             <Button variant="secondary" size="sm" onClick={() => setShowAddForm(true)}>
               {t('mcpPanel.addServer')}

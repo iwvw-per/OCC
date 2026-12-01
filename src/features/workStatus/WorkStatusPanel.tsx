@@ -15,7 +15,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '../../components/ui/IconButton'
 import { Button } from '../../components/ui/Button'
-import { CogIcon } from '../../components/Icons'
+import { Settings2Icon } from '../../components/Icons'
 import { cn } from '../../utils/cn'
 import { workStatusStore, useWorkStatus } from '../../store/workStatusStore'
 import {
@@ -230,7 +230,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
         onClick={() => setSectionsDialogOpen(true)}
         className="absolute right-2 top-1.5 z-10 text-text-500 hover:text-text-100"
       >
-        <CogIcon size={14} />
+        <Settings2Icon size={14} />
       </IconButton>
 
       {contentMounted ? (

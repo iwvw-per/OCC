@@ -18,7 +18,7 @@ import {
   TrashIcon,
   SearchIcon,
   CloseIcon,
-  CalendarPlusIcon,
+  AutomationIcon,
   ManageSessionsIcon,
   CollapseAllIcon,
   ExpandAllIcon,
@@ -725,7 +725,7 @@ export function SidePanel({
               title={t('sidebar.automations')}
             >
               <span className="size-5 flex items-center justify-center shrink-0">
-                <CalendarPlusIcon size={16} />
+                <AutomationIcon size={16} />
               </span>
               <span
                 className="ml-2 text-ui-base whitespace-nowrap transition-opacity duration-300"

@@ -106,6 +106,19 @@ import {
   Database,
   ChevronsDownUp,
   ChevronsUpDown,
+  Palette,
+  Blocks,
+  Bot,
+  Cable,
+  WandSparkles,
+  AlarmClock,
+  Settings2,
+  Folders,
+  BarChart3,
+  RefreshCw,
+  HardDrive,
+  FileSearch,
+  Share2,
 } from 'lucide-react'
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
@@ -311,6 +324,7 @@ export const PatchIcon = wrap(FileDiff)
 export const GitWorktreeIcon = wrap(Waypoints)
 export const GitDiffIcon = wrap(GitCompare)
 export const PermissionListIcon = wrap(ListTodo)
+export const TodoListIcon = wrap(ListTodo)
 export const LayersIcon = wrap(Layers)
 export const StatsIcon = wrap(ChartNoAxesColumn)
 export const GaugeIcon = wrap(Gauge)
@@ -336,3 +350,18 @@ export const CollapseAllIcon = wrap(ChevronsDownUp)
 export const ExpandAllIcon = wrap(ChevronsUpDown)
 export const MenuDotsIcon = wrap(MoreHorizontal)
 export const ArchiveIcon = wrap(Archive)
+
+// ZCode-aligned concept icons (见 settingsPageConfig.ts 的分区映射)
+export const PaletteIcon = wrap(Palette)
+export const BlocksIcon = wrap(Blocks)
+export const BotIcon = wrap(Bot)
+export const McpIcon = wrap(Cable)
+export const SkillsIcon = wrap(WandSparkles)
+export const AutomationIcon = wrap(AlarmClock)
+export const Settings2Icon = wrap(Settings2)
+export const FoldersIcon = wrap(Folders)
+export const UsageIcon = wrap(BarChart3)
+export const SyncIcon = wrap(RefreshCw)
+export const DeviceIcon = wrap(HardDrive)
+export const FileSearchIcon = wrap(FileSearch)
+export const Share2Icon = wrap(Share2)

@@ -3,18 +3,19 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '../../components/ui/Dialog'
 import { NativeTooltip } from '../../components/ui/Tooltip'
 import {
-  SunIcon,
-  GlobeIcon,
-  AgentIcon,
-  CpuIcon,
+  PaletteIcon,
+  ServerIcon,
+  BotIcon,
+  PackageIcon,
   KeyboardIcon,
   CloseIcon,
   BellIcon,
   PlugIcon,
+  BlocksIcon,
   MessageSquareIcon,
-  LayersIcon,
+  FoldersIcon,
   QuestionIcon,
-  CogIcon,
+  Settings2Icon,
 } from '../../components/Icons'
 import { useIsMobile } from '../../hooks'
 import { isTauri } from '../../utils/tauri'
@@ -62,16 +63,16 @@ interface SettingsDialogProps {
 // ============================================
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
-  servers: <GlobeIcon size={15} />,
-  agent: <AgentIcon size={15} />,
+  servers: <ServerIcon size={15} />,
+  agent: <BotIcon size={15} />,
   chat: <MessageSquareIcon size={15} />,
-  models: <CpuIcon size={15} />,
-  appearance: <SunIcon size={15} />,
-  workspace: <LayersIcon size={15} />,
+  models: <PackageIcon size={15} />,
+  appearance: <PaletteIcon size={15} />,
+  workspace: <FoldersIcon size={15} />,
   notifications: <BellIcon size={15} />,
   service: <PlugIcon size={15} />,
-  config: <CogIcon size={15} />,
-  capabilities: <PlugIcon size={15} />,
+  config: <Settings2Icon size={15} />,
+  capabilities: <BlocksIcon size={15} />,
   keybindings: <KeyboardIcon size={15} />,
   about: <QuestionIcon size={15} />,
 }

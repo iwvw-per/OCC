@@ -14,14 +14,15 @@ import {
   CircleIcon,
   ClockIcon,
   DatabaseIcon,
-  FolderIcon,
+  FoldersIcon,
   GitBranchIcon,
-  LayersIcon,
+  TodoListIcon,
   PinIcon,
-  PlugIcon,
-  StatsIcon,
+  McpIcon,
+  BlocksIcon,
+  UsageIcon,
+  BotIcon,
   TerminalIcon,
-  UsersIcon,
 } from '../../components/Icons'
 import { Spinner } from '../../components/ui/Spinner'
 import { Switch } from '../../components/ui/Switch'
@@ -152,7 +153,7 @@ export const WorkStatusProjectSection = memo(function WorkStatusProjectSection({
   if (!projectLabel && !branch && !showLoading) return null
 
   return (
-    <WorkStatusSection title={t('workStatus.section.project')} icon={<FolderIcon size={14} />} summary={projectLabel}>
+    <WorkStatusSection title={t('workStatus.section.project')} icon={<FoldersIcon size={14} />} summary={projectLabel}>
       {branch || showLoading ? (
         <WorkStatusRow
           icon={<GitBranchIcon size={14} />}
@@ -175,7 +176,7 @@ export const WorkStatusTurnStatsSection = memo(function WorkStatusTurnStatsSecti
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.turnStats')}
-      icon={<StatsIcon size={14} />}
+      icon={<UsageIcon size={14} />}
       id="turnStats"
       summary={t('workStatus.turnStats.summary', { turns: stats.turns, steps: stats.steps })}
     >
@@ -289,7 +290,7 @@ export const WorkStatusSubagentsSection = memo(function WorkStatusSubagentsSecti
     <>
       <WorkStatusCollapsibleSection
         title={t('workStatus.section.subagents')}
-        icon={<UsersIcon size={14} />}
+        icon={<BotIcon size={14} />}
         id="subagents"
         summary={runningCount > 0 ? `${runningCount}/${children.length}` : String(children.length)}
       >
@@ -563,7 +564,7 @@ export const WorkStatusTasksSection = memo(function WorkStatusTasksSection({ ses
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.todos')}
-      icon={<LayersIcon size={14} />}
+      icon={<TodoListIcon size={14} />}
       id="tasks"
       summary={`${doneCount}/${visibleTodos.length}`}
       collapsedContent={
@@ -637,7 +638,7 @@ export const WorkStatusMcpSection = memo(function WorkStatusMcpSection({
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.mcp')}
-      icon={<PlugIcon size={14} />}
+      icon={<McpIcon size={14} />}
       id="mcp"
       summary={`${connectedCount}/${servers.length}`}
     >
@@ -753,7 +754,7 @@ export const WorkStatusPluginsSection = memo(function WorkStatusPluginsSection({
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.plugins')}
-      icon={<PlugIcon size={14} />}
+      icon={<BlocksIcon size={14} />}
       id="plugins"
       summary={failedCount > 0 ? `${failedCount}/${sorted.length}` : String(sorted.length)}
       actionPlacement="beforeSummary"

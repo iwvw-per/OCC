@@ -2021,7 +2021,7 @@ function InputBoxComponent({
         <div
           ref={footerRef}
           onPointerDown={handleContainerPointerDown}
-          className={`h-8 ${isCollapsed ? 'hidden' : 'flex items-center justify-center'}`}
+          className={`h-8 ${isCollapsed ? 'hidden' : 'flex items-center justify-center'} bg-background`}
           aria-hidden={isCollapsed || undefined}
         >
           {!hideFooter && showInputStatusBar && (

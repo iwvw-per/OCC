@@ -6,7 +6,7 @@ import { createPtySession, removePtySession } from '../api/pty'
 import type { TerminalTab } from '../store/layoutStore'
 import { useKeybindingLabel } from '../hooks'
 import { ShortcutBadge } from './ui/Tooltip'
-import { FolderIcon, GitCommitIcon, GitWorktreeIcon, PlugIcon, TeachIcon, TerminalIcon } from './Icons'
+import { FolderIcon, GitCommitIcon, GitWorktreeIcon, McpIcon, SkillsIcon, TerminalIcon } from './Icons'
 import { ResizablePanel } from './ui/ResizablePanel'
 import { logger } from '../utils/logger'
 import { normalizeToForwardSlash, uiErrorHandler } from '../utils'
@@ -70,14 +70,14 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
     },
     {
       key: 'mcp',
-      icon: <PlugIcon size={14} />,
+      icon: <McpIcon size={14} />,
       label: t('panelContainer.mcpServers'),
       shortcut: undefined,
       onClick: () => layoutStore.addMcpTab('right'),
     },
     {
       key: 'skill',
-      icon: <TeachIcon size={14} />,
+      icon: <SkillsIcon size={14} />,
       label: t('panelContainer.skills'),
       shortcut: undefined,
       onClick: () => layoutStore.addSkillTab('right'),

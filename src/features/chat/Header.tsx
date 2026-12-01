@@ -7,9 +7,9 @@ import {
   SplitHorizontalIcon,
   MaximizeIcon,
   MinimizeIcon,
-  PlugIcon,
+  McpIcon,
   SpinnerIcon,
-  LayersIcon,
+  GaugeIcon,
 } from '../../components/Icons'
 import { Dialog, IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
@@ -341,7 +341,7 @@ export function Header({
               interactive.subtle,
             )}
           >
-            <LayersIcon size={16} />
+            <GaugeIcon size={16} />
           </IconButton>
 
           <IconButton
@@ -350,7 +350,7 @@ export function Header({
             onClick={() => setMcpDialogOpen(true)}
             className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
           >
-            <PlugIcon size={16} />
+            <McpIcon size={16} />
           </IconButton>
 
         </div>
@@ -479,7 +479,7 @@ export function Header({
                 interactive.subtle,
               )}
             >
-              <LayersIcon size={16} />
+              <GaugeIcon size={16} />
             </IconButton>
           )}
 
@@ -491,7 +491,7 @@ export function Header({
               onClick={() => setMcpDialogOpen(true)}
               className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
             >
-              <PlugIcon size={16} />
+              <McpIcon size={16} />
             </IconButton>
           )}
 
