@@ -81,11 +81,27 @@ export interface InstructionEntry {
   value: unknown
 }
 
+export type PluginSource =
+  | { type: 'builtin' }
+  | { type: 'package'; target: string; version?: string; outdated?: true; updating?: true }
+  | { type: 'local'; path: string }
+  | { type: 'sdk' }
+
 export interface PluginInfo {
   id?: string
-  source?: unknown
-  features?: unknown
-  state?: unknown
+  source?: PluginSource
+  features?: { server?: true; tui?: true; rpc?: true; gui?: true }
+  state?: { status: 'active' } | { status: 'failed'; error: string; ref?: string }
+}
+
+/**
+ * `/api/plugin/update` 只接受**包插件**的 `source.target`。
+ * 内置/本地/SDK 插件都不在可更新范围内,传它们的 id 会被服务端拒绝。
+ */
+export function updatablePluginTargets(plugins: PluginInfo[]): string[] {
+  return plugins.flatMap(plugin =>
+    plugin.source?.type === 'package' && plugin.source.outdated ? [plugin.source.target] : [],
+  )
 }
 
 export interface PushInfo {

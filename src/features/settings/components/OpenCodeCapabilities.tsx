@@ -43,6 +43,7 @@ import {
   putInstructionEntry,
   setPushPaused,
   updatePlugins,
+  updatablePluginTargets,
   webSearch,
   type BackgroundJob,
   type InstructionEntry,
@@ -245,6 +246,7 @@ export function OpenCodeCapabilities() {
 
   const refreshLabel = L('刷新', 'Refresh')
   const jobList = (jobs.data as BackgroundJob[] | null) ?? []
+  const pluginTargets = updatablePluginTargets((plugins.data ?? []) as PluginInfo[])
   const artifactList = (artifacts.data as { id: string; title: string; entry: string; url: string }[] | null) ?? []
 
   return (
@@ -459,28 +461,22 @@ export function OpenCodeCapabilities() {
         onRefresh={plugins.refetch}
         refreshLabel={refreshLabel}
       >
-        {(plugins.data ?? []).length === 0 ? (
-          <p className="text-ui-xs text-text-500">{L('没有可更新的插件', 'No plugin updates')}</p>
+        {pluginTargets.length === 0 ? (
+          <p className="text-ui-xs text-text-500">{L('没有可更新的包插件', 'No package plugins to update')}</p>
         ) : (
           <>
-            <JsonBlock value={plugins.data} />
+            <div className="flex flex-col gap-1.5">
+              {pluginTargets.map(target => (
+                <div key={target} className="rounded border border-border-200 px-2 py-1.5 text-ui-xs text-text-200">
+                  {target}
+                </div>
+              ))}
+            </div>
             <div className="mt-2 flex justify-end">
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() =>
-                  void run(
-                    () =>
-                      updatePlugins(
-                        (plugins.data ?? [])
-                          .map(p => (p.id ? String(p.id) : ''))
-                          .filter(Boolean),
-                        directory,
-                        serverId,
-                      ),
-                    plugins.refetch,
-                  )
-                }
+                onClick={() => void run(() => updatePlugins(pluginTargets, directory, serverId), plugins.refetch)}
               >
                 {L('全部更新', 'Update all')}
               </Button>

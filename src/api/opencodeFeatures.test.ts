@@ -28,6 +28,7 @@ import {
   listArtifacts,
   listSavedPermissions,
   putInstructionEntry,
+  updatablePluginTargets,
   webSearch,
 } from './opencodeFeatures'
 
@@ -103,6 +104,19 @@ describe('request bodies', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(
       'http://127.0.0.1:4096/api/experimental/session/ses_1/export?sanitize=true',
     )
+  })
+})
+
+describe('updatablePluginTargets', () => {
+  it('returns only outdated package targets (never builtin/local ids)', () => {
+    const plugins = [
+      { id: 'opencode.tool.read', source: { type: 'builtin' } },
+      { id: 'p1', source: { type: 'package', target: 'pkg-a', version: '1.0.0', outdated: true } },
+      { id: 'p2', source: { type: 'package', target: 'pkg-b', version: '1.0.0' } },
+      { id: 'l', source: { type: 'local', path: '/x' } },
+      { id: 's', source: { type: 'sdk' } },
+    ] as never
+    expect(updatablePluginTargets(plugins)).toEqual(['pkg-a'])
   })
 })
 
