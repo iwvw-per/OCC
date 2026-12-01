@@ -319,7 +319,7 @@ export function OpenCodeCapabilities() {
               return (
                 <div key={id} className="flex items-center gap-2 rounded border border-border-200 px-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-ui-xs text-text-200">
-                    {String(job.type ?? 'job')} · {String(job.status ?? '')} · {id}
+                    {String(job.kind ?? 'job')} · {String(job.status ?? '')} · {String(job.title ?? id)}
                   </span>
                   <Button
                     variant="ghost"

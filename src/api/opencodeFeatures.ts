@@ -36,8 +36,11 @@ export type FeatureFlags = Record<string, boolean>
 
 export interface BackgroundJob {
   id?: string
-  type?: string
+  /** shell | subagent | image | video | codemode */
+  kind?: string
   status?: string
+  title?: string
+  sessionID?: string
   [key: string]: unknown
 }
 
@@ -63,9 +66,16 @@ export interface SearchProvider {
   name: string
 }
 
+export interface WebSearchResult {
+  url: string
+  title?: string
+  content?: string
+  time?: { published?: number }
+}
+
 export interface WebSearchResponse {
   providerID?: string
-  results?: { title?: string; url?: string; snippet?: string }[]
+  results?: WebSearchResult[]
 }
 
 export interface SavedPermission {
@@ -275,7 +285,9 @@ export function deleteInstructionEntry(sessionID: string, key: string, serverId?
 // ---- 插件 ------------------------------------------------------------------
 
 export function checkPluginUpdates(directory?: string, serverId?: string): Promise<PluginInfo[]> {
-  return request<PluginInfo[]>(serverId, 'POST', withLocation('/api/plugin/check', directory), { target: null })
+  // 不传 target:服务端把 `target !== undefined` 当作「按包名过滤」,
+  // 传 null 会被当成一个不存在的包名而报错。
+  return request<PluginInfo[]>(serverId, 'POST', withLocation('/api/plugin/check', directory), {})
 }
 
 export function updatePlugins(targets: string[], directory?: string, serverId?: string): Promise<void> {
