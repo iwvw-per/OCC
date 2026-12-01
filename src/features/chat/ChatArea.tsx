@@ -547,7 +547,7 @@ export const ChatArea = memo(
               messageHasFinal: messageHasFinalContent,
               isUserEntryReady: emptyShellGate.isReady,
             })
-        // 「历史已压缩」分隔条固定在压缩边界处:用户发出新消息后也不再清除。
+        // 「历史已压缩」分隔条追加在消息流末尾:用户发出新消息后也不再清除。
         const next = insertCompactionDivider(base, compactedAt)
         const previous =
           previousTimelineRef.current.processCollapseEnabled === processCollapseEnabled
