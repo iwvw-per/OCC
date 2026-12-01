@@ -15,6 +15,13 @@ export interface PaneInputDockProps {
   showCompactShell: boolean
   /** 欢迎态：输入框垂直居中悬浮，hero 在正上方 */
   showWelcome: boolean
+  /**
+   * 欢迎语 / 项目 pill 是否可见。默认跟随 showWelcome。
+   *
+   * 与 showWelcome 分离:输入框位置由 showWelcome 决定,而斜杠命令 / @ 提及
+   * 浮层打开时只是让欢迎语退场,输入框仍需保持居中悬浮,不能一起弹回底部。
+   */
+  welcomeHeroActive?: boolean
   chatContentHeight: number
   inputBoxHeight: number
   showCancelHint: boolean
@@ -38,6 +45,7 @@ export function PaneInputDock({
   hostSlideSwitching,
   showCompactShell,
   showWelcome,
+  welcomeHeroActive = showWelcome,
   chatContentHeight,
   inputBoxHeight,
   showCancelHint,
@@ -74,7 +82,7 @@ export function PaneInputDock({
         visibility: showWelcome && chatContentHeight === 0 ? 'hidden' : undefined,
       }}
     >
-      {!showCompactShell && <WelcomeHero active={showWelcome} disableTransition={hostSlideSwitching} />}
+      {!showCompactShell && <WelcomeHero active={welcomeHeroActive} disableTransition={hostSlideSwitching} />}
       {(showCancelHint || (fullAutoHint && !showCancelHint)) && (
         <div className="absolute bottom-full inset-x-0 flex justify-center pb-2 pointer-events-none z-20">
           <div className="px-3 py-1.5 glass border border-border-200/60 rounded-lg shadow-lg text-ui-caption text-text-300 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -102,7 +110,7 @@ export function PaneInputDock({
             topAccessory ??
             (!showCompactShell ? (
               <WelcomeProjectPill
-                active={showWelcome}
+                active={welcomeHeroActive}
                 directory={welcomeDirectory}
                 onSelectProject={onWelcomeSelectProject}
                 onClearProject={onWelcomeClearProject}

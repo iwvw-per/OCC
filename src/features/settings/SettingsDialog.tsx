@@ -86,6 +86,7 @@ const TAB_IDS: SettingsTab[] = [
   'notifications',
   'service',
   'config',
+  'capabilities',
   'keybindings',
   'about',
 ]

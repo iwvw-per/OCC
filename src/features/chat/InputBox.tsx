@@ -203,6 +203,15 @@ export interface InputBoxProps {
   // 附加在输入框顶边的角标（如欢迎页项目选择按钮）。
   // 作为输入框容器的子节点渲染，跟随输入框几何与层级，避免被输入框盖住或错位。
   topAccessory?: React.ReactNode
+  /**
+   * 输入框内浮层(斜杠命令 / @ 提及)开合变化回调。
+   *
+   * 这两个菜单是半透明毛玻璃且从输入框顶边向上展开,在欢迎页会与居中的
+   * 欢迎语叠在一起。欢迎层无法感知菜单状态,这里上报出去让它按需退场。
+   *
+   * ⚠️ 请传入稳定引用(如 setState 函数),实现里会在卸载时用它复位。
+   */
+  onInputPopupOpenChange?: (open: boolean) => void
 }
 
 // ============================================
@@ -246,6 +255,7 @@ function InputBoxComponent({
   heavyContent,
   hideFooter = false,
   topAccessory,
+  onInputPopupOpenChange,
 }: InputBoxProps) {
   const { t } = useTranslation('chat')
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
@@ -594,6 +604,19 @@ function InputBoxComponent({
   const updateMentionQuery = mention.updateQuery
   const { open: slashOpen, query: slashQuery } = slash
   const setSlashOpen = slash.setOpen
+
+  /**
+   * 上报输入框浮层开合状态给外部(欢迎层据此退场)。
+   *
+   * 用 ref 持有最新回调:卸载复位 effect 只挂载一次,依赖回调引用会因父级
+   * 每次渲染传入新函数而反复触发 cleanup(把状态错误地置回 false)。
+   */
+  const onInputPopupOpenChangeRef = useRef(onInputPopupOpenChange)
+  onInputPopupOpenChangeRef.current = onInputPopupOpenChange
+  useEffect(() => {
+    onInputPopupOpenChange?.(slashOpen || mentionOpen)
+  }, [slashOpen, mentionOpen, onInputPopupOpenChange])
+  useEffect(() => () => onInputPopupOpenChangeRef.current?.(false), [])
 
   const runSubmit = useCallback(
     async (

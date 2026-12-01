@@ -1122,6 +1122,14 @@ export const ChatPane = memo(function ChatPane({
   // 欢迎层(home 空态)判定:无 session、无消息、未流式。放在这里是因为
   // 「是否欢迎页」同时决定工作状态面板要不要占位。
   const showWelcome = !routeSessionId && renderedMessages.length === 0 && !sessionRunning && chatAreaMountKey !== null
+  /**
+   * 输入框内浮层(斜杠命令 / @ 提及)是否打开。
+   *
+   * 这两个菜单从输入框顶边向上展开,在欢迎页会盖住居中的欢迎语;而它们是
+   * 半透明毛玻璃,欢迎语会透出来形成「重叠」。菜单打开时让欢迎层退场。
+   * 注意只影响欢迎层的可见性,showWelcome 本身不变 —— 输入框仍需保持居中。
+   */
+  const [inputPopupOpen, setInputPopupOpen] = useState(false)
 
   const workStatus = useWorkStatus()
   const { rowRef: workStatusRowRef, visible: workStatusVisible } = useWorkStatusVisibility({
@@ -1394,6 +1402,7 @@ export const ChatPane = memo(function ChatPane({
         hostSlideSwitching={hostSlideState.switching}
         showCompactShell={showCompactShell}
         showWelcome={showWelcome}
+        welcomeHeroActive={showWelcome && !inputPopupOpen}
         chatContentHeight={chatContentHeight}
         inputBoxHeight={inputBoxHeight}
         showCancelHint={showCancelHint}
@@ -1405,6 +1414,7 @@ export const ChatPane = memo(function ChatPane({
         onWelcomeAddProject={handleWelcomeAddProject}
         inputBoxProps={{
           paneId,
+          onInputPopupOpenChange: setInputPopupOpen,
           onSend: handleSend,
           onAbort: handleAbort,
           onCommand: handleCommand,

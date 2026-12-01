@@ -259,6 +259,27 @@ describe('InputBox slash command selection', () => {
     })
   })
 
+  it('reports input popup open/close so the welcome layer can step aside', async () => {
+    slashCommands = [{ name: 'compact', description: 'Compact session', source: 'frontend' }]
+    const onInputPopupOpenChange = vi.fn()
+
+    render(<InputBox paneId="pane-test" onSend={vi.fn()} onInputPopupOpenChange={onInputPopupOpenChange} />)
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: '/', selectionStart: 1 } })
+
+    await waitFor(() => {
+      expect(onInputPopupOpenChange).toHaveBeenLastCalledWith(true)
+    })
+
+    // 清空触发条件后菜单关闭,应回报 false,让欢迎层恢复
+    fireEvent.change(textarea, { target: { value: '', selectionStart: 0 } })
+
+    await waitFor(() => {
+      expect(onInputPopupOpenChange).toHaveBeenLastCalledWith(false)
+    })
+  })
+
   it('keeps api commands on attachment insertion path', async () => {
     slashCommands = [{ name: 'review', description: 'Run review', source: 'api' }]
     const onCommand = vi.fn()

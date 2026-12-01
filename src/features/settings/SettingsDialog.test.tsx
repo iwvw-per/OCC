@@ -42,6 +42,7 @@ vi.mock('./components/ServiceSettings', () => ({ ServiceSettings: () => <div>Ser
 vi.mock('./components/ServersSettings', () => ({ ServersSettings: () => <div>Servers content</div> }))
 vi.mock('./components/WorkspaceSettings', () => ({ WorkspaceSettings: () => <div>Workspace content</div> }))
 vi.mock('./components/ConfigSettings', () => ({ ConfigSettings: () => <div>Config content</div> }))
+vi.mock('./components/OpenCodeCapabilities', () => ({ OpenCodeCapabilities: () => <div>Capabilities content</div> }))
 
 describe('SettingsDialog search', () => {
   beforeEach(async () => {
@@ -109,6 +110,32 @@ describe('SettingsDialog search', () => {
 
     expect(screen.getByText(fallback).parentElement).toHaveClass('settings-search-highlight')
     expect(screen.getByRole('button', { name: fallback })).toHaveFocus()
+  })
+
+  it('exposes and opens the Capabilities tab', async () => {
+    render(<SettingsDialog isOpen onClose={vi.fn()} />)
+    await act(async () => vi.advanceTimersByTime(1))
+
+    // 回归:能力中心页签必须真的出现在导航里(曾因漏加 TAB_IDS 而不可见)
+    const tab = screen.getByRole('tab', { name: 'Capabilities' })
+    expect(tab).toBeInTheDocument()
+
+    fireEvent.click(tab)
+    await act(async () => vi.advanceTimersByTime(1))
+    expect(screen.getByText('Capabilities content')).toBeInTheDocument()
+  })
+
+  it('finds the Capabilities tab through search', async () => {
+    render(<SettingsDialog isOpen onClose={vi.fn()} />)
+    await act(async () => vi.advanceTimersByTime(1))
+
+    const input = screen.getByRole('combobox', { name: 'Search settings' })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'Capabilities' } })
+    fireEvent.click(screen.getByRole('option', { name: /Capabilities/ }))
+    await act(async () => vi.advanceTimersByTime(1))
+
+    expect(screen.getByRole('tab', { name: 'Capabilities' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('cancels a pending highlight when the dialog closes', async () => {

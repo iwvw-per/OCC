@@ -170,6 +170,7 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'service.envVars',
   ]),
   ...definitions('config', ['config.sourceTitle']),
+  ...definitions('capabilities', ['tabs.capabilities']),
   ...definitions('keybindings', ['keybindings.title']),
   ...[
     'openSettings',
