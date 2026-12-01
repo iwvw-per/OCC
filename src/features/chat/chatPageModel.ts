@@ -797,11 +797,24 @@ export type ProcessTimelineItem =
        */
       finalMessages?: Message[]
     }
+  | {
+      /**
+       * 「历史已压缩」分隔条。
+       *
+       * 它是压缩边界的**位置标记**,不是消息:压缩是历史事实,用户发出新消息后
+       * 压缩点已不在末尾,但分隔条必须留在边界处,不能被清除。
+       */
+      kind: 'divider'
+      key: string
+    }
 
 /** 两行是否可共享同一对象（VirtualRow 靠 item 引用短路） */
 export function sameProcessTimelineItem(a: ProcessTimelineItem, b: ProcessTimelineItem): boolean {
   if (a === b) return true
   if (a.kind !== b.kind || a.key !== b.key) return false
+
+  // 分隔条是单例行,同 key 即等价(内容只由 i18n 决定)
+  if (a.kind === 'divider' && b.kind === 'divider') return true
 
   if (a.kind === 'message' && b.kind === 'message') {
     return a.message === b.message && a.processContentScope === b.processContentScope
@@ -1558,17 +1571,70 @@ export function buildProcessTimeline(
   return items
 }
 
-/**
- * 是否在消息流末尾展示「历史已压缩」分隔条。
- *
- * 条件：存在一次已完成的压缩，且它发生在当前最后一条消息之后（或同时）。
- * 用户随后发新消息时，压缩点已不在末尾，分隔条自然消失——否则它会一直悬在
- * 最新对话下方，让人误以为新内容也被压缩了。
- */
+/** 是否发生过压缩(存在压缩标记时才需要绘制分隔条)。 */
 export function shouldShowCompactionDivider(messages: Message[], compactedAt: number | undefined): boolean {
-  if (compactedAt == null || messages.length === 0) return false
-  const lastCreated = messages[messages.length - 1]?.info.time?.created ?? 0
-  return compactedAt >= lastCreated
+  return compactedAt != null && messages.length > 0
+}
+
+const COMPACTION_DIVIDER_KEY = 'compaction-divider'
+
+/** 某条消息是否落在压缩边界之后(属于「压缩后」的对话)。 */
+function messageIsAfterCompaction(
+  message: Message,
+  boundaryId: string | undefined,
+  compactedAt: number | undefined,
+): boolean {
+  // 优先用 id 比先后:opencode 的 msg_ id 单调递增,字符串比较即创建顺序。
+  // 骨架投影会改写消息的 time.created,与压缩记录不同源,只作兜底。
+  if (boundaryId) return message.info.id > boundaryId
+  if (compactedAt == null) return false
+  return (message.info.time?.created ?? 0) > compactedAt
+}
+
+function timelineItemMessages(item: ProcessTimelineItem): Message[] {
+  if (item.kind === 'divider') return []
+  if (item.kind === 'message') return [item.message]
+  const messages = item.children.map(child => child.message)
+  if (item.finalMessage) messages.push(item.finalMessage)
+  if (item.finalMessages) messages.push(...item.finalMessages)
+  return messages
+}
+
+/** 分隔条应插入的下标:第一条「压缩后」时间线行之前;没有则末尾。 */
+function findCompactionSplitIndex(
+  items: ProcessTimelineItem[],
+  boundaryId: string | undefined,
+  compactedAt: number | undefined,
+): number {
+  for (let i = 0; i < items.length; i++) {
+    if (timelineItemMessages(items[i]).some(m => messageIsAfterCompaction(m, boundaryId, compactedAt))) {
+      return i
+    }
+  }
+  return items.length
+}
+
+/**
+ * 把「历史已压缩」分隔条插进时间线。
+ *
+ * 旧实现把分隔条渲染在消息列表末尾,条件是「压缩时间 >= 最后一条消息时间」:
+ * 用户一发新消息,压缩点就不再位于末尾,分隔条被清除。现在改为**固定在压缩
+ * 边界**——压缩前历史与压缩后对话之间,发出新消息也不会消失。
+ *
+ * 返回新数组(插入了分隔条)或原数组引用(没有压缩可标记)。
+ */
+export function insertCompactionDivider(
+  items: ProcessTimelineItem[],
+  boundaryId: string | undefined,
+  compactedAt: number | undefined,
+): ProcessTimelineItem[] {
+  if (items.length === 0) return items
+  // 只在压缩**完成**后展示(started 阶段已写入边界 id,但那时还没压缩完)
+  if (compactedAt == null) return items
+  const splitIndex = findCompactionSplitIndex(items, boundaryId, compactedAt)
+  const next = items.slice()
+  next.splice(splitIndex, 0, { kind: 'divider', key: COMPACTION_DIVIDER_KEY })
+  return next
 }
 
 /** 一个回合里所有助手消息的改动文件（按消息 id 去重后聚合） */

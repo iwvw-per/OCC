@@ -12,6 +12,8 @@ import type { ProcessTimelineItem } from './chatPageModel'
 
 export const ROW_ESTIMATE = 60
 export const PROCESS_SHELL_HEADER = 36
+/** 「历史已压缩」分隔条:py-2(16) + 单行文本(约 17);实际高度由 measureElement 校正 */
+export const COMPACTION_DIVIDER_ESTIMATE = 33
 
 export type ProcessShellChild = {
   message: Message
@@ -87,6 +89,7 @@ export function processActiveLabel(children: ProcessShellChild[]): string | unde
 
 export function estimateTimelineItemSize(item: ProcessTimelineItem | undefined): number {
   if (!item) return ROW_ESTIMATE
+  if (item.kind === 'divider') return COMPACTION_DIVIDER_ESTIMATE
   if (item.kind === 'message') return ROW_ESTIMATE
   /**
    * 内容原样输出的壳（最后一轮）**始终展开**：它是用户此刻要读的内容，

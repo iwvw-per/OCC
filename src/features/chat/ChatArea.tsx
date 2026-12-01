@@ -48,8 +48,8 @@ import {
   buildTurnDurationMap,
   buildTurnLatestAssistantIdSet,
   collectTurnChangedFiles,
+  insertCompactionDivider,
   reuseProcessTimelineItems,
-  shouldShowCompactionDivider,
   type ProcessTimelineItem,
 } from './chatPageModel'
 import { useTheme } from '../../hooks/useTheme'
@@ -121,8 +121,15 @@ interface ChatAreaProps {
    * 才说明「上滑能拿到新内容」——否则会陷入空拉循环。
    */
   hasTrimmedHistory?: boolean
-  /** 最近一次已完成压缩的时间戳；有值时在消息流末尾显示「历史已压缩」分隔条 */
+  /** 最近一次已完成压缩的时间戳;有值时在消息流中显示「历史已压缩」分隔条 */
   compactedAt?: number
+  /**
+   * 压缩边界(最近一次压缩记录的消息 id)。
+   *
+   * 分隔条要固定在「压缩前历史 → 压缩后对话」之间,不能因为用户发了新消息就
+   * 消失。优先用 id 比先后(骨架投影会改写 time.created)。
+   */
+  compactionBoundaryId?: string
   /** 该会话是否正在压缩;为真时在消息流末尾显示「正在压缩…」提示 */
   compactionRunning?: boolean
   /** 压缩摘要的流式尾部文本(仅用于「正在压缩」时的实时反馈) */
@@ -258,6 +265,7 @@ const VirtualRow = memo(
     sessionId,
     onHydrateTurn,
   }: RowProps) {
+    const { t } = useTranslation('message')
     const rowRef = useRef<HTMLDivElement | null>(null)
 
     const setRef = useCallback(
@@ -274,7 +282,7 @@ const VirtualRow = memo(
 
     // 过程壳回合：聚合整轮改动文件，下发给壳外最终回复（final）消息渲染
     const turnFiles = useMemo(() => {
-      if (item.kind === 'message') return EMPTY_FILES
+      if (item.kind !== 'process-shell') return EMPTY_FILES
       if (item.isActive) return EMPTY_FILES
       const messages: Message[] = []
       for (const child of item.children) messages.push(child.message)
@@ -317,7 +325,13 @@ const VirtualRow = memo(
           className={`w-full mx-auto ${paddingClass} ${rowYClass} chat-content-width-transition`}
           style={chatContentMaxWidthStyle}
         >
-          {item.kind === 'message' ? (
+          {item.kind === 'divider' ? (
+            <div className="flex items-center gap-3 py-2 text-ui-sm text-text-400" data-compaction-divider>
+              <span className="flex-1 h-px bg-border-200/70" />
+              <span className="shrink-0 leading-none">{t('system.contextCompacted')}</span>
+              <span className="flex-1 h-px bg-border-200/70" />
+            </div>
+          ) : item.kind === 'message' ? (
             <div className="flex flex-col gap-2">
               <MessageBody
                 message={item.message}
@@ -468,6 +482,7 @@ export const ChatArea = memo(
         hasMoreHistory = false,
         hasTrimmedHistory = false,
         compactedAt,
+        compactionBoundaryId,
         compactionRunning,
         compactionDelta,
         onLoadMore,
@@ -523,7 +538,7 @@ export const ChatArea = memo(
         items?: ProcessTimelineItem[]
       }>({ processCollapseEnabled })
       const timeline = useMemo<ProcessTimelineItem[]>(() => {
-        const next = !processCollapseEnabled
+        const base = !processCollapseEnabled
           ? visibleMessages.map(message => ({
               kind: 'message' as const,
               key: message.info.id,
@@ -540,6 +555,8 @@ export const ChatArea = memo(
               messageHasFinal: messageHasFinalContent,
               isUserEntryReady: emptyShellGate.isReady,
             })
+        // 「历史已压缩」分隔条固定在压缩边界处:用户发出新消息后也不再清除。
+        const next = insertCompactionDivider(base, compactionBoundaryId, compactedAt)
         const previous =
           previousTimelineRef.current.processCollapseEnabled === processCollapseEnabled
             ? previousTimelineRef.current.items
@@ -567,6 +584,8 @@ export const ChatArea = memo(
          * 消息完成信号可能分先后到达，存在 serverRunning 独自变化的窗口。
          */
         serverRunning,
+        compactionBoundaryId,
+        compactedAt,
         emptyShellGate.version,
         emptyShellGate.isReady,
       ])
@@ -589,6 +608,7 @@ export const ChatArea = memo(
         const map = new Map<string, number>()
         for (let index = 0; index < timeline.length; index++) {
           const item = timeline[index]
+          if (item.kind === 'divider') continue
           if (item.kind === 'message') {
             map.set(item.message.info.id, index)
             continue
@@ -1578,16 +1598,6 @@ export const ChatArea = memo(
                     {compactionDelta}
                   </div>
                 ) : null}
-              </div>
-            )}
-
-            {shouldShowCompactionDivider(visibleMessages, compactedAt) && (
-              <div className={`w-full mx-auto ${paddingClass}`} style={chatContentMaxWidthStyle}>
-                <div className="flex items-center gap-3 py-2 text-ui-sm text-text-400" data-compaction-divider>
-                  <span className="flex-1 h-px bg-border-200/70" />
-                  <span className="shrink-0 leading-none">{t('message:system.contextCompacted')}</span>
-                  <span className="flex-1 h-px bg-border-200/70" />
-                </div>
               </div>
             )}
 

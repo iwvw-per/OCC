@@ -436,6 +436,7 @@ export const ChatPane = memo(function ChatPane({
     hasMoreHistory,
     hasTrimmedHistory,
     compactedAt,
+    compactionMarker,
     compactionRunning,
     compactionDelta,
     queuedInbox,
@@ -1298,7 +1299,15 @@ export const ChatPane = memo(function ChatPane({
    * `sessionRunning` 已经用「末条 assistant 是否定稿」把这个残留过滤掉了，
    * 这里与它保持一致，避免同一屏上出现「正文已结束 + 状态还在跑」的分裂。
    */
-  const serverRunning = sessionRunning && rawServerRunning
+  /**
+   * 手动压缩期间不把「乐观 busy」当成「最后一轮还在生成」。
+   *
+   * 压缩是后台任务:`/compact` 会 applyOptimisticBusy 让停止按钮/侧栏立刻有反馈,
+   * 但消息流拿 serverRunning 判断「这一轮是否还在跑」,会把刚结束的最后一轮重新
+   * 翻成「处理中」。真正在跑的轮次仍由末条 assistant 的 live 工作兜住
+   * (assistantHasLiveWork / sessionIsStreaming),这里只摘掉压缩带来的假 busy。
+   */
+  const serverRunning = sessionRunning && rawServerRunning && !compactionRunning
 
   const chatContent = (
     <div ref={setChatContentRef} className="flex-1 relative overflow-hidden flex flex-col min-h-0">
@@ -1333,6 +1342,7 @@ export const ChatPane = memo(function ChatPane({
                 hasMoreHistory={hasMoreHistory}
                 hasTrimmedHistory={hasTrimmedHistory}
                 compactedAt={compactedAt}
+                compactionBoundaryId={compactionMarker?.id}
                 compactionRunning={compactionRunning}
                 compactionDelta={compactionDelta}
                 onLoadMore={loadMoreHistory}

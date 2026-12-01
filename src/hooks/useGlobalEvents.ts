@@ -1321,6 +1321,11 @@ onPartDelta: data => {
             messageStore.setCompactionRunning(scopedId, false)
             // 压缩没成功:撤掉 started 落下的边界,让压缩前的实测值重新生效。
             messageStore.clearCompactionBoundary(scopedId)
+            // 手动压缩的乐观 busy 是本地加的:失败后没有真实轮次在跑就立刻落 idle。
+            if (!messageStore.getIsStreaming(scopedId)) {
+              const busyEntry = activeSessionStore.getBusySessionEntry(scopedId)
+              if (busyEntry?.source === 'local') activeSessionStore.updateStatus(scopedId, { type: 'idle' })
+            }
             if (data.reason === 'auto') return
             notificationStore.toast(
               'error',
@@ -1341,6 +1346,20 @@ onPartDelta: data => {
           // 此时只推进 compactedAt（分隔条），规模等重拉消息后由 message.list
           // 的 compaction 条目补上。写 0 会把圆环误算成 0。
           messageStore.setCompactionRunning(scopedId, false)
+          /**
+           * 收掉手动压缩留下的**纯本地**乐观 busy。
+           *
+           * `/compact` 为了让停止按钮立刻可用会 applyOptimisticBusy;压缩本身不是
+           * 一轮生成,结束后若没有真实轮次在跑,这条 busy 最多会在「处理中」上多挂
+           * 2 分钟(TTL),把最后一条已完成的对话重新显示成处理中。只清 source='local'
+           * 的条目:真正在跑 / 服务端 busy 的会话不受影响。
+           */
+          if (!messageStore.getIsStreaming(scopedId)) {
+            const busyEntry = activeSessionStore.getBusySessionEntry(scopedId)
+            if (busyEntry?.source === 'local') {
+              activeSessionStore.updateStatus(scopedId, { type: 'idle' })
+            }
+          }
           const hasSize = data.summaryChars !== undefined || data.recentChars !== undefined
           messageStore.recordCompactionResult(scopedId, {
             ...(hasSize ? { summaryChars: data.summaryChars, recentChars: data.recentChars } : {}),

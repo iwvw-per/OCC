@@ -99,6 +99,7 @@ function outsideByTurn(skeletonTurns: unknown[]): number[][] {
       continue
     }
     // 平铺的 assistant（纯正文轮，不挂壳）也是壳外正文
+    if (item.kind !== 'message') continue
     current.push(textLen(item.message))
   }
   return out

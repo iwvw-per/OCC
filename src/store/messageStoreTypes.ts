@@ -208,8 +208,15 @@ export interface SessionStateSnapshot {
   loadedFromSkeleton: boolean
   directory: string
   title: string | null
-  /** 最近一次已完成压缩的时间戳；有值时消息流末尾展示压缩分隔条 */
+  /** 最近一次已完成压缩的时间戳;有值时消息流中展示压缩分隔条 */
   compactedAt?: number
+  /**
+   * 最近一次压缩的标记(含边界 id)。
+   *
+   * 分隔条要固定在压缩边界处:用 id 比消息先后,而骨架投影会改写 time.created,
+   * 不能用时间比较。没有该标记时才退回 compactedAt 时间比较。
+   */
+  compactionMarker?: { at: number; id?: string; summaryChars: number; recentChars: number }
   /** 该会话是否正在压缩(用于「正在压缩…」提示) */
   compactionRunning?: boolean
   /**

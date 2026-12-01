@@ -17,6 +17,7 @@ import {
   reuseProcessTimelineItems,
   seedMeasuredPageHeightsFromPreviousPages,
   shouldShowCompactionDivider,
+  insertCompactionDivider,
 } from './chatPageModel'
 import { getStreamingHotIndexes, getTimelineRowYClass, mergeVirtualRangeIndexes } from './chatAreaUtils'
 import { buildVisibleMessageEntries, getVisibleMessageForkTargetId } from './chatAreaVisibility'
@@ -1825,20 +1826,36 @@ describe('computeAnchorRestoreScrollDelta', () => {
   })
 })
 
-describe('shouldShowCompactionDivider', () => {
-  it('shows the divider when the last compaction is newer than the last message', () => {
-    const messages = [createUserMessage('u1', 100), createAssistantMessage('a1', [], 110)]
+describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
+  it('shows the divider whenever a compaction exists (even after newer messages)', () => {
+    const messages = [createUserMessage('msg_100', 100), createAssistantMessage('msg_110', [], 110)]
     expect(shouldShowCompactionDivider(messages, 120)).toBe(true)
   })
 
-  it('hides the divider once a newer message arrives after compaction', () => {
-    const messages = [createUserMessage('u1', 100), createAssistantMessage('a1', [], 130)]
-    expect(shouldShowCompactionDivider(messages, 120)).toBe(false)
+  it('hides the divider when there is no compaction or no messages', () => {
+    expect(shouldShowCompactionDivider([createUserMessage('msg_100', 100)], undefined)).toBe(false)
+    expect(shouldShowCompactionDivider([], 120)).toBe(false)
   })
 
-  it('hides the divider when there is no compaction or no messages', () => {
-    expect(shouldShowCompactionDivider([createUserMessage('u1', 100)], undefined)).toBe(false)
-    expect(shouldShowCompactionDivider([], 120)).toBe(false)
+  it('inserts the divider before the first post-compaction message', () => {
+    const items = [
+      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
+      { kind: 'message' as const, key: 'msg_200', message: createUserMessage('msg_200', 200) },
+    ]
+    const next = insertCompactionDivider(items, 'msg_150', 160)
+    expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message'])
+    expect(next[1].key).toBe('compaction-divider')
+  })
+
+  it('appends the divider at the end when no message came after compaction', () => {
+    const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
+    const next = insertCompactionDivider(items, 'msg_150', 160)
+    expect(next.map(item => item.kind)).toEqual(['message', 'divider'])
+  })
+
+  it('returns the same reference when there is no compaction', () => {
+    const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
+    expect(insertCompactionDivider(items, undefined, undefined)).toBe(items)
   })
 })
 
