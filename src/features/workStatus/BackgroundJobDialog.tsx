@@ -207,7 +207,7 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
           </div>
 
           {job.messageId && onScrollToMessage ? (
-            <div className="flex justify-end border-t border-border-200/50 pt-2">
+            <div className="flex justify-end border-t border-edge pt-2">
               <Button variant="ghost" size="sm" onClick={handleJump}>
                 {t('chat:workStatus.backgroundJob.jumpToMessage')}
               </Button>

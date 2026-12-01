@@ -13,12 +13,12 @@ export const Checkbox = forwardRef<React.ElementRef<typeof CheckboxPrimitive.Roo
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        'inline-flex size-4 shrink-0 items-center justify-center rounded border border-border-200 transition-colors',
-        'hover:border-border-300',
+        'inline-flex size-4 shrink-0 items-center justify-center rounded border border-edge transition-colors',
+        'hover:border-edge-strong',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-main-100/40',
-        'disabled:opacity-40 disabled:cursor-not-allowed',
-        'data-[state=checked]:bg-accent-main-100 data-[state=checked]:border-accent-main-100 data-[state=checked]:text-oncolor-100',
-        'data-[state=indeterminate]:bg-accent-main-100 data-[state=indeterminate]:border-accent-main-100 data-[state=indeterminate]:text-oncolor-100',
+        'disabled:opacity-50 disabled:cursor-not-allowed',
+        'data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground',
+        'data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:text-primary-foreground',
         className,
       )}
       {...props}

@@ -104,7 +104,7 @@ function McpDetail({ config, setConfig, lang, name }: { config: Config; setConfi
                     onChange={next => set({ ...value, oauth: next === 'false' ? false : {} })}
                   />
                   {value.oauth !== false && (
-                    <div className="space-y-2 rounded-lg border border-border-200/40 p-2">
+                    <div className="space-y-2 rounded-lg border border-edge p-2">
                       <TextField value={oauth.clientId} onChange={v => set({ ...value, oauth: { ...oauth, clientId: v } })} placeholder="clientId" mono />
                       <TextField value={oauth.clientSecret} onChange={v => set({ ...value, oauth: { ...oauth, clientSecret: v } })} placeholder="clientSecret" mono />
                       <TextField value={oauth.scope} onChange={v => set({ ...value, oauth: { ...oauth, scope: v } })} placeholder="scope" />

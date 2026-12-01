@@ -136,7 +136,7 @@ export const DiffView = memo(function DiffView({
   // Fallback for unified diff string only
   if (!hasContent && diff) {
     return (
-      <div className="border border-border-200/50 rounded-md bg-bg-100 overflow-auto p-2 text-ui-caption font-mono whitespace-pre text-text-200">
+      <div className="border border-edge rounded-md bg-bg-100 overflow-auto p-2 text-ui-caption font-mono whitespace-pre text-text-200">
         {diff}
       </div>
     )
@@ -145,10 +145,10 @@ export const DiffView = memo(function DiffView({
   if (!hasContent) return null
 
   return (
-    <div className="border border-border-200/50 rounded-md overflow-hidden bg-bg-100 font-mono text-[length:var(--fs-code)]">
+    <div className="border border-edge rounded-md overflow-hidden bg-bg-100 font-mono text-[length:var(--fs-code)]">
       {/* Header */}
       <div
-        className="flex items-center gap-3 px-3 h-8 bg-bg-200/50 cursor-pointer hover:bg-bg-200 active:bg-bg-300 transition-colors select-none"
+        className="flex items-center gap-3 px-3 h-8 bg-bg-200/50 cursor-pointer hover:bg-hover active:bg-selected transition-colors select-none"
         onClick={() => setCollapsed(!collapsed)}
         data-haptic="light"
       >
@@ -168,7 +168,7 @@ export const DiffView = memo(function DiffView({
           {/* 放大按钮 */}
           <NativeTooltip>
             <button
-              className="p-1 text-text-400 hover:text-text-200 hover:bg-bg-300/50 rounded transition-colors"
+              className="p-1 text-text-400 hover:text-text-200 hover:bg-hover rounded transition-colors"
               onClick={e => {
                 e.stopPropagation()
                 openFullscreen()

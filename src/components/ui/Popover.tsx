@@ -25,7 +25,7 @@ export const PopoverContent = forwardRef<
       sideOffset={sideOffset}
       style={{ zIndex: LAYER_POPUP, ...style }}
       className={cn(
-        'rounded-xl border border-border-200/60 glass p-3 shadow-lg outline-none',
+        'rounded-xl border border-popover-border bg-popover p-3 shadow-floating outline-none',
         'text-ui-caption text-text-200',
         // 开合动画由 index.css 的 .overlay-surface 驱动（与 Select/DropdownMenu 统一）。
         'overlay-surface',

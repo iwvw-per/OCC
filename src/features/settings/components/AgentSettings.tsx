@@ -174,7 +174,7 @@ export function AgentSettings() {
 
         <ExpandableSection show={immersiveAdvancedOpen}>
           {/* 子项缩进 + 左侧竖线，表达从属关系 */}
-          <div className="ml-4 flex flex-col border-l border-border-200/50 pl-3">
+          <div className="ml-4 flex flex-col border-l border-edge pl-3">
             <SettingRow
               label={t('chat.inlineToolRequests')}
               description={t('chat.inlineToolRequestsDesc')}

@@ -182,7 +182,7 @@ function ArchivedSessionsBody({ serverId }: { serverId?: string }) {
 
   return (
     <div className="flex flex-col">
-      <div className="sticky top-0 z-10 -mt-1 mb-2 flex items-center gap-3 border-b border-border-100/50 pb-2">
+      <div className="sticky top-0 z-10 -mt-1 mb-2 flex items-center gap-3 border-b border-edge-muted pb-2">
         <Checkbox
           checked={allSelected ? true : someSelected ? 'indeterminate' : false}
           onCheckedChange={() => toggleAll()}
@@ -244,7 +244,7 @@ function ArchivedSessionsBody({ serverId }: { serverId?: string }) {
             <div key={groupKey} className="flex flex-col">
               <div
                 className={cn(
-                  'flex items-center gap-2.5 rounded-lg border border-border-200/50 bg-bg-100 px-3 py-2',
+                  'flex items-center gap-2.5 rounded-lg border border-edge bg-bg-100 px-3 py-2',
                   interactive.row,
                 )}
               >
@@ -306,7 +306,7 @@ function ArchivedSessionsBody({ serverId }: { serverId?: string }) {
                           'transition-colors',
                           isSelected
                             ? 'border-accent-main-100/50 bg-accent-main-100/5'
-                            : cn('border-border-200/40 bg-bg-100', interactive.row),
+                            : cn('border-edge bg-bg-100', interactive.row),
                         )}
                       >
                         <Checkbox
@@ -351,7 +351,7 @@ function ArchivedSessionsBody({ serverId }: { serverId?: string }) {
                                 className={cn(
                                   'flex h-7 items-center gap-1 rounded-md px-2 text-ui-xs',
                                   'bg-bg-200 text-text-300 transition-colors duration-150',
-                                  'hover:bg-bg-300 active:bg-bg-300',
+                                  'hover:bg-hover active:bg-selected',
                                   isBusy && 'opacity-50',
                                 )}
                               >

@@ -39,7 +39,7 @@ export function LargeTextPasteDialog({ isOpen, charCount, onClose, onAttach, onI
           <button
             type="button"
             onClick={() => onAttach(false)}
-            className="flex items-start gap-3 rounded-lg border border-border-200 p-3 text-left transition-colors hover:bg-bg-200"
+            className="flex items-start gap-3 rounded-lg border border-edge p-3 text-left transition-colors hover:bg-hover"
           >
             <span className="mt-0.5 text-text-400">
               <PaperclipIcon size={16} />
@@ -56,7 +56,7 @@ export function LargeTextPasteDialog({ isOpen, charCount, onClose, onAttach, onI
           <button
             type="button"
             onClick={() => onInline(false)}
-            className="flex items-start gap-3 rounded-lg border border-border-200 p-3 text-left transition-colors hover:bg-bg-200"
+            className="flex items-start gap-3 rounded-lg border border-edge p-3 text-left transition-colors hover:bg-hover"
           >
             <span className="mt-0.5 text-text-400">
               <ReturnIcon size={16} />

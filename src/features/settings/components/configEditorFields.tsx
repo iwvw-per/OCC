@@ -236,7 +236,7 @@ export function DuplicateIdField({
           type="button"
           disabled={!target || exists}
           onClick={copy}
-          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border-200 px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-border-300 disabled:opacity-40"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
         >
           <CopyIcon size={13} />
           {tx('Copy', '复制', lang)}
@@ -369,7 +369,7 @@ export function NamedDrillList({
           type="button"
           disabled={!targetName || nameExists}
           onClick={add}
-          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md border border-border-200 px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-border-300 disabled:opacity-40"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
         >
           <PlusIcon size={14} />
           {tx('Add', '添加', lang)}

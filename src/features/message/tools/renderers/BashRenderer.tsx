@@ -220,7 +220,7 @@ function TerminalSurface({
 
   return (
     <div
-      className={`rounded-md border border-border-200/40 bg-bg-100 overflow-hidden font-mono text-[length:var(--fs-code)] leading-[1.6] ${
+      className={`rounded-md border border-edge bg-bg-100 overflow-hidden font-mono text-[length:var(--fs-code)] leading-[1.6] ${
         fullHeight ? 'h-full flex flex-col' : ''
       }`}
     >
@@ -237,7 +237,7 @@ function TerminalSurface({
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                className="ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-500 transition-colors hover:bg-bg-200 hover:text-text-100"
+                className="ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-500 transition-colors hover:bg-hover hover:text-text-100"
                 title={fullscreenLabel}
                 aria-label={fullscreenLabel}
               >
@@ -302,7 +302,7 @@ function WorkingDirectoryPrompt({ cwd }: { cwd: string }) {
           className={`min-w-0 max-w-full truncate text-left font-mono transition-colors ${
             copied
               ? 'text-success-100'
-              : 'text-accent-main-100 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1'
+              : 'text-accent-main-100 hover:bg-hover hover:border-edge border border-transparent rounded px-1'
           }`}
           title={copied ? t('copied') : t('clickToCopyPath', { path: cwd })}
           style={{ direction: 'rtl' }}

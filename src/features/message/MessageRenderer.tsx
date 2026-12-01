@@ -741,7 +741,7 @@ const CollapsibleUserText = memo(function CollapsibleUserText({
         <button
           type="button"
           onClick={() => withScrollLock(() => setExpanded(prev => !prev))}
-          className="mt-1 text-ui-caption text-text-400 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1 transition-colors"
+          className="mt-1 text-ui-caption text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 transition-colors"
           aria-expanded={expanded}
         >
           {expanded ? t('showLess') : t('showMore')}
@@ -980,7 +980,7 @@ const UserMessageView = memo(function UserMessageView({
               type="button"
               ref={systemContextHeaderRef}
               onClick={() => withSystemContextScrollLock(() => setShowSystemContext(!showSystemContext))}
-              className="flex items-center gap-1 text-ui-caption text-text-400 transition-colors py-1 px-2 rounded hover:bg-bg-200 hover:border-border-200 border border-transparent"
+              className="flex items-center gap-1 text-ui-caption text-text-400 transition-colors py-1 px-2 rounded hover:bg-hover hover:border-edge border border-transparent"
             >
               <span>
                 {showSystemContext ? t('hideSystemContext') : t('showSystemContext', { count: syntheticParts.length })}
@@ -1070,7 +1070,7 @@ const UserAttachmentChip = memo(function UserAttachmentChip({
           target="_blank"
           rel="noreferrer"
           title={attachment.displayName}
-          className="block max-w-[240px] overflow-hidden rounded-lg border border-border-200 bg-bg-100"
+          className="block max-w-[240px] overflow-hidden rounded-lg border border-edge bg-bg-100"
         >
           <img
             src={imageSrc ?? undefined}
@@ -1089,7 +1089,7 @@ const UserAttachmentChip = memo(function UserAttachmentChip({
       <span
         data-user-attachment
         title={attachment.displayName}
-        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border-200 bg-bg-100 px-2.5 py-1 text-ui-sm text-text-300"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-edge bg-bg-100 px-2.5 py-1 text-ui-sm text-text-300"
       >
         <span className="shrink-0 text-text-400">{attachment.type === 'agent' ? 'agent' : 'file'}</span>
         <span className="truncate">{attachment.displayName}</span>

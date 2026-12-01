@@ -78,11 +78,11 @@ function PresetCard({
         ${
           isActive
             ? 'border-accent-main-100/60 bg-accent-main-100/5 ring-1 ring-accent-main-100/20'
-            : 'border-border-200/50 hover:border-border-300 hover:bg-bg-200'
+            : 'border-edge hover:border-edge-strong hover:bg-hover'
         }`}
     >
       <div
-        className="shrink-0 w-8 h-8 rounded-md border border-border-200/30 overflow-hidden relative mt-0.5"
+        className="shrink-0 w-8 h-8 rounded-md border border-edge-muted overflow-hidden relative mt-0.5"
         style={{ backgroundColor: colors.bg }}
       >
         <div className="absolute bottom-0 left-0 right-0 h-2" style={{ backgroundColor: colors.accent }} />
@@ -486,7 +486,7 @@ function SavedSnippetItem({
         ${
           isActive
             ? 'border-accent-main-100/40 bg-accent-main-100/[0.04]'
-            : 'border-border-200/50 bg-bg-100/40 hover:border-border-300/60 hover:bg-bg-200'
+            : 'border-edge bg-bg-100/40 hover:border-edge-strong hover:bg-hover'
         }`}
     >
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
@@ -739,7 +739,7 @@ export function AppearanceSettings() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-lg border border-dashed border-border-200/50 px-3 py-3 text-ui-caption text-text-400">
+              <div className="rounded-lg border border-dashed border-edge px-3 py-3 text-ui-caption text-text-400">
                 {t('appearance.noSavedOverrides')}
               </div>
             )}

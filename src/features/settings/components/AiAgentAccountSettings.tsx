@@ -233,7 +233,7 @@ export function AiAgentAccountSettings() {
                 return (
                   <li
                     key={instance.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border-100 bg-bg-100 px-3 py-2"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-edge-muted bg-bg-100 px-3 py-2"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">

@@ -169,7 +169,7 @@ export const InlineQuestion = memo(function InlineQuestion({
 
   return (
     <ApprovalCard
-      className="border-border-300/70 focus-within:border-accent-main-100/80"
+      className="border-edge-strong focus-within:border-accent-main-100/80"
       header={
         <>
           <QuestionIcon size={14} className="shrink-0 text-text-400" />
@@ -203,7 +203,7 @@ export const InlineQuestion = memo(function InlineQuestion({
             <button
               onClick={goPrev}
               disabled={safePage === 0 || isReplying}
-              className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-bg-200 transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
+              className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-hover transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
             >
               {t('common:previous')}
             </button>
@@ -230,7 +230,7 @@ export const InlineQuestion = memo(function InlineQuestion({
             onClick={() => onReject(request.id)}
             disabled={isReplying}
             data-haptic="strong"
-            className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-bg-200 transition-colors disabled:opacity-50"
+            className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-hover transition-colors disabled:opacity-50"
           >
             {t('common:skip')}
           </button>
@@ -337,15 +337,15 @@ function InlineQuestionItem({
                 title={option.description}
                 className={`inline-flex min-h-7 items-start gap-1.5 px-2.5 py-1 text-ui-caption leading-5 rounded-md transition-colors border ${
                   isSelected
-                    ? 'bg-bg-200 text-text-100 border-border-200'
-                    : 'text-text-300 hover:bg-bg-200 border-transparent'
+                    ? 'bg-bg-200 text-text-100 border-edge'
+                    : 'text-text-300 hover:bg-hover border-transparent'
                 }`}
               >
                 {isMultiple && (
                   <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
                     <span
                       className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
-                        isSelected ? 'border-text-100 bg-text-100 text-bg-000' : 'border-border-300'
+                        isSelected ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
                       }`}
                     >
                       {isSelected && <CheckIcon size={10} className="shrink-0" />}
@@ -370,14 +370,14 @@ function InlineQuestionItem({
           }}
           data-haptic="light"
           className={`flex min-h-7 items-start gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
-            isCustomEnabled ? 'bg-bg-200' : 'hover:bg-bg-200 active:bg-bg-300'
+            isCustomEnabled ? 'bg-bg-200' : 'hover:bg-hover active:bg-selected'
           }`}
         >
           {isMultiple && (
             <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
               <span
                 className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
-                  isCustomEnabled ? 'border-text-100 bg-text-100 text-bg-000' : 'border-border-300'
+                  isCustomEnabled ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
                 }`}
               >
                 {isCustomEnabled && <CheckIcon size={10} className="shrink-0" />}

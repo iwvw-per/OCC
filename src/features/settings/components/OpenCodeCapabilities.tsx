@@ -122,7 +122,7 @@ function Section({
   disabledLabel: string
 }) {
   return (
-    <section className="rounded-lg border border-border-200 p-3">
+    <section className="rounded-lg border border-edge p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-ui-caption font-medium text-text-100">{title}</h3>
@@ -288,7 +288,7 @@ export function OpenCodeCapabilities() {
               <span
                 key={key}
                 className={`rounded-md border px-2 py-0.5 text-ui-xs ${
-                  on ? 'border-success-100/40 text-success-100' : 'border-border-200 text-text-500'
+                  on ? 'border-success-100/40 text-success-100' : 'border-edge text-text-500'
                 }`}
               >
                 {key}: {String(on)}
@@ -317,7 +317,7 @@ export function OpenCodeCapabilities() {
             {jobList.map((job, index) => {
               const id = String(job.id ?? `job-${index}`)
               return (
-                <div key={id} className="flex items-center gap-2 rounded border border-border-200 px-2 py-1.5">
+                <div key={id} className="flex items-center gap-2 rounded border border-edge px-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-ui-xs text-text-200">
                     {String(job.kind ?? 'job')} · {String(job.status ?? '')} · {String(job.title ?? id)}
                   </span>
@@ -350,7 +350,7 @@ export function OpenCodeCapabilities() {
         ) : (
           <div className="flex flex-col gap-1.5">
             {artifactList.map(item => (
-              <div key={item.id} className="flex items-center gap-2 rounded border border-border-200 px-2 py-1.5">
+              <div key={item.id} className="flex items-center gap-2 rounded border border-edge px-2 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-ui-xs text-text-200">
                   {item.title} · {item.entry}
                 </span>
@@ -403,7 +403,7 @@ export function OpenCodeCapabilities() {
               type="button"
               onClick={() => setSearchProvider(searchProvider === p.id ? '' : p.id)}
               className={`rounded-md border px-2 py-0.5 text-ui-xs ${
-                searchProvider === p.id ? 'border-accent-main-100 text-text-100' : 'border-border-200 text-text-400'
+                searchProvider === p.id ? 'border-accent-main-100 text-text-100' : 'border-edge text-text-400'
               }`}
             >
               {p.name}
@@ -434,7 +434,7 @@ export function OpenCodeCapabilities() {
         ) : (
           <div className="flex flex-col gap-1.5">
             {(savedPermissions.data ?? []).map(item => (
-              <div key={item.id} className="flex items-center gap-2 rounded border border-border-200 px-2 py-1.5">
+              <div key={item.id} className="flex items-center gap-2 rounded border border-edge px-2 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-ui-xs text-text-200">
                   {item.action}: {item.resource}
                 </span>
@@ -467,7 +467,7 @@ export function OpenCodeCapabilities() {
           <>
             <div className="flex flex-col gap-1.5">
               {pluginTargets.map(target => (
-                <div key={target} className="rounded border border-border-200 px-2 py-1.5 text-ui-xs text-text-200">
+                <div key={target} className="rounded border border-edge px-2 py-1.5 text-ui-xs text-text-200">
                   {target}
                 </div>
               ))}
@@ -550,7 +550,7 @@ export function OpenCodeCapabilities() {
         ) : (
           <div className="flex flex-col gap-1.5">
             {(references.data ?? []).map(ref => (
-              <div key={`${ref.name}:${ref.path}`} className="rounded border border-border-200 px-2 py-1.5">
+              <div key={`${ref.name}:${ref.path}`} className="rounded border border-edge px-2 py-1.5">
                 <div className="text-ui-xs text-text-200">{ref.name}</div>
                 <div className="truncate text-ui-xs text-text-500">{ref.path}</div>
               </div>
@@ -572,7 +572,7 @@ export function OpenCodeCapabilities() {
         <JsonBlock value={migration.data} />
       </Section>
 
-      <section className="rounded-lg border border-border-200 p-3">
+      <section className="rounded-lg border border-edge p-3">
         <h3 className="text-ui-caption font-medium text-text-100">{L('会话导入 / 导出', 'Session import / export')}</h3>
         <p className="mt-0.5 text-ui-xs text-text-500">
           {L('导出当前会话的完整 JSON,或从 JSON 导入。', 'Export the current session as JSON, or import one.')}
@@ -581,7 +581,7 @@ export function OpenCodeCapabilities() {
           <Button variant="ghost" size="sm" disabled={!sessionId} onClick={() => void handleExport()}>
             {L('导出当前会话', 'Export current session')}
           </Button>
-          <label className="cursor-pointer rounded-md border border-border-200 px-2 py-1 text-ui-xs text-text-300">
+          <label className="cursor-pointer rounded-md border border-edge px-2 py-1 text-ui-xs text-text-300">
             {L('导入 JSON', 'Import JSON')}
             <input
               type="file"
@@ -598,7 +598,7 @@ export function OpenCodeCapabilities() {
         {importError ? <p className="mt-2 text-ui-xs text-danger-100">{importError}</p> : null}
       </section>
 
-      <section className="rounded-lg border border-border-200 p-3">
+      <section className="rounded-lg border border-edge p-3">
         <h3 className="text-ui-caption font-medium text-text-100">{L('会话指令条目', 'Instruction entries')}</h3>
         <p className="mt-0.5 text-ui-xs text-text-500">
           {L('当前会话的 instructions entries。', 'Instruction entries for the current session.')}
@@ -611,7 +611,7 @@ export function OpenCodeCapabilities() {
               <p className="text-ui-xs text-text-500">{L('没有条目', 'No entries')}</p>
             ) : (
               (instructions.data ?? []).map(entry => (
-                <div key={entry.key} className="flex items-start gap-2 rounded border border-border-200 px-2 py-1.5">
+                <div key={entry.key} className="flex items-start gap-2 rounded border border-edge px-2 py-1.5">
                   <div className="min-w-0 flex-1">
                     <div className="text-ui-xs text-text-200">{entry.key}</div>
                     <div className="truncate text-ui-xs text-text-500">{JSON.stringify(entry.value)}</div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDownIcon, CheckIcon, CloseIcon, FolderIcon, GlobeIcon, PlusIcon, SearchIcon } from '../../../components/Icons'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui'
@@ -20,9 +20,6 @@ interface WelcomeHeroProps {
 // 退场动画 300ms，延迟卸载多留 60ms 余量，避免淡出未完成就被移除。
 const EXIT_DURATION_MS = 360
 
-// 问候语翻牌切换间隔与单次翻牌时长（含新句延迟入场）。
-const GREETING_ROTATE_MS = 5000
-const GREETING_ROLL_MS = 480
 
 /**
  * 欢迎问候语：绝对定位在输入框上方，随输入框容器一起移动。
@@ -40,32 +37,7 @@ export function WelcomeHero({ active, disableTransition = false }: WelcomeHeroPr
     // t 的标识随语言切换而变化，足以驱动问候语池重建
   }, [t, slot])
 
-  const [activeIndex, setActiveIndex] = useState(0)
-  const [pendingIndex, setPendingIndex] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (pool.length <= 1) return
-    const timer = window.setInterval(() => {
-      setPendingIndex(prev => (prev === null ? (activeIndex + 1) % pool.length : prev))
-    }, GREETING_ROTATE_MS)
-    return () => window.clearInterval(timer)
-  }, [pool, activeIndex])
-
-  useEffect(() => {
-    if (pendingIndex === null) return
-    const timer = window.setTimeout(() => {
-      setActiveIndex(pendingIndex)
-      setPendingIndex(null)
-    }, GREETING_ROLL_MS)
-    return () => window.clearTimeout(timer)
-  }, [pendingIndex])
-
   if (!shouldRender) return null
-
-  const safeActive = pool.length > 0 ? activeIndex % pool.length : 0
-  const greetingClass =
-    'px-4 text-center text-ui-settings-title font-semibold leading-snug text-balance bg-gradient-to-r from-text-100 to-accent-main-100 bg-clip-text text-transparent sm:text-ui-settings-title-lg'
-  const glow = { filter: 'drop-shadow(0 0 22px hsl(var(--accent-main-100) / 0.18))' }
 
   return (
     <div
@@ -79,19 +51,9 @@ export function WelcomeHero({ active, disableTransition = false }: WelcomeHeroPr
       }}
       aria-hidden={!active}
     >
-      <div className="greeting-flip-stage relative">
-        <h1
-          className={`${greetingClass} greeting-flip-card ${pendingIndex !== null ? 'greeting-flip-out' : ''}`}
-          style={glow}
-        >
-          {pool[safeActive]}
-        </h1>
-        {pendingIndex !== null && pool[pendingIndex] !== undefined && (
-          <h1 className={`${greetingClass} greeting-flip-card absolute inset-x-0 top-0 greeting-flip-in`} style={glow}>
-            {pool[pendingIndex]}
-          </h1>
-        )}
-      </div>
+      <h1 className="px-4 text-center text-ui-xl font-medium leading-snug text-balance text-text-100 sm:text-ui-settings-title">
+        {pool[0]}
+      </h1>
     </div>
   )
 }
@@ -159,7 +121,7 @@ export function WelcomeProjectPill({
           aria-label={`${t('emptyState.switchProject')}: ${displayName}`}
           className={cn(
             // 标签式：骑在输入框顶边，底边与之相接（直角）。
-            'pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-t-lg border border-b-0 border-border-200/60 bg-bg-100 px-3 py-1 text-ui-sm text-text-300 transition-opacity duration-200 hover:text-text-100',
+            'pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-t-lg border border-b-0 border-input-border bg-input px-3 py-1 text-ui-sm text-text-300 transition-opacity duration-200 hover:text-text-100',
             interactive.focusRingCompact,
             !active && 'opacity-0 pointer-events-none',
           )}
@@ -186,7 +148,7 @@ export function WelcomeProjectPill({
           if (preferTouchUi) event.preventDefault()
         }}
       >
-        <div className="flex items-center gap-2 border-b border-border-200 px-2.5 py-1.5">
+        <div className="flex items-center gap-2 border-b border-edge px-2.5 py-1.5">
           <SearchIcon className="size-3.5 shrink-0 text-text-400" />
           <input
             /**
@@ -245,7 +207,7 @@ export function WelcomeProjectPill({
           )}
         </div>
 
-        <div className="border-t border-border-200 p-1">
+        <div className="border-t border-edge p-1">
           <button
             type="button"
             onClick={() => {

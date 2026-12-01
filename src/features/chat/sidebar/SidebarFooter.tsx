@@ -171,7 +171,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
         <div
           ref={menuRef}
           className={`
-        fixed z-[9999] rounded-lg border border-border-200/60 glass-alt shadow-lg overflow-hidden
+        fixed z-[9999] rounded-lg border border-edge glass-alt shadow-lg overflow-hidden
         transition-all duration-150 ease-out
         ${isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}
       `}
@@ -196,7 +196,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                     closeMenu()
                     setContextDialogOpen(true)
                   }}
-                  className="shrink-0 text-ui-caption leading-none text-text-400 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1 transition-colors"
+                  className="shrink-0 text-ui-caption leading-none text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 transition-colors"
                 >
                   {t('sidebar.viewDetails')}
                 </button>
@@ -248,7 +248,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                 closeMenu()
               }}
               disabled={chatContentWidth === null}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-bg-200 transition-colors text-left disabled:opacity-40 disabled:pointer-events-none"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors text-left disabled:opacity-40 disabled:pointer-events-none"
             >
               <MinimizeIcon size={14} />
               <span>{t('sidebar.resetWidth')}</span>
@@ -259,7 +259,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                 closeMenu()
                 setArchivedDialogOpen(true)
               }}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-bg-200 transition-colors text-left"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors text-left"
             >
               <ArchiveIcon size={14} />
               <span>{t('sidebar.archivedChats')}</span>
@@ -270,7 +270,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                 closeMenu()
                 onOpenSettings?.()
               }}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-bg-200 transition-colors text-left"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors text-left"
             >
               <CogIcon size={14} />
               <span>{t('sidebar.settings')}</span>
@@ -282,7 +282,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
     : null
 
   return (
-    <div className="shrink-0 pb-[var(--safe-area-inset-bottom)] border-t border-border-200/40">
+    <div className="shrink-0 pb-[var(--safe-area-inset-bottom)] border-t border-edge">
       <div ref={containerRef} className="flex flex-col gap-0.5 mx-2 py-2">
         {/* 状态/设置触发按钮 */}
         <NativeTooltip>
@@ -291,7 +291,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             onClick={toggleMenu}
             className={`
             h-8 flex items-center rounded-lg transition-all duration-300 group overflow-hidden
-            ${isOpen ? interactive.toggleActiveNeutral : 'text-text-300 hover:bg-bg-200 border border-transparent'}
+            ${isOpen ? interactive.toggleActiveNeutral : 'text-text-300 hover:bg-hover border border-transparent'}
           `}
             style={{
               width: showLabels ? '100%' : 32,

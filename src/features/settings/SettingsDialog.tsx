@@ -374,8 +374,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
                   className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-ui-base font-medium transition-colors whitespace-nowrap shrink-0 border
                     ${
                       vt.id === tab
-                        ? 'bg-bg-200 text-text-100 border-border-200'
-                        : 'text-text-300 hover:bg-bg-200 border-transparent'
+                        ? 'bg-bg-200 text-text-100 border-edge'
+                        : 'text-text-300 hover:bg-hover border-transparent'
                     }`}
                 >
                   {vt.icon}
@@ -415,7 +415,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
         {/* Left Nav — 独立的侧栏表面，与右侧内容用分隔线区分 */}
         <nav
           aria-label={t('title')}
-          className="w-[204px] xl:w-[228px] shrink-0 p-3 flex flex-col min-h-0 bg-bg-100/70 border-r border-border-200/60"
+          className="w-[204px] xl:w-[228px] shrink-0 p-3 flex flex-col min-h-0 bg-bg-100/70 border-r border-edge"
         >
           <div className="mb-3 shrink-0 flex items-center gap-2">
             <div className="min-w-0 flex-1">{search}</div>
@@ -423,7 +423,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
               <button
                 type="button"
                 onClick={onClose}
-                className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400/60 hover:text-text-200 hover:bg-bg-200 transition-colors"
+                className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400/60 hover:text-text-200 hover:bg-hover transition-colors"
                 aria-label={t('closeSettings')}
                 title={t('closeSettings')}
               >
@@ -458,8 +458,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
                         tabIndex={active ? 0 : -1}
                         className={`w-full min-h-8 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-ui-base font-medium transition-colors border ${
                           active
-                            ? 'bg-bg-200 text-text-100 border-border-200'
-                            : 'text-text-300 hover:bg-bg-200 border-transparent'
+                            ? 'bg-bg-200 text-text-100 border-edge'
+                            : 'text-text-300 hover:bg-hover border-transparent'
                         }`}
                       >
                         <span className={active ? 'text-accent-main-100' : 'text-text-400'}>{vt.icon}</span>

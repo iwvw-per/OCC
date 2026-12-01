@@ -386,7 +386,7 @@ const SubSessionView = memo(function SubSessionView({ sessionId, serverId }: Sub
   }
 
   return (
-    <div className="rounded-md bg-bg-100/50 border border-border-200/30 overflow-hidden">
+    <div className="rounded-md bg-bg-100/50 border border-edge-muted overflow-hidden">
       {/* Messages */}
       <div
         ref={scrollRef}
@@ -481,7 +481,7 @@ const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolPart }) {
 
 function MessageSkeleton() {
   return (
-    <div className="rounded-md bg-bg-100/50 border border-border-200/30 p-3 space-y-2">
+    <div className="rounded-md bg-bg-100/50 border border-edge-muted p-3 space-y-2">
       <div className="h-3 bg-bg-300/50 rounded animate-pulse w-3/4" />
       <div className="h-3 bg-bg-300/50 rounded animate-pulse w-1/2" />
       <div className="h-3 bg-bg-300/50 rounded animate-pulse w-2/3" />

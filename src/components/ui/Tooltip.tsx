@@ -1,5 +1,6 @@
 import {
   cloneElement,
+  isValidElement,
   forwardRef,
   createContext,
   useContext,
@@ -54,7 +55,7 @@ function TooltipRootScoped({ delayDuration, children }: { delayDuration?: number
   if (provided) return <>{children}</>
   return (
     <TooltipProviderPresence.Provider value={true}>
-      <TooltipPrimitive.Provider delayDuration={delayDuration}>{children}</TooltipPrimitive.Provider>
+      <TooltipPrimitive.Provider delayDuration={delayDuration} disableHoverableContent>{children}</TooltipPrimitive.Provider>
     </TooltipProviderPresence.Provider>
   )
 }
@@ -72,8 +73,8 @@ export const TooltipContent = forwardRef<
       sideOffset={sideOffset}
       style={{ zIndex: LAYER_TOOLTIP, ...style }}
       className={cn(
-        'max-w-[min(320px,80vw)] rounded-lg border border-border-200/60 bg-tooltip px-2 py-1',
-        'text-ui-sm leading-relaxed text-tooltip-foreground shadow-lg',
+        'max-w-[min(320px,80vw)] rounded-lg border border-popover-border bg-tooltip px-2 py-1',
+        'text-ui-sm leading-relaxed text-tooltip-foreground shadow-floating',
         // 开合动画由 index.css 的 .overlay-tooltip 驱动(位移淡入,不缩放)。
         'overlay-tooltip',
         className,
@@ -219,7 +220,21 @@ export function HintTooltip({
   )
 }
 
-type TooltipChildProps = { title?: string }
+type TooltipChildProps = { title?: string; children?: ReactNode }
+
+/**
+ * 递归收集节点内的可见文本,用来判断「这个元素是不是已经有文字」。
+ * 图标组件(如 lucide)的 children 里没有字符串,会被判为「无文字」。
+ */
+export function collectVisibleText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(collectVisibleText).join('')
+  if (isValidElement(node)) {
+    const props = node.props as { children?: ReactNode }
+    return collectVisibleText(props.children)
+  }
+  return ''
+}
 
 export interface NativeTooltipProps {
   /** 单个可转发 ref 的元素(button / span 等),沿用其原生 title 作为提示标题。 */
@@ -243,6 +258,16 @@ export function NativeTooltip({ children, description, shortcut, side, align, de
   const touchDisabled = useTooltipsDisabledOnTouch()
   const title = children.props.title
   if (!title) return children
+
+  // 只有「本来就没有文字(纯图标)」或「title 确实补充了更多信息」才弹提示。
+  // 带文字的元素再弹一个重复文案的 tooltip 属于噪音,直接去掉原生 title。
+  const titleText = typeof title === 'string' ? title.trim() : ''
+  const visibleText = collectVisibleText(children.props.children).trim()
+  const isIconOnly = visibleText.length === 0
+  // 只有 title 与可见文字重复(相等,或可见文字本身就包含 title)时才算噪音;
+  // 「显示相对路径、hover 看绝对路径」这类补充信息仍然保留。
+  const redundantTitle = titleText.length > 0 && (titleText === visibleText || visibleText.includes(titleText))
+  if (!isIconOnly && !description && !shortcut && redundantTitle) return cloneElement(children, { title: undefined })
   // 触摸端不建 Tooltip,但要保留「去掉原生 title」这一步:否则气泡没了,
   // 长按却弹出浏览器原生 title 提示,与自绘提示的意图不一致。
   if (touchDisabled) return cloneElement(children, { title: undefined })

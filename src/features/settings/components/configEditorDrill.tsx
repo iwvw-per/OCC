@@ -64,7 +64,7 @@ export function Drill({
               <button
                 type="button"
                 onClick={() => api.back(liveStack.length - 1)}
-                className="inline-flex h-7 shrink-0 items-center gap-0.5 text-ui-caption leading-none text-text-300 transition-colors hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1"
+                className="inline-flex h-7 shrink-0 items-center gap-0.5 text-ui-caption leading-none text-text-300 transition-colors hover:bg-hover hover:border-edge border border-transparent rounded px-1"
               >
                 <ChevronLeftIcon size={14} className="shrink-0" />
                 <span className="leading-none">{tx('Back', '返回', lang)}</span>
@@ -92,7 +92,7 @@ export function Drill({
                           className={`inline-flex h-7 min-w-0 max-w-[180px] items-center truncate text-ui-caption leading-none transition-colors ${
                             isLast
                               ? 'cursor-default text-text-100'
-                              : 'text-text-300 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1'
+                              : 'text-text-300 hover:bg-hover hover:border-edge border border-transparent rounded px-1'
                           }`}
                         >
                           {frame.title}
@@ -138,7 +138,7 @@ export function DrillRow({
       onClick={onClick}
       onFocus={onFocus}
       onBlur={onBlur}
-      className="group grid w-full grid-cols-1 gap-1 rounded-lg px-2.5 py-3 text-left transition-colors hover:bg-bg-200 active:bg-bg-300 sm:grid-cols-[minmax(0,1fr)_auto_14px] sm:items-center sm:gap-4"
+      className="group grid w-full grid-cols-1 gap-1 rounded-lg px-2.5 py-3 text-left transition-colors hover:bg-hover active:bg-selected sm:grid-cols-[minmax(0,1fr)_auto_14px] sm:items-center sm:gap-4"
     >
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -23,8 +23,6 @@ import { ChatArea, Header, PermissionDialog, QuestionDialog, type ChatAreaHandle
 import { type ModelSelectorHandle } from './ModelSelector'
 import { OutlineIndex } from '../../components/OutlineIndex'
 import { LoadingState } from '../../components/ui/LoadingState'
-import { Spinner } from '../../components/ui/Spinner'
-import { CheckIcon } from '../../components/Icons'
 import { useResumeRefresh, RESUME_UPDATED_HINT_MS } from '../../hooks/useResumeRefresh'
 import { useSessionStatus } from '../../store/activeSessionStore'
 import { PaneHeader } from './PaneHeader'
@@ -1304,36 +1302,6 @@ export const ChatPane = memo(function ChatPane({
 
   const chatContent = (
     <div ref={setChatContentRef} className="flex-1 relative overflow-hidden flex flex-col min-h-0">
-      {/* 回前台补拉的反馈：正在更新 / 已更新。放在消息区顶部浮层，不挤占布局 */}
-      {(resume.refreshing || resume.updated) && (
-        <div
-          className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
-          /**
-           * 从安全区下方起算，而不是 `top-2`。
-           *
-           * 移动端顶栏 + 状态栏会占掉上沿，`top-2` 会让提示压在状态栏/顶栏上
-           * （实测用户反馈「太靠上」）。这里叠加 safe-area-inset-top 与一段
-           * 固定间距，桌面端 safe-area 为 0，相当于 top-3。
-           */
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border-200/60 bg-bg-100/95 px-3 py-1 text-ui-xs text-text-300 shadow-sm backdrop-blur">
-            {resume.refreshing ? (
-              <>
-                <Spinner size="xs" tone="current" variant="ring" />
-                <span>{t('chat:resumeRefreshing')}</span>
-              </>
-            ) : (
-              <>
-                <CheckIcon size={11} className="text-success-100" />
-                <span>{t('chat:resumeUpdated')}</span>
-              </>
-            )}
-          </div>
-        </div>
-      )}
       <div key={activeServerId} className={`absolute inset-0 ${hostSlide}`}>
         <InlineToolRequestContext.Provider value={inlineToolRequestCtx}>
           <ErrorBoundary scope="chat" onOpenSettings={onOpenSettings} resetKeys={[routeSessionId]}>
@@ -1466,6 +1434,8 @@ export const ChatPane = memo(function ChatPane({
                 }
               : undefined,
           heavyContent: heavyWarning,
+          // 回前台补拉的实时状态:替代原先消息区顶部的浮层提示,改由输入框展示
+          resumeStatus: resume.refreshing ? 'refreshing' : resume.updated ? 'updated' : 'idle',
         }}
       />
 
@@ -1513,9 +1483,9 @@ export const ChatPane = memo(function ChatPane({
         className={
           showCompactShell
             ? `relative h-full flex flex-col overflow-hidden transition-colors duration-200 ${
-                isFocused ? 'bg-bg-000' : 'bg-bg-000'
+                isFocused ? 'bg-background' : 'bg-background/95'
               }`
-            : 'relative h-full flex flex-col overflow-hidden bg-bg-000'
+            : 'relative h-full flex flex-col overflow-hidden bg-background'
         }
         onClick={handlePaneFocus}
         // 分屏 pane 的 PaneHeader 是常规流内元素，已经占据真实行高。

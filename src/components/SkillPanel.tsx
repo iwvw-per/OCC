@@ -74,7 +74,7 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
           onClick={loadSkills}
           disabled={loading}
           aria-label={t('common:refresh')}
-          className="inline-flex h-6 w-6 items-center justify-center hover:bg-bg-200 rounded-md text-text-300 hover:text-text-100 transition-colors disabled:opacity-50"
+          className="inline-flex h-6 w-6 items-center justify-center hover:bg-hover rounded-md text-text-300 hover:text-text-100 transition-colors disabled:opacity-50"
           title={t('common:refresh')}
         >
           <RetryIcon size={12} className={loading ? 'animate-spin' : ''} />
@@ -93,7 +93,7 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
             placeholder={t('skillPanel.filterPlaceholder')}
             aria-label={t('skillPanel.filterPlaceholder')}
             autoComplete="off"
-            className="w-full bg-bg-200/40 hover:bg-bg-200/60 focus:bg-bg-000 border border-transparent focus:border-border-200 rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400/70 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset transition-all"
+            className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 border border-transparent focus:border-edge rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400/70 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset transition-all"
           />
           <SearchIcon size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 group-focus-within:text-accent-main-100 transition-colors" />
         </div>
@@ -114,7 +114,7 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
             <button
               type="button"
               onClick={loadSkills}
-              className="px-3 py-1.5 text-ui-caption bg-bg-200/50 hover:bg-bg-200 text-text-200 rounded-md transition-colors"
+              className="px-3 py-1.5 text-ui-caption bg-bg-200/50 hover:bg-hover text-text-200 rounded-md transition-colors"
             >
               {t('common:retry')}
             </button>
@@ -148,7 +148,7 @@ const SkillItem = memo(function SkillItem({ skill }: { skill: Skill }) {
       <button
         type="button"
         aria-expanded={expanded}
-        className="flex w-full items-start gap-2 rounded-md px-2 py-2 hover:bg-bg-200 transition-colors bg-transparent border-none text-left"
+        className="flex w-full items-start gap-2 rounded-md px-2 py-2 hover:bg-hover transition-colors bg-transparent border-none text-left"
         onClick={() => setExpanded(!expanded)}
       >
         <span className="text-text-400 shrink-0 mt-0.5">
@@ -162,7 +162,7 @@ const SkillItem = memo(function SkillItem({ skill }: { skill: Skill }) {
       </button>
 
       {expanded && (
-        <div className="mx-2 mb-2 ml-7 rounded-md border border-border-200/40 bg-bg-100/50 px-3 py-2">
+        <div className="mx-2 mb-2 ml-7 rounded-md border border-edge bg-bg-100/50 px-3 py-2">
           <div className="text-ui-caption text-text-500 mb-2 font-mono break-all">{skill.location}</div>
           <div className="bg-bg-200/50 rounded-md p-2 overflow-x-auto">
             <pre className="text-ui-caption text-text-200 font-mono whitespace-pre-wrap break-words">{skill.content}</pre>

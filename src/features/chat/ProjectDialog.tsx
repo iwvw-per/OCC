@@ -505,7 +505,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
     >
       {/* Header */}
       <div className="p-4 pb-2 shrink-0">
-        <div className="relative bg-bg-000/40 rounded-lg border border-border-200/60 focus-within:border-accent-main-100/50 transition-colors flex items-center px-3 py-2.5">
+        <div className="relative bg-bg-000/40 rounded-lg border border-edge focus-within:border-accent-main-100/50 transition-colors flex items-center px-3 py-2.5">
           <FolderIcon className="text-text-400 w-4 h-4 shrink-0 mr-2.5" />
           <input
             ref={inputRef}
@@ -541,7 +541,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
         {/* 输入框不是绝对路径：说明后端不会接受，提示改成绝对路径 */}
         {!error && relativeInput ? (
           <div
-            className="rounded-md border border-border-200/60 bg-bg-000/40 px-3 py-2 text-ui-sm text-text-400"
+            className="rounded-md border border-edge bg-bg-000/40 px-3 py-2 text-ui-sm text-text-400"
             data-testid="relative-path-hint"
           >
             {t('projectDialog.invalidPath')}
@@ -615,7 +615,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
 
       {/* Git clone 面板：仅在点击「克隆 Git 仓库」后展开 */}
       {cloneOpen && (
-        <div className="shrink-0 border-t border-border-200/40 p-3 space-y-2">
+        <div className="shrink-0 border-t border-edge p-3 space-y-2">
           <div className="flex items-center gap-2">
             <GitBranchIcon className="w-3.5 h-3.5 shrink-0 text-text-400" />
             <span className="text-ui-caption font-medium text-text-200">{t('projectDialog.cloneGitTitle')}</span>
@@ -637,7 +637,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             }}
             placeholder={t('projectDialog.cloneUrlPlaceholder')}
             disabled={cloneRunning}
-            className="w-full rounded-md border border-border-200/60 bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-accent-main-100/50 disabled:opacity-60"
+            className="w-full rounded-md border border-edge bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-accent-main-100/50 disabled:opacity-60"
             autoComplete="off"
             spellCheck={false}
           />
@@ -666,7 +666,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             }}
             placeholder={t('projectDialog.cloneDirNamePlaceholder')}
             disabled={cloneRunning}
-            className="w-full rounded-md border border-border-200/60 bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-accent-main-100/50 disabled:opacity-60"
+            className="w-full rounded-md border border-edge bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-accent-main-100/50 disabled:opacity-60"
             autoComplete="off"
             spellCheck={false}
           />
@@ -678,7 +678,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
           )}
 
           {cloneOutput && (
-            <pre className="max-h-28 overflow-auto rounded-md border border-border-200/40 bg-bg-000/60 p-2 font-mono text-ui-xs leading-4 text-text-300 whitespace-pre-wrap break-all">
+            <pre className="max-h-28 overflow-auto rounded-md border border-edge bg-bg-000/60 p-2 font-mono text-ui-xs leading-4 text-text-300 whitespace-pre-wrap break-all">
               {cloneOutput}
             </pre>
           )}
@@ -689,7 +689,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
               onClick={closeClone}
               disabled={cloneRunning}
               className={cn(
-                'rounded-md px-3 py-1.5 text-ui-caption text-text-300 transition-colors hover:bg-bg-200 disabled:opacity-50',
+                'rounded-md px-3 py-1.5 text-ui-caption text-text-300 transition-colors hover:bg-hover disabled:opacity-50',
                 interactive.subtle,
               )}
             >
@@ -731,7 +731,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
               title={t('projectDialog.pickInFileManager')}
               aria-label={t('projectDialog.pickInFileManager')}
               className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-border-200/60 hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
+                'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-edge hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
                 interactive.subtle,
               )}
             >
@@ -748,7 +748,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             title={t('projectDialog.cloneGit')}
             aria-label={t('projectDialog.cloneGit')}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-border-200/60 hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
+              'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-edge hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
               interactive.subtle,
             )}
           >
@@ -763,7 +763,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             title={t('projectDialog.addCurrent')}
             aria-label={t('projectDialog.addCurrent')}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-border-200/60 hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
+              'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-edge hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
               interactive.accent,
             )}
           >
@@ -802,7 +802,7 @@ function ListItem({ id, icon, label, isSelected, onClick, onMouseEnter, onPointe
       data-haptic="light"
       className={`
         flex items-center justify-between px-3 py-2 rounded-md cursor-pointer transition-all duration-150
-        ${isSelected ? 'bg-bg-200/60 text-text-100' : 'text-text-300 hover:bg-bg-200 active:bg-bg-300'}
+        ${isSelected ? 'bg-bg-200/60 text-text-100' : 'text-text-300 hover:bg-hover active:bg-selected'}
       `}
     >
       <div className="flex items-center gap-2.5 min-w-0">

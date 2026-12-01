@@ -208,7 +208,7 @@ async function bootstrap() {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <Suspense fallback={null}>
-        <TooltipProvider delayDuration={300}>
+        <TooltipProvider delayDuration={300} skipDelayDuration={0} disableHoverableContent>
           <DirectoryProvider>
             <SessionProvider>
               <FullscreenProvider>

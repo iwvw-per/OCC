@@ -102,7 +102,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <button
             type="button"
             onClick={this.handleRetry}
-            className="mt-2 rounded-md border border-border-200 px-2 py-1 text-ui-sm font-medium text-text-200 hover:bg-bg-200"
+            className="mt-2 rounded-md border border-edge px-2 py-1 text-ui-sm font-medium text-text-200 hover:bg-hover"
           >
             {i18n.t('common:errorBoundary.tryAgain')}
           </button>
@@ -131,14 +131,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleRetry}
-              className="rounded-lg border border-border-200 px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-bg-200"
+              className="rounded-lg border border-edge px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-hover"
             >
               {i18n.t('common:errorBoundary.tryAgain')}
             </button>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-lg border border-border-200 px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-bg-200"
+              className="rounded-lg border border-edge px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-hover"
             >
               {i18n.t('common:errorBoundary.reload')}
             </button>

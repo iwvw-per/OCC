@@ -48,7 +48,7 @@ export const interactive = {
    *
    * 选中态见 `rowSelected`：两者同底色，靠文字色区分层级。
    */
-  row: ['cursor-pointer select-none', 'transition-colors duration-150', 'hover:bg-bg-200', 'active:bg-bg-300'].join(
+  row: ['cursor-pointer select-none', 'transition-colors duration-150', 'hover:bg-hover', 'active:bg-selected'].join(
     ' ',
   ),
 
@@ -60,13 +60,13 @@ export const interactive = {
    * 「悬停」。这样做的原因：若选中改用 accent 浅底，会与 hover 形成两种色相，
    * 在侧边栏这类大色块区域显得杂乱；同底色 + 文字色既清晰又不需要边框。
    */
-  rowSelected: 'bg-bg-200 text-text-100',
+  rowSelected: 'bg-selected text-text-100',
 
   /**
    * 面板行 / 工具栏按钮：与 row 同强度。保留独立档位是因为语义不同
    * （密集排布的工具控件 vs 列表项），便于将来单独调整而不波及列表。
    */
-  subtle: ['cursor-pointer select-none', 'transition-colors duration-150', 'hover:bg-bg-200', 'active:bg-bg-300'].join(
+  subtle: ['cursor-pointer select-none', 'transition-colors duration-150', 'hover:bg-hover', 'active:bg-selected'].join(
     ' ',
   ),
 
@@ -82,8 +82,8 @@ export const interactive = {
     'px-1.5 -mx-1.5',
     'cursor-pointer select-none',
     'transition-colors duration-150',
-    'hover:bg-bg-200',
-    'active:bg-bg-300',
+    'hover:bg-hover',
+    'active:bg-selected',
   ].join(' '),
 
   /**
@@ -126,8 +126,8 @@ export const interactive = {
   card: [
     'cursor-pointer',
     'transition-[background-color,border-color] duration-150',
-    'hover:bg-bg-200',
-    'active:bg-bg-300',
+    'hover:bg-hover',
+    'active:bg-selected',
   ].join(' '),
 
   /**
@@ -150,20 +150,20 @@ export const interactive = {
   /**
    * 禁用态统一写法。放在交互态之后，用 `disabled:` 保证优先级不依赖顺序。
    */
-  disabled: 'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none',
+  disabled: 'disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none',
 
   /**
    * 工具栏切换按钮的「开」态：底色 + 主色文字，再叠加一圈淡边框，
    * 让已激活的开关按钮一眼可辨。需与关闭态基类 `border border-transparent`
    * 组合使用，保证两种状态边框宽度一致、内容不位移。
    */
-  toggleActive: 'bg-bg-200 text-accent-main-100 border border-border-200',
+  toggleActive: 'bg-hover text-accent-main-100 border border-border-200',
 
   /**
    * 中性激活态（菜单打开 / 开关开启）：与 `toggleActive` 同边框约定，
    * 但文字保持中性主色而非强调色，用于菜单触发器等不需要强调色的场景。
    */
-  toggleActiveNeutral: 'bg-bg-200 text-text-100 border border-border-200',
+  toggleActiveNeutral: 'bg-hover text-text-100 border border-border-200',
 } as const
 
 /**

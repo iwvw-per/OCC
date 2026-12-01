@@ -105,7 +105,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="shrink-0 max-w-full flex items-center gap-1.5 tabular-nums border border-transparent px-1.5 py-0.5 rounded-md hover:bg-bg-200 hover:border-border-200 transition-colors data-[state=open]:text-text-100 overflow-hidden"
+          className="shrink-0 max-w-full flex items-center gap-1.5 tabular-nums border border-transparent px-1.5 py-0.5 rounded-md hover:bg-hover hover:border-edge transition-colors data-[state=open]:text-text-100 overflow-hidden"
         >
           <StatsIcon size={11} className="shrink-0 text-text-400" />
           {hasBottomItems ? (
@@ -124,7 +124,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" side="top" sideOffset={8} className="w-72 p-0">
-        <div className="flex items-center gap-2 border-b border-border-200/50 px-4 py-2.5 text-ui-caption font-medium text-text-200">
+        <div className="flex items-center gap-2 border-b border-edge px-4 py-2.5 text-ui-caption font-medium text-text-200">
           <StatsIcon size={13} className="shrink-0 text-text-400" />
           <span>{t('sessionStats.title')}</span>
         </div>
@@ -138,7 +138,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
           ))}
         </dl>
 
-        <div className="flex items-center justify-between gap-3 border-t border-border-200/50 px-4 py-2.5 text-ui-xs text-text-500">
+        <div className="flex items-center justify-between gap-3 border-t border-edge px-4 py-2.5 text-ui-xs text-text-500">
           <span className="flex items-center gap-1.5">
             <GaugeIcon size={11} className="shrink-0" />
             <span className="tabular-nums">{t('sessionStats.counts', { turns: stats.turns, steps: stats.steps })}</span>

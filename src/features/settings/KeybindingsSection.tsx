@@ -52,7 +52,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
     <kbd
       className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5
                     text-ui-sm font-mono font-medium leading-none
-                    bg-bg-100 text-text-300 border border-border-200 rounded
+                    bg-bg-100 text-text-300 border border-edge rounded
                     shadow-[0_1px_0_0_var(--border-200)]"
     >
       {children}
@@ -316,7 +316,7 @@ export function KeybindingsSection() {
           autoCorrect="off"
           autoComplete="off"
           autoCapitalize="off"
-          className="w-full h-9 bg-bg-200/70 hover:bg-bg-200 border border-border-200/50 rounded-lg pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none transition-colors"
+          className="w-full h-9 bg-bg-200/70 hover:bg-hover border border-edge rounded-lg pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none transition-colors"
         />
       </div>
 

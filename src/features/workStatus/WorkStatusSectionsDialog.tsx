@@ -123,7 +123,7 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
       </ul>
 
       {!allVisible ? (
-        <div className="mt-3 flex items-center justify-between border-t border-border-200/50 pt-3">
+        <div className="mt-3 flex items-center justify-between border-t border-edge pt-3">
           {noneVisible ? (
             <span className="text-ui-sm text-danger-100">
               {t('chat:workStatus.sections.noneWarning')}

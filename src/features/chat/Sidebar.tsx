@@ -362,7 +362,7 @@ export const Sidebar = memo(function Sidebar({
           onTouchCancel={handleSidebarTouchEnd}
           className={`
             fixed left-0 z-40
-            flex flex-col bg-bg-100 shadow-lg
+            flex flex-col bg-sidebar shadow-lg
             ${isSwipingActive ? '' : 'transition-transform duration-300 ease-out'}
             ${isOpen ? 'translate-x-0' : '-translate-x-full'}
           `}
@@ -406,8 +406,8 @@ export const Sidebar = memo(function Sidebar({
         ref={sidebarRef}
         style={{ width: `${layout.sidebar.dockedWidth}px` }}
         className={`
-          relative flex flex-col h-full bg-bg-100 overflow-hidden shrink-0 min-w-0
-          border-r border-border-200/50
+          relative flex flex-col h-full bg-sidebar overflow-hidden shrink-0 min-w-0
+          border-r border-edge
           ${isResizing ? 'transition-none' : 'transition-[width] duration-300 ease-out'}
         `}
       >
@@ -417,7 +417,7 @@ export const Sidebar = memo(function Sidebar({
             左右各留 pl-2 / pr-2：拉到最小宽度时按钮行与左右边界、竖线都留出间距。 */}
         {getDesktopPlatform() === 'windows' && (
           <div
-            className="flex items-center shrink-0 border-b border-border-200/50 pl-2 pr-2 gap-1"
+            className="flex items-center shrink-0 border-b border-edge pl-2 pr-2 gap-1"
             style={{ height: DESKTOP_TITLEBAR_HEIGHT }}
           >
             <DesktopNavControls sidebarOpen={isOpen} onToggleSidebar={handleToggle} showExtra={isOpen} />

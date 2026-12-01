@@ -117,8 +117,10 @@ export interface IconProps extends SVGProps<SVGSVGElement> {
 // ============================================
 
 function wrap(Icon: ComponentType<LucideProps>) {
-  const Wrapped = ({ size = 16, ...props }: IconProps) => (
-    <Icon size={size} aria-hidden="true" {...(props as LucideProps)} />
+  // 统一描边:ZCode / OpenChamber 的图标描边比 Lucide 默认(2)更细,
+  // 在 14~16px 下更精致、不糊。调用方仍可显式传 strokeWidth 覆盖。
+  const Wrapped = ({ size = 16, strokeWidth = 1.75, ...props }: IconProps) => (
+    <Icon size={size} strokeWidth={strokeWidth} aria-hidden="true" {...(props as LucideProps)} />
   )
   return Wrapped
 }

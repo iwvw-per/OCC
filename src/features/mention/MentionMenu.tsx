@@ -371,7 +371,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
        * 与 SlashCommandMenu 同款：宽度跟随输入框容器，不再硬限制 360px。
        * 两个菜单都是输入框的延伸，宽度必须一致，否则切换 @ / 时面板会跳变。
        */
-      className="absolute z-50 w-full flex flex-col glass border border-border-200/60 rounded-xl shadow-lg overflow-hidden"
+      className="absolute z-50 w-full flex flex-col glass border border-edge rounded-xl shadow-lg overflow-hidden"
       style={{
         bottom: '100%',
         left: 0,
@@ -396,7 +396,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         {currentPath !== '.' && (
           <NativeTooltip>
             <button
-              className="w-full px-2.5 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-lg transition-colors text-text-300 hover:bg-bg-100/40 mb-0.5"
+              className="w-full px-2.5 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-lg transition-colors text-text-300 hover:bg-hover mb-0.5"
               onClick={() => {
                 if (onNavigate) {
                   const pathParts = normalizePath(currentPath).split('/')
@@ -419,7 +419,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
           <button
             key={`${item.type}-${item.value}`}
             className={`w-full px-2.5 py-2 md:py-1.5 flex items-center justify-between text-left rounded-lg transition-colors ${
-              index === selectedIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-bg-200'
+              index === selectedIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-hover'
             }`}
             onClick={() => {
               // 文件夹：点击进入目录浏览，而不是选中

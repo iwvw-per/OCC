@@ -74,7 +74,7 @@ describe('ContextMenuItem', () => {
     const button = screen.getByRole('button', { name: '刷新' })
     // 回归保护：此前 hover 仅用 bg-bg-200/60，叠在 bg-bg-100 上约 1.8% 亮度差，
     // 浅色主题下几乎不可见。现统一为全不透明的 bg-bg-200。
-    expect(button.className).toContain('hover:bg-bg-200')
+    expect(button.className).toContain('hover:bg-hover')
     // 不用 border：border 占布局空间，hover 进出会推动相邻元素
     expect(button.className).not.toContain('hover:border')
     // 也不用 ring：ring 在本项目里是「键盘焦点」的专用表达（focus-visible:ring-*），

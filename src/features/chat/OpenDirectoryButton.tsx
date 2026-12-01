@@ -144,7 +144,7 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
     <div
       className={cn(
         'inline-flex h-8 shrink-0 items-center overflow-hidden rounded-md border border-transparent',
-        showDropdown && 'border-border-200/70',
+        showDropdown && 'border-edge',
         className,
       )}
     >
@@ -155,7 +155,7 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
         onClick={() => void handlePrimary()}
         className={cn(
           'rounded-none text-text-300 hover:text-text-100',
-          showDropdown ? 'border-r border-border-200/70' : 'border border-transparent',
+          showDropdown ? 'border-r border-edge' : 'border border-transparent',
           interactive.subtle,
         )}
       >

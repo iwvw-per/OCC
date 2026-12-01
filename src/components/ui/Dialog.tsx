@@ -333,7 +333,7 @@ export function Dialog({
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           className={`
-            relative glass border border-border-200/60 rounded-xl shadow-lg 
+            relative bg-popover border border-popover-border rounded-2xl shadow-floating 
             flex flex-col overflow-hidden
             ${isFullscreen ? '!rounded-none border-0' : ''}
             ${isDraggingActive ? '' : 'transition-all duration-200 ease-out'}
@@ -369,7 +369,7 @@ export function Dialog({
             <>
               {/* Header */}
               {(title || showCloseButton) && (
-                <div className="flex items-center justify-between px-5 py-3 border-b border-border-100/50">
+                <div className="flex items-center justify-between px-5 py-3 border-b border-edge-muted">
                   <div id={title ? titleId : undefined} className="text-ui-base font-semibold text-text-100">
                     {title}
                   </div>
@@ -379,7 +379,7 @@ export function Dialog({
                         type="button"
                         onClick={requestClose}
                         aria-label={t('common:close')}
-                        className="hidden md:block p-1.5 text-text-400 hover:text-text-200 hover:bg-bg-100 rounded-md transition-colors"
+                        className="hidden md:block p-1.5 text-text-400 hover:text-text-200 hover:bg-hover rounded-md transition-colors"
                         title={t('common:close')}
                       >
                         <CloseIcon size={16} />

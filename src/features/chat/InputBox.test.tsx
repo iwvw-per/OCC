@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, type ForwardedRef } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InputBox } from './InputBox'
+import i18n from '../../i18n'
 import type { Command } from '../../api/command'
 import type { Message } from '../../types/message'
 
@@ -613,5 +614,38 @@ describe('InputBox 撤回重编辑', () => {
       />,
     )
     await waitFor(() => expect(textarea.value).toBe('second'))
+  })
+})
+
+describe('InputBox 回前台补拉状态', () => {
+  const refreshingText = () => i18n.t('chat:resumeRefreshing') as string
+  const updatedText = () => i18n.t('chat:resumeUpdated') as string
+
+  it('输入框为空时用状态顶替 placeholder', () => {
+    const { rerender } = render(
+      <InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />,
+    )
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(textarea.placeholder).toBe(refreshingText())
+
+    rerender(<InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="updated" />)
+    expect(textarea.placeholder).toBe(updatedText())
+
+    // 状态清除后恢复常规 placeholder
+    rerender(<InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="idle" />)
+    expect(textarea.placeholder).not.toBe(updatedText())
+  })
+
+  it('输入框非空时把状态放到第一行右侧,不再顶替 placeholder', () => {
+    const { rerender } = render(
+      <InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />,
+    )
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'draft' } })
+
+    rerender(<InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />)
+
+    expect(textarea.placeholder).not.toBe(refreshingText())
+    expect(screen.getByRole('status').textContent).toContain(refreshingText())
   })
 })

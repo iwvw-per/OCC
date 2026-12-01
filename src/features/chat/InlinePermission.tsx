@@ -96,7 +96,7 @@ export const InlinePermission = memo(function InlinePermission({
         onClick={handleAlways}
         disabled={isReplying}
         data-haptic="strong"
-        className="px-2.5 h-7 rounded-md text-ui-caption text-text-300 hover:bg-bg-200 transition-colors disabled:opacity-50"
+        className="px-2.5 h-7 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors disabled:opacity-50"
       >
         {t('permissionDialog.alwaysAllow')}
       </button>

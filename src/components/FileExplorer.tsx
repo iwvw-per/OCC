@@ -494,7 +494,7 @@ export const FileExplorer = memo(function FileExplorer({
               placeholder={t('fileExplorer.searchFiles')}
               aria-label={t('fileExplorer.searchFiles')}
               autoComplete="off"
-              className="w-full bg-bg-200/40 hover:bg-bg-200/60 focus:bg-bg-000 border border-transparent focus:border-border-200 rounded-lg py-1 pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400/70 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset transition-all"
+              className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 border border-transparent focus:border-edge rounded-lg py-1 pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400/70 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset transition-all"
             />
             {searchQuery && (
               <IconButton
@@ -711,7 +711,7 @@ const TextSearchResults = memo(function TextSearchResults({
                 onTouchMove={onTouchMove}
                 onTouchEnd={onTouchEnd}
                 onTouchCancel={onTouchEnd}
-                className="w-full px-2 py-1.5 text-left hover:bg-bg-200 transition-colors"
+                className="w-full px-2 py-1.5 text-left hover:bg-hover transition-colors"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <img
@@ -761,7 +761,7 @@ const TextSearchResults = memo(function TextSearchResults({
                 onTouchMove={onTouchMove}
                 onTouchEnd={onTouchEnd}
                 onTouchCancel={onTouchEnd}
-                className="w-full px-2 py-1.5 text-left hover:bg-bg-200 transition-colors"
+                className="w-full px-2 py-1.5 text-left hover:bg-hover transition-colors"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <img
@@ -877,7 +877,7 @@ const FileTreeItem = memo(function FileTreeItem({
         onTouchCancel={onTouchEnd}
         className={`
           w-full flex items-center gap-1 px-2 text-left cursor-default
-          select-none hover:bg-bg-200 transition-colors text-ui-caption
+          select-none hover:bg-hover transition-colors text-ui-caption
           text-text-300
           ${touchFriendly ? 'py-2' : 'py-0.5'}
           ${node.ignored ? 'opacity-50' : ''}
@@ -1238,7 +1238,7 @@ function FilePreview({
 
       {/* 路径面包屑：文件路径天然分层，折叠中间段、突出当前文件。 */}
       {path && (
-        <div className="shrink-0 border-b border-border-200/30 px-3 py-1">
+        <div className="shrink-0 border-b border-edge-muted px-3 py-1">
           <Breadcrumb>
             <BreadcrumbList maxItems={4} overflowLabel={t('fileExplorer.showHiddenPaths')}>
               {path
@@ -1524,24 +1524,24 @@ function ImagePreview({ dataUrl, fileName }: ImagePreviewProps) {
   return (
     <div className="flex flex-col h-full">
       {/* Zoom toolbar */}
-      <div className="shrink-0 flex items-center justify-center gap-1.5 px-2 py-1 border-b border-border-100/30 bg-bg-100/50 text-ui-xs">
-        <button onClick={zoomOut} className="px-1.5 py-0.5 rounded hover:bg-bg-200 text-text-300 transition-colors">
+      <div className="shrink-0 flex items-center justify-center gap-1.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
+        <button onClick={zoomOut} className="px-1.5 py-0.5 rounded hover:bg-hover text-text-300 transition-colors">
           −
         </button>
         <span className="w-10 text-center text-text-400 tabular-nums">{Math.round(scale * 100)}%</span>
-        <button onClick={zoomIn} className="px-1.5 py-0.5 rounded hover:bg-bg-200 text-text-300 transition-colors">
+        <button onClick={zoomIn} className="px-1.5 py-0.5 rounded hover:bg-hover text-text-300 transition-colors">
           +
         </button>
         <span className="w-px h-3 bg-border-200 mx-1" />
         <button
           onClick={zoomFit}
-          className={`px-1.5 py-0.5 rounded transition-colors border ${isFit ? 'bg-bg-200 text-text-100 border-border-200' : 'text-text-400 hover:bg-bg-200 border-transparent'}`}
+          className={`px-1.5 py-0.5 rounded transition-colors border ${isFit ? 'bg-bg-200 text-text-100 border-edge' : 'text-text-400 hover:bg-hover border-transparent'}`}
         >
           {t('fileExplorer.fit')}
         </button>
         <button
           onClick={zoomActual}
-          className={`px-1.5 py-0.5 rounded transition-colors border ${isActual ? 'bg-bg-200 text-text-100 border-border-200' : 'text-text-400 hover:bg-bg-200 border-transparent'}`}
+          className={`px-1.5 py-0.5 rounded transition-colors border ${isActual ? 'bg-bg-200 text-text-100 border-edge' : 'text-text-400 hover:bg-hover border-transparent'}`}
         >
           {t('fileExplorer.oneToOne')}
         </button>
@@ -1602,16 +1602,16 @@ function TextMediaPreview({
   return (
     <div className="flex flex-col h-full">
       {/* Tab bar */}
-      <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-border-100/30 bg-bg-100/50 text-ui-xs">
+      <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
         <button
           onClick={() => setMode('preview')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-border-200' : 'text-text-400 hover:bg-bg-200 border border-transparent'}`}
+          className={`px-2 py-0.5 rounded transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
         >
           {t('common:preview')}
         </button>
         <button
           onClick={() => setMode('code')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-border-200' : 'text-text-400 hover:bg-bg-200 border border-transparent'}`}
+          className={`px-2 py-0.5 rounded transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
         >
           {t('common:code')}
         </button>
@@ -1661,18 +1661,18 @@ function HtmlFilePreview({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-0.5 border-b border-border-100/30 bg-bg-100/50 px-2 py-1 text-ui-xs">
+      <div className="flex shrink-0 items-center gap-0.5 border-b border-edge-muted bg-bg-100/50 px-2 py-1 text-ui-xs">
         <button
           type="button"
           onClick={() => setMode('preview')}
-          className={`rounded px-2 py-0.5 transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-border-200' : 'text-text-400 hover:bg-bg-200 border border-transparent'}`}
+          className={`rounded px-2 py-0.5 transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
         >
           {t('common:preview')}
         </button>
         <button
           type="button"
           onClick={() => setMode('code')}
-          className={`rounded px-2 py-0.5 transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-border-200' : 'text-text-400 hover:bg-bg-200 border border-transparent'}`}
+          className={`rounded px-2 py-0.5 transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
         >
           {t('common:code')}
         </button>
@@ -1723,16 +1723,16 @@ function MarkdownFilePreview({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-border-100/30 bg-bg-100/50 text-ui-xs">
+      <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
         <button
           onClick={() => setMode('preview')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-border-200' : 'text-text-400 hover:bg-bg-200 border border-transparent'}`}
+          className={`px-2 py-0.5 rounded transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
         >
           {t('common:preview')}
         </button>
         <button
           onClick={() => setMode('code')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-border-200' : 'text-text-400 hover:bg-bg-200 border border-transparent'}`}
+          className={`px-2 py-0.5 rounded transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
         >
           {t('common:code')}
         </button>
@@ -1789,7 +1789,7 @@ function BinaryPlaceholder({ mimeType, fileName, onDownload }: BinaryPlaceholder
       {onDownload && (
         <button
           onClick={onDownload}
-          className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-bg-200 hover:bg-bg-300 text-text-200 rounded transition-colors text-ui-sm"
+          className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-bg-200 hover:bg-hover text-text-200 rounded transition-colors text-ui-sm"
         >
           <DownloadIcon size={12} />
           {t('common:download')}
@@ -1822,7 +1822,7 @@ export function DiffPreview({ hunks, isResizing = false }: DiffPreviewProps) {
       style={{ contain: 'content' }}
     >
       {hunks.map((hunk, hunkIdx) => (
-        <div key={hunkIdx} className="border-b border-border-100/30 last:border-0">
+        <div key={hunkIdx} className="border-b border-edge-muted last:border-0">
           {/* Hunk Header */}
           <div className="px-3 py-1 bg-bg-200/50 text-text-400 text-ui-xs">
             @@ -{hunk.oldStart},{hunk.oldLines} +{hunk.newStart},{hunk.newLines} @@

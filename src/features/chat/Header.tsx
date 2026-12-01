@@ -387,7 +387,7 @@ export function Header({
 
   return (
     <div
-      className={`chat-topbar flex justify-between items-center z-20 bg-bg-100 transition-colors duration-200 relative border-b border-border-200/60 ${isCompact ? 'px-2' : 'px-4'}`}
+      className={`chat-topbar flex justify-between items-center z-20 bg-bg-100 transition-colors duration-200 relative border-b border-edge ${isCompact ? 'px-2' : 'px-4'}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2 z-20">
         {interaction.sidebarBehavior === 'overlay' && onOpenSidebar && (

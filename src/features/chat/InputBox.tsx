@@ -17,7 +17,8 @@ import type { ModelSelectorHandle } from './ModelSelector'
 import { InputFooter } from './input/InputFooter'
 import { FloatingActions } from './input/InputActions'
 import { ChatFab, type ChatFabMode } from './input/ChatFab'
-import { ArrowUpIcon } from '../../components/Icons'
+import { CheckIcon, ArrowUpIcon } from '../../components/Icons'
+import { Spinner } from '../../components/ui/Spinner'
 import { useMobileCollapse } from './input/useMobileCollapse'
 import { useAttachmentRail } from './input/useAttachmentRail'
 import { useMentionTrigger } from './input/useMentionTrigger'
@@ -204,6 +205,16 @@ export interface InputBoxProps {
   // 作为输入框容器的子节点渲染，跟随输入框几何与层级，避免被输入框盖住或错位。
   topAccessory?: React.ReactNode
   /**
+   * 回前台补拉的实时状态（仅在从后台返回并检测到数据过期时出现）。
+   *
+   * - `refreshing`：正在全量补拉，显示「正在更新...」；
+   * - `updated`：补拉完成且带来了新内容，短暂显示「已更新到最新」。
+   *
+   * 渲染策略：输入框为空（placeholder 本就会显示）时替换 placeholder 文字；
+   * 输入框非空时在第一行右侧以淡色文字显示。两者都不影响输入内容与光标。
+   */
+  resumeStatus?: 'idle' | 'refreshing' | 'updated'
+  /**
    * 输入框内浮层(斜杠命令 / @ 提及)开合变化回调。
    *
    * 这两个菜单是半透明毛玻璃且从输入框顶边向上展开,在欢迎页会与居中的
@@ -255,6 +266,7 @@ function InputBoxComponent({
   heavyContent,
   hideFooter = false,
   topAccessory,
+  resumeStatus = 'idle',
   onInputPopupOpenChange,
 }: InputBoxProps) {
   const { t } = useTranslation('chat')
@@ -520,6 +532,23 @@ function InputBoxComponent({
   // 计算
   const inputDisabled = !!disabled
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !inputDisabled
+
+  /**
+   * 回前台补拉状态文案。
+   *
+   * 输入框为空时直接顶替 placeholder（placeholder 本来就会显示），非空时改为
+   * 在第一行右侧以淡色文字显示，见下方 textarea 渲染。
+   */
+  const resumeLabel =
+    resumeStatus === 'refreshing'
+      ? t('resumeRefreshing')
+      : resumeStatus === 'updated'
+        ? t('resumeUpdated')
+        : null
+  const basePlaceholder = isCompact ? t('inputBox.replyToAgentMobile') : t('inputBox.replyToAgent')
+  const hasInput = text.trim().length > 0
+  const showResumeOverlay = resumeLabel !== null && hasInput
+  const placeholder = resumeLabel !== null && !hasInput ? resumeLabel : basePlaceholder
 
   // ============================================
   // Handlers
@@ -1826,14 +1855,14 @@ function InputBoxComponent({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`bg-bg-100 rounded-2xl relative overflow-hidden focus-within:outline-none shadow-lg ${
-                  isCollapsed ? 'pointer-events-auto active:bg-bg-200' : ''
+                className={`bg-input rounded-2xl relative overflow-hidden focus-within:outline-none shadow-raised ${
+                  isCollapsed ? 'pointer-events-auto active:bg-selected' : ''
                 } ${
                   isDragging || isInternalFileDragging
                     ? 'border border-accent-main-100 ring-2 ring-accent-main-100/30'
                     : isStreaming
-                      ? 'border border-accent-main-100/50 animate-border-pulse'
-                      : 'border border-border-200/60'
+                      ? 'border border-accent-main-100/50'
+                      : 'border border-input-border'
                 }`}
                 style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
               >
@@ -1915,7 +1944,7 @@ function InputBoxComponent({
                     </div>
 
                     {/* Text Input - 简单的 textarea，直接显示文本 */}
-                    <div className="pt-4 pb-2">
+                    <div className="relative pt-4 pb-2">
                       <textarea
                         ref={textareaRef}
                         value={text}
@@ -1930,7 +1959,7 @@ function InputBoxComponent({
                         disabled={inputDisabled}
                         enterKeyHint={sendOnEnter ? 'send' : 'enter'}
                         autoCapitalize="sentences"
-                        placeholder={isCompact ? t('inputBox.replyToAgentMobile') : t('inputBox.replyToAgent')}
+                        placeholder={placeholder}
                         className={`w-full resize-none focus:outline-none focus:ring-0 bg-transparent text-text-100 placeholder:text-text-400 custom-scrollbar ${isCompact ? 'px-3' : 'px-4'}`}
                         style={{
                           ...TEXT_STYLE,
@@ -1939,6 +1968,23 @@ function InputBoxComponent({
                         }}
                         rows={1}
                       />
+                      {showResumeOverlay && (
+                        <span
+                          className={`pointer-events-none absolute top-4 flex items-center gap-1 text-text-400 ${
+                            isCompact ? 'right-3' : 'right-4'
+                          }`}
+                          style={TEXT_STYLE}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {resumeStatus === 'refreshing' ? (
+                            <Spinner size="xs" tone="current" variant="ring" />
+                          ) : (
+                            <CheckIcon size={11} className="text-success-100" />
+                          )}
+                          <span>{resumeLabel}</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Bottom Bar -> InputToolbar */}

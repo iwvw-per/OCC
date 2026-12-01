@@ -319,7 +319,7 @@ export const PanelContainer = memo(function PanelContainer({
     <>
       {/* Header with Tabs */}
       <div
-        className={`${position === 'right' ? 'mobile-safe-topbar-14' : ''} flex items-center justify-between px-3 z-20 bg-bg-100 relative shrink-0`}
+        className={`${position === 'right' ? 'mobile-safe-topbar-14' : ''} flex items-center justify-between px-3 z-20 bg-input relative shrink-0`}
       >
         {/* Tabs Container - 水平滚动 */}
         <div
@@ -386,7 +386,7 @@ export const PanelContainer = memo(function PanelContainer({
             aria-label={t('terminal.hidePanel')}
             title={t('terminal.hidePanel')}
             onClick={handleCollapse}
-            className="hover:bg-bg-200 text-text-400 hover:text-text-100"
+            className="hover:bg-hover text-text-400 hover:text-text-100"
           >
             {position === 'bottom' ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
           </IconButton>
@@ -403,7 +403,7 @@ export const PanelContainer = memo(function PanelContainer({
         createPortal(
           <div
             ref={contextMenuRef}
-            className="fixed z-[9999] bg-bg-100 border border-border-200 rounded-lg shadow-lg p-1 min-w-[160px] overlay-context"
+            className="fixed z-[9999] bg-menu border border-popover-border rounded-lg shadow-floating p-1 min-w-[160px] overlay-context"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
             {manualTerminalTitles && contextTab?.type === 'terminal' && (
@@ -421,7 +421,7 @@ export const PanelContainer = memo(function PanelContainer({
         createPortal(
           <div
             ref={addMenuRef}
-            className="fixed z-[9999] bg-bg-100 border border-border-200 rounded-lg shadow-lg flex flex-col gap-0.5 p-1 min-w-[140px] overlay-context"
+            className="fixed z-[9999] bg-menu border border-popover-border rounded-lg shadow-floating flex flex-col gap-0.5 p-1 min-w-[140px] overlay-context"
             style={{
               top: addMenuPos.y,
               left: addMenuPos.align === 'left' ? addMenuPos.x : undefined,
@@ -580,7 +580,7 @@ const PanelTabButton = memo(function PanelTabButton({
         group flex items-center gap-1.5 px-2 py-1 rounded-md text-ui-caption shrink-0
         border border-transparent cursor-pointer select-none
         transition-all duration-150 ease-out
-        ${isActive ? 'bg-bg-000 text-text-100 shadow-sm border-border-200/50' : 'text-text-300 hover:bg-bg-200 active:bg-bg-300'}
+        ${isActive ? 'bg-bg-000 text-text-100 shadow-raised border-edge' : 'text-text-300 hover:bg-hover active:bg-selected'}
         ${isDragging ? 'opacity-40 scale-95' : ''}
         ${isDragOver ? 'border-accent-main-100 bg-accent-main-100/10' : ''}
       `}

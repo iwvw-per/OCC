@@ -96,7 +96,7 @@ function ProvidersHome({ config, setConfig, lang, providerCatalog }: ProviderVie
               addProvider(newProvider.trim())
               setNewProvider('')
             }}
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border-200 px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-border-300 disabled:opacity-40"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
           >
             <PlusIcon size={14} />
             {tx('Add', '添加', lang)}
@@ -403,7 +403,7 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
             </label>
           ))}
           </div>
-          <div className="rounded-lg border border-border-200/40 p-2">
+          <div className="rounded-lg border border-edge p-2">
             <div className="mb-2 text-ui-sm font-medium text-text-400">context_over_200k</div>
             {contextOverMissing.length > 0 && (
               <div className="mb-2 rounded-lg border border-warning-100/30 bg-warning-100/10 px-3 py-2 text-ui-sm text-warning-100">
@@ -530,7 +530,7 @@ function ModelVariantsEditor({ value, onChange, lang }: { value: unknown; onChan
       )}
       <div className="flex min-w-0 gap-2">
         <input value={newName} onChange={event => setNewName(event.target.value)} placeholder={tx('variant name', 'variant 名称', lang)} className={`${fieldClass} min-w-0 flex-1 font-mono`} />
-        <button type="button" disabled={!newName.trim() || hasOwn(rec, newName.trim())} onClick={() => { onChange({ ...rec, [newName.trim()]: { disabled: false } }); setNewName('') }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border-200/60 px-3 py-2 text-ui-sm text-text-300 hover:bg-bg-100 disabled:opacity-40">
+        <button type="button" disabled={!newName.trim() || hasOwn(rec, newName.trim())} onClick={() => { onChange({ ...rec, [newName.trim()]: { disabled: false } }); setNewName('') }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-ui-sm text-text-300 hover:bg-hover disabled:opacity-40">
           <PlusIcon size={13} />
           {tx('Add', '添加', lang)}
         </button>
@@ -552,7 +552,7 @@ function MultiToggle({ options, value, onChange }: { options: string[]; value: s
             className={`rounded-md border px-2.5 py-1 text-ui-sm transition-colors duration-150 ${
               active
                 ? 'border-accent-main-100/20 bg-accent-main-100/10 text-accent-main-100'
-                : 'border-border-200/60 text-text-400 hover:bg-bg-200'
+                : 'border-edge text-text-400 hover:bg-hover'
             }`}
           >
             {option}

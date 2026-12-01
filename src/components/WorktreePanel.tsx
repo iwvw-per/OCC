@@ -301,7 +301,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
             type="button"
             onClick={() => setShowCreateForm(true)}
             disabled={!!actionLoading || !canManageWorktrees}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-bg-200 transition-colors"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover transition-colors"
             title={t('worktreePanel.createWorktree')}
             aria-label={t('worktreePanel.createWorktree')}
           >
@@ -353,7 +353,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
               onClick={() => setShowCreateForm(true)}
               disabled={!canManageWorktrees}
               className={cn(
-                'px-3 py-1.5 text-ui-sm bg-bg-200/50 hover:bg-bg-200 text-text-200 rounded-md transition-colors',
+                'px-3 py-1.5 text-ui-sm bg-bg-200/50 hover:bg-hover text-text-200 rounded-md transition-colors',
                 interactive.focusRingCompact,
                 interactive.disabled,
               )}
@@ -438,14 +438,14 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-3 mt-2 p-2.5 rounded-lg bg-bg-100/50 border border-border-200/60">
+    <form onSubmit={handleSubmit} className="mx-3 mt-2 p-2.5 rounded-lg bg-bg-100/50 border border-edge">
       <div className="text-ui-sm text-text-300 font-medium mb-2">{t('worktreePanel.newWorktree')}</div>
       <input
         type="text"
         value={name}
         onChange={e => setName(e.target.value)}
         placeholder={t('worktreePanel.worktreeNamePlaceholder')}
-        className="w-full bg-bg-000 border border-border-200 rounded-md px-2.5 py-1.5 text-ui-caption text-text-100 placeholder:text-text-400/60 focus:outline-none focus:border-accent-main-100/50 transition-colors"
+        className="w-full bg-bg-000 border border-edge rounded-md px-2.5 py-1.5 text-ui-caption text-text-100 placeholder:text-text-400/60 focus:outline-none focus:border-accent-main-100/50 transition-colors"
         autoFocus
         disabled={isLoading}
       />
@@ -455,7 +455,7 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
           checked={autoOpen}
           onChange={e => setAutoOpen(e.target.checked)}
           disabled={isLoading}
-          className="rounded border-border-200 text-accent-main-100 focus:ring-accent-main-100/30 w-3.5 h-3.5"
+          className="rounded border-edge text-accent-main-100 focus:ring-accent-main-100/30 w-3.5 h-3.5"
         />
         <span className="text-ui-sm text-text-300">{t('worktreePanel.openSessionAfter')}</span>
       </label>

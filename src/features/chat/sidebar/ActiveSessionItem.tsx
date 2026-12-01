@@ -63,7 +63,7 @@ export function ActiveSessionItem({ entry, resolvedSession, isSelected, onSelect
       onClick={handleClick}
       data-haptic="light"
       className={`group relative flex items-start pl-[6px] pr-3 py-2 rounded-lg cursor-default select-none transition-all duration-200 border border-transparent ${
-        isSelected ? 'bg-bg-000 shadow-sm ring-1 ring-border-200/50' : 'hover:bg-bg-200 active:bg-bg-300'
+        isSelected ? 'bg-bg-000 shadow-sm ring-1 ring-border-200/50' : 'hover:bg-hover active:bg-selected'
       } ${!resolvedSession ? 'opacity-50 cursor-default' : ''}`}
     >
       {/* Content */}
@@ -80,7 +80,7 @@ export function ActiveSessionItem({ entry, resolvedSession, isSelected, onSelect
           <span className="relative shrink-0 flex h-3 w-3 items-center justify-center">
             <span className={`absolute h-1.5 w-1.5 rounded-full ${statusConfig.dotColor}`} />
             {statusConfig.pulse && (
-              <span className={`absolute h-1.5 w-1.5 rounded-full ${statusConfig.dotColor} animate-ping opacity-50`} />
+              <span className={`absolute h-1.5 w-1.5 rounded-full ${statusConfig.dotColor} animate-pulse opacity-50`} />
             )}
           </span>
           <span className="opacity-30 shrink-0">·</span>

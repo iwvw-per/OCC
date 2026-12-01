@@ -169,8 +169,8 @@ export function PaneHeader({
   return (
     <div
       ref={headerRef}
-      className={`relative ${alignHeaderWithSidebar ? 'pane-header' : 'mobile-safe-topbar-10'} flex items-center justify-between px-2 select-none transition-colors duration-200 shrink-0 z-20 border-b border-border-200/50 ${
-        isDragOver ? 'bg-accent-main-100/10' : 'bg-bg-100'
+      className={`relative ${alignHeaderWithSidebar ? 'pane-header' : 'mobile-safe-topbar-10'} flex items-center justify-between px-2 select-none transition-colors duration-200 shrink-0 z-20 border-b border-edge ${
+        isDragOver ? 'bg-accent-main-100/10' : 'bg-header'
       }`}
       onClick={onFocus}
       onPointerDown={handlePointerDragStart}
@@ -194,7 +194,7 @@ export function PaneHeader({
           <NativeTooltip>
             <button
               onClick={handleStartEdit}
-              className="px-1.5 py-0.5 text-ui-caption font-medium text-text-200 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded transition-colors truncate max-w-[200px] cursor-text select-none"
+              className="px-1.5 py-0.5 text-ui-caption font-medium text-text-200 hover:bg-hover hover:border-edge border border-transparent rounded transition-colors truncate max-w-[200px] cursor-text select-none"
               title={t('header.clickToRename')}
             >
               {title}

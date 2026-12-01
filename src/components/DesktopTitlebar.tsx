@@ -12,7 +12,7 @@ import { NativeTooltip } from './ui/Tooltip'
 
 /* 右上角窗口控制按钮专属样式：贴右边缘，无圆角，近似正方形（与其余统一样式区分） */
 export const DESKTOP_TITLEBAR_BUTTON =
-  'inline-flex h-full w-11 items-center justify-center text-text-300 transition-colors hover:bg-bg-200 hover:text-text-100'
+  'inline-flex h-full w-11 items-center justify-center text-text-300 transition-colors hover:bg-hover hover:text-text-100'
 
 const WindowsControls = memo(function WindowsControls() {
   const { t } = useTranslation('components')
@@ -158,7 +158,7 @@ export function DesktopTitlebar({
 
   return (
     <header
-      className="desktop-titlebar relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center bg-bg-100 border-b border-border-200/50"
+      className="desktop-titlebar relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center bg-bg-100 border-b border-edge"
       style={{ height: DESKTOP_TITLEBAR_HEIGHT, zIndex: DESKTOP_TITLEBAR_Z_INDEX }}
     >
       {/* ---- 左侧：平台占位 + 导航（非 Windows 全高侧栏模式） ---- */}

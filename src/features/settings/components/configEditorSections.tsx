@@ -502,7 +502,7 @@ function ReferenceEditor({
           return (
             <div
               key={alias}
-              className="group flex items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-bg-200 active:bg-bg-300"
+              className="group flex items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover active:bg-selected"
             >
               <button
                 type="button"
@@ -535,7 +535,7 @@ function ReferenceEditor({
             setEntry(newAlias.trim(), '')
             setNewAlias('')
           }}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-200/60 px-3 py-2 text-ui-sm text-text-300 hover:bg-bg-100 disabled:opacity-40"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-ui-sm text-text-300 hover:bg-hover disabled:opacity-40"
         >
           <PlusIcon size={13} />
           {tx('Add reference', '添加引用', lang)}
@@ -714,7 +714,7 @@ function PluginsHome({ config, setConfig, lang }: SectionProps) {
             return (
               <div
                 key={index}
-                className="group flex items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-bg-200 active:bg-bg-300"
+                className="group flex items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover active:bg-selected"
               >
                 <button
                   type="button"
@@ -746,7 +746,7 @@ function PluginsHome({ config, setConfig, lang }: SectionProps) {
       <button
         type="button"
         onClick={() => set([...list, ''])}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border-200/60 px-3 py-1.5 text-ui-sm text-text-300 hover:bg-bg-100"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-ui-sm text-text-300 hover:bg-hover"
       >
         <PlusIcon size={13} />
         {tx('Add plugin', '添加插件', lang)}
@@ -1099,7 +1099,7 @@ function PolicyEditor({ value, onChange, lang }: { value: unknown; onChange: (va
                   <button
                     type="button"
                     onClick={() => onChange(list.filter((_, i) => i !== index))}
-                    className="mt-5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-bg-200 hover:text-error-100"
+                    className="mt-5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-hover hover:text-error-100"
                     title={tx('Remove', '删除', lang)}
                   >
                     <TrashIcon size={14} />
@@ -1126,7 +1126,7 @@ function PolicyEditor({ value, onChange, lang }: { value: unknown; onChange: (va
       <button
         type="button"
         onClick={() => onChange([...list, { action: 'provider.use', effect: 'allow', resource: '' }])}
-        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border-200 px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-border-300"
+        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong"
       >
         <PlusIcon size={13} />
         {tx('Add policy', '添加策略', lang)}
@@ -1363,7 +1363,7 @@ function AdvancedSection({ config, setConfig, lang }: SectionProps) {
                 label={key}
                 desc={tx('Read-only unknown field.', '只读未知字段。', lang)}
                 control={
-                  <div className="truncate rounded-lg border border-border-200/40 bg-bg-100/40 px-3 py-2 font-mono text-ui-sm text-text-400">
+                  <div className="truncate rounded-lg border border-edge bg-bg-100/40 px-3 py-2 font-mono text-ui-sm text-text-400">
                     {previewValue(value, lang)}
                   </div>
                 }

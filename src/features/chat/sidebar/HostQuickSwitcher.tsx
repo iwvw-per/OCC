@@ -60,7 +60,7 @@ export function HostQuickSwitcher() {
   if (!showHosts && !syncAvailable) return null
 
   return (
-    <div className="shrink-0 px-2 py-1.5 border-t border-border-200/40">
+    <div className="shrink-0 px-2 py-1.5 border-t border-edge">
       <div className="flex flex-wrap items-center gap-1">
         {showHosts &&
           visibleServers.map(server => (
@@ -109,7 +109,7 @@ function HostQuickHostRow({
         title={isActive ? `${name} · ${metricsExpanded ? '点击收起资源监控' : '点击展开资源监控'}` : name}
         className={cn(
           'flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-xs transition-colors',
-          isActive ? 'bg-accent-main-100/15 text-text-100' : 'text-text-400 hover:bg-bg-200',
+          isActive ? 'bg-accent-main-100/15 text-text-100' : 'text-text-400 hover:bg-hover',
           interactive.focusRingCompact,
         )}
       >

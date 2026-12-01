@@ -27,7 +27,7 @@ export const ContextMenuItem = forwardRef<HTMLButtonElement, ContextMenuItemProp
         'text-ui-caption transition-colors duration-150',
         tone === 'danger'
           ? 'text-danger-100 hover:bg-danger-100/10 active:bg-danger-100/20'
-          : 'text-text-200 hover:bg-bg-200 active:bg-bg-300',
+          : 'text-text-200 hover:bg-hover active:bg-selected',
         disabled && 'cursor-not-allowed opacity-40 hover:bg-transparent hover:text-text-200',
         className,
       )}

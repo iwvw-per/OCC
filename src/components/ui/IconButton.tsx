@@ -28,8 +28,8 @@ const variantStyles: Record<IconButtonVariant, string> = {
   // ring 在本项目里是「键盘焦点」的专用表达（见 focusRing），若 hover 也加 ring，
   // 鼠标悬停与键盘聚焦将无法区分。原先用 ring 是为了避免 border 撑开尺寸，
   // 但底色本身不占布局，直接加深即可，无需引入第二种 ring 语义。
-  ghost: 'bg-transparent text-text-400 hover:bg-bg-200 hover:text-text-100',
-  solid: 'bg-accent-main-000 text-oncolor-100 hover:bg-accent-main-200 active:bg-accent-main-100',
+  ghost: 'bg-transparent text-text-400 hover:bg-hover hover:text-text-100',
+  solid: 'bg-primary text-primary-foreground hover:bg-primary/85 active:bg-primary/75',
   danger: 'bg-transparent text-text-400 hover:bg-danger-100/10 hover:text-danger-100',
 }
 
@@ -44,7 +44,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         className={cn(
           'inline-flex shrink-0 items-center justify-center transition-colors duration-150',
           // 按下反馈用底色，不用 scale —— 点击不应改变元素边界
-          'active:bg-bg-300 disabled:active:bg-transparent',
+          'active:bg-selected disabled:active:bg-transparent',
           interactive.focusRingCompact,
           interactive.disabled,
           sizeStyles[size],

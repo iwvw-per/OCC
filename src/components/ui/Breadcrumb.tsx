@@ -113,7 +113,7 @@ export function BreadcrumbLink({ className, render, ...props }: BreadcrumbLinkPr
   const linkProps = {
     ...props,
     className: cn(
-      'inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium text-text-400 transition-colors duration-150 hover:bg-bg-200 hover:text-text-100 [&>svg]:size-3.5 [&>svg]:shrink-0',
+      'inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium text-text-400 transition-colors duration-150 hover:bg-hover hover:text-text-100 [&>svg]:size-3.5 [&>svg]:shrink-0',
       interactive.focusRing,
       className,
     ),
@@ -171,7 +171,7 @@ export function BreadcrumbEllipsis({ children, className, label = 'Show hidden p
           type="button"
           aria-label={label}
           className={cn(
-            'inline-flex size-8 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-bg-200 hover:text-text-100',
+            'inline-flex size-8 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100',
             interactive.focusRing,
             className,
           )}

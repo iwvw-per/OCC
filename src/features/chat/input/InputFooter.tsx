@@ -295,7 +295,7 @@ export const InputFooter = memo(function InputFooter({
           {(showAutoApprove || showSessionStats) && <span className="text-text-400/70 shrink-0">·</span>}
           <button
             onClick={togglePanel}
-            className={`flex items-center gap-1.5 min-w-0 border border-transparent px-1 rounded-md hover:bg-bg-200 hover:border-border-200 transition-colors ${
+            className={`flex items-center gap-1.5 min-w-0 border border-transparent px-1 rounded-md hover:bg-hover hover:border-edge transition-colors ${
               panelOpen ? 'text-text-100' : ''
             }`}
           >
@@ -415,7 +415,7 @@ function TodoSwapPanel({
       ref={ref}
       style={style}
       data-state={open ? 'open' : 'closed'}
-      className="todo-swap-panel absolute glass-alt border border-border-200/60 rounded-2xl shadow-lg overflow-hidden z-50 leading-normal"
+      className="todo-swap-panel absolute glass-alt border border-edge rounded-2xl shadow-lg overflow-hidden z-50 leading-normal"
     >
       {children}
     </div>

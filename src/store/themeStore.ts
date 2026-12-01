@@ -327,6 +327,7 @@ export type ThemeBackup = ThemeState
 // ============================================
 
 const STORAGE_KEY_PRESET = 'theme-preset'
+const STORAGE_KEY_THEME_MIGRATED = 'theme-zai-migrated'
 const STORAGE_KEY_COLOR_MODE = 'theme-mode'
 const STORAGE_KEY_CUSTOM_CSS = 'theme-custom-css'
 const STORAGE_KEY_CUSTOM_CSS_SNIPPETS = 'theme-custom-css-snippets'
@@ -407,7 +408,16 @@ class ThemeStore {
    * 构造与「偏好同步拉取后的重读」共用同一段逻辑,保证两条路径口径一致。
    */
   private readStateFromStorage(): ThemeState {
-    const savedPreset = localStorage.getItem(STORAGE_KEY_PRESET) || DEFAULT_THEME_ID
+    // 一次性迁移:旧默认 eucalyptus → 新默认 zai。
+    // 只影响「没存过主题」或「仍停在旧默认」的用户;主动选过其它主题的保持不变。
+    let savedPreset = localStorage.getItem(STORAGE_KEY_PRESET) || DEFAULT_THEME_ID
+    if (!localStorage.getItem(STORAGE_KEY_THEME_MIGRATED)) {
+      if (!localStorage.getItem(STORAGE_KEY_PRESET) || savedPreset === 'eucalyptus') {
+        savedPreset = DEFAULT_THEME_ID
+        localStorage.setItem(STORAGE_KEY_PRESET, savedPreset)
+      }
+      localStorage.setItem(STORAGE_KEY_THEME_MIGRATED, '1')
+    }
     const normalizedPreset = getThemePreset(savedPreset) ? savedPreset : DEFAULT_THEME_ID
     const savedMode = (localStorage.getItem(STORAGE_KEY_COLOR_MODE) as ColorMode) || 'system'
     const savedCSS = localStorage.getItem(STORAGE_KEY_CUSTOM_CSS) || ''

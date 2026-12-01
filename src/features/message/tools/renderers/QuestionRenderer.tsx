@@ -103,7 +103,7 @@ function AnsweredQuestion({ qa }: { qa: QAPair }) {
                   <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
                     <span
                       className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
-                        isSelected ? 'border-text-100 bg-text-100 text-bg-000' : 'border-border-300'
+                        isSelected ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
                       }`}
                     >
                       {isSelected && <CheckIcon size={10} className="shrink-0" />}

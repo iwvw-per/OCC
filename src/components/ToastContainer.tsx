@@ -76,7 +76,7 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
         transform: show ? 'translateY(0) translateX(0)' : 'translateY(-8px) translateX(8px)',
         pointerEvents: show ? 'auto' : 'none',
       }}
-      className="group relative flex items-center gap-2.5 p-3 glass border border-border-200/60 rounded-xl shadow-lg cursor-pointer hover:bg-bg-100/80 hover:border-border-300 transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-2xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={onClick}
       role="alert"
       data-haptic="light"
@@ -100,7 +100,7 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
 
       {/* Close — always visible */}
       <button
-        className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400 hover:text-text-200 hover:bg-bg-200 active:bg-bg-300 transition-colors duration-150"
+        className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400 hover:text-text-200 hover:bg-hover active:bg-selected transition-colors duration-150"
         onClick={e => {
           e.stopPropagation()
           onDismiss()
@@ -126,7 +126,7 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
       style={{
         animation: 'toast-update-enter 250ms cubic-bezier(0.34, 1.15, 0.64, 1)',
       }}
-      className="group relative flex items-center gap-2.5 p-3 glass border border-border-200/60 rounded-xl shadow-lg cursor-pointer hover:bg-bg-100/80 hover:border-border-300 transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-2xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={() => {
         updateStore.hideToastForCurrentVersion()
         onOpenAbout()
@@ -148,7 +148,7 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
       </div>
 
       <button
-        className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400 hover:text-text-200 hover:bg-bg-200 active:bg-bg-300 transition-colors duration-150"
+        className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400 hover:text-text-200 hover:bg-hover active:bg-selected transition-colors duration-150"
         onClick={e => {
           e.stopPropagation()
           updateStore.dismissCurrentVersion()
@@ -207,7 +207,7 @@ export function ToastContainer({ onOpenAbout }: { onOpenAbout: () => void }) {
       {toasts.length >= 2 && (
         <div className="flex justify-end pointer-events-auto">
           <button
-            className="text-ui-sm text-text-300 px-2 py-1 rounded-md hover:bg-bg-200 active:bg-bg-300 transition-colors duration-150"
+            className="text-ui-sm text-text-300 px-2 py-1 rounded-md hover:bg-hover active:bg-selected transition-colors duration-150"
             onClick={() => notificationStore.dismissAllToasts()}
           >
             {t('toast.clearAll')}

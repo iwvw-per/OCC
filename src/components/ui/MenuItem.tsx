@@ -42,7 +42,7 @@ export function MenuItem({
         interactive.disabled,
         disabled
           ? 'text-text-500'
-          : cn('cursor-pointer hover:bg-bg-200 active:bg-bg-300', interactive.focusRingCompact),
+          : cn('cursor-pointer hover:bg-hover active:bg-selected', interactive.focusRingCompact),
         selected && !disabled && 'text-text-100',
       )}
     >

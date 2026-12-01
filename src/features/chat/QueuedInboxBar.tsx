@@ -22,7 +22,7 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel }: 
   if (items.length === 0) return null
   return (
     <div
-      className="pointer-events-auto w-[min(92vw,42rem)] rounded-xl border border-border-200/60 glass px-2 py-1.5 shadow-lg"
+      className="pointer-events-auto w-[min(92vw,42rem)] rounded-xl border border-edge glass px-2 py-1.5 shadow-lg"
       data-queued-inbox
     >
       <div className="flex items-center gap-1.5 px-1 pb-1 text-ui-caption text-text-400">
@@ -31,14 +31,14 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel }: 
       </div>
       <ul className="max-h-32 overflow-y-auto custom-scrollbar">
         {items.map(item => (
-          <li key={item.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-bg-200/60">
+          <li key={item.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-hover">
             <span className="min-w-0 flex-1 truncate text-ui-base text-text-200" title={item.text}>
               {item.text || t('queuedInbox.attachmentOnly')}
             </span>
             <button
               type="button"
               onClick={() => onCancel(item.id)}
-              className="shrink-0 rounded-md p-1 text-text-400 transition-colors hover:bg-bg-300 hover:text-text-100"
+              className="shrink-0 rounded-md p-1 text-text-400 transition-colors hover:bg-hover hover:text-text-100"
               title={t('queuedInbox.cancel')}
               aria-label={t('queuedInbox.cancel')}
             >

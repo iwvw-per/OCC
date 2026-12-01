@@ -586,7 +586,7 @@ function App() {
     >
       {!desktopFullHeightSidebar && (
         <div
-          className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-bg-100 border-b border-border-200/60"
+          className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-bg-100 border-b border-edge"
           style={{ height: 'var(--chat-header-height, 2.75rem)' }}
         />
       )}

@@ -56,9 +56,9 @@ export function MediaResultRenderer({ part, data }: { part: ToolPart; data: Extr
   return (
     <div className="flex flex-col gap-2">
       {ready?.url && isImage ? (
-        <img src={ready.url} alt={path} className="max-h-80 max-w-full rounded border border-border-200 object-contain" />
+        <img src={ready.url} alt={path} className="max-h-80 max-w-full rounded border border-edge object-contain" />
       ) : ready?.url && isVideo ? (
-        <video src={ready.url} controls className="max-h-80 max-w-full rounded border border-border-200" />
+        <video src={ready.url} controls className="max-h-80 max-w-full rounded border border-edge" />
       ) : isImage || isVideo ? (
         <p className="text-ui-xs text-text-500">{t('media.loading', { defaultValue: '加载中…' })}</p>
       ) : null}

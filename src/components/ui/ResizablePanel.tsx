@@ -267,7 +267,7 @@ export const ResizablePanel = memo(function ResizablePanel({
     const mobileBaseClass =
       position === 'right'
         ? 'fixed left-0 right-0 w-full bg-bg-100'
-        : 'fixed bottom-0 left-0 right-0 shadow-lg rounded-t-xl border-t border-border-200 bg-bg-100'
+        : 'fixed bottom-0 left-0 right-0 shadow-lg rounded-t-xl border-t border-edge bg-bg-100'
 
     const mobilePanelStyle =
       position === 'right'
@@ -333,8 +333,8 @@ export const ResizablePanel = memo(function ResizablePanel({
   const transitionClass = isResizing ? 'transition-none' : `${transitionProp} ${ANIMATION_DURATION} ${ANIMATION_EASE}`
   const desktopLayoutClass =
     position === 'right'
-      ? `relative h-full min-w-0 ${isOpen ? 'border-l border-border-200/50' : ''}`
-      : `relative w-full ${isOpen ? 'border-t border-border-200/50' : ''}`
+      ? `relative h-full min-w-0 ${isOpen ? 'border-l border-edge' : ''}`
+      : `relative w-full ${isOpen ? 'border-t border-edge' : ''}`
   const activeSizeStyle =
     position === 'right' ? { width: isOpen ? `${effectiveSize}px` : 0 } : { height: isOpen ? `${effectiveSize}px` : 0 }
 

@@ -15,9 +15,9 @@ export type TabsVariant = 'segmented' | 'slider' | 'underline'
 export type TabsSize = 'sm' | 'md' | 'lg'
 
 const listBase: Record<TabsVariant, string> = {
-  segmented: 'inline-flex items-center gap-0.5 border border-border-200/60 bg-bg-200/40 p-0.5',
-  slider: 'relative isolate inline-flex items-center gap-0 border border-border-200/40 bg-bg-200/60 p-1',
-  underline: 'flex items-center gap-1 border-b border-border-200',
+  segmented: 'inline-flex items-center gap-0.5 border border-edge bg-bg-200/40 p-0.5',
+  slider: 'relative isolate inline-flex items-center gap-0 border border-edge bg-bg-200/60 p-1',
+  underline: 'flex items-center gap-1 border-b border-edge',
 }
 
 /**
@@ -51,7 +51,7 @@ const triggerVariant: Record<TabsVariant, { base: string; active: string; inacti
     base: 'font-semibold uppercase tracking-wider border border-transparent',
     // 浅底 + 主文字色：与 TaskRenderer / ProjectSelector 的既有写法一致，
     // 全主题下激活态对比度 >= 9.9:1（原 bg-accent-main-100 + 白字仅 2.1~6.2:1）。
-    active: 'bg-accent-main-100/15 text-text-100 border-border-200',
+    active: 'bg-card text-text-100 border-edge shadow-sm',
     inactive: 'text-text-500 hover:text-text-100',
   },
   slider: {
@@ -136,7 +136,7 @@ export const TabsList = forwardRef<React.ElementRef<typeof TabsPrimitive.List>, 
           <div
             aria-hidden
             className={cn(
-              'absolute top-1 bottom-1 left-1 -z-10 bg-bg-000 shadow-sm transition-transform duration-300 ease-out',
+              'absolute top-1 bottom-1 left-1 -z-10 bg-card shadow-sm transition-transform duration-300 ease-out',
               // 指示层与 trigger 同层，取相同圆角保持视觉一致
               triggerRadius[resolvedSize],
             )}
@@ -160,7 +160,7 @@ type TabsTriggerProps = React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trig
 
 const triggerActive: Record<TabsVariant, string> = {
   segmented:
-    'data-[state=active]:bg-accent-main-100/15 data-[state=active]:text-text-100 data-[state=active]:border-border-200',
+    'data-[state=active]:bg-card data-[state=active]:text-text-100 data-[state=active]:border-edge data-[state=active]:shadow-sm',
   // 悬浮只提亮文字,不铺背景:trigger 在滑块上层(z-10),
   // 铺 hover 背景会盖住下面的白色滑块。
   slider: 'data-[state=active]:text-text-100',

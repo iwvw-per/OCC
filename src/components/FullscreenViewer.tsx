@@ -74,7 +74,7 @@ export const FullscreenViewer = memo(function FullscreenViewer({
         {showHeader && (
           <div
             data-testid="fullscreen-viewer-header"
-            className="flex items-center h-11 px-4 border-b border-border-100/40 shrink-0 gap-3"
+            className="flex items-center h-11 px-4 border-b border-edge-muted shrink-0 gap-3"
           >
             {/* Left: title area */}
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -98,7 +98,7 @@ export const FullscreenViewer = memo(function FullscreenViewer({
                   type="button"
                   onClick={onClose}
                   aria-label={t('closeEsc')}
-                  className="p-1.5 text-text-400 hover:text-text-100 hover:bg-bg-200 rounded-lg transition-colors"
+                  className="p-1.5 text-text-400 hover:text-text-100 hover:bg-hover rounded-lg transition-colors"
                   title={t('closeEsc')}
                 >
                   <CloseIcon size={16} />
@@ -150,8 +150,8 @@ export function ViewModeSwitch({ viewMode, onChange }: { viewMode: ViewMode; onC
         aria-pressed={viewMode === 'split'}
         className={`px-2.5 py-1 rounded-md transition-all ${
           viewMode === 'split'
-            ? 'bg-bg-100 text-text-100 shadow-sm border border-border-200'
-            : 'text-text-400 hover:bg-bg-200 border border-transparent'
+            ? 'bg-bg-100 text-text-100 shadow-sm border border-edge'
+            : 'text-text-400 hover:bg-hover border border-transparent'
         }`}
         onClick={() => onChange('split')}
       >
@@ -162,8 +162,8 @@ export function ViewModeSwitch({ viewMode, onChange }: { viewMode: ViewMode; onC
         aria-pressed={viewMode === 'unified'}
         className={`px-2.5 py-1 rounded-md transition-all ${
           viewMode === 'unified'
-            ? 'bg-bg-100 text-text-100 shadow-sm border border-border-200'
-            : 'text-text-400 hover:bg-bg-200 border border-transparent'
+            ? 'bg-bg-100 text-text-100 shadow-sm border border-edge'
+            : 'text-text-400 hover:bg-hover border border-transparent'
         }`}
         onClick={() => onChange('unified')}
       >

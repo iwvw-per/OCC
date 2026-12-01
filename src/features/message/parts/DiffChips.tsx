@@ -211,8 +211,8 @@ export const DiffChips = memo(function DiffChips({ files, className }: DiffChips
             'font-mono text-ui-xs',
             'transition-colors duration-150',
             activePath === file.path
-              ? 'border-border-300 bg-bg-200 text-text-100'
-              : 'border-border-200/50 bg-bg-100 text-text-300 hover:bg-bg-200',
+              ? 'border-edge-strong bg-bg-200 text-text-100'
+              : 'border-edge bg-bg-100 text-text-300 hover:bg-hover',
           )}
           title={
             preferTouchUi
@@ -277,7 +277,7 @@ function DiffPanel({ file }: { file: ChangedFile }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-border-200/50 px-2.5 py-1.5 font-mono">
+      <div className="flex items-center gap-2 border-b border-edge px-2.5 py-1.5 font-mono">
         <NativeTooltip>
           <span className="min-w-0 flex-1 truncate text-text-300" title={file.path}>
             {file.path}
@@ -301,7 +301,7 @@ function DiffPanel({ file }: { file: ChangedFile }) {
         {sections.map(section => (
           <div key={section.index} className="overflow-x-auto custom-scrollbar">
             {sections.length > 1 && (
-              <div className="sticky left-0 flex w-fit min-w-full items-center gap-2 border-b border-border-200/30 bg-bg-200/40 px-2.5 py-1 font-mono text-text-500">
+              <div className="sticky left-0 flex w-fit min-w-full items-center gap-2 border-b border-edge-muted bg-bg-200/40 px-2.5 py-1 font-mono text-text-500">
                 <span>{t('diffChips.hunk', { index: section.index, total: sections.length })}</span>
                 <span className="ml-auto tabular-nums">
                   {section.additions > 0 && <span className="text-success-100">+{section.additions}</span>}

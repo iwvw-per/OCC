@@ -75,6 +75,45 @@
   --keyboard-inset-bottom: 0px;
   /* 对话区顶栏高度（不含安全区）。Header、消息区上边距、工作状态卡片上边距共用。 */
   --chat-header-height: 2.75rem;
+
+  /* ============================================
+   * Edges — 三级边缘(参考 OpenChamber)
+   * ============================================
+   * 调用点只选「弱 / 标准 / 强」,不再各写 border-*/40 /50 /60 /70。
+   * 三档在 @theme 里直接由主题 border 派生,7 套主题与明暗模式自动跟随。
+   */
+
+  /* ============================================
+   * Motion — 弹层快进快出、布局过渡更从容
+   * ============================================
+   * 曲线向 ZCode / OpenChamber 的 spring 收敛;退场比进场更短。
+   */
+  --motion-popup-duration: 220ms;
+  --motion-popup-easing: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-popup-exit-duration: 110ms;
+  --motion-layout-duration: 260ms;
+
+  /* ============================================
+   * Elevation — 三级高度(参考 OpenChamber)
+   * ============================================
+   * 用「半像素 ring + 顶部高光 + 柔和投影」表达抬起,而不是单纯加大阴影。
+   * ring 画在 shadow 里,不占布局;深色主题自动换成浅色 ring。
+   */
+  --elevation-ring: hsl(var(--text-100) / 0.14);
+  --elevation-raised:
+    inset 0 1px 0 0 hsl(var(--bg-000) / 0.7),
+    0 0 0 0.5px var(--elevation-ring),
+    0 1px 2px -0.5px rgb(0 0 0 / 0.06),
+    0 4px 10px -2px rgb(0 0 0 / 0.07);
+  --elevation-floating:
+    inset 0 1px 0 0 hsl(var(--bg-000) / 0.7),
+    0 0 0 0.5px var(--elevation-ring),
+    0 1px 2px -0.5px rgb(0 0 0 / 0.08),
+    0 4px 10px -2px rgb(0 0 0 / 0.11),
+    0 14px 28px -6px rgb(0 0 0 / 0.12);
+  --elevation-button:
+    0 1px 1.5px 0 rgb(0 0 0 / 0.08),
+    0 0 0 0.5px var(--elevation-ring);
 }
 
 /* 支持 dvh 的浏览器使用动态视口高度 */
@@ -390,6 +429,44 @@ body,
   --color-tooltip-tag-foreground: hsl(var(--text-300));
 
   /* ============================================
+   * Semantic surface tokens — 对齐 ZCode 的命名表面
+   * ============================================
+   * ZCode 的核心不是「一条灰阶 + 透明度」,而是把页面背景、卡片、浮层、菜单、
+   * 输入框拆成不同的语义面。这里映射到 --surface-* / --primary* 原始变量:
+   *   - 原始变量由 :root 默认值(从 --bg-* 推导)与主题注入共同提供;
+   *   - 主题(如 Zai)可以显式覆盖,得到更明确的层级。
+   * 组件层优先使用 bg-card / bg-popover / bg-menu / bg-input / bg-sidebar
+   * 以及 border-popover-border 这类语义类,而不是 bg-bg-200/40 的透明度微调。
+   */
+  --color-background: hsl(var(--surface-background));
+  --color-background-alt: hsl(var(--surface-background-alt));
+  --color-card: hsl(var(--surface-card));
+  --color-card-border: hsl(var(--surface-card-border));
+  --color-surface: hsl(var(--surface-raised));
+  --color-surface-border: hsl(var(--surface-raised-border));
+  --color-popover: hsl(var(--surface-popover));
+  --color-popover-border: hsl(var(--surface-popover-border));
+  --color-menu: hsl(var(--surface-menu));
+  --color-menu-hover: hsl(var(--surface-menu-hover));
+  --color-input: hsl(var(--surface-input));
+  --color-input-border: hsl(var(--surface-input-border));
+  --color-input-border-hover: hsl(var(--surface-input-border-hover));
+  --color-input-border-focused: hsl(var(--accent-main-100));
+  --color-header: hsl(var(--surface-header));
+  --color-panel: hsl(var(--surface-panel));
+  --color-sidebar: hsl(var(--surface-sidebar));
+  --color-hover: hsl(var(--surface-hover));
+  --color-selected: hsl(var(--surface-selected));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--surface-secondary));
+  --color-secondary-foreground: hsl(var(--text-100));
+  --color-toast: hsl(var(--surface-popover));
+  --color-edge: hsl(var(--border-200) / 0.7);
+  --color-edge-muted: hsl(var(--border-100) / 0.45);
+  --color-edge-strong: hsl(var(--border-300));
+
+  /* ============================================
    * Border Radius - 统一圆角规范
    * ============================================
    * 取值与 Tailwind 默认刻度一致。此前整套刻度被上移一档
@@ -406,12 +483,12 @@ body,
    *
    * 另见 docs/standards/前端组件与样式约定.md 的圆角章节。
    */
-  --radius-xs: 1px;
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-2xl: 12px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
   --radius-full: 9999px;
 
   /* ============================================
@@ -422,6 +499,9 @@ body,
   --shadow-lg: 0 4px 12px -2px rgb(0 0 0 / 0.08);
   --shadow-xl: 0 6px 16px -3px rgb(0 0 0 / 0.1);
   --shadow-float: 0 4px 12px -2px rgb(0 0 0 / 0.1);
+  --shadow-raised: var(--elevation-raised);
+  --shadow-floating: var(--elevation-floating);
+  --shadow-button: var(--elevation-button);
 
   /* ============================================
    * Sizing - Collapsible Components
@@ -605,6 +685,36 @@ body,
   --border-100: 160 10% 86%;
   --border-200: 160 10% 82%;
   --border-300: 160 10% 75%;
+
+  /* ============================================
+   * 语义表面 / 主操作 — ZCode 式命名表面
+   * ============================================
+   * 默认从灰阶推导,保证现有 7 套主题立即获得 card/popover/menu/input
+   * 这层语义;具体主题(如 Zai)可在 themeColorsToCSSVars 里显式覆盖。
+   * 卡片/浮层取 bg-000(比页面 bg-100 更亮/更浮),与 ZCode 的层级一致。
+   */
+  --surface-background: var(--bg-100);
+  --surface-background-alt: var(--bg-200);
+  --surface-card: var(--bg-000);
+  --surface-card-border: var(--border-100);
+  --surface-raised: var(--bg-000);
+  --surface-raised-border: var(--border-100);
+  --surface-popover: var(--bg-000);
+  --surface-popover-border: var(--border-200);
+  --surface-menu: var(--bg-000);
+  --surface-menu-hover: var(--bg-200);
+  --surface-input: var(--bg-000);
+  --surface-input-border: var(--border-200);
+  --surface-input-border-hover: var(--border-300);
+  --surface-header: var(--bg-100);
+  --surface-panel: var(--bg-100);
+  --surface-sidebar: var(--bg-100);
+  --surface-hover: var(--bg-200);
+  --surface-selected: var(--bg-200);
+  --surface-secondary: var(--bg-200);
+  /* 主操作默认沿用品牌色(保留 7 套主题的个性);Zai 主题会覆盖为中性近黑/近白。 */
+  --primary: var(--accent-main-000);
+  --primary-foreground: var(--oncolor-100);
 
   /* Special */
   --always-black: 0 0% 0%;
@@ -1213,16 +1323,16 @@ body {
     [data-state='delayed-open'],
     [data-state='instant-open']
   ) {
-  animation: overlay-zoom-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: overlay-zoom-in var(--motion-popup-duration) var(--motion-popup-easing) both;
 }
 
 .overlay-surface[data-state='closed'] {
-  animation: overlay-zoom-out 120ms ease-in both;
+  animation: overlay-zoom-out var(--motion-popup-exit-duration) ease-in both;
 }
 
 /* 自定义 DropdownMenu：用 data-overlay-state 显式标记，与 Radix 路径共用同一动效 */
 .overlay-surface[data-overlay-state='open'] {
-  animation: overlay-zoom-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: overlay-zoom-in var(--motion-popup-duration) var(--motion-popup-easing) both;
 }
 
 /* 定位就绪前的中间态：保持不可见，避免元素先在左上角闪一帧再跳到正确位置 */
@@ -1231,7 +1341,7 @@ body {
 }
 
 .overlay-surface[data-overlay-state='closed'] {
-  animation: overlay-zoom-out 120ms ease-in both;
+  animation: overlay-zoom-out var(--motion-popup-exit-duration) ease-in both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1257,7 +1367,7 @@ body {
 }
 
 .overlay-context {
-  animation: context-menu-in 130ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: context-menu-in var(--motion-popup-duration) var(--motion-popup-easing) both;
   transform-origin: 0 0;
 }
 
@@ -1386,35 +1496,18 @@ body {
  * 按工具类别给图标着色，让消息流里不同工具一眼可辨。
  * 运行中/失败态仍由调用方的语义色（accent/danger）覆盖，这里只管「已完成」的中性态。
  */
-.tool-color-read {
-  color: hsl(var(--tool-read));
-}
-.tool-color-write {
-  color: hsl(var(--tool-write));
-}
-.tool-color-exec {
-  color: hsl(var(--tool-exec));
-}
-.tool-color-search {
-  color: hsl(var(--tool-search));
-}
-.tool-color-network {
-  color: hsl(var(--tool-network));
-}
-.tool-color-task {
-  color: hsl(var(--tool-task));
-}
-.tool-color-think {
-  color: hsl(var(--tool-think));
-}
-.tool-color-todo {
-  color: hsl(var(--tool-todo));
-}
-.tool-color-question {
-  color: hsl(var(--tool-question));
-}
+.tool-color-read,
+.tool-color-write,
+.tool-color-exec,
+.tool-color-search,
+.tool-color-network,
+.tool-color-task,
+.tool-color-think,
+.tool-color-todo,
+.tool-color-question,
 .tool-color-default {
-  color: hsl(var(--tool-default));
+  /* 颜色表达状态,不表达工具类别:统一中性前景,彩色只留给 running/failed。 */
+  color: hsl(var(--text-300));
 }
 
 /* ============================================
@@ -1662,15 +1755,15 @@ body {
 
 /* -- data-glass 开启时：半透明 + blur -- */
 :root[data-glass] .glass {
-  background-color: hsl(var(--bg-000) / 0.82);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
-  backdrop-filter: blur(22px) saturate(200%);
+  background-color: hsl(var(--bg-000) / 0.92);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
 }
 
 :root[data-glass] .glass-alt {
-  background-color: hsl(var(--bg-100) / 0.78);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
-  backdrop-filter: blur(22px) saturate(200%);
+  background-color: hsl(var(--bg-100) / 0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
 }
 
 /* ============================================
@@ -2223,8 +2316,6 @@ html[data-chat-width-dragging] .glass-alt {
   --text-300: 220 12% 41%;
   --text-400: 220 10% 52%;
   --text-500: 220 9% 64%;
-  --border-100: 220 16% 80%;
-  --border-200: 220 13% 73%;
 }
 
 /* 3) 深色：弱文字整体提亮一档 */
@@ -2233,8 +2324,6 @@ html[data-chat-width-dragging] .glass-alt {
   --text-300: 220 10% 67%;
   --text-400: 220 9% 56%;
   --text-500: 220 8% 46%;
-  --border-100: 220 12% 30%;
-  --border-200: 220 12% 36%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -2243,8 +2332,6 @@ html[data-chat-width-dragging] .glass-alt {
     --text-300: 220 10% 67%;
     --text-400: 220 9% 56%;
     --text-500: 220 8% 46%;
-    --border-100: 220 12% 30%;
-    --border-200: 220 12% 36%;
   }
 }
 

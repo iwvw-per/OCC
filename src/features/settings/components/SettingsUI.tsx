@@ -7,10 +7,10 @@ import { cn } from '../../../utils/cn'
 const SettingLabelContext = createContext<string | undefined>(undefined)
 
 export const settingsFieldClass =
-  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-border-200 transition-colors hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
+  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
 
 export const settingsFieldAreaClass =
-  'min-w-0 w-full px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-border-200 transition-colors hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 resize-y leading-relaxed custom-scrollbar'
+  'min-w-0 w-full px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 resize-y leading-relaxed custom-scrollbar'
 
 // ============================================
 // Shared Settings UI Primitives
@@ -163,8 +163,8 @@ export function SettingRow({
         // 卡片内的一行：内边距 + 上分隔线（首行不画）。
         // 行自带边框而非由容器 divide-y，是因为 SettingRow/SettingField 是
         // 独立组件，容器拿不到它们的数量。
-        'w-full border-t border-border-200/40 px-4 py-3 first:border-t-0',
-        onClick && !disabled ? 'cursor-pointer active:bg-bg-300' : '',
+        'w-full border-t border-edge px-4 py-3 first:border-t-0',
+        onClick && !disabled ? 'cursor-pointer active:bg-selected' : '',
         disabled ? 'opacity-55' : '',
         className,
       )}
@@ -216,7 +216,7 @@ export function SettingField({
     <div
       data-setting-label={typeof label === 'string' ? label : undefined}
       data-setting-field
-      className={cn('border-t border-border-200/40 px-4 py-3 first:border-t-0', className)}
+      className={cn('border-t border-edge px-4 py-3 first:border-t-0', className)}
     >
       <div className="flex items-start justify-between gap-3 min-h-[20px]">
         <div className="min-w-0">
@@ -270,7 +270,7 @@ export interface SettingsSectionProps {
  */
 export function SettingsCardRow({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('border-t border-border-200/40 px-4 py-3 first:border-t-0', className)}>
+    <div className={cn('border-t border-edge px-4 py-3 first:border-t-0', className)}>
       {children}
     </div>
   )
@@ -304,7 +304,7 @@ export function SettingsSection({
       ) : (
         <div
           className={cn(
-            'flex flex-col overflow-hidden rounded-xl border border-border-200/50 bg-bg-100/40',
+            'flex flex-col overflow-hidden rounded-xl border border-edge bg-bg-100/40',
             contentClassName,
           )}
         >

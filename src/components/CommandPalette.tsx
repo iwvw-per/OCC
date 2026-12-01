@@ -42,7 +42,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
     <kbd
       className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 
                     text-ui-sm font-mono font-medium leading-none
-                    bg-bg-100 text-text-300 border border-border-200 rounded
+                    bg-bg-100 text-text-300 border border-edge rounded
                     shadow-[0_1px_0_0_var(--border-200)]"
     >
       {children}
@@ -217,7 +217,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
       }}
     >
       <div
-        className="w-full max-w-[min(760px,calc(100vw-24px))] sm:max-w-[min(720px,calc(100vw-32px))] lg:max-w-[760px] glass-alt border border-border-200/60 rounded-lg shadow-lg overflow-hidden flex flex-col"
+        className="w-full max-w-[min(760px,calc(100vw-24px))] sm:max-w-[min(720px,calc(100vw-32px))] lg:max-w-[760px] glass-alt border border-edge rounded-lg shadow-lg overflow-hidden flex flex-col"
         style={{
           maxHeight: '60vh',
           opacity: isVisible ? 1 : 0,
@@ -249,7 +249,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
                 setQuery('')
                 setSelectedIndex(0)
               }}
-              className="text-text-400 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1 text-ui-caption"
+              className="text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 text-ui-caption"
             >
               {t('common:clear')}
             </button>
@@ -271,7 +271,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
                 className={`
                   w-full flex items-center justify-between rounded-md px-2 py-2 text-left
                   transition-colors duration-100
-                  ${index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-300 hover:bg-bg-200'}
+                  ${index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-300 hover:bg-hover'}
                 `}
               >
                 <div className="flex items-center gap-2.5 min-w-0">

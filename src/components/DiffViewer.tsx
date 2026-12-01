@@ -816,7 +816,7 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
       <div key={i} ref={el => measureWrappedRowRef(i, el)} className="flex items-stretch">
         {/* Left panel */}
         <div
-          className={`flex-1 flex items-stretch min-w-0 border-r border-border-100/30 ${getContentBgClass(pair.left.type)}`}
+          className={`flex-1 flex items-stretch min-w-0 border-r border-edge-muted ${getContentBgClass(pair.left.type)}`}
           style={leftEmptyStyle}
         >
           <div className="shrink-0" style={{ width: gutterWidth }}>
@@ -1237,7 +1237,7 @@ const SplitDiffView = memo(function SplitDiffView({
       <div style={{ height: totalHeight, position: 'relative' }}>
         <div className="absolute top-0 left-0 right-0 flex" style={{ transform: `translateY(${offsetY}px)` }}>
           {/* 左面板 */}
-          <div className="flex-1 flex min-w-0 border-r border-border-100/30">
+          <div className="flex-1 flex min-w-0 border-r border-edge-muted">
             {/* 左 gutter */}
             <div className="shrink-0 overflow-visible" style={{ width: gutterWidth }}>
               {leftGutterRows}
@@ -1274,7 +1274,7 @@ const SplitDiffView = memo(function SplitDiffView({
       {(leftContentWidth > leftClientWidth || rightContentWidth > rightClientWidth) && (
         <div className="sticky bottom-0 z-10 flex">
           {/* 左面板: gutter 占位 + scrollbar */}
-          <div className="flex-1 flex min-w-0 border-r border-border-100/30">
+          <div className="flex-1 flex min-w-0 border-r border-edge-muted">
             <div className="shrink-0" style={{ width: gutterWidth }} />
             <div
               ref={leftScrollbarRef}

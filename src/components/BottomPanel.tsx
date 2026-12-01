@@ -156,7 +156,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
             <span>{t('common:noContent')}</span>
             <button
               onClick={handleNewTerminal}
-              className="px-3 py-1.5 text-ui-caption bg-bg-200/50 hover:bg-bg-200 text-text-200 rounded-md transition-colors"
+              className="px-3 py-1.5 text-ui-caption bg-bg-200/50 hover:bg-hover text-text-200 rounded-md transition-colors"
             >
               {t('terminal.createTerminal')}
             </button>

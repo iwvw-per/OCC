@@ -28,10 +28,10 @@ function useDraftReporter(context: React.Context<(id: string, invalid: boolean) 
  * - focus 只抬边框 + 轻 ring
  */
 export const fieldClass =
-  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-border-200 transition-colors hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
+  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
 
 export const fieldAreaClass =
-  'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-border-200 transition-colors hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 resize-y leading-relaxed custom-scrollbar'
+  'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 resize-y leading-relaxed custom-scrollbar'
 
 function enumChoices(values: string[]): Choice[] {
   return values.map(value => ({ value, label: value }))
@@ -443,7 +443,7 @@ export function Select({
           tabIndex={-1}
           aria-label={tx('Close options', '关闭选项', lang)}
           onClick={() => setOpen(false)}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-text-300 transition-colors hover:bg-bg-100 hover:text-text-100"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-text-300 transition-colors hover:bg-hover hover:text-text-100"
         >
           <ChevronDownIcon size={14} />
         </button>
@@ -454,7 +454,7 @@ export function Select({
             id={menuId}
             ref={menuRef}
             role="listbox"
-            className="fixed max-h-64 overflow-y-auto rounded-lg border border-border-200 glass flex flex-col gap-0.5 p-1 shadow-lg custom-scrollbar"
+            className="fixed max-h-64 overflow-y-auto rounded-lg border border-edge glass flex flex-col gap-0.5 p-1 shadow-lg custom-scrollbar"
             style={{ ...pos, zIndex: LAYER_POPUP }}
           >
             {filtered.length === 0 && (
@@ -473,8 +473,8 @@ export function Select({
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors disabled:opacity-40 border ${
                   option.value === current
-                    ? 'bg-bg-200 text-text-100 border-border-200'
-                    : 'text-text-100 hover:bg-bg-100 border-transparent'
+                    ? 'bg-bg-200 text-text-100 border-edge'
+                    : 'text-text-100 hover:bg-hover border-transparent'
                 }`}
               >
                 <span className="min-w-0">
@@ -536,7 +536,7 @@ export function StringListField({
             type="button"
             aria-label={tx(`Remove item ${index + 1}`, `删除第 ${index + 1} 项`, lang)}
             onClick={() => onChange(list.filter((_, i) => i !== index))}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-bg-200 hover:text-error-100"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-hover hover:text-error-100"
           >
             <TrashIcon size={14} />
           </button>
@@ -719,7 +719,7 @@ export function KeyValueField({
       {entries.map(([key, item]) => {
         const type = jsonValueType(item)
         return (
-          <div key={key} className="space-y-2 border-b border-border-200/40 pb-3 last:border-b-0 last:pb-0">
+          <div key={key} className="space-y-2 border-b border-edge pb-3 last:border-b-0 last:pb-0">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1 truncate font-mono text-ui-caption font-medium text-text-100">{key}</div>
               <div className="w-full sm:w-40">
@@ -754,7 +754,7 @@ export function KeyValueField({
             type="button"
             disabled={!targetKey || hasOwn(record, targetKey)}
             onClick={addEntry}
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border-200 px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-border-300 disabled:opacity-40"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
           >
             <PlusIcon size={13} />
             {tx('Add', '添加', lang)}
@@ -874,7 +874,7 @@ export function StringMapField({
             title={tx('Add key-value pair', '添加键值对', lang)}
             disabled={!targetKey || hasOwn(record, targetKey)}
             onClick={addEntry}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-200 text-text-100 transition-colors hover:border-border-300 disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-edge text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
           >
             <PlusIcon size={13} />
           </button>

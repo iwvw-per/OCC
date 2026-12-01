@@ -840,7 +840,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                 title={activeChangeModeMeta.label}
                 className={`
                 inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors
-                ${changeMenuOpen ? interactive.toggleActiveNeutral : 'text-text-400 hover:text-text-100 hover:bg-bg-200 border border-transparent'}
+                ${changeMenuOpen ? interactive.toggleActiveNeutral : 'text-text-400 hover:text-text-100 hover:bg-hover border border-transparent'}
               `}
               >
                 <span className="shrink-0">{activeChangeModeMeta.icon}</span>
@@ -897,7 +897,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                       }}
                       className={`
                         group flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors
-                        ${isSelected ? 'bg-bg-200/70 text-text-100' : 'text-text-200 hover:bg-bg-200'}
+                        ${isSelected ? 'bg-bg-200/70 text-text-100' : 'text-text-200 hover:bg-hover'}
                       `}
                     >
                       <span className="min-w-0 flex-1 truncate">{meta.label}</span>
@@ -980,7 +980,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                         onContextMenu={event => handleFileContextMenu(event, diff.file)}
                         className={`
                        w-full min-w-0 flex items-center gap-2 px-3 py-1 text-left
-                       hover:bg-bg-200 transition-colors text-ui-caption
+                       hover:bg-hover transition-colors text-ui-caption
                        text-text-300
                      `}
                       >
@@ -1015,13 +1015,13 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
         createPortal(
           <div
             ref={fileContextMenuRef}
-            className="fixed z-[9999] bg-bg-100 border border-border-200 rounded-lg shadow-lg p-1 min-w-[160px]"
+            className="fixed z-[9999] bg-bg-100 border border-edge rounded-lg shadow-lg p-1 min-w-[160px]"
             style={{ left: fileContextMenu.x, top: fileContextMenu.y }}
           >
             <button
               type="button"
               onClick={handleOpenInFiles}
-              className="w-full px-2.5 py-1.5 text-left text-ui-caption text-text-200 hover:bg-bg-200 rounded-md transition-colors"
+              className="w-full px-2.5 py-1.5 text-left text-ui-caption text-text-200 hover:bg-hover rounded-md transition-colors"
             >
               {t('sessionChanges.openInFiles')}
             </button>
@@ -1353,7 +1353,7 @@ const ChangesTreeItem = memo(function ChangesTreeItem({
         <button
           type="button"
           onClick={() => onToggleDir(node.path)}
-          className="w-full min-w-0 flex items-center gap-1.5 py-1 hover:bg-bg-200 transition-colors text-ui-caption text-text-300"
+          className="w-full min-w-0 flex items-center gap-1.5 py-1 hover:bg-hover transition-colors text-ui-caption text-text-300"
           style={{ paddingLeft }}
         >
           <ChevronRightIcon size={12} className={`shrink-0 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
@@ -1402,7 +1402,7 @@ const ChangesTreeItem = memo(function ChangesTreeItem({
       }}
       className={`
          w-full min-w-0 flex items-center gap-1.5 py-1 transition-colors text-ui-caption
-         hover:bg-bg-200
+         hover:bg-hover
          text-text-300
        `}
       style={{ paddingLeft: paddingLeft + 16 }}
@@ -1471,7 +1471,7 @@ const NonGitTreeNode = memo(function NonGitTreeNode({
         <button
           type="button"
           onClick={() => onToggleDir(node.path)}
-          className="w-full min-w-0 flex items-center gap-1.5 py-1 hover:bg-bg-200 transition-colors text-ui-caption text-text-300"
+          className="w-full min-w-0 flex items-center gap-1.5 py-1 hover:bg-hover transition-colors text-ui-caption text-text-300"
           style={{ paddingLeft }}
         >
           <ChevronRightIcon size={12} className={`shrink-0 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
@@ -1509,7 +1509,7 @@ const NonGitTreeNode = memo(function NonGitTreeNode({
     <button
       type="button"
       onClick={() => onOpenFile(node)}
-      className="w-full min-w-0 flex items-center gap-1.5 py-1 hover:bg-bg-200 transition-colors text-ui-caption text-text-300"
+      className="w-full min-w-0 flex items-center gap-1.5 py-1 hover:bg-hover transition-colors text-ui-caption text-text-300"
       style={{ paddingLeft: paddingLeft + 16 }}
     >
       <img

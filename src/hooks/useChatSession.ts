@@ -35,6 +35,7 @@ import {
   prefetchRootDirectory,
   getSessionChildren,
   getSessionStatus,
+  getSessionFresh,
   executeCommand,
   executeSkill,
   findSkillId,
@@ -55,6 +56,7 @@ import { getMessageText, isUserMessage, type AssistantMessageInfo, type Message 
 import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler } from '../utils'
 import { logger } from '../utils/logger'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
+import { isResumeDataStale } from '../utils/resumeStaleness'
 import { serverStorage } from '../utils/perServerStorage'
 import { sessionKeyToServerId, splitSessionKey, makeSessionKey } from '../utils/sessionKey'
 import { serverStore } from '../store/serverStore'
@@ -1506,18 +1508,43 @@ export function useChatSession({
       if (routeSessionId) void loadSession(routeSessionId, { force: true })
     },
     /**
-     * 从后台返回时补拉当前会话，并报告是否带来了新内容。
+     * 从后台返回时校验并补拉当前会话，返回是否带来了新内容。
      *
      * 移动端切后台会冻结 JS（墓碑机制），期间的 SSE 事件不会被处理，
      * 而长连接靠心跳仍显示存活、不触发 onReconnected —— 所以这条路径
      * 必须自己补拉，否则界面会停在离开时那一刻。
      *
-     * 返回值用于 UI 给出「已更新」反馈：对比补拉前后的消息条数，
-     * 让用户知道「刚回来的这一下确实刷到了东西」。
+     * 为避免每次回前台都全量拉一遍消息，先做一次**轻量校验**：只读会话元数据
+     * （一条 GET /session/{id}），拿服务端 time.idle / time.updated 与本地已知
+     * 锚点比对，确认过期才走 loadSession 全量补拉。markPulling 只在真正开始
+     * 全量拉取时调用，避免轻量校验阶段闪一下「正在更新」。
+     *
+     * 返回值用于 UI 给出「已更新」反馈：对比补拉前后的消息条数。
      */
-    refreshOnResume: async (): Promise<boolean> => {
+    refreshOnResume: async (markPulling: () => void): Promise<boolean> => {
       if (!routeSessionId) return false
-      const before = messageStore.getSessionState(routeSessionId)?.messages.length ?? 0
+
+      const state = messageStore.getSessionState(routeSessionId)
+      const localMessageAt = (state?.messages ?? []).reduce(
+        (max, message) => Math.max(max, message.info.time?.completed ?? message.info.time?.created ?? 0),
+        0,
+      )
+
+      // 本地还在流式时不必再问服务端；否则先做一次轻量元数据校验。
+      let stale = Boolean(state?.isStreaming)
+      if (!stale) {
+        const server = await getSessionFresh(routeSessionId, paneServerId)
+        stale = isResumeDataStale(
+          { lastTurnAt: state?.lastTurn?.at, newestMessageAt: localMessageAt },
+          { idle: server.time?.idle, updated: server.time?.updated },
+        )
+      }
+
+      // 服务端不比本地新：冻结期间没有新内容，跳过全量补拉。
+      if (!stale) return false
+      markPulling()
+
+      const before = state?.messages.length ?? 0
       await loadSession(routeSessionId, { force: true })
       const after = messageStore.getSessionState(routeSessionId)?.messages.length ?? 0
       return after > before

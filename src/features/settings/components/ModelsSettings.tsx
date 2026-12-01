@@ -46,7 +46,7 @@ function ModelVisibilityButton({
           if (!disabled) onChange()
         }}
         className={`h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md transition-all
-        hover:bg-bg-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-main-100 focus-visible:outline-offset-1
+        hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-main-100 focus-visible:outline-offset-1
         ${
           enabled
             ? `text-text-300 opacity-60 hover:opacity-100 ${
@@ -218,13 +218,13 @@ export function ModelsSettings() {
           autoCorrect="off"
           autoComplete="off"
           autoCapitalize="off"
-          className="w-full h-9 bg-bg-200/70 hover:bg-bg-200 border border-border-200/50 rounded-lg pl-9 pr-9 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none transition-colors"
+          className="w-full h-9 bg-bg-200/70 hover:bg-hover border border-edge rounded-lg pl-9 pr-9 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none transition-colors"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-text-400 hover:text-text-200 hover:bg-bg-100/80 transition-colors"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors"
             aria-label={t('models.clearSearch')}
           >
             <CloseIcon size={14} />
@@ -259,7 +259,7 @@ export function ModelsSettings() {
                 <div
                   key={group.providerName}
                   className={`flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors sm:shrink ${
-                    isActive ? 'bg-bg-200' : 'hover:bg-bg-200/60'
+                    isActive ? 'bg-bg-200' : 'hover:bg-hover'
                   }`}
                 >
                   <button
@@ -293,7 +293,7 @@ export function ModelsSettings() {
           </div>
 
           {/* 右列:当前端点的模型(独立滚动);端点关闭时整列变淡,但仍可逐个调整模型 */}
-          <div className="min-w-0 flex-1 sm:h-full sm:overflow-y-auto sm:border-l sm:border-border-200/40 sm:pl-4 sm:pr-0.5">
+          <div className="min-w-0 flex-1 sm:h-full sm:overflow-y-auto sm:border-l sm:border-edge sm:pl-4 sm:pr-0.5">
             {activeGroup ? (
               <div
                 className={`flex flex-col gap-0.5 transition-opacity ${
@@ -316,7 +316,7 @@ export function ModelsSettings() {
                       }}
                       data-haptic={disabled ? undefined : 'light'}
                       className={`group w-full flex items-start justify-between gap-3 px-2.5 py-2 rounded-lg transition-colors select-none
-                        ${disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-bg-200 active:bg-bg-300'}`}
+                        ${disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-hover active:bg-selected'}`}
                     >
                       <NativeTooltip>
                         <button

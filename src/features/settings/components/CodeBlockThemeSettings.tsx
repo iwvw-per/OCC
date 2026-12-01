@@ -124,7 +124,7 @@ function CodeBlockThemeSelect({
             aria-selected={theme.id === value}
             onClick={() => selectTheme(theme.id)}
             className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors border ${
-              theme.id === value ? 'bg-bg-200 text-text-100 border-border-200' : 'text-text-100 hover:bg-bg-100 border-transparent'
+              theme.id === value ? 'bg-bg-200 text-text-100 border-edge' : 'text-text-100 hover:bg-hover border-transparent'
             }`}
           >
             <span className="min-w-0">
@@ -197,7 +197,7 @@ function CodeBlockThemeSelect({
           tabIndex={-1}
           aria-label={t('common:close')}
           onClick={() => setOpen(false)}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-text-300 transition-colors hover:bg-bg-100 hover:text-text-100"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-text-300 transition-colors hover:bg-hover hover:text-text-100"
         >
           <ChevronDownIcon size={14} />
         </button>
@@ -210,7 +210,7 @@ function CodeBlockThemeSelect({
             ref={menuRef}
             role="listbox"
             aria-label={ariaLabel}
-            className="fixed max-h-64 overflow-y-auto rounded-lg border border-border-200 glass flex flex-col gap-0.5 p-1 shadow-lg custom-scrollbar"
+            className="fixed max-h-64 overflow-y-auto rounded-lg border border-edge glass flex flex-col gap-0.5 p-1 shadow-lg custom-scrollbar"
             style={{ ...pos, zIndex: LAYER_POPUP }}
           >
             {!hasResults && (
@@ -218,7 +218,7 @@ function CodeBlockThemeSelect({
             )}
             {renderGroup(sameTypeLabel, filteredSame)}
             {filteredSame.length > 0 && filteredOther.length > 0 && (
-              <div className="my-1 border-t border-border-200/30" />
+              <div className="my-1 border-t border-edge-muted" />
             )}
             {renderGroup(otherTypeLabel, filteredOther)}
           </div>,
@@ -288,7 +288,7 @@ function CodeBlockPreview({
         </div>
       </div>
       {/* 预览块贴卡片内缘，与上方两行左对齐（行内边距 px-4） */}
-      <div className="overflow-hidden rounded-md border border-border-200/50 text-[length:var(--fs-code)] leading-[var(--fs-code-line-height)]">
+      <div className="overflow-hidden rounded-md border border-edge text-[length:var(--fs-code)] leading-[var(--fs-code-line-height)]">
         {html ? (
           <div className="shiki-preview-container overflow-x-auto" dangerouslySetInnerHTML={{ __html: html }} />
         ) : error ? (

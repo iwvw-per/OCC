@@ -274,7 +274,7 @@ function EventSoundCard({
     <div
       data-setting-label={t(labelKey as `notifications.${string}`)}
       data-setting-context={t('notifications.eventSounds')}
-      className="relative rounded-lg border border-border-200/50 p-3 hover:border-border-300/60 transition-colors"
+      className="relative rounded-lg border border-edge p-3 hover:border-edge-strong transition-colors"
     >
       {/* 试听按钮 — 绝对定位右上角 */}
       <NativeTooltip>
@@ -282,7 +282,7 @@ function EventSoundCard({
           type="button"
           onClick={handlePreview}
           disabled={eventConfig.soundId === 'none'}
-          className="absolute right-2 top-2 inline-flex items-center justify-center w-7 h-7 rounded-md text-text-400 hover:text-text-200 hover:bg-bg-200 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-400"
+          className="absolute right-2 top-2 inline-flex items-center justify-center w-7 h-7 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-400"
           title={t('notifications.preview')}
           aria-label={t('notifications.preview')}
         >
@@ -312,7 +312,7 @@ function EventSoundCard({
             ${
               eventConfig.soundId === 'none'
                 ? 'bg-accent-main-100/15 text-accent-main-100'
-                : 'text-text-400 hover:bg-bg-200'
+                : 'text-text-400 hover:bg-hover'
             }`}
         >
           {t('notifications.noSound')}
@@ -327,7 +327,7 @@ function EventSoundCard({
               ${
                 eventConfig.soundId === sid
                   ? 'bg-accent-main-100/15 text-accent-main-100'
-                  : 'text-text-400 hover:bg-bg-200'
+                  : 'text-text-400 hover:bg-hover'
               }`}
           >
             {t(BUILTIN_SOUNDS[sid])}
@@ -342,7 +342,7 @@ function EventSoundCard({
               ${
                 eventConfig.soundId === 'custom'
                   ? 'bg-accent-main-100/15 text-accent-main-100'
-                  : 'text-text-400 hover:bg-bg-200'
+                  : 'text-text-400 hover:bg-hover'
               }`}
           >
             {t('notifications.customSound')}

@@ -207,7 +207,7 @@ export function QuestionDialog({
           paddingBottom: 'max(8px, var(--safe-area-inset-bottom, 8px))',
         }}
       >
-        <div className="border border-border-300/70 rounded-xl shadow-float bg-bg-100 overflow-hidden">
+        <div className="border border-edge-strong rounded-xl shadow-float bg-bg-100 overflow-hidden">
           <div className="bg-bg-000 rounded-t-xl">
             {/* Header */}
             <div className="flex items-center justify-between py-3 px-4">
@@ -232,7 +232,7 @@ export function QuestionDialog({
                 <button
                   type="button"
                   onClick={() => onCollapsedChange?.(true)}
-                  className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-bg-200 transition-colors"
+                  className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors"
                   title={t('questionDialog.minimize')}
                   aria-label={t('questionDialog.minimize')}
                 >
@@ -241,7 +241,7 @@ export function QuestionDialog({
               </NativeTooltip>
             </div>
 
-            <div className="border-t border-border-300/30" />
+            <div className="border-t border-edge-strong" />
 
             {/* Questions */}
             <div className="px-4 py-3 space-y-5 max-h-[50vh] overflow-y-auto custom-scrollbar">
@@ -275,7 +275,7 @@ export function QuestionDialog({
               <button
                 onClick={onReject}
                 disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-text-300 hover:bg-bg-200 transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-text-300 hover:bg-hover transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('common:skip')}</span>
                 <span className="text-ui-caption text-text-500">{t('common:esc')}</span>
@@ -358,7 +358,7 @@ function QuestionItem({
               key={idx}
               onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border transition-colors text-left ${
-                isSelected ? 'border-text-100 bg-bg-200' : 'border-border-200/50 hover:bg-bg-200'
+                isSelected ? 'border-text-100 bg-bg-200' : 'border-edge hover:bg-hover'
               }`}
             >
               <Indicator type={isMultiple ? 'checkbox' : 'radio'} checked={isSelected} />
@@ -377,7 +377,7 @@ function QuestionItem({
             onClick={() => (isMultiple ? onToggleCustom() : onSelectCustom())}
             data-haptic="light"
             className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg border transition-colors cursor-pointer ${
-              isCustomEnabled ? 'border-text-100 bg-bg-200' : 'border-border-200/50 hover:bg-bg-200 active:bg-bg-300'
+              isCustomEnabled ? 'border-text-100 bg-bg-200' : 'border-edge hover:bg-hover active:bg-selected'
             }`}
           >
             <div className="pt-0.5">
@@ -413,7 +413,7 @@ function QuestionItem({
 function Indicator({ type, checked }: { type: 'radio' | 'checkbox'; checked: boolean }) {
   const baseClass = `flex-shrink-0 w-[18px] h-[18px] border-2 flex items-center justify-center transition-colors`
   const shapeClass = type === 'radio' ? 'rounded-full' : 'rounded'
-  const stateClass = checked ? 'border-text-100 bg-text-100 text-bg-000' : 'border-border-300'
+  const stateClass = checked ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
 
   return <span className={`${baseClass} ${shapeClass} ${stateClass}`}>{checked && <CheckIcon />}</span>
 }

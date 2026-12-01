@@ -421,7 +421,7 @@ export const ModelSelector = memo(
           }}
           disabled={disabled || isLoading}
           aria-expanded={isOpen}
-          className={`group flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base text-text-200 transition-colors duration-150 hover:bg-bg-200 active:bg-bg-300 cursor-pointer ${triggerDisabledClasses}`}
+          className={`group flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected cursor-pointer ${triggerDisabledClasses}`}
         >
           <PackageIcon size={16} className="shrink-0 text-text-400" />
           <span className={`min-w-0 max-w-[240px] truncate font-medium ${labelTone}`}>{displayName}</span>
@@ -443,7 +443,7 @@ export const ModelSelector = memo(
           }}
           disabled={disabled || isLoading}
           aria-expanded={isOpen}
-          className={`flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base transition-colors duration-150 hover:bg-bg-200 active:bg-bg-300 cursor-pointer min-w-0 overflow-hidden w-full ${triggerDisabledClasses}`}
+          className={`flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base transition-colors duration-150 hover:bg-hover active:bg-selected cursor-pointer min-w-0 overflow-hidden w-full ${triggerDisabledClasses}`}
         >
           <PackageIcon size={16} className="shrink-0 text-text-400" />
           <span className={`min-w-0 flex-1 truncate text-ui-base ${labelTone}`}>{displayName}</span>
@@ -466,7 +466,7 @@ export const ModelSelector = memo(
           role="option"
           aria-selected={isActive}
           onClick={() => handleSelectEndpoint(group.providerId)}
-          className={`flex min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-bg-200 ${
+          className={`flex min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover ${
             isActive ? 'text-text-100' : 'text-text-200'
           }`}
         >
@@ -489,7 +489,7 @@ export const ModelSelector = memo(
           onClick={() => setEndpointsOpen(open => !open)}
           onMouseEnter={handleEndpointMouseEnter}
           onMouseLeave={handleEndpointMouseLeave}
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-ui-base text-text-200 transition-colors duration-100 hover:bg-bg-200"
+          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-ui-base text-text-200 transition-colors duration-100 hover:bg-hover"
         >
           <PackageIcon size={16} className="shrink-0 text-text-400" />
           <span className="min-w-0 truncate text-text-100">{activeProviderGroup?.providerName ?? '—'}</span>
@@ -531,7 +531,7 @@ export const ModelSelector = memo(
                 onFocus={() => setHighlightedIndex(index)}
                 onMouseMove={() => setHighlightedIndex(index)}
                 onKeyDown={e => handleItemKeyDown(e, index)}
-                className={`flex w-full min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-bg-200 ${
+                className={`flex w-full min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover ${
                   isSelected || isHL ? 'text-text-100' : 'text-text-200'
                 }`}
               >
@@ -593,7 +593,7 @@ export const ModelSelector = memo(
                 ))}
               </div>
               <div
-                className="thought-slider-thumb absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-border-200/50 bg-oncolor-100 shadow-md"
+                className="thought-slider-thumb absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-edge bg-oncolor-100 shadow-md"
                 style={{ left: `calc((100% - 14px) * ${thoughtProgress / 100})` }}
               />
             </div>
@@ -648,7 +648,7 @@ export const ModelSelector = memo(
                 <button
                   type="button"
                   onClick={() => setEndpointsOpen(false)}
-                  className="flex h-8 items-center gap-1.5 rounded-md px-2 text-ui-base text-text-200 hover:bg-bg-200"
+                  className="flex h-8 items-center gap-1.5 rounded-md px-2 text-ui-base text-text-200 hover:bg-hover"
                 >
                   <ChevronLeftIcon size={14} className="text-text-400" />
                   <span>{t('common:back')}</span>
@@ -680,7 +680,7 @@ export const ModelSelector = memo(
                 aria-label={endpointLabel}
                 onMouseEnter={handleEndpointMouseEnter}
                 onMouseLeave={handleEndpointMouseLeave}
-                className="bg-bg-000 absolute -top-px left-full z-20 ml-2 flex w-52 flex-col gap-0.5 rounded-xl border border-border-200/60 p-1 shadow-lg"
+                className="bg-bg-000 absolute -top-px left-full z-20 ml-2 flex w-52 flex-col gap-0.5 rounded-xl border border-edge p-1 shadow-lg"
               >
                 {allProviderGroups.map(endpointOptionButton)}
               </div>

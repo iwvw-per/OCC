@@ -69,7 +69,7 @@ function AttachmentItemComponent({
         className={cn(
           'flex items-center gap-1.5 w-full',
           'px-2.5 py-1.5 rounded-lg border',
-          'bg-bg-100/50 border-border-300/50',
+          'bg-bg-100/50 border-edge-strong',
           size === 'sm' ? 'text-ui-caption' : 'text-ui-base',
           canExpand && interactive.subtle,
         )}
@@ -203,7 +203,7 @@ function ExpandedContent({ attachment, imageError, onImageError, onOpenDetail }:
   }
 
   return (
-    <div className="mt-1 min-w-0 max-w-full rounded-md bg-bg-200 border border-border-300 overflow-hidden w-full">
+    <div className="mt-1 min-w-0 max-w-full rounded-md bg-bg-200 border border-edge-strong overflow-hidden w-full">
       {contentNode}
 
       {/* 操作按钮栏 */}
@@ -217,7 +217,7 @@ function ExpandedContent({ attachment, imageError, onImageError, onOpenDetail }:
 
       {/* 元信息 */}
       <div
-        className={`p-2 text-ui-caption space-y-1 text-text-300 bg-bg-100/50 ${contentNode || hasContent || hasDownloadable ? 'border-t border-border-300' : ''}`}
+        className={`p-2 text-ui-caption space-y-1 text-text-300 bg-bg-100/50 ${contentNode || hasContent || hasDownloadable ? 'border-t border-edge-strong' : ''}`}
       >
         {type === 'text' && <MetaRow label={t('attachment.category')} value={t('attachment.context')} />}
 
@@ -349,7 +349,7 @@ function ActionBar({ attachment, hasContent, hasDownloadable, onOpenDetail, show
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-1 px-2 py-1 bg-bg-100/30 ${showBorderTop ? 'border-t border-border-300/50' : ''}`}
+      className={`flex flex-wrap items-center gap-1 px-2 py-1 bg-bg-100/30 ${showBorderTop ? 'border-t border-edge-strong' : ''}`}
     >
       <button
         type="button"

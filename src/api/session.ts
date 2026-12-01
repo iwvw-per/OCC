@@ -335,6 +335,21 @@ export async function getSession(sessionId: string, directory?: string, serverId
 }
 
 /**
+ * 读取会话元数据,**绕过 15s TTL 缓存**。
+ *
+ * 仅供「从后台返回时判断前端数据是否过期」这类需要服务端真值的场景:
+ * 若这里命中 `getSession` 的缓存,回前台轻量校验就会在缓存陈旧的 15s 窗口
+ * 内误判「没有更新」,从而跳过补拉 —— 而补拉的意义正是覆盖冻结期间。
+ *
+ * 不合并 singleFlight:与 `getSession` 共用同一在途请求会让缓存写入时序
+ * 变得难以推理,而这条路径只在回前台触发一次,重复请求可以接受。
+ */
+export async function getSessionFresh(sessionId: string, serverId?: string): Promise<ApiSession> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  return nativeGetSession(target.serverId, target.sessionId)
+}
+
+/**
  * 创建 session
  */
 export async function createSession(

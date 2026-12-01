@@ -129,7 +129,7 @@ export function SettingsSearch<T extends SearchMenuItem>({
           }
         }}
         placeholder={placeholder}
-        className="h-8 w-full rounded-md border border-border-200 bg-transparent pl-8 pr-8 text-ui-caption text-text-100 outline-none placeholder:text-text-400 transition-colors hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30"
+        className="h-8 w-full rounded-md border border-edge bg-transparent pl-8 pr-8 text-ui-caption text-text-100 outline-none placeholder:text-text-400 transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30"
       />
       {query && (
         <button
@@ -140,7 +140,7 @@ export function SettingsSearch<T extends SearchMenuItem>({
             inputRef.current?.focus()
           }}
           aria-label={clearLabel}
-          className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-400 hover:bg-bg-200 hover:text-text-100"
+          className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-400 hover:bg-hover hover:text-text-100"
         >
           <CloseIcon size={12} />
         </button>
@@ -151,7 +151,7 @@ export function SettingsSearch<T extends SearchMenuItem>({
           ref={listboxRef}
           id={listboxId}
           role="listbox"
-          className="absolute left-0 top-[calc(100%+6px)] max-h-72 min-w-full max-w-[calc(100vw-2rem)] overflow-y-auto rounded-md border border-border-200 bg-bg-000/95 flex flex-col gap-0.5 p-1 shadow-xl backdrop-blur-xl custom-scrollbar"
+          className="absolute left-0 top-[calc(100%+6px)] max-h-72 min-w-full max-w-[calc(100vw-2rem)] overflow-y-auto rounded-md border border-edge bg-bg-000/95 flex flex-col gap-0.5 p-1 shadow-xl backdrop-blur-xl custom-scrollbar"
         >
           {results.length === 0 ? (
             <div className="px-2.5 py-3 text-ui-sm text-text-400" role="status">
@@ -174,7 +174,7 @@ export function SettingsSearch<T extends SearchMenuItem>({
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => select(item)}
                 className={`flex w-full min-w-0 items-center justify-between gap-3 rounded px-2.5 py-2 text-left transition-colors ${
-                  index === safeActiveIndex ? 'bg-bg-200 text-text-100' : 'hover:bg-bg-200'
+                  index === safeActiveIndex ? 'bg-bg-200 text-text-100' : 'hover:bg-hover'
                 }`}
               >
                 <span className="min-w-0 flex-1">

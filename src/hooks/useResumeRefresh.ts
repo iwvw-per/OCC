@@ -20,12 +20,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
- * 离开超过这个时长才补拉。
+ * 离开超过这个时长才触发回前台校验。
  *
- * 取 30s：短于此的切换通常没产生多少新消息，而移动端切后台几十秒是常态
- * （看通知、回消息）。再短会让频繁切换的桌面用户反复触发。
+ * 因为有「先轻量校验是否过期、过期才全量补拉」这一步（见 refreshOnResume），
+ * 门槛可以比原先的 30s 短很多：短切换最多多一个元数据请求，不会产生全量负载。
+ * 取 5s 覆盖「切出去看一眼再回来」的常规场景；桌面高频 alt-tab 仍会被过滤。
  */
-const RESUME_REFRESH_THRESHOLD_MS = 30_000
+const RESUME_REFRESH_THRESHOLD_MS = 5_000
 
 export interface ResumeRefreshState {
   /** 正在补拉（UI 可据此显示「正在更新」） */
@@ -40,8 +41,14 @@ export interface ResumeRefreshResult extends ResumeRefreshState {
 }
 
 export interface UseResumeRefreshOptions {
-  /** 补拉当前会话；返回本次是否带来了新内容 */
-  onResume: () => Promise<boolean> | boolean
+  /**
+   * 校验并补拉当前会话；返回本次是否带来了新内容。
+   *
+   * `markPulling` 由调用方在**确认数据确实过期、真正开始全量拉取**时调用：
+   * 前面的轻量校验往往只发一个元数据请求、且经常判定「无需补拉」，那段时间
+   * 不该显示「正在更新...」——只展示真正的拉取状态。
+   */
+  onResume: (markPulling: () => void) => Promise<boolean> | boolean
   /** 是否启用（无会话时关掉，避免空跑） */
   enabled?: boolean
   /** 覆盖默认阈值（测试用） */
@@ -95,12 +102,18 @@ export function useResumeRefresh({
       if (Date.now() - hiddenAt < thresholdMs) return
 
       const runId = ++runIdRef.current
-      setState({ refreshing: true, updated: false })
+      // 只有真正开始全量拉取时才会被调用（轻量校验判定「无需补拉」则不显示状态）
+      let pulling = false
+      const markPulling = () => {
+        if (runId !== runIdRef.current || pulling) return
+        pulling = true
+        setState({ refreshing: true, updated: false })
+      }
 
       void (async () => {
         let updated = false
         try {
-          updated = await onResumeRef.current()
+          updated = await onResumeRef.current(markPulling)
         } catch {
           // 补拉失败不打扰用户：SSE 若恢复会自然补齐，且下次回前台还会再试
           updated = false

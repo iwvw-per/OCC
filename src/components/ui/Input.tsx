@@ -15,8 +15,8 @@ const sizeStyles: Record<InputSize, string> = {
 }
 
 const FIELD_BASE =
-  'min-w-0 w-full rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-border-200 transition-colors ' +
-  'hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 ' +
+  'min-w-0 w-full rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors ' +
+  'hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 ' +
   'disabled:opacity-40 disabled:cursor-not-allowed'
 
 export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> {

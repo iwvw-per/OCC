@@ -22,9 +22,9 @@ export const SelectTrigger = forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-md border border-border-200 bg-transparent px-2.5',
+      'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-md border border-edge bg-transparent px-2.5',
       'text-ui-caption text-text-100 transition-colors',
-      'hover:border-border-300 focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 focus-visible:outline-none',
+      'hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 focus-visible:outline-none',
       'disabled:opacity-40 disabled:cursor-not-allowed',
       '[&>span]:truncate',
       className,
@@ -50,7 +50,7 @@ export const SelectContent = forwardRef<
       // 层级统一走 LAYER_POPUP(必须高于 Dialog):见 constants/layers.ts 的说明。
       style={{ zIndex: LAYER_POPUP, ...style }}
       className={cn(
-        'relative max-h-72 min-w-[8rem] overflow-hidden rounded-xl border border-border-200/60 glass p-1 shadow-lg',
+        'relative max-h-72 min-w-[8rem] overflow-hidden rounded-lg border border-popover-border bg-menu p-1 shadow-floating',
         'overlay-surface',
         position === 'popper' && 'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
         className,
@@ -94,7 +94,7 @@ export const SelectItem = forwardRef<
       'text-ui-caption text-text-200 outline-none transition-colors',
       // highlighted 是「鼠标/键盘高亮项」，语义为 hover，取统一悬停底色；
       // 选中态由 data-[state=checked] 的文字色 + CheckIcon 表达，不靠底色深浅区分。
-      'data-[highlighted]:bg-bg-200 data-[highlighted]:text-text-100',
+      'data-[highlighted]:bg-menu-hover data-[highlighted]:text-text-100',
       'data-[state=checked]:text-text-100',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
       className,

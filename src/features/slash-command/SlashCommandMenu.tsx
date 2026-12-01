@@ -238,7 +238,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
        * 这里**不能**再写 `md:max-w-[360px]`：那会让命令面板在桌面上比输入框窄一截，
        * 视觉上像一张浮在旁边的卡片而不是输入框的延伸。`w-full` 即对齐。
        */
-      className="absolute z-50 w-full flex flex-col glass border border-border-200/60 rounded-xl shadow-lg overflow-hidden"
+      className="absolute z-50 w-full flex flex-col glass border border-edge rounded-xl shadow-lg overflow-hidden"
       style={{
         bottom: '100%',
         left: 0,
@@ -269,7 +269,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
               key={cmd.name}
               title={cmd.description}
               className={`w-full px-2.5 py-2 md:py-1.5 flex items-center gap-3 text-left rounded-lg transition-colors ${
-                index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-bg-200'
+                index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-hover'
               }`}
               onClick={() => onSelect(cmd)}
               onPointerEnter={() => setSelectedIndex(index)}

@@ -247,7 +247,7 @@ export const CodeBlock = memo(function CodeBlock({
   return (
     <div
       ref={ref}
-      className={`group/code relative rounded-md overflow-hidden border border-border-200/40 bg-bg-200/40 w-full max-w-full flex flex-col contain-content ${requireTapToRevealCopy ? 'focus:outline-none' : ''} ${className}`}
+      className={`group/code relative rounded-md overflow-hidden border border-edge bg-bg-200/40 w-full max-w-full flex flex-col contain-content ${requireTapToRevealCopy ? 'focus:outline-none' : ''} ${className}`}
       style={style}
       tabIndex={requireTapToRevealCopy ? 0 : undefined}
       onTouchStartCapture={requireTapToRevealCopy ? handleTouchStartCapture : undefined}

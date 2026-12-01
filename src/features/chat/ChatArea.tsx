@@ -1629,7 +1629,7 @@ export const ChatArea = memo(
                         <button
                           type="button"
                           onClick={onReloadSession}
-                          className="rounded-md border border-border-200 bg-bg-100 px-3 py-1.5 text-ui-caption text-text-200 transition-colors hover:bg-bg-200"
+                          className="rounded-md border border-edge bg-bg-100 px-3 py-1.5 text-ui-caption text-text-200 transition-colors hover:bg-hover"
                         >
                           {t('errors.reloadConversation')}
                         </button>
@@ -1638,7 +1638,7 @@ export const ChatArea = memo(
                         <button
                           type="button"
                           onClick={onOpenSettings}
-                          className="rounded-md border border-border-200 bg-bg-100 px-3 py-1.5 text-ui-caption text-text-200 transition-colors hover:bg-bg-200"
+                          className="rounded-md border border-edge bg-bg-100 px-3 py-1.5 text-ui-caption text-text-200 transition-colors hover:bg-hover"
                         >
                           {t('connectionError.openServerSettings')}
                         </button>

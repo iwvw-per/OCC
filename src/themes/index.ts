@@ -69,6 +69,41 @@ export interface ThemeColors {
     alwaysWhite?: string
     oncolor100?: string
   }
+  /**
+   * 主操作面(按钮/勾选/开关的实色填充)。
+   * 缺省时回退到 accent.main000 + oncolor100(保留原有品牌色按钮);
+   * Zai 主题显式设为中性近黑/近白,对齐 ZCode 的 primary 按钮。
+   */
+  primary?: {
+    fill: string
+    foreground: string
+  }
+  /**
+   * 语义表面覆盖。缺省时由 index.css 的 :root 从 bg-* 与 border-* 推导,
+   * 因此 7 套旧主题无需改动即可获得 card/popover/menu/input 命名表面。
+   * 只有需要更明确层级(如 Zai 的白色卡片 + 灰色侧栏)的主题才显式提供。
+   */
+  surface?: {
+    background?: string
+    backgroundAlt?: string
+    card?: string
+    cardBorder?: string
+    raised?: string
+    raisedBorder?: string
+    popover?: string
+    popoverBorder?: string
+    menu?: string
+    menuHover?: string
+    input?: string
+    inputBorder?: string
+    inputBorderHover?: string
+    header?: string
+    panel?: string
+    sidebar?: string
+    hover?: string
+    selected?: string
+    secondary?: string
+  }
 }
 
 export interface ThemePreset {
@@ -200,8 +235,8 @@ export const eucalyptusTheme: ThemePreset = {
   dark: eucalyptusDark,
 }
 
-// 默认主题 ID
-export const DEFAULT_THEME_ID = 'eucalyptus'
+// 默认主题 ID(Zai:对齐 ZCode 的中性表面体系)
+export const DEFAULT_THEME_ID = 'zai'
 
 // ============================================
 // Claude 主题 - 暖调橙色品牌风格
@@ -903,10 +938,182 @@ export const obsidianTheme: ThemePreset = {
 }
 
 // ============================================
+// Zai 主题 - 对齐 ZCode 的中性表面体系
+// ============================================
+// 设计理念(取自 ZCode DESIGN.md):
+// - 「calm, dense, operational rather than decorative」
+// - 主按钮是中性近黑/近白,品牌色(sky)只做链接、激活点等稀疏点缀
+// - 页面 / card / popover / menu / input 是不同层级的表面,而不是同一灰阶
+// - 侧栏/面板比内容区略深一档,形成稳定的工作区骨架
+
+const zaiLight: ThemeColors = {
+  background: {
+    bg000: '0 0% 100%', // card / popover / input(最亮)
+    bg100: '0 0% 98%', // 页面背景(neutral-50)
+    bg200: '0 0% 96%', // header / panel / sidebar(neutral-100)
+    bg300: '0 0% 90%', // neutral-200
+    bg400: '0 0% 83%', // neutral-300
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '0 0% 9%', // neutral-900
+    text200: '0 0% 32%', // neutral-600
+    text300: '0 0% 45%', // neutral-500
+    text400: '0 0% 64%', // neutral-400
+    text500: '0 0% 74%',
+    text600: '0 0% 85%',
+  },
+  accent: {
+    brand: '199 89% 48%', // sky-500,稀疏点缀
+    main000: '199 89% 40%',
+    main100: '199 89% 48%',
+    main200: '199 89% 60%', // sky-400
+    secondary100: '199 70% 55%',
+  },
+  semantic: {
+    success100: '142 72% 29%', // green-600
+    success200: '142 72% 24%',
+    successBg: '142 60% 95%',
+    warning100: '32 95% 44%', // amber-600
+    warning200: '32 90% 36%',
+    warningBg: '40 90% 94%',
+    danger000: '0 72% 45%',
+    danger100: '0 72% 51%', // red-600
+    danger200: '0 72% 58%',
+    dangerBg: '0 70% 96%',
+    danger900: '0 50% 93%',
+    info100: '199 89% 42%',
+    info200: '199 89% 55%',
+    infoBg: '199 80% 95%',
+  },
+  border: {
+    border100: '0 0% 90%',
+    border200: '0 0% 87%',
+    border300: '0 0% 80%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  primary: {
+    fill: '0 0% 9%',
+    foreground: '0 0% 98%',
+  },
+  surface: {
+    background: '0 0% 98%',
+    backgroundAlt: '0 0% 96%',
+    card: '0 0% 100%',
+    cardBorder: '0 0% 90%',
+    raised: '0 0% 100%',
+    raisedBorder: '0 0% 92%',
+    popover: '0 0% 100%',
+    popoverBorder: '0 0% 88%',
+    menu: '0 0% 100%',
+    menuHover: '0 0% 95%',
+    input: '0 0% 100%',
+    inputBorder: '0 0% 88%',
+    inputBorderHover: '0 0% 80%',
+    header: '0 0% 96%',
+    panel: '0 0% 96%',
+    sidebar: '0 0% 96%',
+    hover: '0 0% 93%',
+    selected: '0 0% 91%',
+    secondary: '0 0% 90%',
+  },
+}
+
+const zaiDark: ThemeColors = {
+  background: {
+    bg000: '0 0% 15%', // card / popover / input(neutral-800)
+    bg100: '0 0% 9%', // 页面背景(neutral-900)
+    bg200: '0 0% 6%', // header / panel / sidebar(更深的骨架)
+    bg300: '0 0% 4%', // neutral-950
+    bg400: '0 0% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '0 0% 96%', // neutral-100
+    text200: '0 0% 83%', // neutral-300
+    text300: '0 0% 64%', // neutral-400
+    text400: '0 0% 45%', // neutral-500
+    text500: '0 0% 35%',
+    text600: '0 0% 25%',
+  },
+  accent: {
+    brand: '199 89% 60%', // sky-400
+    main000: '199 89% 55%',
+    main100: '199 89% 60%',
+    main200: '199 89% 70%',
+    secondary100: '199 70% 62%',
+  },
+  semantic: {
+    success100: '142 60% 50%',
+    success200: '142 60% 58%',
+    successBg: '142 30% 14%',
+    warning100: '32 90% 55%',
+    warning200: '32 85% 65%',
+    warningBg: '32 30% 15%',
+    danger000: '0 70% 55%',
+    danger100: '0 70% 60%',
+    danger200: '0 70% 68%',
+    dangerBg: '0 30% 15%',
+    danger900: '0 25% 22%',
+    info100: '199 85% 60%',
+    info200: '199 80% 70%',
+    infoBg: '199 30% 15%',
+  },
+  border: {
+    border100: '0 0% 18%',
+    border200: '0 0% 23%',
+    border300: '0 0% 30%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  primary: {
+    fill: '0 0% 96%',
+    foreground: '0 0% 9%',
+  },
+  surface: {
+    background: '0 0% 9%',
+    backgroundAlt: '0 0% 6%',
+    card: '0 0% 15%',
+    cardBorder: '0 0% 22%',
+    raised: '0 0% 13%',
+    raisedBorder: '0 0% 20%',
+    popover: '0 0% 15%',
+    popoverBorder: '0 0% 25%',
+    menu: '0 0% 12%',
+    menuHover: '0 0% 18%',
+    input: '0 0% 15%',
+    inputBorder: '0 0% 25%',
+    inputBorderHover: '0 0% 32%',
+    header: '0 0% 6%',
+    panel: '0 0% 6%',
+    sidebar: '0 0% 6%',
+    hover: '0 0% 20%',
+    selected: '0 0% 23%',
+    secondary: '0 0% 25%',
+  },
+}
+
+export const zaiTheme: ThemePreset = {
+  id: 'zai',
+  name: 'Zai',
+  description: 'Neutral surfaces with a sparse sky accent (ZCode-style)',
+  light: zaiLight,
+  dark: zaiDark,
+}
+
+// ============================================
 // Theme Registry
 // ============================================
 
 export const builtinThemes: ThemePreset[] = [
+  zaiTheme,
   eucalyptusTheme,
   claudeTheme,
   breezeTheme,
@@ -975,6 +1182,41 @@ export function themeColorsToCSSVars(theme: ThemeColors): string {
     if (theme.special.alwaysBlack) lines.push(`--always-black: ${theme.special.alwaysBlack};`)
     if (theme.special.alwaysWhite) lines.push(`--always-white: ${theme.special.alwaysWhite};`)
     if (theme.special.oncolor100) lines.push(`--oncolor-100: ${theme.special.oncolor100};`)
+  }
+
+  // Primary action surface (ZCode-style neutral primary on Zai)
+  if (theme.primary) {
+    lines.push(`--primary: ${theme.primary.fill};`)
+    lines.push(`--primary-foreground: ${theme.primary.foreground};`)
+  }
+
+  // Semantic surfaces — 未提供的主题继续走 index.css :root 的灰阶推导。
+  if (theme.surface) {
+    const s = theme.surface
+    const map: Array<[string, string | undefined]> = [
+      ['--surface-background', s.background],
+      ['--surface-background-alt', s.backgroundAlt],
+      ['--surface-card', s.card],
+      ['--surface-card-border', s.cardBorder],
+      ['--surface-raised', s.raised],
+      ['--surface-raised-border', s.raisedBorder],
+      ['--surface-popover', s.popover],
+      ['--surface-popover-border', s.popoverBorder],
+      ['--surface-menu', s.menu],
+      ['--surface-menu-hover', s.menuHover],
+      ['--surface-input', s.input],
+      ['--surface-input-border', s.inputBorder],
+      ['--surface-input-border-hover', s.inputBorderHover],
+      ['--surface-header', s.header],
+      ['--surface-panel', s.panel],
+      ['--surface-sidebar', s.sidebar],
+      ['--surface-hover', s.hover],
+      ['--surface-selected', s.selected],
+      ['--surface-secondary', s.secondary],
+    ]
+    for (const [name, value] of map) {
+      if (value) lines.push(`${name}: ${value};`)
+    }
   }
 
   return lines.join('\n  ')

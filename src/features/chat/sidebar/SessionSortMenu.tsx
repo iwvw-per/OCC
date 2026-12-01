@@ -97,7 +97,7 @@ export function SessionSortMenu() {
                 role="menuitemradio"
                 aria-checked={sidebarProjectSortField === field}
                 onClick={() => apply(field, sidebarProjectSortDesc)}
-                className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-bg-200 ${
+                className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
                   sidebarProjectSortField === field ? 'text-text-100' : 'text-text-300'
                 }`}
               >
@@ -122,7 +122,7 @@ export function SessionSortMenu() {
             role="menuitemradio"
             aria-checked={sidebarProjectSortDesc}
             onClick={() => apply(sidebarProjectSortField, true)}
-            className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-bg-200 ${
+            className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
               sidebarProjectSortDesc ? 'text-text-100' : 'text-text-300'
             }`}
           >
@@ -143,7 +143,7 @@ export function SessionSortMenu() {
             role="menuitemradio"
             aria-checked={!sidebarProjectSortDesc}
             onClick={() => apply(sidebarProjectSortField, false)}
-            className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-bg-200 ${
+            className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
               !sidebarProjectSortDesc ? 'text-text-100' : 'text-text-300'
             }`}
           >

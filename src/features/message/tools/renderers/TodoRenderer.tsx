@@ -121,14 +121,14 @@ export function TodoList({
   return (
     <div
       ref={rootRef}
-      className="border border-border-200/50 rounded-md overflow-hidden bg-bg-100 text-ui-caption"
+      className="border border-edge rounded-md overflow-hidden bg-bg-100 text-ui-caption"
     >
       <DisclosureRow
         ref={headerRef}
         expanded={!collapsed}
         onClick={() => withScrollLock(() => setCollapsed(!collapsed))}
         inset={false}
-        className="rounded-none bg-bg-200/50 hover:bg-bg-200"
+        className="rounded-none bg-bg-200/50 hover:bg-hover"
         icon={<ManageSessionsIcon size={13} className="text-text-500" />}
         label={<span className="font-mono text-text-300">{t('todo.tasks')}</span>}
         meta={

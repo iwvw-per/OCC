@@ -88,7 +88,7 @@ export function PermissionDialog({
           paddingBottom: 'max(8px, var(--safe-area-inset-bottom, 8px))',
         }}
       >
-        <div className="border border-border-300/40 rounded-xl shadow-float bg-bg-100 overflow-hidden">
+        <div className="border border-edge-strong rounded-xl shadow-float bg-bg-100 overflow-hidden">
           <div className="bg-bg-000 rounded-t-xl">
             {/* Header */}
             <div className="flex items-center justify-between py-3 px-4">
@@ -108,7 +108,7 @@ export function PermissionDialog({
               <NativeTooltip>
                 <button
                   onClick={() => onCollapsedChange?.(true)}
-                  className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-bg-200 transition-colors"
+                  className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors"
                   title={t('permissionDialog.minimize')}
                 >
                   <ChevronDownIcon size={16} />
@@ -128,7 +128,7 @@ export function PermissionDialog({
               </div>
             )}
 
-            <div className="border-t border-border-300/30" />
+            <div className="border-t border-edge-strong" />
 
             {/* Content */}
             <div className="px-4 py-3 space-y-4 max-h-[45vh] overflow-y-auto custom-scrollbar">
@@ -201,7 +201,7 @@ export function PermissionDialog({
                   onReply('always')
                 }}
                 disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg border border-border-200/50 text-text-100 hover:bg-bg-200 transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg border border-edge text-text-100 hover:bg-hover transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('permissionDialog.alwaysAllow')}</span>
                 <span className="text-ui-caption text-text-400">
@@ -213,7 +213,7 @@ export function PermissionDialog({
               <button
                 onClick={() => onReply('reject')}
                 disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-text-300 hover:bg-bg-200 transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-text-300 hover:bg-hover transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('common:reject')}</span>
                 <span className="text-ui-caption text-text-500">Esc</span>

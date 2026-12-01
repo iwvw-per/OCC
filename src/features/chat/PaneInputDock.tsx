@@ -8,6 +8,7 @@ import type { ReactNode, RefObject } from 'react'
 import { Trans } from 'react-i18next'
 import { InputBox, type InputBoxProps } from './InputBox'
 import { WelcomeHero, WelcomeProjectPill } from './welcome/WelcomeHero'
+import { chatContentMaxWidthStyle } from './contentWidth'
 
 export interface PaneInputDockProps {
   inputBoxWrapperRef: RefObject<HTMLDivElement | null>
@@ -82,16 +83,20 @@ export function PaneInputDock({
         visibility: showWelcome && chatContentHeight === 0 ? 'hidden' : undefined,
       }}
     >
-      {!showCompactShell && <WelcomeHero active={welcomeHeroActive} disableTransition={hostSlideSwitching} />}
+      {!showCompactShell && (
+        <div className="relative mx-auto w-full" style={chatContentMaxWidthStyle}>
+          <WelcomeHero active={welcomeHeroActive} disableTransition={hostSlideSwitching} />
+        </div>
+      )}
       {(showCancelHint || (fullAutoHint && !showCancelHint)) && (
         <div className="absolute bottom-full inset-x-0 flex justify-center pb-2 pointer-events-none z-20">
-          <div className="px-3 py-1.5 glass border border-border-200/60 rounded-lg shadow-lg text-ui-caption text-text-300 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="px-3 py-1.5 glass border border-edge rounded-lg shadow-lg text-ui-caption text-text-300 animate-in fade-in slide-in-from-bottom-2 duration-150">
             {showCancelHint ? (
               <Trans
                 i18nKey="chat:hints.pressEscAgain"
                 components={{
                   1: (
-                    <kbd className="mx-0.5 px-1.5 py-0.5 bg-bg-200 border border-border-200 rounded text-ui-sm font-mono font-medium text-text-200" />
+                    <kbd className="mx-0.5 px-1.5 py-0.5 bg-bg-200 border border-edge rounded text-ui-sm font-mono font-medium text-text-200" />
                   ),
                 }}
               />

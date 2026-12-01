@@ -35,7 +35,8 @@ const defaultClassName = ''
 
 function wrapTool(Icon: ComponentType<LucideProps>) {
   return function WrappedToolIcon({ size = defaultSize, className = defaultClassName, ...props }: IconProps) {
-    return <Icon size={size} className={className} {...(props as LucideProps)} />
+    // 与 components/Icons.tsx 的统一描边保持一致(比 Lucide 默认 2 更细)。
+    return <Icon size={size} strokeWidth={1.75} className={className} {...(props as LucideProps)} />
   }
 }
 

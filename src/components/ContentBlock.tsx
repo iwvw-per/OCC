@@ -324,17 +324,17 @@ export const ContentBlock = memo(function ContentBlock({
   // 容器样式
   const containerClass = isError
     ? 'border border-danger-100/30 bg-danger-100/5'
-    : 'bg-bg-100 border border-border-200/40'
+    : 'bg-bg-100 border border-edge'
 
   // Header 样式
-  const headerClass = isError ? 'bg-danger-100/8 hover:bg-danger-100/12' : 'bg-bg-200/40 hover:bg-bg-200/60'
+  const headerClass = isError ? 'bg-danger-100/8 hover:bg-danger-100/12' : 'bg-bg-200/40 hover:bg-hover'
 
   return (
     <div className={`rounded-md overflow-hidden text-ui-caption ${containerClass}`}>
       {/* Header */}
       <div
         className={`flex items-center gap-2 px-3 h-8 select-none transition-colors ${
-          canCollapse ? 'cursor-pointer active:bg-bg-300' : ''
+          canCollapse ? 'cursor-pointer active:bg-selected' : ''
         } ${headerClass}`}
         onClick={canCollapse ? () => setCachedCollapsed(!collapsed) : undefined}
         data-haptic={canCollapse ? 'light' : undefined}

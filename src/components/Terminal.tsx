@@ -284,12 +284,12 @@ function MobileExtraKeys({ onSend, stickyModifiers, onToggleSticky, onFocusTermi
 
   const btnBase =
     'flex h-8 min-w-0 w-full items-center justify-center overflow-hidden whitespace-nowrap rounded-md border px-0 text-ui-xs leading-none font-mono font-semibold tracking-[-0.02em] text-text-200 transition-[background-color,color,border-color] duration-100 select-none touch-none'
-  const btnNormal = `${btnBase} border-border-200/20 bg-bg-200/70 active:bg-bg-300/80`
+  const btnNormal = `${btnBase} border-edge-muted bg-bg-200/70 active:bg-selected`
   const btnActive = `${btnBase} border-accent-main-100/45 bg-accent-main-100/18 text-accent-main-100`
 
   return (
     <div
-      className="w-full border-t border-border-200/40 bg-bg-100/95 supports-[backdrop-filter]:bg-bg-100/85 supports-[backdrop-filter]:backdrop-blur-sm"
+      className="w-full border-t border-edge bg-bg-100/95 supports-[backdrop-filter]:bg-bg-100/85 supports-[backdrop-filter]:backdrop-blur-sm"
       style={{ WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}
     >
       <div className="px-1 py-1">

@@ -45,6 +45,9 @@ export const Chip = forwardRef<HTMLSpanElement, ChipProps>(
 
     // title 升级为自绘提示:原生 title 无法统一延迟与样式。
     if (!title) return chip
+    const titleText = typeof title === 'string' ? title.trim() : ''
+    const visibleText = typeof props.children === 'string' ? props.children.trim() : ''
+    if (visibleText && titleText.length > 0 && (titleText === visibleText || visibleText.includes(titleText))) return chip
     return <Tooltip content={title}>{chip}</Tooltip>
   },
 )

@@ -50,13 +50,13 @@ export const Switch = forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, 
         'border transition-colors duration-150 ease-out motion-reduce:transition-none',
         // ring 在本项目专属于「键盘焦点」（见 interaction.ts），描边一律用 border
         'focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-accent-main-100 focus-visible:outline-offset-2',
-        'disabled:cursor-not-allowed disabled:opacity-45',
+        'disabled:cursor-not-allowed disabled:opacity-50',
         // 两态描边都保留，只换颜色
-        'data-[state=checked]:border-accent-main-100 data-[state=checked]:bg-accent-main-100',
-        'data-[state=checked]:hover:border-accent-main-200 data-[state=checked]:hover:bg-accent-main-200',
+        'data-[state=checked]:border-primary data-[state=checked]:bg-primary',
+        'data-[state=checked]:hover:border-primary data-[state=checked]:hover:bg-primary/85',
         // 关闭态用更深的轨道 + 更实的描边,避免在浅色卡片上「和背景糊在一起」
-        'data-[state=unchecked]:border-border-300 data-[state=unchecked]:bg-bg-400',
-        'data-[state=unchecked]:hover:border-border-300 data-[state=unchecked]:hover:bg-text-500/45',
+        'data-[state=unchecked]:border-edge-strong data-[state=unchecked]:bg-bg-400',
+        'data-[state=unchecked]:hover:border-edge-strong data-[state=unchecked]:hover:bg-text-500/45',
         className,
       )}
       style={{ width: TRACK_W, height: TRACK_H, ...props.style }}

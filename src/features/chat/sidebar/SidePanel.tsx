@@ -596,14 +596,14 @@ export function SidePanel({
       {/* ===== Header ===== */}
       {hideHeader ? null : headerContent ? (
         <div
-          className="shrink-0 flex items-center border-b border-border-200/50 pl-2 pr-2 gap-1"
+          className="shrink-0 flex items-center border-b border-edge pl-2 pr-2 gap-1"
           style={{ height: DESKTOP_TITLEBAR_HEIGHT }}
         >
           {headerContent}
         </div>
       ) : (
         <div
-          className={`shrink-0 flex items-center border-b border-border-200/60 px-2 gap-1 ${
+          className={`shrink-0 flex items-center border-b border-edge px-2 gap-1 ${
             isMobile ? 'chat-topbar' : 'h-11'
           }`}
         >

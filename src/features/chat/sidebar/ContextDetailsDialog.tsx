@@ -130,7 +130,7 @@ function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
         </div>
 
         {contextTokens && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg border border-border-200/50 bg-bg-200/20">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg border border-edge bg-bg-200/20">
             <Stat label={t('contextDetails.inputTokens')} value={formatTokens(contextTokens.input ?? 0)} />
             <Stat label={t('contextDetails.outputTokens')} value={formatTokens(contextTokens.output ?? 0)} />
             <Stat label={t('contextDetails.reasoning')} value={formatTokens(contextTokens.reasoning ?? 0)} />
@@ -165,11 +165,11 @@ function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
             const assistantCost = msg.info.role === 'assistant' ? msg.info.cost : null
 
             return (
-              <div key={msg.info.id} className="rounded-lg border border-border-200/50 overflow-hidden">
+              <div key={msg.info.id} className="rounded-lg border border-edge overflow-hidden">
                 <button
                   type="button"
                   onClick={() => handleToggleMessage(msg)}
-                  className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left bg-bg-100 hover:bg-bg-200 transition-colors"
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left bg-bg-100 hover:bg-hover transition-colors"
                 >
                   <div className="min-w-0">
                     <NativeTooltip>
@@ -206,7 +206,7 @@ function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
                 </button>
 
                 {isExpanded && (
-                  <div className="p-3 bg-bg-000 border-t border-border-200/50">
+                  <div className="p-3 bg-bg-000 border-t border-edge">
                     <CodeBlock
                       code={JSON.stringify({ message: msg.info, parts: msg.content }, null, 2)}
                       language="json"

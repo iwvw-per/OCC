@@ -307,7 +307,7 @@ export function HostMetricsBar() {
       id="host-metrics-panel"
       aria-hidden={!visible}
       data-state={visible ? 'expanded' : 'collapsed'}
-      className="shrink-0 grid border-t border-border-200/40 transition-[grid-template-rows,opacity] duration-200 ease-out"
+      className="shrink-0 grid border-t border-edge transition-[grid-template-rows,opacity] duration-200 ease-out"
       style={{
         // 0fr 完全收起、1fr 按内容撑开 —— 能平滑过渡且不必预知内容高度
         gridTemplateRows: visible ? '1fr' : '0fr',

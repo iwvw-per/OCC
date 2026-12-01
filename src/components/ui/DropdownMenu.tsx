@@ -203,7 +203,7 @@ export function DropdownMenu({
       // - closed：收起中，播退场（useDelayedRender 保留元素到动画结束）。
       data-overlay-state={isVisible ? 'open' : isOpen ? 'opening' : 'closed'}
       className={`
-        fixed p-1 glass border border-border-200/60 rounded-xl shadow-lg overlay-surface
+        fixed p-1 bg-menu border border-popover-border rounded-lg shadow-floating overlay-surface
         ${className}
       `}
       style={{

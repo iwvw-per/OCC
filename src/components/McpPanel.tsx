@@ -380,7 +380,7 @@ const AddServerForm = memo(function AddServerForm({ onSubmit, onCancel, isLoadin
   }
 
   return (
-    <form onSubmit={handleSubmit} className="m-3 rounded-lg border border-border-200/60 bg-bg-100/50 p-3">
+    <form onSubmit={handleSubmit} className="m-3 rounded-lg border border-edge bg-bg-100/50 p-3">
       <div className="flex items-center justify-between mb-3">
         <span className="text-ui-base font-medium text-text-100">{t('mcpPanel.addMcpServer')}</span>
         <IconButton size="sm" onClick={onCancel} aria-label={t('common:close')} title={t('common:close')}>
@@ -627,8 +627,8 @@ const ServerItem = memo(function ServerItem({ server, isLoading, onConnect, onDi
       )}
 
       {expanded && server.resources.length > 0 && (
-        <div className="mb-1 overflow-hidden rounded-md border border-border-100/40 bg-bg-200/25">
-          <div className="flex items-center gap-1.5 border-b border-border-100/30 px-2 py-1 text-ui-sm font-medium text-text-300">
+        <div className="mb-1 overflow-hidden rounded-md border border-edge-muted bg-bg-200/25">
+          <div className="flex items-center gap-1.5 border-b border-edge-muted px-2 py-1 text-ui-sm font-medium text-text-300">
             <FileIcon size={12} />
             <span>{t('mcpPanel.resources')}</span>
           </div>

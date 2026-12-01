@@ -106,8 +106,8 @@ function ServerItem({
         className={`group flex items-center gap-1.5 p-2.5 rounded-lg border transition-colors min-w-0
           ${
             isActive
-              ? 'border-accent-main-100/50 bg-accent-main-100/10'
-              : 'border-border-200/50 bg-bg-200/40 hover:border-border-200 hover:bg-bg-200/60 active:bg-bg-200'
+              ? 'border-edge-strong bg-selected'
+              : 'border-edge hover:border-edge-strong hover:bg-hover active:bg-selected'
           }`}
       >
         <button
@@ -259,7 +259,7 @@ function EditServerForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="p-3 rounded-lg border border-accent-main-100/30 bg-accent-main-100/[0.02] space-y-2.5"
+      className="p-3 rounded-lg border border-edge bg-background-alt space-y-2.5"
     >
       <div>
         <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.name')}</label>
@@ -293,7 +293,7 @@ function EditServerForm({
       <button
         type="button"
         onClick={() => setShowAuth(!showAuth)}
-        className="flex items-center gap-1.5 text-ui-sm text-accent-main-100 transition-colors hover:bg-bg-200"
+        className="flex items-center gap-1.5 text-ui-sm text-accent-main-100 transition-colors hover:bg-hover"
       >
         <KeyIcon size={10} />
         {showAuth ? t('servers.hideAuth') : t('servers.addAuth')}
@@ -408,7 +408,7 @@ function AddServerForm({
   const inputCls = settingsFieldClass
 
   return (
-    <form onSubmit={handleSubmit} className="p-3 rounded-lg border border-border-200 bg-bg-100 space-y-2.5">
+    <form onSubmit={handleSubmit} className="p-3 rounded-lg border border-edge bg-bg-100 space-y-2.5">
       <div>
         <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.name')}</label>
         <input
@@ -441,7 +441,7 @@ function AddServerForm({
       <button
         type="button"
         onClick={() => setShowAuth(!showAuth)}
-        className="flex items-center gap-1.5 text-ui-sm text-accent-main-100 transition-colors hover:bg-bg-200"
+        className="flex items-center gap-1.5 text-ui-sm text-accent-main-100 transition-colors hover:bg-hover"
       >
         <KeyIcon size={10} />
         {showAuth ? t('servers.hideAuth') : t('servers.addAuth')}

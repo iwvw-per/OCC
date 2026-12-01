@@ -468,7 +468,7 @@ function PinnedFolderSection({
   const [isExpanded, setIsExpanded] = useState(true)
 
   return (
-    <div className="relative transition-all duration-150 group/folder mb-1.5 border-b border-border-200/40 pb-1.5">
+    <div className="relative transition-all duration-150 group/folder mb-1.5 border-b border-edge pb-1.5">
       <div className={cn('relative flex w-full items-center rounded-md select-none', interactive.row)}>
         <NativeTooltip>
           <button
@@ -1196,7 +1196,7 @@ function FolderRecentSection({
                   <button
                     type="button"
                     onClick={() => void refresh()}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-ui-sm text-text-300 hover:bg-bg-200"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-ui-sm text-text-300 hover:bg-hover"
                   >
                     {t('common:retry', { defaultValue: 'Retry' })}
                   </button>

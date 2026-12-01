@@ -47,7 +47,7 @@ const MERMAID_MIN_SCALE = 0.5
 const MERMAID_MAX_SCALE = 3
 const MERMAID_SCALE_STEP = 0.15
 const MERMAID_CONTROL_BUTTON_BASE_CLASS =
-  'inline-flex h-8 w-8 items-center justify-center rounded-md bg-bg-300/70 backdrop-blur-md transition-colors duration-150 hover:bg-bg-300/85 disabled:opacity-40 disabled:cursor-not-allowed'
+  'inline-flex h-8 w-8 items-center justify-center rounded-md bg-bg-300/70 backdrop-blur-md transition-colors duration-150 hover:bg-hover disabled:opacity-40 disabled:cursor-not-allowed'
 const MERMAID_CONTROL_BUTTON_CLASS = `${MERMAID_CONTROL_BUTTON_BASE_CLASS} text-text-400 hover:text-text-200`
 const LOCAL_FILE_LINK_PREFIX = '#opencode-local-file:'
 
@@ -67,7 +67,7 @@ const HTML_CACHE_MAX = 64
 const MARKDOWN_BLOCK_CONTENT_CLASS = 'space-y-4 whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0'
 const MARKDOWN_USER_STATE_ATTRIBUTE = 'data-markdown-user-state'
 const HTML_SOURCE_BUTTON_CLASS =
-  'absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-md bg-bg-300/70 p-2 text-accent-main-100 opacity-0 shadow-sm backdrop-blur-md transition-all hover:bg-bg-300/90 hover:text-accent-main-100 group-hover/html-preview:opacity-100 group-focus-within/html-preview:opacity-100'
+  'absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-md bg-bg-300/70 p-2 text-accent-main-100 opacity-0 shadow-sm backdrop-blur-md transition-all hover:bg-hover hover:text-accent-main-100 group-hover/html-preview:opacity-100 group-focus-within/html-preview:opacity-100'
 const BLOCK_HTML_SOURCE_PATTERN =
   /^\s*<(?:address|article|aside|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|header|html|main|nav|ol|section|svg|table|ul)\b/i
 const PREFIXED_BLOCK_HTML_SOURCE_PATTERN =
@@ -809,7 +809,7 @@ const MarkdownTable = memo(function MarkdownTable({
   }
 
   return (
-    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-md border border-border-200/35 w-full">
+    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-md border border-edge-muted w-full">
       <div className="overflow-x-auto">
         <table className="w-full text-ui-base border-collapse">{children}</table>
       </div>
@@ -831,8 +831,8 @@ function MarkdownTableCell({
       <th
         className={
           isReasoning
-            ? 'px-3 py-1.5 text-left text-ui-caption font-medium whitespace-nowrap border-b border-border-200/32'
-            : 'relative px-3 py-2.5 text-left text-ui-base font-semibold whitespace-nowrap border-b border-border-200/38'
+            ? 'px-3 py-1.5 text-left text-ui-caption font-medium whitespace-nowrap border-b border-edge-muted'
+            : 'relative px-3 py-2.5 text-left text-ui-base font-semibold whitespace-nowrap border-b border-edge-muted'
         }
       >
         {children}
@@ -843,8 +843,8 @@ function MarkdownTableCell({
     <td
       className={
         isReasoning
-          ? 'px-3 py-1.5 text-ui-caption text-text-300 w-max border-b border-border-200/18'
-          : 'px-3 py-2 text-ui-base text-text-300 leading-[1.55] w-max border-b border-border-200/14'
+          ? 'px-3 py-1.5 text-ui-caption text-text-300 w-max border-b border-edge-muted'
+          : 'px-3 py-2 text-ui-base text-text-300 leading-[1.55] w-max border-b border-edge-muted'
       }
     >
       {children}
@@ -854,7 +854,7 @@ function MarkdownTableCell({
 
 function MarkdownTableRow({ children, isReasoning }: { children: React.ReactNode; isReasoning: boolean }) {
   return (
-    <tr className={isReasoning ? 'hover:bg-bg-200/10 transition-colors' : 'hover:bg-bg-200/12 transition-colors'}>
+    <tr className={isReasoning ? 'hover:bg-hover transition-colors' : 'hover:bg-hover transition-colors'}>
       {children}
     </tr>
   )
@@ -1449,7 +1449,7 @@ function MarkdownHtmlArtifact({
             <button
               type="button"
               onClick={() => setView('preview')}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md p-2 text-text-400 transition-colors hover:bg-bg-300/60 hover:text-text-200"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md p-2 text-text-400 transition-colors hover:bg-hover hover:text-text-200"
               title={t('markdown.previewHtml')}
               aria-label={t('markdown.previewHtml')}
             >
@@ -1674,7 +1674,7 @@ function MarkdownHtmlIsland({ src, isReasoning, isLive }: { src: string; isReaso
             <button
               type="button"
               onClick={() => setShowSource(false)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md p-2 text-text-400 transition-colors hover:bg-bg-300/60 hover:text-text-200"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md p-2 text-text-400 transition-colors hover:bg-hover hover:text-text-200"
               title={t('markdown.renderHtml')}
               aria-label={t('markdown.renderHtml')}
             >

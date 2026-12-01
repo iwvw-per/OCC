@@ -448,7 +448,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         type="button"
         disabled={!dirty || busy}
         onClick={() => updateConfig(clone(original))}
-        className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-ui-sm text-text-300 transition-colors hover:bg-bg-200 disabled:opacity-40"
+        className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-ui-sm text-text-300 transition-colors hover:bg-hover disabled:opacity-40"
       >
         <UndoIcon size={13} />
         {t('config.reset')}
@@ -498,8 +498,8 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                             onClick={() => switchSection(id)}
                             className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-ui-base font-medium transition-colors border ${
                               active
-                                ? 'bg-bg-200 text-text-100 border-border-200'
-                                : 'text-text-300 hover:bg-bg-200 border-transparent'
+                                ? 'bg-bg-200 text-text-100 border-edge'
+                                : 'text-text-300 hover:bg-hover border-transparent'
                             }`}
                           >
                             {CONFIG_TAB_ICONS[id]}
@@ -540,7 +540,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                         type="button"
                         disabled={!dirty || busy}
                         onClick={() => updateConfig(clone(original))}
-                        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-ui-caption font-medium text-text-300 transition-colors hover:bg-bg-200 active:bg-bg-300 disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-ui-caption font-medium text-text-300 transition-colors hover:bg-hover active:bg-selected disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <UndoIcon size={14} />
                         {t('config.reset')}
@@ -582,7 +582,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                   <button
                     type="button"
                     onClick={requestClose}
-                    className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-md text-text-400/60 transition-colors hover:bg-bg-200 hover:text-text-200"
+                    className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-md text-text-400/60 transition-colors hover:bg-hover hover:text-text-200"
                     aria-label={t('closeSettings')}
                     title={t('closeSettings')}
                   >
@@ -622,8 +622,8 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                                 onClick={() => switchSection(id)}
                                 className={`flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-ui-base font-medium transition-colors border ${
                                   active
-                                    ? 'bg-bg-200 text-text-100 border-border-200'
-                                    : 'text-text-300 hover:bg-bg-200 border-transparent'
+                                    ? 'bg-bg-200 text-text-100 border-edge'
+                                    : 'text-text-300 hover:bg-hover border-transparent'
                                 }`}
                               >
                                 <span className={active ? 'text-accent-main-100' : 'text-text-400'}>

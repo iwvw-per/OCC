@@ -190,12 +190,12 @@ export function SessionList({
                 placeholder={t('sessions.searchChats')}
                 aria-label={t('sessions.searchChats')}
                 autoComplete="off"
-                className="w-full bg-bg-200/40 hover:bg-bg-200 focus:bg-bg-000 border border-transparent focus:border-border-200 rounded-lg py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none focus:shadow-sm transition-all duration-200"
+                className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 border border-transparent focus:border-edge rounded-lg py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none focus:shadow-sm transition-all duration-200"
               />
             </div>
             <IconButton
               size="md"
-              className="bg-bg-200/40 hover:bg-bg-200"
+              className="bg-bg-200/40 hover:bg-hover"
               onClick={onNewChat}
               title={t('sessions.newChat')}
               aria-label={t('sessions.newChat')}
@@ -769,10 +769,10 @@ function SessionListItemComponent({
             interactive.row,
             isEditMode
               ? isChecked
-                ? cn(interactive.rowSelected, 'border-border-200')
+                ? cn(interactive.rowSelected, 'border-edge')
                 : 'text-text-300'
               : isSelected
-                ? cn(interactive.rowSelected, 'border-border-200')
+                ? cn(interactive.rowSelected, 'border-edge')
                 : 'text-text-300',
             showActions && !isEditMode && 'bg-bg-200',
           )}
@@ -790,7 +790,7 @@ function SessionListItemComponent({
                 <>
                   <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot}`} />
                   {activeStatus.pulse && (
-                    <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-ping opacity-50`} />
+                    <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-pulse opacity-50`} />
                   )}
                 </>
               ) : hasUnreadCompletedNotification ? (
@@ -926,10 +926,10 @@ function SessionListItemComponent({
         interactive.row,
         isEditMode
           ? isChecked
-            ? cn(interactive.rowSelected, 'border-border-200')
+            ? cn(interactive.rowSelected, 'border-edge')
             : ''
           : isSelected
-            ? cn(interactive.rowSelected, 'border-border-200')
+            ? cn(interactive.rowSelected, 'border-edge')
             : '',
         showActions && !isEditMode && 'bg-bg-200',
       )}
@@ -968,7 +968,7 @@ function SessionListItemComponent({
                 <span className="relative shrink-0 flex items-center justify-center w-3 h-3">
                   <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot}`} />
                   {activeStatus.pulse && (
-                    <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-ping opacity-50`} />
+                    <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-pulse opacity-50`} />
                   )}
                 </span>
                 <span className="opacity-30 shrink-0">·</span>

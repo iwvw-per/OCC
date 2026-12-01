@@ -77,7 +77,7 @@ export const MessageErrorView = memo(function MessageErrorView({ error, stateKey
     <div ref={rootRef} className={`px-3 py-2 rounded-md border ${borderClass} bg-bg-100/50`}>
       <div
         ref={headerRef}
-        className={`flex items-center gap-2 ${hasDetails ? 'cursor-pointer active:bg-bg-300' : ''}`}
+        className={`flex items-center gap-2 ${hasDetails ? 'cursor-pointer active:bg-selected' : ''}`}
         onClick={() => hasDetails && withScrollLock(() => setExpanded(!expanded))}
         data-haptic={hasDetails ? 'light' : undefined}
       >
@@ -101,7 +101,7 @@ export const MessageErrorView = memo(function MessageErrorView({ error, stateKey
               <div>
                 <button
                   type="button"
-                  className="flex items-center gap-1 text-ui-caption text-text-400 hover:bg-bg-200 hover:border-border-200 border border-transparent rounded px-1 cursor-pointer"
+                  className="flex items-center gap-1 text-ui-caption text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 cursor-pointer"
                   onClick={() => withScrollLock(() => setShowRawDiagnostics(!showRawDiagnostics))}
                 >
                   <ChevronDownIcon className={chevronClass(showRawDiagnostics)} />

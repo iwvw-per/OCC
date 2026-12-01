@@ -111,7 +111,7 @@ export function ProjectSelector({
           onClick={() => setIsOpen(!isOpen)}
           disabled={isLoading}
           aria-expanded={isOpen}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-bg-200 transition-colors group text-left"
+          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-hover transition-colors group text-left"
           title={getPath(currentProject)}
         >
           <div className="flex-1 min-w-0">
@@ -137,7 +137,7 @@ export function ProjectSelector({
         aria-hidden={!isOpen}
         style={{ visibility: isOpen ? 'visible' : 'hidden' }}
       >
-        <div className="glass border border-border-200/60 rounded-xl shadow-lg overflow-hidden">
+        <div className="glass border border-edge rounded-xl shadow-lg overflow-hidden">
           <div className="max-h-[280px] overflow-y-auto custom-scrollbar p-1">
             <div className="px-2 py-1.5 text-ui-xs font-semibold text-text-400/70 uppercase tracking-wider">
               {t('sessions.switchProject')}
@@ -175,14 +175,14 @@ export function ProjectSelector({
           </div>
 
           {/* Add Button */}
-          <div className="p-1 border-t border-border-200/50">
+          <div className="p-1 border-t border-edge">
             <button
               type="button"
               onClick={() => {
                 onAddProject()
                 setIsOpen(false)
               }}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-ui-caption text-text-300 hover:bg-bg-200 active:bg-bg-300 transition-colors"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-ui-caption text-text-300 hover:bg-hover active:bg-selected transition-colors"
             >
               <PlusIcon className="w-3.5 h-3.5" />
               {t('sessions.addProject')}
@@ -227,7 +227,7 @@ function ProjectItem({ project, displayName, path, onSelect, onRemove }: Project
 
   return (
     <div
-      className="group w-full flex items-center gap-2.5 px-2 py-2 rounded-lg cursor-pointer select-none transition-colors hover:bg-bg-200 active:bg-bg-300"
+      className="group w-full flex items-center gap-2.5 px-2 py-2 rounded-lg cursor-pointer select-none transition-colors hover:bg-hover active:bg-selected"
       onClick={onSelect}
       data-haptic="light"
     >
