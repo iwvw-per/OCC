@@ -603,6 +603,17 @@ describe('v2 event → GlobalEvent', () => {
       expect(p?.properties).toMatchObject({ sessionID: 's', status: 'completed', reason: 'manual' })
     })
 
+    it('reads the retained boundary from the event-level metadata.keepID', () => {
+      // 实测结构:{ type, metadata: { keepID }, data: { ... } } —— keepID 在顶层。
+      const p = payloadOf({
+        type: 'session.compaction.ended',
+        metadata: { keepID: 'msg_retained_first' },
+        data: { sessionID: 's', reason: 'manual', text: 'summary' },
+        location: { directory: '/w' },
+      })
+      expect(p?.properties.keepID).toBe('msg_retained_first')
+    })
+
     it('carries the post-compaction context tokens on completion', () => {
       // v2 在压缩结束时回报这次摘要请求的 tokens —— 压缩后的真实上下文占用。
       // 丢掉它，前端只能估算，用户在压缩后看不到圆环下降。

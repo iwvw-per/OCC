@@ -94,7 +94,7 @@ const EMPTY_SESSION_STATE = {
   title: null,
   compactedAt: undefined as number | undefined,
   compactionMarker: undefined as
-    | { at: number; id?: string; summaryChars: number; recentChars: number }
+    | { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
     | undefined,
   compactionRunning: false,
   compactionDelta: undefined as string | undefined,

@@ -744,10 +744,15 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
     // 它是「压缩前」的用量（input 342383 / cache.read 577024），而压缩后实际约
     // 24k。真实构成是 text（摘要）+ recent（保留的近期消息），用它们推算才正确。
     // 旧实现用 tokens，结果圆环在压缩后反而显得更满 —— 用户报的正是这个。
-    case 'session.compaction.ended':
+    case 'session.compaction.ended': {
+      // ⚠️ 压缩边界 keepID 在**事件顶层 metadata** 里,不在 data 里:
+      //   { type, metadata: { keepID }, data: { sessionID, reason, text, ... } }
+      // 只读 data 会拿不到边界,分隔条只能落到对话末尾。
+      const keepID = str(rec(e.metadata).keepID) ?? str(data.keepID)
       return globalEvent(directory, EventTypes.SESSION_COMPACTED, {
         sessionID,
         status: 'completed',
+        ...(keepID ? { keepID } : {}),
         reason: str(data.reason),
         ...(adaptTokenUsage(data.tokens) ? { tokens: adaptTokenUsage(data.tokens) } : {}),
         ...(num(data.cost) != null ? { cost: num(data.cost) } : {}),
@@ -755,6 +760,7 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
         recentChars: (str(data.recent) ?? '').length,
         time: eventCreated ?? Date.now(),
       })
+    }
     case 'session.compaction.delta': {
       const text = str(data.text) ?? str(data.delta) ?? ''
       if (!sessionID || !text) return null

@@ -777,7 +777,7 @@ class MessageStore {
       loadState?: SessionState['loadState']
       loadError?: MessageError
       compactedAt?: number
-      compactionMarker?: { at: number; id?: string; summaryChars: number; recentChars: number }
+      compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
       /** 会话绑定的模型（服务端权威） */
       model?: { providerID: string; modelID: string; variant?: string }
       /** 会话绑定的 agent（服务端权威） */
@@ -1044,18 +1044,32 @@ class MessageStore {
    */
   recordCompactionResult(
     sessionId: string,
-    options: { summaryChars?: number; recentChars?: number; id?: string; tokens?: TokenUsage; cost?: number; at?: number },
+    options: {
+      summaryChars?: number
+      recentChars?: number
+      id?: string
+      /** 压缩后保留的第一条消息 id(session.compaction.ended 的 metadata.keepID) */
+      keepID?: string
+      tokens?: TokenUsage
+      cost?: number
+      at?: number
+    },
   ) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state) return
     const at = options.at ?? Date.now()
-    if (options.summaryChars !== undefined || options.recentChars !== undefined) {
+    // 有规模数据、或有 keepID 边界时才更新 marker:keepID 是分隔条的定位依据,
+    // 即便本次没带字符数也必须落下。
+    if (options.summaryChars !== undefined || options.recentChars !== undefined || options.keepID !== undefined) {
       state.compactionMarker = {
         at,
         // 完成事件不带 id(started 才带):必须保留 started 落下的边界,否则
         // 「完成 → 消息列表重拉」之间会有一段边界丢失的空窗,圆环会闪回旧值。
         id: options.id ?? state.compactionMarker?.id,
+        // keepID 是分隔条的定位依据:完成事件顶层 metadata 给出,立刻落下,
+        // 免得「完成 → 重拉」之间没有边界、分隔条先落到对话末尾再跳位。
+        keepID: options.keepID ?? state.compactionMarker?.keepID,
         summaryChars: options.summaryChars ?? 0,
         recentChars: options.recentChars ?? 0,
       }
@@ -1118,6 +1132,8 @@ class MessageStore {
     state.compactionMarker = {
       at: prev?.at ?? 0,
       id,
+      // 只更新边界 id(inputID),别把完成时落下的 keepID 抹掉。
+      keepID: prev?.keepID,
       summaryChars: prev?.summaryChars ?? 0,
       recentChars: prev?.recentChars ?? 0,
     }
@@ -1446,7 +1462,7 @@ class MessageStore {
       historyCursor?: string
       revertState?: ApiSession['revert'] | null
       compactedAt?: number
-      compactionMarker?: { at: number; id?: string; summaryChars: number; recentChars: number }
+      compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
     },
   ) {
     sessionId = this.resolveKey(sessionId, true)

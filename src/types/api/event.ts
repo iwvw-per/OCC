@@ -109,6 +109,14 @@ export interface SessionCompactedPayload {
   cost?: number
   /** 压缩完成时间（服务端事件时间，缺失时由前端补） */
   time?: number
+  /**
+   * 压缩后保留内容的第一条消息 id(session.compaction.ended 的 metadata.keepID)。
+   *
+   * ⚠️ 它放在**事件顶层 metadata.keepID**,不在 data 里;消息列表的 compaction
+   * 记录同样写在 metadata.keepID。分隔条必须用它定位——不能用压缩记录自身的 id
+   * (那是最新 id,会把分隔条顶到对话末尾)。
+   */
+  keepID?: string
   /** 压缩边界：压缩后保留内容的第一条消息 id（v2 compaction part 的 tail_start_id） */
   tailStartID?: string
 }

@@ -1578,18 +1578,15 @@ export function shouldShowCompactionDivider(messages: Message[], compactedAt: nu
 
 const COMPACTION_DIVIDER_KEY = 'compaction-divider'
 
-/** 某条消息是否落在压缩边界之后(属于「压缩后」的对话)。 */
-function messageIsAfterCompaction(
-  message: Message,
-  boundaryId: string | undefined,
-  compactedAt: number | undefined,
-): boolean {
-  // tail_start_id 是「压缩后保留内容的第一条消息」,用 >= 把这条也归到压缩后
-  // 一侧;inputID(压缩记录 id)不会出现在消息流里,>= 等价于 >。
-  if (boundaryId) return message.info.id >= boundaryId
-  if (compactedAt == null) return false
-  // 时间兜底:骨架投影会改写 time.created,id 缺失时才用。
-  return (message.info.time?.created ?? 0) > compactedAt
+/**
+ * 旧版消息 id:`msg_` + 32 位 hex。
+ *
+ * 新版 id 是 `msg_` + 时间前缀 + 随机后缀(见 @opencode/schema identifier.ts),
+ * 两种格式的字典序不可比。跨格式比较会把老消息误判成「压缩后」,所以只在
+ * 同格式之间用 id 排序兜底。
+ */
+function isLegacyMessageId(id: string): boolean {
+  return /^msg_[0-9a-f]{32}$/.test(id)
 }
 
 function timelineItemMessages(item: ProcessTimelineItem): Message[] {
@@ -1601,18 +1598,36 @@ function timelineItemMessages(item: ProcessTimelineItem): Message[] {
   return messages
 }
 
-/** 分隔条插入下标:第一条「压缩后」时间线行之前;没有则末尾。 */
+/**
+ * 分隔条插入下标。
+ *
+ * `keepID` 是「压缩后保留的第一条消息」,分隔条插在它**之前**。优先按 id 精确
+ * 命中该消息所在的整行(它可能是过程组里的一条);没命中时只在**同格式** id
+ * 之间用字典序找第一条更晚的消息。都找不到时返回 -1,表示无法定位。
+ */
 function findCompactionSplitIndex(
   items: ProcessTimelineItem[],
   boundaryId: string | undefined,
   compactedAt: number | undefined,
 ): number {
-  for (let i = 0; i < items.length; i++) {
-    if (timelineItemMessages(items[i]).some(m => messageIsAfterCompaction(m, boundaryId, compactedAt))) {
-      return i
+  if (boundaryId) {
+    for (let i = 0; i < items.length; i++) {
+      if (timelineItemMessages(items[i]).some(m => m.info.id === boundaryId)) return i
     }
+    const legacy = isLegacyMessageId(boundaryId)
+    for (let i = 0; i < items.length; i++) {
+      const hit = timelineItemMessages(items[i]).some(m => {
+        const id = m.info.id
+        return isLegacyMessageId(id) === legacy && id > boundaryId
+      })
+      if (hit) return i
+    }
+    return -1
   }
-  return items.length
+  // 没有 keepID 的旧压缩记录不猜位置:时间兜底会把分隔条顶到对话末尾,
+  // 正是要修的现象。宁可不显示,也不显示在错误的位置。
+  void compactedAt
+  return -1
 }
 
 /**
@@ -1621,6 +1636,9 @@ function findCompactionSplitIndex(
  * 它标记的是「这条线以上是压缩前的历史」,属于压缩这个历史事实,不是对话末尾的
  * 常驻提示:没有压缩的会话不会出现;一次压缩只在自己的边界处出现一次,用户随后
  * 发新消息也不会被清除。
+ *
+ * 定位不到边界时**不插入**——绝不能退回「追加到末尾」,那正是用户看到的
+ * 「每个对话最后面都有一条历史已压缩」。
  *
  * `compactedAt` 为空(压缩尚未完成)时不插入;返回原数组引用表示无变化。
  */
@@ -1632,6 +1650,7 @@ export function insertCompactionDivider(
   if (items.length === 0) return items
   if (compactedAt == null) return items
   const splitIndex = findCompactionSplitIndex(items, boundaryId, compactedAt)
+  if (splitIndex < 0) return items
   const next = items.slice()
   next.splice(splitIndex, 0, { kind: 'divider', key: COMPACTION_DIVIDER_KEY })
   return next

@@ -1394,6 +1394,8 @@ onPartDelta: data => {
           const hasSize = data.summaryChars !== undefined || data.recentChars !== undefined
           messageStore.recordCompactionResult(scopedId, {
             ...(hasSize ? { summaryChars: data.summaryChars, recentChars: data.recentChars } : {}),
+            // 压缩后保留的第一条消息:分隔条靠它定位(事件顶层 metadata.keepID)。
+            ...(data.keepID ? { keepID: data.keepID } : {}),
             at: data.time,
           })
           if (data.reason !== 'auto') {

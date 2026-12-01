@@ -21,6 +21,8 @@ function compactionEntry(overrides: Record<string, unknown> = {}) {
     status: 'completed',
     reason: 'manual',
     time: { created: 1_700_000_000_000 },
+    // v2.1+ 用 metadata.keepID 指向「压缩后保留的第一条消息」,取代旧的 recent。
+    metadata: { keepID: 'msg_keep_100' },
     summary: '## Objective\n- 重构前端',
     recent: 'x'.repeat(4000),
     tokens: { input: 342383, output: 2443, reasoning: 0, cache: { read: 577024, write: 0 } },
@@ -34,6 +36,8 @@ describe('findCompactionMarker', () => {
 
     expect(marker?.at).toBe(1_700_000_000_000)
     expect(marker?.id).toBe('msg_compaction')
+    // 分隔条的定位依据:保留的第一条消息,来自 metadata.keepID
+    expect(marker?.keepID).toBe('msg_keep_100')
     expect(marker?.summaryChars).toBeGreaterThan(0)
     expect(marker?.recentChars).toBe(4000)
   })
@@ -65,6 +69,21 @@ describe('findCompactionMarker', () => {
     expect(marker?.at).toBe(1_700_000_000_000)
     expect(marker?.summaryChars).toBe(0)
     expect(marker?.recentChars).toBe(0)
+  })
+
+  it('reads the retained boundary from metadata.keepID (not from the record id)', () => {
+    const marker = findCompactionMarker([
+      compactionEntry({ id: 'msg_compaction_latest', metadata: { keepID: 'msg_retained_first' } }),
+    ])
+
+    // 记录自身 id 是最新 id,不能拿来当边界;边界是保留的第一条消息。
+    expect(marker?.id).toBe('msg_compaction_latest')
+    expect(marker?.keepID).toBe('msg_retained_first')
+  })
+
+  it('leaves keepID undefined when metadata is missing (pre-2.1 rows)', () => {
+    const marker = findCompactionMarker([compactionEntry({ metadata: undefined })])
+    expect(marker?.keepID).toBeUndefined()
   })
 
   it('returns undefined when there is no compaction at all', () => {

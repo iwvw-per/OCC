@@ -549,6 +549,13 @@ export interface CompactionMarker {
   /** 压缩完成时间（消息的 time.created） */
   at: number
   /**
+   * 压缩后保留的第一条消息 id(`metadata.keepID`,v2.1+ 用 keepID 取代 recent)。
+   *
+   * 这是分隔条**真正的定位依据**:从这条消息起是保留的近期消息,它之前才是被
+   * 摘要替代的历史。注意别用压缩记录自身的 id——那是最新 id,比所有对话消息都新。
+   */
+  keepID?: string
+  /**
    * 这条压缩记录的 id(`msg_...`)。
    *
    * 用作「压缩边界」的位置判据:opencode 的消息 id 是 `msg_` + 升序编码的时间戳
@@ -575,6 +582,8 @@ export function findCompactionMarker(data: unknown[]): CompactionMarker | undefi
     marker = {
       at: created,
       id: str(m.id) || undefined,
+      // v2.1+ 压缩记录用 metadata.keepID 指向「保留的第一条消息」,取代旧的 recent。
+      keepID: str(rec(m.metadata).keepID) || undefined,
       // 轮次骨架路径下，主机 Agent 会把摘要 / 保留消息的**全文**换成字符数
       // （`summaryChars` / `recentChars`），只留计数以省带宽；两条路径都要支持。
       summaryChars: num(m.summaryChars) ?? (str(m.summary) ?? '').length,
