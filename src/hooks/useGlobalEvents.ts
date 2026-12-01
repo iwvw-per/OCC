@@ -1217,6 +1217,8 @@ onPartDelta: data => {
         onSessionIdle: data => {
           if (isEphemeralSession(data.sessionID)) return
           const scopedId = scope(data.sessionID)
+          // handleSessionIdle 会把 compactionRunning 清掉,先把「转 idle 前是否在压缩」记住
+          const wasCompacting = messageStore.getSessionState(scopedId)?.compactionRunning === true
           /**
            * 先记录「本地这一轮是否已完整」，再落定。
            *
@@ -1226,6 +1228,30 @@ onPartDelta: data => {
            */
           dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, !messageStore.isLastTurnComplete(scopedId)))
           messageStore.handleSessionIdle(scopedId)
+          /**
+           * 压缩完成兜底:v2 的 `session.compaction.*` 事件 schema 里有,但实测
+           * **不一定推**,压缩过程也可能只走 `message.part.updated`(而 latest V2
+           * 的 part 字段名可能变化)。只等事件时,压缩明明完成了、前端却看不到
+           * 「历史已压缩」分隔条。
+           *
+           * 压缩期间会话处于 running;转 idle 说明这轮执行(含压缩)已结束。
+           * 此时强制重拉一次当前会话,由消息列表里的 compaction 记录决定是否展示
+           * 「历史已压缩」分隔条——不乐观写入,避免没真正压缩的会话也挂上提示。
+           * (失败/取消会走 failed 分支先清掉 compactionRunning,不会走到这里。)
+           */
+          if (wasCompacting && messageStore.getSessionState(scopedId)?.compactedAt == null) {
+            // 只重拉、不乐观写 compactedAt:分隔条是否出现交给服务端返回的
+            // compaction 记录判定。否则 compactionRunning 残留时会给没压缩过的
+            // 会话也挂上「历史已压缩」。
+            dispatchToConsumers(scopedId, cb =>
+              cb.onSessionCompacted?.({
+                sessionID: data.sessionID,
+                status: 'completed',
+                reason: 'manual',
+                time: Date.now(),
+              }),
+            )
+          }
           childSessionStore.markIdle(scopedId)
           // session.idle 是会话完成的权威信号。activeSessionStore 此前只由
           // session.status 驱动，服务端不保证每次都补推 status——只收到 idle 时
@@ -1360,6 +1386,11 @@ onPartDelta: data => {
               activeSessionStore.updateStatus(scopedId, { type: 'idle' })
             }
           }
+          // 压缩边界:v2 compaction part 的 tail_start_id(压缩后保留内容首条 id)
+          // 或 started 的 inputID。落下它,圆环判「最后一条实测值早于压缩」才有据可依,
+          // 即使消息列表重拉没带上压缩记录也不会把压缩前的用量当成当前值。
+          const compactionBoundaryId = data.tailStartID ?? data.inputID
+          if (compactionBoundaryId) messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)
           const hasSize = data.summaryChars !== undefined || data.recentChars !== undefined
           messageStore.recordCompactionResult(scopedId, {
             ...(hasSize ? { summaryChars: data.summaryChars, recentChars: data.recentChars } : {}),

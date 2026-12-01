@@ -1837,25 +1837,19 @@ describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
     expect(shouldShowCompactionDivider([], 120)).toBe(false)
   })
 
-  it('inserts the divider before the first post-compaction message', () => {
+  it('always appends the divider at the very end of the timeline', () => {
     const items = [
       { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
       { kind: 'message' as const, key: 'msg_200', message: createUserMessage('msg_200', 200) },
     ]
-    const next = insertCompactionDivider(items, 'msg_150', 160)
-    expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message'])
-    expect(next[1].key).toBe('compaction-divider')
-  })
-
-  it('appends the divider at the end when no message came after compaction', () => {
-    const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
-    const next = insertCompactionDivider(items, 'msg_150', 160)
-    expect(next.map(item => item.kind)).toEqual(['message', 'divider'])
+    const next = insertCompactionDivider(items, 160)
+    expect(next.map(item => item.kind)).toEqual(['message', 'message', 'divider'])
+    expect(next[next.length - 1].key).toBe('compaction-divider')
   })
 
   it('returns the same reference when there is no compaction', () => {
     const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
-    expect(insertCompactionDivider(items, undefined, undefined)).toBe(items)
+    expect(insertCompactionDivider(items, undefined)).toBe(items)
   })
 })
 
