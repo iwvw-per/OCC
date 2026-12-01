@@ -1,6 +1,6 @@
 [package]
 name = "occ"
-version = "2.2.23"
+version = "2.2.24"
 description = "OpenCode UI - Tauri Mobile App"
 authors = ["lehhair"]
 license = "GPL-3.0-only"

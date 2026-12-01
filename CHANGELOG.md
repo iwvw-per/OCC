@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.2.24] - 2026-12-01
+
+- fix(capabilities): 对齐插件检查、搜索与后台任务的真实字段 (c45e0b28)
+- fix(capabilities): 插件更新只提交包插件的 target (5d190bb5)
+- fix(settings): 能力中心页签未注册进 TAB_IDS 导致导航不可见 (9bed1a38)
+
 ## [v2.2.23] - 2026-12-01
 
 - feat: 全面接入 OpenCode v2 能力,移除 v2 不支持的分享功能 (d88d2324)
