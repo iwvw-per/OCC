@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.23] - 2026-12-01
+
+- feat: 全面接入 OpenCode v2 能力,移除 v2 不支持的分享功能 (d88d2324)
+
 ## [v2.2.22] - 2026-12-01
 
 - feat(automation): 接入 OpenCode v2 服务端自动化任务 (a672955e)
