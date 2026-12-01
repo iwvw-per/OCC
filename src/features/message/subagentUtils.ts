@@ -10,6 +10,9 @@
 // ============================================
 
 import type { ToolPart } from '../../types/message'
+import { childSessionStore } from '../../store/childSessionStore'
+import { serverStore } from '../../store/serverStore'
+import { makeSessionKey, splitSessionKey } from '../../utils/sessionKey'
 
 const SUBAGENT_TOOL_NAMES = new Set(['task', 'subagent', 'sub_agent', 'task_agent'])
 
@@ -33,6 +36,27 @@ const BACKGROUND_SUBAGENT_RE = /\bworking in the background\b/i
 /** 该工具输出是否是「已转入后台运行」的 v2 子代理回执。 */
 export function isBackgroundSubagentOutput(output: unknown): boolean {
   return typeof output === 'string' && BACKGROUND_SUBAGENT_RE.test(output)
+}
+
+/**
+ * task 工具调用本身已返回(completed),但它派生的子代理仍在后台运行。
+ *
+ * v2 后台子代理:父工具先返回一句「working in the background」回执,子会话继续
+ * 在后台跑。仅看 `state.status` 会把它当成「已完成」——工具摘要行与折叠图标都会
+ * 显示完成态。这里用「后台回执 + 子会话仍在 running」双重判定,拿不到子会话
+ * 信息时按回执保守判为运行中(宁可显示运行,也不误报完成)。
+ */
+export function isBackgroundSubagentRunning(part: ToolPart): boolean {
+  if (!isSubagentToolName(part.tool)) return false
+  if (part.state.status !== 'completed') return false
+  if (!isBackgroundSubagentOutput(part.state.output)) return false
+  const childId = getSubagentSessionId(part)
+  if (!childId) return true
+  const serverId = splitSessionKey(part.sessionID).serverId
+  const scoped = childId.includes('::')
+    ? childId
+    : makeSessionKey(serverId || serverStore.getActiveServerId(), childId)
+  return childSessionStore.getSessionInfo(scoped)?.status === 'running'
 }
 
 /** 从工具输出文本里解析子会话 id。 */

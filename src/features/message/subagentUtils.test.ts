@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi, afterEach } from 'vitest'
 import {
   isSubagentToolName,
   parseSubagentSessionId,
   isBackgroundSubagentOutput,
   getSubagentSessionId,
+  isBackgroundSubagentRunning,
 } from './subagentUtils'
+import { childSessionStore } from '../../store/childSessionStore'
 import type { ToolPart } from '../../types/message'
 
 describe('isSubagentToolName', () => {
@@ -78,5 +80,37 @@ describe('getSubagentSessionId', () => {
     const part = createSubagentPart('The subagent is working in the background (sessionID: ses_bg123).')
     part.tool = 'bash'
     expect(getSubagentSessionId(part)).toBeUndefined()
+  })
+})
+
+
+describe('isBackgroundSubagentRunning', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('is true when the tool completed with a background receipt and the child is still running', () => {
+    vi.spyOn(childSessionStore, 'getSessionInfo').mockReturnValue({ status: 'running' } as never)
+    const part = createSubagentPart('The subagent is working in the background (sessionID: ses_bg123).')
+    expect(isBackgroundSubagentRunning(part)).toBe(true)
+  })
+
+  it('is false once the child session is idle', () => {
+    vi.spyOn(childSessionStore, 'getSessionInfo').mockReturnValue({ status: 'idle' } as never)
+    const part = createSubagentPart('The subagent is working in the background (sessionID: ses_bg123).')
+    expect(isBackgroundSubagentRunning(part)).toBe(false)
+  })
+
+  it('is false for a foreground result (no background receipt)', () => {
+    vi.spyOn(childSessionStore, 'getSessionInfo').mockReturnValue({ status: 'running' } as never)
+    const part = createSubagentPart('<subagent sessionID="ses_abc" state="completed">done</subagent>')
+    expect(isBackgroundSubagentRunning(part)).toBe(false)
+  })
+
+  it('is false while the parent tool itself is still running', () => {
+    vi.spyOn(childSessionStore, 'getSessionInfo').mockReturnValue({ status: 'running' } as never)
+    const part = createSubagentPart('The subagent is working in the background (sessionID: ses_bg123).')
+    part.state.status = 'running'
+    expect(isBackgroundSubagentRunning(part)).toBe(false)
   })
 })

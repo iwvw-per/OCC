@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, type ReactNode } from 'react'
+import { memo, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { animate } from 'motion/mini'
 import {
@@ -35,7 +35,8 @@ import {
 } from '../chat/InlineToolRequestContext'
 import { TextPartView, ReasoningPartView, ToolPartView, SyntheticTextPartView, MessageErrorView } from './parts'
 import { ToolIconStrip } from './parts/ToolIconStrip'
-import { isSubagentToolName, getSubagentSessionId } from './subagentUtils'
+import { isSubagentToolName, getSubagentSessionId, isBackgroundSubagentRunning } from './subagentUtils'
+import { childSessionStore } from '../../store/childSessionStore'
 import { DiffChips } from './parts/DiffChips'
 import { collectChangedFiles, sumChangedFiles } from './parts/changedFiles'
 import type { ChangedFile } from './parts/changedFiles'
@@ -1316,6 +1317,12 @@ function isReadableTool(toolName: string): boolean {
 
 const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps) {
   const { t } = useTranslation('message')
+  // 后台子代理完成时父消息不变,订阅子会话状态让摘要行与图标及时从「运行中」切回完成。
+  useSyncExternalStore(
+    useCallback(cb => childSessionStore.subscribe(cb), []),
+    childSessionStore.getVersion,
+    childSessionStore.getVersion,
+  )
   const { descriptiveToolSteps, inlineToolRequests, immersiveMode, processCollapseEnabled } = useTheme()
   const { pendingPermissions, pendingQuestions } = useInlineToolRequests()
   const hasPendingInteraction =
@@ -1328,10 +1335,14 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
       )
     })
 
-  const doneCount = parts.filter(p => p.state.status === 'completed').length
+  // 后台子代理:父工具 completed,但子会话仍在跑 —— 不能算作「已完成」
+  const backgroundRunningParts = new Set(parts.filter(isBackgroundSubagentRunning))
+  const doneCount = parts.filter(
+    p => p.state.status === 'completed' && !backgroundRunningParts.has(p),
+  ).length
   const totalCount = parts.length
   const isAllDone = doneCount === totalCount
-  const hasActiveTools = parts.some(isToolPartActive)
+  const hasActiveTools = parts.some(isToolPartActive) || backgroundRunningParts.size > 0
   const stepsSummary = descriptiveToolSteps ? buildDescriptiveToolStepsSummary(parts, t) : undefined
 
   // 汇总所有成功完成的工具的 diff stats（失败的不算）
@@ -1579,7 +1590,9 @@ function buildDescriptiveToolStepsSummary(
       failedMap.set(cat, 0)
       activeMap.set(cat, 0)
     }
-    if (part.state.status === 'completed') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
+    // 后台子代理:父工具 completed,但子会话仍在跑 —— 归到「运行中」而不是「已完成」
+    if (isBackgroundSubagentRunning(part)) activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
+    else if (part.state.status === 'completed') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
     else if (part.state.status === 'error') failedMap.set(cat, (failedMap.get(cat) || 0) + 1)
     // 中断态（后端未回传完成、由前端对账落定）也算已结束，避免从摘要里凭空消失
     else if (part.state.status === 'interrupted') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)

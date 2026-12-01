@@ -1492,7 +1492,15 @@ class MessageStore {
      * 因此：快照标题为空时忽略；已被 renamed 定为权威时也不再被快照覆盖。
      */
     if (options?.title && !state.titleAuthoritative) state.title = options.title
-    state.compactedAt = options?.compactedAt
+    /**
+     * 压缩是**历史上已发生**的事实,重拉不能把它抹掉。
+     *
+     * 压缩完成事件会先写入 compactedAt/compactionMarker;紧随其后的强制重拉
+     * 若本次快照没带压缩记录(主机投影滞后,或骨架投影剥离了 compaction 消息),
+     * 用 `undefined` 覆盖会让「历史已压缩」分隔条与压缩后用量突然失效。
+     * 与 prependMessages 保持一致:本次没带值就保留已知值。
+     */
+    if (options?.compactedAt !== undefined) state.compactedAt = options.compactedAt
     if (options?.compactionMarker !== undefined) state.compactionMarker = options.compactionMarker
     state.isStale = false
 

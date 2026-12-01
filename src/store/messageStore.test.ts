@@ -307,6 +307,24 @@ describe('messageStore', () => {
     })
   })
 
+  it('重拉消息时若快照没带压缩记录,保留已有的 compactedAt / marker', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    messageStore.recordCompactionResult('session-1', {
+      summaryChars: 10,
+      recentChars: 2,
+      id: 'msg_comp',
+      at: 7000,
+    })
+    expect(messageStore.getSessionState('session-1')?.compactedAt).toBe(7000)
+
+    // 模拟压缩完成后的强制重拉:本次快照没有 compaction 记录
+    messageStore.setMessages('session-1', [createMessageWithParts('message-2', 'again')])
+
+    const state = messageStore.getSessionState('session-1')
+    expect(state?.compactedAt).toBe(7000)
+    expect(state?.compactionMarker?.id).toBe('msg_comp')
+  })
+
   it('appendCompactionDelta 只保留尾部,压缩结束即清空', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
     messageStore.setCompactionRunning('session-1', true)
