@@ -436,6 +436,7 @@ export const ChatPane = memo(function ChatPane({
     hasMoreHistory,
     hasTrimmedHistory,
     compactedAt,
+    compactionMarker,
     compactionRunning,
     compactionDelta,
     queuedInbox,
@@ -1341,6 +1342,7 @@ export const ChatPane = memo(function ChatPane({
                 hasMoreHistory={hasMoreHistory}
                 hasTrimmedHistory={hasTrimmedHistory}
                 compactedAt={compactedAt}
+                compactionBoundaryId={compactionMarker?.id}
                 compactionRunning={compactionRunning}
                 compactionDelta={compactionDelta}
                 onLoadMore={loadMoreHistory}

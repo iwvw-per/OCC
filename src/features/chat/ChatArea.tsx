@@ -123,6 +123,13 @@ interface ChatAreaProps {
   hasTrimmedHistory?: boolean
   /** 最近一次已完成压缩的时间戳;有值时在消息流中显示「历史已压缩」分隔条 */
   compactedAt?: number
+  /**
+   * 压缩边界(压缩后保留内容的第一条消息 id / 压缩记录 id)。
+   *
+   * 分隔条插到边界处,标记「这条线以上是压缩前的历史」,而不是吊在对话末尾。
+   * 用 id 比先后(骨架投影会改写 time.created)。
+   */
+  compactionBoundaryId?: string
   /** 该会话是否正在压缩;为真时在消息流末尾显示「正在压缩…」提示 */
   compactionRunning?: boolean
   /** 压缩摘要的流式尾部文本(仅用于「正在压缩」时的实时反馈) */
@@ -475,6 +482,7 @@ export const ChatArea = memo(
         hasMoreHistory = false,
         hasTrimmedHistory = false,
         compactedAt,
+        compactionBoundaryId,
         compactionRunning,
         compactionDelta,
         onLoadMore,
@@ -547,8 +555,8 @@ export const ChatArea = memo(
               messageHasFinal: messageHasFinalContent,
               isUserEntryReady: emptyShellGate.isReady,
             })
-        // 「历史已压缩」分隔条追加在消息流末尾:用户发出新消息后也不再清除。
-        const next = insertCompactionDivider(base, compactedAt)
+        // 「历史已压缩」分隔条插到压缩边界处:没有压缩的会话不出现,发出新消息也不清除。
+        const next = insertCompactionDivider(base, compactionBoundaryId, compactedAt)
         const previous =
           previousTimelineRef.current.processCollapseEnabled === processCollapseEnabled
             ? previousTimelineRef.current.items
@@ -577,6 +585,7 @@ export const ChatArea = memo(
          */
         serverRunning,
         compactedAt,
+        compactionBoundaryId,
         emptyShellGate.version,
         emptyShellGate.isReady,
       ])

@@ -1578,22 +1578,63 @@ export function shouldShowCompactionDivider(messages: Message[], compactedAt: nu
 
 const COMPACTION_DIVIDER_KEY = 'compaction-divider'
 
+/** 某条消息是否落在压缩边界之后(属于「压缩后」的对话)。 */
+function messageIsAfterCompaction(
+  message: Message,
+  boundaryId: string | undefined,
+  compactedAt: number | undefined,
+): boolean {
+  // tail_start_id 是「压缩后保留内容的第一条消息」,用 >= 把这条也归到压缩后
+  // 一侧;inputID(压缩记录 id)不会出现在消息流里,>= 等价于 >。
+  if (boundaryId) return message.info.id >= boundaryId
+  if (compactedAt == null) return false
+  // 时间兜底:骨架投影会改写 time.created,id 缺失时才用。
+  return (message.info.time?.created ?? 0) > compactedAt
+}
+
+function timelineItemMessages(item: ProcessTimelineItem): Message[] {
+  if (item.kind === 'divider') return []
+  if (item.kind === 'message') return [item.message]
+  const messages = item.children.map(child => child.message)
+  if (item.finalMessage) messages.push(item.finalMessage)
+  if (item.finalMessages) messages.push(...item.finalMessages)
+  return messages
+}
+
+/** 分隔条插入下标:第一条「压缩后」时间线行之前;没有则末尾。 */
+function findCompactionSplitIndex(
+  items: ProcessTimelineItem[],
+  boundaryId: string | undefined,
+  compactedAt: number | undefined,
+): number {
+  for (let i = 0; i < items.length; i++) {
+    if (timelineItemMessages(items[i]).some(m => messageIsAfterCompaction(m, boundaryId, compactedAt))) {
+      return i
+    }
+  }
+  return items.length
+}
+
 /**
- * 把「历史已压缩」分隔条追加到时间线**末尾**。
+ * 把「历史已压缩」分隔条插到**压缩边界**处。
  *
- * 压缩是历史事实:用户发出新消息后分隔条不能被清除,且用户明确要求「在最后
- * 显示压缩完成的提示条」。因此固定追加为末行,而不是按边界插到中间——末尾若
- * 还有正在思考的空壳,按边界插会落到壳上方,看起来就像没显示。
+ * 它标记的是「这条线以上是压缩前的历史」,属于压缩这个历史事实,不是对话末尾的
+ * 常驻提示:没有压缩的会话不会出现;一次压缩只在自己的边界处出现一次,用户随后
+ * 发新消息也不会被清除。
  *
  * `compactedAt` 为空(压缩尚未完成)时不插入;返回原数组引用表示无变化。
  */
 export function insertCompactionDivider(
   items: ProcessTimelineItem[],
+  boundaryId: string | undefined,
   compactedAt: number | undefined,
 ): ProcessTimelineItem[] {
   if (items.length === 0) return items
   if (compactedAt == null) return items
-  return [...items, { kind: 'divider', key: COMPACTION_DIVIDER_KEY }]
+  const splitIndex = findCompactionSplitIndex(items, boundaryId, compactedAt)
+  const next = items.slice()
+  next.splice(splitIndex, 0, { kind: 'divider', key: COMPACTION_DIVIDER_KEY })
+  return next
 }
 
 /** 一个回合里所有助手消息的改动文件（按消息 id 去重后聚合） */
