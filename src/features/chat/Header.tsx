@@ -7,7 +7,6 @@ import {
   SplitHorizontalIcon,
   MaximizeIcon,
   MinimizeIcon,
-  ShareIcon,
   PlugIcon,
   SpinnerIcon,
   LayersIcon,
@@ -15,7 +14,6 @@ import {
 import { Dialog, IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
-import { ShareDialog } from './ShareDialog'
 import { OpenDirectoryButton } from './OpenDirectoryButton'
 import { messageStore, useHeaderSessionMeta, usePaneLayout, usePaneController } from '../../store'
 import { useLayoutSelector, layoutStore } from '../../store/layoutStore'
@@ -157,7 +155,6 @@ export function Header({
   const { currentDirectory } = useDirectory()
   const { presentation, interaction } = useChatViewport()
 
-  const [shareDialogOpen, setShareDialogOpen] = useState(false)
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [editTitle, setEditTitle] = useState('')
@@ -356,19 +353,7 @@ export function Header({
             <PlugIcon size={16} />
           </IconButton>
 
-          {sessionId && (
-            <IconButton
-              aria-label={t('header.shareSession')}
-              title={t('header.shareSession')}
-              onClick={() => setShareDialogOpen(true)}
-              className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
-            >
-              <ShareIcon size={16} />
-            </IconButton>
-          )}
         </div>
-
-        <ShareDialog isOpen={shareDialogOpen} onClose={() => setShareDialogOpen(false)} />
 
         <ContextDetailsDialog
           isOpen={contextDialogOpen}
@@ -510,21 +495,8 @@ export function Header({
             </IconButton>
           )}
 
-          {/* 分享会话：与标题分离，作为常规操作按钮（仅有会话时显示）。移动端隐藏。 */}
-          {sessionId && !isMobileLayout && (
-            <IconButton
-              aria-label={t('header.shareSession')}
-              title={t('header.shareSession')}
-              onClick={() => setShareDialogOpen(true)}
-              className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
-            >
-              <ShareIcon size={16} />
-            </IconButton>
-          )}
         </div>
       </div>
-
-      <ShareDialog isOpen={shareDialogOpen} onClose={() => setShareDialogOpen(false)} />
 
       <ContextDetailsDialog
         isOpen={contextDialogOpen}

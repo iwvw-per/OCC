@@ -457,24 +457,6 @@ export async function unrevertSession(sessionId: string, _directory?: string, se
 }
 
 /**
- * 分享 session
- */
-export async function shareSession(sessionId: string, _directory?: string, serverId?: string): Promise<ApiSession> {
-  const target = resolveSessionTarget(sessionId, serverId)
-  // v2 无 share 能力，返回当前会话（安全 no-op）
-  return nativeGetSession(target.serverId, target.sessionId)
-}
-
-/**
- * 取消分享 session
- */
-export async function unshareSession(sessionId: string, _directory?: string, serverId?: string): Promise<ApiSession> {
-  const target = resolveSessionTarget(sessionId, serverId)
-  // v2 无 share 能力，返回当前会话（安全 no-op）
-  return nativeGetSession(target.serverId, target.sessionId)
-}
-
-/**
  * Fork session
  */
 export async function forkSession(

@@ -764,6 +764,12 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     if (sessionID) callbacks.onSessionRenamed?.({ sessionID, title })
     return
   }
+  // plugin.updated 不在 SDK 2.0.28 的事件联合类型里,与 session.renamed 同样用
+  // 字符串比较提前处理(服务端 schema 有该事件)。
+  if ((payload.type as string) === EventTypes.PLUGIN_UPDATED) {
+    callbacks.onPluginUpdated?.()
+    return
+  }
   if ((payload.type as string) === EventTypes.SESSION_RETRY_SCHEDULED) {
     const props = (payload as {
       properties?: {

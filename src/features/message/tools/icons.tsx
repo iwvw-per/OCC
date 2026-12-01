@@ -17,6 +17,10 @@ import {
   Loader,
   CircleHelp,
   Code2,
+  Image,
+  Layers,
+  Clock,
+  Cpu,
 } from 'lucide-react'
 
 interface IconProps {
@@ -49,3 +53,8 @@ export const TaskIcon = wrapTool(Loader)
 export const QuestionIcon = wrapTool(CircleHelp)
 /** Code Mode 的 execute：执行 JS 代码（区别于 shell 的系统命令），用代码括号图标 */
 export const CodeIcon = wrapTool(Code2)
+
+export const ImageIcon = wrapTool(Image)
+export const LayersIcon = wrapTool(Layers)
+export const ClockIcon = wrapTool(Clock)
+export const CpuIcon = wrapTool(Cpu)

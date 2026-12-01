@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { ToolPart } from '../../../types/message'
 import type { ToolConfig, ToolRegistry, ExtractedToolData, DiagnosticInfo } from './types'
 import { BashRenderer, QuestionRenderer } from './renderers'
+import { MediaResultRenderer } from './renderers/MediaResultRenderer'
 import {
   FileReadIcon,
   FileWriteIcon,
@@ -14,6 +15,10 @@ import {
   TaskIcon,
   WrenchIcon,
   CodeIcon,
+  ImageIcon,
+  LayersIcon,
+  ClockIcon,
+  CpuIcon,
 } from './icons'
 import { detectLanguage } from '../../../utils/languageUtils'
 
@@ -401,6 +406,35 @@ export const toolRegistry: ToolRegistry = [
     match: includes('todo'),
     icon: <ChecklistIcon />,
     colorClass: 'tool-color-todo',
+  },
+
+  // 图片 / 视频生成:结果落在工作目录,需要媒体预览而非纯文本
+  {
+    match: includes('generate_image', 'generate_video', 'generate-image', 'generate-video'),
+    icon: <ImageIcon />,
+    colorClass: 'tool-color-write',
+    renderer: MediaResultRenderer,
+  },
+
+  // 产物(artifact):创建/读取/更新/删除
+  {
+    match: includes('artifact'),
+    icon: <LayersIcon />,
+    colorClass: 'tool-color-write',
+  },
+
+  // 自动化任务:定时/事件调度
+  {
+    match: includes('automation'),
+    icon: <ClockIcon />,
+    colorClass: 'tool-color-todo',
+  },
+
+  // 多机文件/端口
+  {
+    match: includes('machine'),
+    icon: <CpuIcon />,
+    colorClass: 'tool-color-network',
   },
 
   // Task (子 agent)：v1 叫 task，v2/OMO 叫 subagent

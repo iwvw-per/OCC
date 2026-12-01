@@ -70,7 +70,6 @@ function createSnapshot(sessionId: string | null): MessageStoreSnapshot {
     hasTrimmedHistory: messageStore.getTrimmedCount(sessionId) > 0,
     sessionDirectory: messageStore.getSessionDirectory(sessionId),
     sessionTitle: messageStore.getSessionTitle(sessionId),
-    shareUrl: messageStore.getShareUrl(sessionId),
     canUndo: messageStore.canUndo(sessionId),
     canRedo: messageStore.canRedo(sessionId),
     redoSteps: messageStore.getRedoSteps(sessionId),
@@ -91,7 +90,6 @@ function isSameSnapshot(a: MessageStoreSnapshot, b: MessageStoreSnapshot): boole
     a.hasTrimmedHistory === b.hasTrimmedHistory &&
     a.sessionDirectory === b.sessionDirectory &&
     a.sessionTitle === b.sessionTitle &&
-    a.shareUrl === b.shareUrl &&
     a.canUndo === b.canUndo &&
     a.canRedo === b.canRedo &&
     a.redoSteps === b.redoSteps &&
@@ -233,11 +231,6 @@ const selectHeaderSessionMeta = (state: MessageStoreSnapshot) => ({
   sessionDirectory: state.sessionDirectory,
   sessionTitle: state.sessionTitle,
 })
-const selectShareSessionMeta = (state: MessageStoreSnapshot) => ({
-  sessionId: state.sessionId,
-  shareUrl: state.shareUrl,
-  sessionDirectory: state.sessionDirectory,
-})
 const sameMessageArray = (a: Message[], b: Message[]) => a === b
 
 // 缓存：sessionId -> SessionStateSnapshot（附带生成时的该 session 版本）
@@ -346,10 +339,6 @@ export function useHeaderSessionMeta(sessionId?: string | null) {
   return useMessageStoreSelector(selectHeaderSessionMeta, undefined, sessionId)
 }
 
-/** Share 用：分享链接相关字段 */
-export function useShareSessionMeta(sessionId?: string | null) {
-  return useMessageStoreSelector(selectShareSessionMeta, undefined, sessionId)
-}
 
 // Re-export types for convenience
 import type { Message } from '../types/message'

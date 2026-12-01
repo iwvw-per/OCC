@@ -29,6 +29,7 @@ import { ServiceSettings } from './components/ServiceSettings'
 import { ServersSettings } from './components/ServersSettings'
 import { WorkspaceSettings } from './components/WorkspaceSettings'
 import { ConfigSettings } from './components/ConfigSettings'
+import { OpenCodeCapabilities } from './components/OpenCodeCapabilities'
 import { SettingsSearch } from './SettingsSearch'
 import { SETTINGS_SEARCH_DEFINITIONS, type SettingsSearchItem } from './settingsSearchCatalog'
 
@@ -44,6 +45,7 @@ export type SettingsTab =
   | 'notifications'
   | 'service'
   | 'config'
+  | 'capabilities'
   | 'servers'
   | 'keybindings'
   | 'workspace'
@@ -69,6 +71,7 @@ const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   notifications: <BellIcon size={15} />,
   service: <PlugIcon size={15} />,
   config: <CogIcon size={15} />,
+  capabilities: <PlugIcon size={15} />,
   keybindings: <KeyboardIcon size={15} />,
   about: <QuestionIcon size={15} />,
 }
@@ -97,13 +100,14 @@ const TAB_LABEL_KEYS: Record<SettingsTab, string> = {
   notifications: 'tabs.notifications',
   service: 'tabs.service',
   config: 'tabs.config',
+  capabilities: 'tabs.capabilities',
   keybindings: 'tabs.shortcuts',
   about: 'tabs.about',
 }
 
 const GROUP_DEFS: { labelKey: string; tabs: SettingsTab[] }[] = [
   { labelKey: 'groups.core', tabs: ['servers', 'models', 'agent', 'chat', 'workspace', 'appearance', 'notifications'] },
-  { labelKey: 'groups.advanced', tabs: ['service', 'config', 'keybindings', 'about'] },
+  { labelKey: 'groups.advanced', tabs: ['service', 'config', 'capabilities', 'keybindings', 'about'] },
 ]
 
 // ============================================
@@ -124,6 +128,8 @@ function TabContent({ tab }: { tab: SettingsTab }) {
       return <NotificationSettings />
     case 'service':
       return <ServiceSettings />
+    case 'capabilities':
+      return <OpenCodeCapabilities />
     case 'config':
       return <ConfigSettings />
     case 'servers':

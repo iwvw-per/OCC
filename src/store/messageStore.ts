@@ -475,7 +475,6 @@ class MessageStore {
 
   getShareUrl(sessionId: string | null): string | undefined {
     if (!sessionId) return undefined
-    return this.sessions.get(this.resolveKey(sessionId))?.shareUrl
   }
 
   getLoadState(sessionId: string | null): SessionState['loadState'] {
@@ -598,7 +597,6 @@ class MessageStore {
         directory: '',
         title: undefined,
         loadError: undefined,
-        shareUrl: undefined,
         isStale: false,
       }
       this.sessions.set(sessionId, state)
@@ -777,7 +775,6 @@ class MessageStore {
       /** 该 title 是否来自权威的 session.renamed 事件（写入后快照不再覆盖） */
       titleAuthoritative?: boolean
       loadState?: SessionState['loadState']
-      shareUrl?: string
       loadError?: MessageError
       compactedAt?: number
       compactionMarker?: { at: number; id?: string; summaryChars: number; recentChars: number }
@@ -807,7 +804,6 @@ class MessageStore {
     if (options.titleAuthoritative) state.titleAuthoritative = true
     if (options.loadState !== undefined) state.loadState = options.loadState
     if (options.loadError !== undefined) state.loadError = options.loadError
-    if (options.shareUrl !== undefined) state.shareUrl = options.shareUrl
     if (options.compactedAt !== undefined) state.compactedAt = options.compactedAt
     if (options.compactionMarker !== undefined) state.compactionMarker = options.compactionMarker
     if (options.model !== undefined) state.model = options.model
@@ -1449,7 +1445,6 @@ class MessageStore {
       hasMoreHistory?: boolean
       historyCursor?: string
       revertState?: ApiSession['revert'] | null
-      shareUrl?: string
       compactedAt?: number
       compactionMarker?: { at: number; id?: string; summaryChars: number; recentChars: number }
     },
@@ -1497,7 +1492,6 @@ class MessageStore {
      * 因此：快照标题为空时忽略；已被 renamed 定为权威时也不再被快照覆盖。
      */
     if (options?.title && !state.titleAuthoritative) state.title = options.title
-    state.shareUrl = options?.shareUrl
     state.compactedAt = options?.compactedAt
     if (options?.compactionMarker !== undefined) state.compactionMarker = options.compactionMarker
     state.isStale = false
@@ -1786,13 +1780,6 @@ class MessageStore {
     }
   }
 
-  setShareUrl(sessionId: string, url: string | undefined) {
-    sessionId = this.resolveKey(sessionId)
-    const state = this.sessions.get(sessionId)
-    if (!state) return
-    state.shareUrl = url
-    this.notify([sessionId])
-  }
 
   // ============================================
   // SSE Event Handlers

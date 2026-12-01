@@ -359,6 +359,8 @@ export const EventTypes = {
   /** 后台 shell 生命周期：工作状态面板「后台任务」的权威状态来源 */
   SHELL_CREATED: 'shell.created',
   SHELL_EXITED: 'shell.exited',
+  /** 插件装/卸/重载:插件面板据此失效重读 */
+  PLUGIN_UPDATED: 'plugin.updated',
 } as const satisfies Record<
   string,
   // 前端自有的补充事件名：SDK 的类型联合里没有，但内部事件总线需要承载。
@@ -375,6 +377,7 @@ export const EventTypes = {
   | 'session.synthetic'
   | 'shell.created'
   | 'shell.exited'
+  | 'plugin.updated'
 >
 
 export type EventType = SDKGlobalEvent['payload']['type']
@@ -482,6 +485,8 @@ export interface EventCallbacks {
   onWorktreeReady?: (data: WorktreeReadyPayload) => void
   onWorktreeFailed?: (data: WorktreeFailedPayload) => void
   onVcsBranchUpdated?: (data: VcsBranchUpdatedPayload) => void
+  /** 插件装/卸/重载(plugin.updated)。插件面板据此失效重读。 */
+  onPluginUpdated?: () => void
   onError?: (error: Error) => void
   /**
    * 背压溢出：本地消费不过来（SDK subscriber 队列满），整条连接被停掉后立即重连。

@@ -68,7 +68,6 @@ export function prefetchSessionMessages(sessionId: string, directory?: string, s
       ...(sessionInfo && messageStore.getRevertGeneration(sessionKey) === revertGeneration
         ? { revertState: sessionInfo.revert ?? null }
         : {}),
-      shareUrl: sessionInfo?.share?.url,
     })
   })()
     .catch(() => {

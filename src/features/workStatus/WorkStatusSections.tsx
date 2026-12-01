@@ -717,9 +717,9 @@ export const WorkStatusPluginsSection = memo(function WorkStatusPluginsSection({
   /**
    * 手动刷新。
    *
-   * `plugin.updated` 事件在服务端 schema 里存在，但 OCC 的事件适配层没有映射
-   * （v2/events.ts 无对应 case），所以插件装/卸/重载后界面不会自己更新。
-   * 与之相对，MCP 板块能靠开关操作后的重读收敛；这里给一个显式入口。
+   * 插件装/卸/重载会触发 `plugin.updated`（已在事件层映射，见 useGlobalEvents
+   * 的 onPluginUpdated），通常界面会自行收敛；这里仍保留一个显式刷新入口，
+   * 用于事件丢失或缓存异常时手动重读。
    */
   const handleRefresh = useCallback(async () => {
     setRefreshing(true)

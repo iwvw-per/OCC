@@ -2,10 +2,9 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
-import { ShareDialog } from '../ShareDialog'
 import { ContextDetailsDialog } from './ContextDetailsDialog'
 import { ArchivedSessionsDialog } from './ArchivedSessionsDialog'
-import { CogIcon, SunIcon, MoonIcon, SystemIcon, MinimizeIcon, ShareIcon, ArchiveIcon } from '../../../components/Icons'
+import { CogIcon, SunIcon, MoonIcon, SystemIcon, MinimizeIcon, ArchiveIcon } from '../../../components/Icons'
 import { CircularProgress } from '../../../components/CircularProgress'
 import { SegmentedControl } from '../../settings/components/SettingsUI'
 import { formatTokens, formatCost, useTheme, useSessionStats } from '../../../hooks'
@@ -51,7 +50,6 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const stats = useSessionStats(contextLimit)
   const [isOpen, setIsOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 260, fromBottom: false })
-  const [shareDialogOpen, setShareDialogOpen] = useState(false)
   const [contextDialogOpen, setContextDialogOpen] = useState(false)
   const [archivedDialogOpen, setArchivedDialogOpen] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
@@ -259,17 +257,6 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             <button
               onClick={() => {
                 closeMenu()
-                setShareDialogOpen(true)
-              }}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-bg-200 transition-colors text-left"
-            >
-              <ShareIcon size={14} />
-              <span>{t('sidebar.shareChat')}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                closeMenu()
                 setArchivedDialogOpen(true)
               }}
               className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-bg-200 transition-colors text-left"
@@ -347,7 +334,6 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
       </div>
 
       {floatingMenu}
-      <ShareDialog isOpen={shareDialogOpen} onClose={() => setShareDialogOpen(false)} />
       <ArchivedSessionsDialog isOpen={archivedDialogOpen} onClose={() => setArchivedDialogOpen(false)} />
       <ContextDetailsDialog
         isOpen={contextDialogOpen}

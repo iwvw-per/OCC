@@ -26,6 +26,7 @@
     "service": "Service",
     "serviceDesc": "Local opencode service management",
     "config": "Config",
+    "capabilities": "Capabilities",
     "configDesc": "Visual editor for opencode.json options",
     "shortcuts": "Shortcuts",
     "shortcutsDesc": "Customize keyboard shortcuts for faster workflows",

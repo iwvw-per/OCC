@@ -10,7 +10,6 @@
 // - AI 重命名：调用 generateSessionTitle，成功后回调上层刷新列表。
 // - 复制 ID：复制原始 sessionId（非复合 key）。
 // - 置顶：直接操作 pinnedSessionsStore。
-// - 分享：调 shareSession 后复制链接到剪贴板。
 // - 导出：exportSessionAsMarkdown。
 // - 归档/删除：委托上层（保持二次确认与列表刷新逻辑集中）。
 
@@ -22,13 +21,11 @@ import {
   ThinkingIcon,
   CopyIcon,
   PinIcon,
-  ShareIcon,
   DownloadIcon,
   ArchiveIcon,
   TrashIcon,
 } from '../../components/Icons'
 import type { ApiSession } from '../../api'
-import { shareSession } from '../../api/session'
 import { pinnedSessionsStore } from '../../store/pinnedSessionsStore'
 import { serverStore } from '../../store/serverStore'
 import { copyTextToClipboard } from '../../utils/clipboard'
@@ -117,15 +114,6 @@ export function SessionContextMenu({
     }
   }
 
-  const handleShare = () =>
-    run(async () => {
-      const shared = await shareSession(session.id, session.directory, serverId)
-      if (shared.share?.url) {
-        await copyTextToClipboard(shared.share.url)
-      }
-      onChanged?.()
-    })
-
   const handleExport = () => run(() => exportSessionAsMarkdown(session, { directory: session.directory, serverId }))
 
   const handleArchive = () => {
@@ -154,9 +142,6 @@ export function SessionContextMenu({
         {isPinned
           ? t('sessions.unpin', { defaultValue: '取消置顶' })
           : t('sessions.pin', { defaultValue: '置顶会话' })}
-      </ContextMenuItem>
-      <ContextMenuItem icon={<ShareIcon size={14} />} onClick={handleShare} disabled={busy}>
-        {t('sessions.share', { defaultValue: '分享' })}
       </ContextMenuItem>
       <ContextMenuItem icon={<DownloadIcon size={14} />} onClick={handleExport} disabled={busy}>
         {t('sessions.exportMarkdown', { defaultValue: '导出 Markdown' })}

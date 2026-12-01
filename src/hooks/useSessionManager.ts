@@ -412,7 +412,6 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
                 : {}),
               directory: sessionInfo?.directory ?? dir ?? '',
               title: sessionInfo?.title,
-              shareUrl: sessionInfo?.share?.url,
             })
             /**
              * 这条分支同样是「轮次已结束」的权威校正入口。
@@ -690,7 +689,6 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             ...(sessionInfo && messageStore.getRevertGeneration(sid) === revertGeneration
               ? { revertState: sessionInfo.revert ?? null }
               : {}),
-            shareUrl: sessionInfo?.share?.url,
             compactedAt: skeleton.compactedAt,
             compactionMarker: skeleton.compaction,
           })
@@ -855,7 +853,6 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             directory: sessionInfo?.directory ?? dir ?? '',
             title: sessionInfo?.title,
             loadState: 'loaded',
-            shareUrl: sessionInfo?.share?.url,
             compactedAt: page.compactedAt,
             compactionMarker: page.compaction,
             ...(resolvedModel ? { model: resolvedModel } : {}),
@@ -906,7 +903,6 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
           ...(sessionInfo && messageStore.getRevertGeneration(sid) === revertGeneration
             ? { revertState: sessionInfo.revert ?? null }
             : {}),
-          shareUrl: sessionInfo?.share?.url,
           compactedAt: page.compactedAt,
           compactionMarker: page.compaction,
         })

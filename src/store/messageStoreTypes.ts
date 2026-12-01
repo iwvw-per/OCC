@@ -67,7 +67,6 @@ export interface SessionState {
    */
   titleAuthoritative?: boolean
   /** 分享链接 */
-  shareUrl?: string
   /** 断线重连后是否需要重新全量拉取 */
   isStale: boolean
   /** 最近一次已完成压缩的时间戳（用于消息流末尾的压缩分隔条） */
@@ -182,7 +181,6 @@ export interface MessageStoreSnapshot {
   hasTrimmedHistory: boolean
   sessionDirectory: string
   sessionTitle: string
-  shareUrl: string | undefined
   canUndo: boolean
   canRedo: boolean
   redoSteps: number

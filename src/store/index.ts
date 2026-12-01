@@ -13,7 +13,6 @@ export {
   useMessages,
   useHasMessages,
   useHeaderSessionMeta,
-  useShareSessionMeta,
 } from './messageStoreHooks'
 
 export { childSessionStore, useChildSessions, useSessionFamily } from './childSessionStore'

@@ -26,6 +26,7 @@
     "service": "服务",
     "serviceDesc": "本地 opencode 服务管理",
     "config": "配置",
+    "capabilities": "能力中心",
     "configDesc": "可视化编辑 opencode.json 配置项",
     "shortcuts": "快捷键",
     "shortcutsDesc": "自定义键盘快捷键以加速工作流",
