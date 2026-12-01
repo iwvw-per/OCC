@@ -25,6 +25,7 @@ import {
   usePaneController,
   usePaneControllers,
   usePaneLayout,
+  useCurrentSessionId,
   updateStore,
 } from './store'
 import {
@@ -57,9 +58,9 @@ const CommandPalette = lazy(() =>
 const CloseServiceDialog = lazy(() =>
   import('./components/CloseServiceDialog').then(module => ({ default: module.CloseServiceDialog })),
 )
-const ScheduledTasksDialog = lazy(() =>
-  import('./features/settings/components/ScheduledTasksDialog').then(module => ({
-    default: module.ScheduledTasksDialog,
+const AutomationsDialog = lazy(() =>
+  import('./features/automation/AutomationsDialog').then(module => ({
+    default: module.AutomationsDialog,
   })),
 )
 /**
@@ -423,8 +424,9 @@ function App() {
   const closeSettings = dialogs.settings.close
   const openProject = dialogs.project.show
   const closeProjectDialog = dialogs.project.close
-  const openScheduledTasks = dialogs.scheduledTasks.show
-  const closeScheduledTasks = dialogs.scheduledTasks.close
+  const currentSessionId = useCurrentSessionId()
+  const openAutomations = dialogs.automations.show
+  const closeAutomations = dialogs.automations.close
 
   const renderPaneLeaf = useCallback(
     (paneId: string, paneSessionId: string | null) => (
@@ -532,7 +534,7 @@ function App() {
       openSettings,
       openProject,
       openSettingsTab,
-      openScheduledTasks,
+      openAutomations,
       toggleSidebar: handleToggleSidebar,
       toggleRightPanel: handleToggleRightPanel,
       newTerminal: handleNewTerminal,
@@ -542,7 +544,7 @@ function App() {
       openSettings,
       openProject,
       openSettingsTab,
-      openScheduledTasks,
+      openAutomations,
       handleToggleSidebar,
       handleToggleRightPanel,
       handleNewTerminal,
@@ -565,7 +567,7 @@ function App() {
 
   // 惰性弹窗的挂载闩锁:未打开过就不渲染,避免把它们的 chunk 拉进启动路径
   const settingsMounted = useLatchedOpen(dialogs.settings.open)
-  const scheduledTasksMounted = useLatchedOpen(dialogs.scheduledTasks.open)
+  const automationsMounted = useLatchedOpen(dialogs.automations.open)
   const commandPaletteMounted = useLatchedOpen(commandPaletteOpen)
   const closeServiceMounted = useLatchedOpen(showCloseDialog)
 
@@ -659,6 +661,7 @@ function App() {
               onOpenSettings={openSettings}
               projectDialogOpen={dialogs.project.open}
               onProjectDialogClose={closeProjectDialog}
+              onOpenAutomations={openAutomations}
             />
             <div className="flex flex-col min-w-0 flex-1 h-full overflow-hidden">
               <DesktopTitlebar headerProps={desktopTitlebarHeaderProps} showNav={false} />
@@ -682,6 +685,7 @@ function App() {
                 onOpenSettings={openSettings}
                 projectDialogOpen={dialogs.project.open}
                 onProjectDialogClose={closeProjectDialog}
+                onOpenAutomations={openAutomations}
               />
 
               {/* 主界面：移动端挂滑动手势（右滑开侧栏、从右边缘左滑开右栏）。 */}
@@ -711,11 +715,12 @@ function App() {
               initialTab={dialogs.settings.initialTab}
             />
           ) : null}
-          {scheduledTasksMounted ? (
-            <ScheduledTasksDialog
-              isOpen={dialogs.scheduledTasks.open}
-              onClose={closeScheduledTasks}
+          {automationsMounted ? (
+            <AutomationsDialog
+              isOpen={dialogs.automations.open}
+              onClose={closeAutomations}
               defaultDirectory={routeDirectory || currentDirectory || ''}
+              defaultSessionId={currentSessionId}
             />
           ) : null}
           {commandPaletteMounted ? (

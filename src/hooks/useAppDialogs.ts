@@ -19,7 +19,7 @@ export interface AppDialogsApi {
     close: () => void
   }
   project: { open: boolean; show: () => void; close: () => void }
-  scheduledTasks: { open: boolean; show: () => void; close: () => void }
+  automations: { open: boolean; show: () => void; close: () => void }
   commandPalette: { open: boolean; show: () => void; close: () => void }
   closeService: ReturnType<typeof useCloseServiceDialog>
 }
@@ -28,7 +28,7 @@ export function useAppDialogs(): AppDialogsApi {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('servers')
   const [projectOpen, setProjectOpen] = useState(false)
-  const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false)
+  const [automationsOpen, setAutomationsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const closeService = useCloseServiceDialog()
 
@@ -42,8 +42,8 @@ export function useAppDialogs(): AppDialogsApi {
 
   const showProject = useCallback(() => setProjectOpen(true), [])
   const closeProject = useCallback(() => setProjectOpen(false), [])
-  const showScheduledTasks = useCallback(() => setScheduledTasksOpen(true), [])
-  const closeScheduledTasks = useCallback(() => setScheduledTasksOpen(false), [])
+  const showAutomations = useCallback(() => setAutomationsOpen(true), [])
+  const closeAutomations = useCallback(() => setAutomationsOpen(false), [])
   const showCommandPalette = useCallback(() => setCommandPaletteOpen(true), [])
   const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), [])
 
@@ -58,7 +58,7 @@ export function useAppDialogs(): AppDialogsApi {
         close: closeSettings,
       },
       project: { open: projectOpen, show: showProject, close: closeProject },
-      scheduledTasks: { open: scheduledTasksOpen, show: showScheduledTasks, close: closeScheduledTasks },
+      automations: { open: automationsOpen, show: showAutomations, close: closeAutomations },
       commandPalette: { open: commandPaletteOpen, show: showCommandPalette, close: closeCommandPalette },
       closeService,
     }),
@@ -66,7 +66,7 @@ export function useAppDialogs(): AppDialogsApi {
       settingsOpen,
       settingsTab,
       projectOpen,
-      scheduledTasksOpen,
+      automationsOpen,
       commandPaletteOpen,
       closeService,
       openSettingsTab,
@@ -75,8 +75,8 @@ export function useAppDialogs(): AppDialogsApi {
       closeSettings,
       showProject,
       closeProject,
-      showScheduledTasks,
-      closeScheduledTasks,
+      showAutomations,
+      closeAutomations,
       showCommandPalette,
       closeCommandPalette,
     ],

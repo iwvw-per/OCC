@@ -35,6 +35,7 @@ interface SidebarProps {
   onOpenSettings?: () => void
   projectDialogOpen?: boolean
   onProjectDialogClose?: () => void
+  onOpenAutomations?: () => void
 }
 
 export const Sidebar = memo(function Sidebar({
@@ -48,6 +49,7 @@ export const Sidebar = memo(function Sidebar({
   onOpenSettings,
   projectDialogOpen,
   onProjectDialogClose,
+  onOpenAutomations,
 }: SidebarProps) {
   const { t } = useTranslation(['chat', 'common'])
   const [isProjectDialogOpen, setIsProjectDialogOpen] = useState(false)
@@ -377,6 +379,7 @@ export const Sidebar = memo(function Sidebar({
             onCloseMobile={onClose}
             selectedSessionId={selectedSessionId}
             onAddProject={openProjectDialog}
+            onOpenAutomations={onOpenAutomations}
             isMobile={true}
             isExpanded={true}
             onToggleSidebar={onClose}
@@ -430,6 +433,7 @@ export const Sidebar = memo(function Sidebar({
           onCloseMobile={onClose}
           selectedSessionId={selectedSessionId}
           onAddProject={openProjectDialog}
+          onOpenAutomations={onOpenAutomations}
           isMobile={false}
           isExpanded={isOpen}
           onToggleSidebar={handleToggle}

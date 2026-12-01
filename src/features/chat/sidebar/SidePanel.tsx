@@ -18,6 +18,7 @@ import {
   TrashIcon,
   SearchIcon,
   CloseIcon,
+  CalendarPlusIcon,
   ManageSessionsIcon,
   CollapseAllIcon,
   ExpandAllIcon,
@@ -62,6 +63,7 @@ interface SidePanelProps {
   onCloseMobile?: () => void
   selectedSessionId: string | null
   onAddProject: () => void
+  onOpenAutomations?: () => void
   isMobile?: boolean
   isExpanded?: boolean
   onToggleSidebar: () => void
@@ -196,6 +198,7 @@ export function SidePanel({
   onCloseMobile,
   selectedSessionId,
   onAddProject,
+  onOpenAutomations,
   isMobile = false,
   isExpanded = true,
   onToggleSidebar,
@@ -701,6 +704,38 @@ export function SidePanel({
             </span>
           </button>
         </NativeTooltip>
+
+        {/* 自动化任务 - 新建项目下方 */}
+        {onOpenAutomations ? (
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={onOpenAutomations}
+              aria-label={t('sidebar.automations')}
+              className={cn(
+                'h-8 flex items-center rounded-lg text-text-300 group overflow-hidden',
+                interactive.row,
+                'transition-all duration-300',
+              )}
+              style={{
+                width: showLabels ? '100%' : 32,
+                paddingLeft: 6,
+                paddingRight: 6,
+              }}
+              title={t('sidebar.automations')}
+            >
+              <span className="size-5 flex items-center justify-center shrink-0">
+                <CalendarPlusIcon size={16} />
+              </span>
+              <span
+                className="ml-2 text-ui-base whitespace-nowrap transition-opacity duration-300"
+                style={{ opacity: showLabels ? 1 : 0 }}
+              >
+                {t('sidebar.automations')}
+              </span>
+            </button>
+          </NativeTooltip>
+        ) : null}
 
         {/* Search — 与上方导航同列 gap-0.5；收起时图标，展开时输入框 */}
         {showLabels ? (

@@ -15,7 +15,7 @@ export interface PaletteCommandActions {
   openSettings: () => void
   openProject: () => void
   openSettingsTab: (tab: 'keybindings') => void
-  openScheduledTasks: () => void
+  openAutomations: () => void
   toggleSidebar: () => void
   toggleRightPanel: () => void
   newTerminal: () => void
@@ -86,11 +86,11 @@ export function usePaletteCommands(
         action: () => actions.openSettingsTab('keybindings'),
       },
       {
-        id: 'openScheduledTasks',
-        label: t('commands:openScheduledTasks', { defaultValue: '定时任务' }),
-        description: t('commands:openScheduledTasksDesc', { defaultValue: '管理定时任务' }),
+        id: 'openAutomations',
+        label: t('commands:openAutomations', { defaultValue: '自动化任务' }),
+        description: t('commands:openAutomationsDesc', { defaultValue: '管理服务端定时/事件自动化' }),
         category: t('commands:categories.general'),
-        action: actions.openScheduledTasks,
+        action: actions.openAutomations,
       },
       {
         id: 'toggleSidebar',
