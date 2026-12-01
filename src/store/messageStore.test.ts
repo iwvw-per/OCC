@@ -307,6 +307,21 @@ describe('messageStore', () => {
     })
   })
 
+  it('records the completion timestamp and keepID for the transient done notice', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    messageStore.recordCompactionResult('session-1', {
+      summaryChars: 10,
+      recentChars: 2,
+      keepID: 'msg_keep',
+      at: 7000,
+    })
+    const state = messageStore.getSessionState('session-1')
+    // 完成事件写入:消息流末尾据此短暂显示「历史已压缩」
+    expect(state?.compactionCompletedAt).toBe(7000)
+    // 分隔条定位依据:压缩后保留的第一条消息
+    expect(state?.compactionMarker?.keepID).toBe('msg_keep')
+  })
+
   it('重拉消息时若快照没带压缩记录,保留已有的 compactedAt / marker', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
     messageStore.recordCompactionResult('session-1', {

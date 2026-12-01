@@ -289,6 +289,7 @@ export function useSessionState(sessionId: string | null): SessionStateSnapshot 
       directory: state.directory,
       title: state.title ?? null,
       compactedAt: state.compactedAt,
+      compactionCompletedAt: state.compactionCompletedAt,
       compactionMarker: state.compactionMarker,
       compactionRunning: state.compactionRunning === true,
       compactionDelta: state.compactionDelta,

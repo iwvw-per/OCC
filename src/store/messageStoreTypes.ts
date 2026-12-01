@@ -71,6 +71,13 @@ export interface SessionState {
   isStale: boolean
   /** 最近一次已完成压缩的时间戳（用于消息流末尾的压缩分隔条） */
   compactedAt?: number
+  /**
+   * 最近一次**真实完成**压缩的时间戳(仅由完成事件写入)。
+   *
+   * 用于在消息流末尾显示一条短暂的「历史已压缩」完成提示:压缩点通常在视口
+   * 上方,只在边界画分隔条时用户看不到完成反馈。
+   */
+  compactionCompletedAt?: number
   /** 该会话是否正在压缩(用于「正在压缩…」提示) */
   compactionRunning?: boolean
   /**
@@ -210,6 +217,13 @@ export interface SessionStateSnapshot {
   title: string | null
   /** 最近一次已完成压缩的时间戳;有值时消息流中展示压缩分隔条 */
   compactedAt?: number
+  /**
+   * 最近一次**真实完成**压缩的时间戳(仅由完成事件写入)。
+   *
+   * 用于在消息流末尾显示一条短暂的「历史已压缩」完成提示:压缩点通常在视口
+   * 上方,只在边界画分隔条时用户看不到完成反馈。
+   */
+  compactionCompletedAt?: number
   /**
    * 最近一次压缩的标记(含边界 id)。
    *

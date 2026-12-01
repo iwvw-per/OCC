@@ -93,6 +93,7 @@ const EMPTY_SESSION_STATE = {
   directory: '',
   title: null,
   compactedAt: undefined as number | undefined,
+  compactionCompletedAt: undefined as number | undefined,
   compactionMarker: undefined as
     | { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
     | undefined,
@@ -203,6 +204,7 @@ export function useChatSession({
   const hasTrimmedHistory = perSessionState.hasTrimmedHistory
   const sessionLoadedFromSkeleton = perSessionState.loadedFromSkeleton
   const compactedAt = perSessionState.compactedAt
+  const compactionCompletedAt = perSessionState.compactionCompletedAt
   const compactionMarker = perSessionState.compactionMarker
   const compactionRunning = perSessionState.compactionRunning === true
   const compactionDelta = perSessionState.compactionDelta
@@ -1482,6 +1484,7 @@ export function useChatSession({
     hasTrimmedHistory,
     sessionLoadedFromSkeleton,
     compactedAt,
+    compactionCompletedAt,
     compactionMarker,
     compactionRunning,
     compactionDelta,

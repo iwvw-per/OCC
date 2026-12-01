@@ -94,6 +94,7 @@ const {
     removeSession: vi.fn(),
     replaceServerStatus: vi.fn(),
     getSnapshot: vi.fn(() => ({ statusMap: {} })),
+    getBusySessionEntry: vi.fn(() => undefined as { source?: string } | undefined),
     touchSession: vi.fn(),
   },
   autoApproveStoreMock: {
@@ -659,6 +660,32 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
       expect.objectContaining({ tokens }),
     )
     expect(messageStore.markServerSessionsStale).toHaveBeenCalled()
+  })
+
+  it('passes the retained boundary (keepID) to the store', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    // 完成事件顶层 metadata.keepID → payload.keepID;分隔条靠它定位,
+    // 不能用压缩记录自身 id(那是最新 id,会把分隔条顶到对话末尾)。
+    callbacks!.onSessionCompacted?.({
+      sessionID: 'ses_1',
+      status: 'completed',
+      reason: 'manual',
+      keepID: 'msg_retained_first',
+      time: 1_700_000_000_000,
+    })
+
+    expect(messageStore.recordCompactionResult).toHaveBeenCalledWith(
+      expect.stringContaining('ses_1'),
+      expect.objectContaining({ keepID: 'msg_retained_first' }),
+    )
   })
 
   it('does not write a zero-size marker when the event carries no sizes', async () => {
