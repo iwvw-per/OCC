@@ -74,13 +74,6 @@ const NOOP = () => {}
 /** 过程壳 header 行高（Working / Worked 一行） */
 /** 用户入场生长结束后，空 Working 壳再等多久（有 assistant 则立刻挂，不等） */
 const EMPTY_WORKING_SHELL_EXTRA_DELAY_MS = 500
-/**
- * 压缩完成后「历史已压缩」尾提示的显示时长。
- *
- * 压缩点(保留窗口第一条消息)可能在视口上方几十行,只在边界画分隔条时用户
- * 点完压缩看不到任何反馈。这里在「正在压缩」消失的位置补一条短暂提示。
- */
-const COMPACTION_DONE_NOTICE_MS = 8000
 const DEFAULT_BOTTOM_SPACER = 256
 const SESSION_CACHE_LIMIT = 16
 /** 距顶部多少 px 内视为「已到顶」，触发加载更早一段历史 */
@@ -130,13 +123,6 @@ interface ChatAreaProps {
   hasTrimmedHistory?: boolean
   /** 最近一次已完成压缩的时间戳;有值时在消息流中显示「历史已压缩」分隔条 */
   compactedAt?: number
-  /**
-   * 最近一次**真实完成**压缩的时间戳(仅完成事件写入)。
-   *
-   * 压缩点通常在视口上方,只有边界分隔条时用户看不到完成反馈;这里用它触发
-   * 消息流末尾的一条短暂完成提示。
-   */
-  compactionCompletedAt?: number
   /**
    * 压缩边界(压缩后保留内容的第一条消息 id / 压缩记录 id)。
    *
@@ -496,7 +482,6 @@ export const ChatArea = memo(
         hasMoreHistory = false,
         hasTrimmedHistory = false,
         compactedAt,
-        compactionCompletedAt,
         compactionBoundaryId,
         compactionRunning,
         compactionDelta,
@@ -544,35 +529,6 @@ export const ChatArea = memo(
 
       // 空 Working 壳闸门：入场完成 + 额外停顿；idle 清空；有 assistant 立刻挂
       const emptyShellGate = useEmptyWorkingShellGate(isStreaming, EMPTY_WORKING_SHELL_EXTRA_DELAY_MS)
-
-      /**
-       * 压缩完成尾提示。
-       *
-       * 「历史已压缩」分隔条画在压缩边界处,而压缩保留的窗口可能很长(实测一个
-       * 会话保留 86 条消息),边界会落在视口上方几十行——用户点完压缩只看到
-       * 「正在压缩」消失,却看不到任何完成反馈。这里在「正在压缩」消失的同一
-       * 位置补一条短暂提示(几秒后自动消失),保证可见;边界分隔条照常保留。
-       *
-       * 只在「压缩中 → 非压缩中」且确实产生了压缩(compactedAt 有值)时触发:
-       * 失败(compactionRunning 变 false 但 compactedAt 未变)不会误报。
-       */
-      const [showCompactionDone, setShowCompactionDone] = useState(false)
-      const prevCompactionRunningRef = useRef(compactionRunning === true)
-      const prevCompactionCompletedAtRef = useRef(compactionCompletedAt)
-      useEffect(() => {
-        const wasRunning = prevCompactionRunningRef.current
-        prevCompactionRunningRef.current = compactionRunning === true
-        // 完成事件写入的新时间戳(自动/手动压缩都会写)。
-        const completionAdvanced =
-          compactionCompletedAt != null && compactionCompletedAt !== prevCompactionCompletedAtRef.current
-        prevCompactionCompletedAtRef.current = compactionCompletedAt
-        // 兜底:完成事件丢失时,压缩中→非压缩中 + 已有压缩记录也算完成。
-        const finishedFromRunning = wasRunning && !compactionRunning && compactedAt != null
-        if (!completionAdvanced && !finishedFromRunning) return
-        setShowCompactionDone(true)
-        const timer = setTimeout(() => setShowCompactionDone(false), COMPACTION_DONE_NOTICE_MS)
-        return () => clearTimeout(timer)
-      }, [compactionRunning, compactedAt, compactionCompletedAt])
 
       // 过程折叠：按 user 回合建时间线；关闭时退回「一行一条消息」
       // previous 用于 item 级 structural sharing：流式只脏热行，VirtualRow memo 才能命中
@@ -1647,20 +1603,6 @@ export const ChatArea = memo(
 
             {/* 顺序必须是：消息 → 内嵌提问 → 重试/错误提示 → 输入框占位。
                 旧 Virtuoso Footer 就是这样；换 virtualizer 后 paddingEnd 在前、提示在后，会叠到输入框下。 */}
-            {/* 压缩完成尾提示:压缩点可能在视口外,这里在「正在压缩」消失处短暂确认一次。 */}
-            {!compactionRunning && showCompactionDone && (
-              <div className={`w-full mx-auto ${paddingClass}`} style={chatContentMaxWidthStyle}>
-                <div
-                  className="flex items-center gap-3 py-2 text-ui-sm text-text-400"
-                  data-compaction-done
-                >
-                  <span className="flex-1 h-px bg-border-200/70" />
-                  <span className="shrink-0 leading-none">{t('message:system.contextCompacted')}</span>
-                  <span className="flex-1 h-px bg-border-200/70" />
-                </div>
-              </div>
-            )}
-
             {inlineQuestions.length > 0 && (
               <div className={`w-full mx-auto ${paddingClass}`} style={chatContentMaxWidthStyle}>
                 <div className="space-y-2">

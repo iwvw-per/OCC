@@ -1079,8 +1079,6 @@ class MessageStore {
       state.compactionUsage = { tokens: options.tokens, cost: options.cost, at }
     }
     if (state.compactedAt === undefined || at > state.compactedAt) state.compactedAt = at
-    // 只在「真实完成」时写入:消息流末尾据此显示一条短暂完成提示(自动/手动都算)。
-    state.compactionCompletedAt = at
     this.notify([sessionId])
   }
 

@@ -1856,13 +1856,35 @@ describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
     expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message'])
   })
 
-  it('does not append the divider when the boundary message is absent', () => {
-    // 定位不到边界时绝不能退回末尾追加 —— 那正是「每个对话最后面都有」的成因。
-    const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
-    expect(insertCompactionDivider(items, 'msg_150', 160)).toBe(items)
+  it('keeps the marker at the compaction point: new messages land below it', () => {
+    // boundaryId 是压缩记录 id(压缩发生的位置)。压缩记录本身不渲染,
+    // 所以刚压缩完(其后没有新消息)分隔条落在末尾;之后发的新消息在其下方。
+    const boundary = 'msg_200'
+    const before = [
+      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
+      { kind: 'message' as const, key: 'msg_190', message: createUserMessage('msg_190', 190) },
+    ]
+    expect(insertCompactionDivider(before, boundary, 200).map(i => i.kind)).toEqual([
+      'message',
+      'message',
+      'divider',
+    ])
+
+    const after = [...before, { kind: 'message' as const, key: 'msg_300', message: createUserMessage('msg_300', 300) }]
+    expect(insertCompactionDivider(after, boundary, 200).map(i => i.kind)).toEqual([
+      'message',
+      'message',
+      'divider',
+      'message',
+    ])
   })
 
-  it('places the divider before a legacy keepID even though its id sorts after new ids', () => {
+  it('does not insert a divider when there is no compaction record', () => {
+    const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
+    expect(insertCompactionDivider(items, undefined, 160)).toBe(items)
+  })
+
+  it('places the divider before a legacy boundary id even though it sorts after new ids', () => {
     // 旧 32 位 hex id 与新版 id 的字典序不可比,必须靠精确匹配定位。
     const legacyKeep = 'msg_dc3e87fc940348df85af394e42e7a1c5'
     const items = [

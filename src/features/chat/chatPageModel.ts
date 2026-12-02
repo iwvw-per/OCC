@@ -1601,44 +1601,49 @@ function timelineItemMessages(item: ProcessTimelineItem): Message[] {
 /**
  * 分隔条插入下标。
  *
- * `keepID` 是「压缩后保留的第一条消息」,分隔条插在它**之前**。优先按 id 精确
- * 命中该消息所在的整行(它可能是过程组里的一条);没命中时只在**同格式** id
- * 之间用字典序找第一条更晚的消息。都找不到时返回 -1,表示无法定位。
+ * `boundaryId` 是**压缩记录自身的 id**(`session.compaction.*` 的 inputID,也等于
+ * 消息列表里那条 `type: "compaction"` 记录 id)。它标记「压缩发生在对话流的这个
+ * 位置」:分隔条插在**第一条晚于它的对话消息之前**,也就是插在压缩点;其后新发的
+ * 消息都落在分隔条**下方**,分隔条不会跑到末尾去。
+ *
+ * 压缩记录本身会被消息适配层丢弃(不渲染),命中不了精确 id,所以按 id 顺序定位。
+ * 新旧两种 id 格式(`msg_` + 32 hex 与 `msg_` + 时间前缀 + 随机后缀)字典序不可比,
+ * 只在同格式之间比较。
+ *
+ * 其后还没有新消息(刚压缩完)时返回 `items.length`:分隔条就落在末尾,因为压缩
+ * 正是发生在对话尾部。
  */
 function findCompactionSplitIndex(
   items: ProcessTimelineItem[],
   boundaryId: string | undefined,
   compactedAt: number | undefined,
 ): number {
-  if (boundaryId) {
-    for (let i = 0; i < items.length; i++) {
-      if (timelineItemMessages(items[i]).some(m => m.info.id === boundaryId)) return i
-    }
-    const legacy = isLegacyMessageId(boundaryId)
-    for (let i = 0; i < items.length; i++) {
-      const hit = timelineItemMessages(items[i]).some(m => {
-        const id = m.info.id
-        return isLegacyMessageId(id) === legacy && id > boundaryId
-      })
-      if (hit) return i
-    }
+  if (!boundaryId) {
+    // 没有压缩记录(没压缩过,或旧记录缺 id)时不猜位置、不插入。
+    void compactedAt
     return -1
   }
-  // 没有 keepID 的旧压缩记录不猜位置:时间兜底会把分隔条顶到对话末尾,
-  // 正是要修的现象。宁可不显示,也不显示在错误的位置。
-  void compactedAt
-  return -1
+  // 压缩记录若恰好进入了时间线(理论上不会),精确命中优先。
+  for (let i = 0; i < items.length; i++) {
+    if (timelineItemMessages(items[i]).some(m => m.info.id === boundaryId)) return i
+  }
+  const legacy = isLegacyMessageId(boundaryId)
+  for (let i = 0; i < items.length; i++) {
+    const hit = timelineItemMessages(items[i]).some(m => {
+      const id = m.info.id
+      return isLegacyMessageId(id) === legacy && id > boundaryId
+    })
+    if (hit) return i
+  }
+  // 其后还没有新消息:压缩刚发生在对话尾部,分隔条落在末尾。
+  return items.length
 }
 
 /**
- * 把「历史已压缩」分隔条插到**压缩边界**处。
+ * 把「历史已压缩」分隔条插到**压缩点**(压缩记录在对话流中的位置)。
  *
- * 它标记的是「这条线以上是压缩前的历史」,属于压缩这个历史事实,不是对话末尾的
- * 常驻提示:没有压缩的会话不会出现;一次压缩只在自己的边界处出现一次,用户随后
- * 发新消息也不会被清除。
- *
- * 定位不到边界时**不插入**——绝不能退回「追加到末尾」,那正是用户看到的
- * 「每个对话最后面都有一条历史已压缩」。
+ * 它是跟随对话流的一个普通位置标记:压缩完成后出现在压缩所处的位置,用户随后
+ * 发的新消息都落在它**下方**,不会把它挤到末尾。没有压缩过的会话不出现。
  *
  * `compactedAt` 为空(压缩尚未完成)时不插入;返回原数组引用表示无变化。
  */
