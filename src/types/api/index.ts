@@ -91,6 +91,7 @@ export type {
   SessionErrorPayload,
   SessionCompactedPayload,
   JobUpdatedPayload,
+  GoalStatePayload,
   PartDeltaPayload,
   PartRemovedPayload,
   PermissionRepliedPayload,

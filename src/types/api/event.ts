@@ -87,6 +87,21 @@ export interface CompactionTokenUsage {
  * 各自附加 `shellID+command` / `childSessionID+agent+description` /
  * `path+model` / `path` / 无。
  */
+/**
+ * 会话持久目标(`Goal.State`,见 `packages/schema/src/goal.ts`)。
+ */
+export interface GoalStatePayload {
+  id: string
+  objective: string
+  status: 'active' | 'paused' | 'complete'
+  reason?: string
+  rounds: number
+  maxRounds: number
+  stalls?: number
+  boot: string
+  updatedAt: number
+}
+
 export interface JobUpdatedPayload {
   kind: 'shell' | 'subagent' | 'image' | 'video' | 'codemode'
   id: string
@@ -406,6 +421,8 @@ export const EventTypes = {
   SHELL_EXITED: 'shell.exited',
   /** v2 `experimental.job.updated`:后台任务的权威状态(shell/subagent/image/video/codemode) */
   JOB_UPDATED: 'experimental.job.updated',
+  /** v2 `rpc.opencode.goal.changed`:会话持久目标变化 */
+  GOAL_CHANGED: 'rpc.opencode.goal.changed',
   /** 插件装/卸/重载:插件面板据此失效重读 */
   PLUGIN_UPDATED: 'plugin.updated',
 } as const satisfies Record<
@@ -426,6 +443,7 @@ export const EventTypes = {
   | 'shell.exited'
   | 'plugin.updated'
   | 'experimental.job.updated'
+  | 'rpc.opencode.goal.changed'
 >
 
 export type EventType = SDKGlobalEvent['payload']['type']
@@ -502,6 +520,8 @@ export interface EventCallbacks {
    * 且跨进程重启后仍然准确。前端应优先用它校正 `backgroundJobStore`。
    */
   onJobUpdated?: (data: JobUpdatedPayload) => void
+  /** 会话持久目标变化(`rpc.opencode.goal.changed`) */
+  onGoalChanged?: (data: { sessionID: string; goal: GoalStatePayload | null }) => void
   onSessionDeleted?: (sessionId: string) => void
   onSessionIdle?: (data: SessionIdlePayload) => void
   /** 会话压缩结束（v2）：成功/失败都回调，用于提示与刷新消息 */

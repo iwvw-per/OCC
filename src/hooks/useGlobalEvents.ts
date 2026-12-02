@@ -22,6 +22,7 @@ import { playNotificationSoundDeduped } from '../utils/notificationSoundBridge'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
 import { handleSessionCompacted } from './compactionEvents'
+import { goalStore } from '../store/goalStore'
 import {
   addPending,
   cleanupExpired,
@@ -1247,6 +1248,17 @@ onPartDelta: data => {
          * 此前后台任务状态全靠「工具输出文本 + synthetic XML」反推,刷新后连
          * 「是否已结束」都只能标 unknown。这里直接校正 backgroundJobStore。
          */
+        /**
+         * 会话持久目标变化(`rpc.opencode.goal.changed`)。
+         *
+         * 目标没有 REST 端点:写走 `/goal` 命令,读走 RPC,变更由这条事件推送。
+         * 写进 goalStore 后目标条无需轮询即可收敛。
+         */
+        onGoalChanged: ({ sessionID, goal }) => {
+          if (isEphemeralSession(sessionID)) return
+          goalStore.set(scope(sessionID), { goal, available: true })
+        },
+
         onJobUpdated: info => {
           if (isEphemeralSession(info.sessionID)) return
           const scopedId = scope(info.sessionID)

@@ -26,6 +26,7 @@ import type {
   SessionErrorPayload,
   SessionCompactedPayload,
   JobUpdatedPayload,
+  GoalStatePayload,
   TodoUpdatedPayload,
 } from './types'
 import type {
@@ -769,6 +770,18 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
   // 字符串比较提前处理(服务端 schema 有该事件)。
   if ((payload.type as string) === EventTypes.PLUGIN_UPDATED) {
     callbacks.onPluginUpdated?.()
+    return
+  }
+  // 插件 RPC 事件(`rpc.*`)不在 SDK 2.0.28 联合里;goal 变更靠它推送。
+  if ((payload.type as string) === EventTypes.GOAL_CHANGED) {
+    const props = (payload as { properties?: { sessionID?: unknown; goal?: unknown } }).properties
+    const sessionID = typeof props?.sessionID === 'string' ? props.sessionID : ''
+    if (sessionID) {
+      callbacks.onGoalChanged?.({
+        sessionID,
+        goal: (props?.goal ?? null) as GoalStatePayload | null,
+      })
+    }
     return
   }
   // experimental.job.updated 同样不在 SDK 2.0.28 的事件联合里(服务端 schema 有该事件)。

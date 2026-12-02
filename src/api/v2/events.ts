@@ -740,6 +740,24 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
      * backgroundJobs.ts),刷新后连「是否已结束」都只能标 unknown。接这条事件后
      * 由它校正 backgroundJobStore。
      */
+    /**
+     * 插件 RPC 事件(v2 `rpc.<rpcID>.<method>`)。
+     *
+     * 协议层把 `rpc.*` 一律投递到 `/api/event`(见 protocol/groups/event.ts 的
+     * `isOpenCodeEvent`)。目前只消费 goal 的 `changed`:目标没有 REST 端点,
+     * 写操作走 `/goal` 命令,读走 `opencode.goal/get`,变更靠这条事件推送 ——
+     * 否则 UI 只能靠轮询或手动刷新。
+     */
+    case 'rpc.opencode.goal.changed': {
+      const sessionID = str(data.sessionID)
+      if (!sessionID) return null
+      const goal = data.goal
+      return globalEvent(directory, EventTypes.GOAL_CHANGED, {
+        sessionID,
+        goal: goal && typeof goal === 'object' ? goal : null,
+      })
+    }
+
     case 'experimental.job.updated': {
       const info = rec(data.info)
       const kind = str(info.kind)

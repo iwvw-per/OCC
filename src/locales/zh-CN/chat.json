@@ -568,5 +568,17 @@
     "title": "排队中({{count}})",
     "cancel": "取消",
     "attachmentOnly": "(仅附件)"
+  },
+  "goal": {
+    "title": "目标",
+    "rounds": "第 {{rounds}}/{{max}} 轮",
+    "pause": "暂停",
+    "resume": "继续",
+    "clear": "清除",
+    "status": {
+      "active": "进行中",
+      "paused": "已暂停",
+      "complete": "已完成"
+    }
   }
 }

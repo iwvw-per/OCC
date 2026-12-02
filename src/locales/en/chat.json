@@ -568,5 +568,17 @@
     "title": "Queued ({{count}})",
     "cancel": "Cancel",
     "attachmentOnly": "(attachment only)"
+  },
+  "goal": {
+    "title": "Goal",
+    "rounds": "round {{rounds}}/{{max}}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "clear": "Clear",
+    "status": {
+      "active": "active",
+      "paused": "paused",
+      "complete": "complete"
+    }
   }
 }

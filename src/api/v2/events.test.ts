@@ -833,6 +833,39 @@ describe('v2 事件载荷形状(与官方 schema 对齐)', () => {
   })
 })
 
+describe('rpc.opencode.goal.changed → 持久目标', () => {
+  it('maps the goal payload', () => {
+    const p = payloadOf({
+      type: 'rpc.opencode.goal.changed',
+      data: {
+        sessionID: 'ses_1',
+        goal: { id: 'g1', objective: 'ship', status: 'paused', rounds: 2, maxRounds: 50, boot: 'b', updatedAt: 9 },
+      },
+      location: { directory: '/w' },
+    })
+    expect(p?.type).toBe(EventTypes.GOAL_CHANGED)
+    expect(p?.properties).toMatchObject({
+      sessionID: 'ses_1',
+      goal: { id: 'g1', status: 'paused', rounds: 2 },
+    })
+  })
+
+  it('keeps a null goal (cleared)', () => {
+    const p = payloadOf({
+      type: 'rpc.opencode.goal.changed',
+      data: { sessionID: 'ses_1', goal: null },
+      location: { directory: '/w' },
+    })
+    expect(p?.properties).toMatchObject({ sessionID: 'ses_1', goal: null })
+  })
+
+  it('drops events without a session id', () => {
+    expect(
+      payloadOf({ type: 'rpc.opencode.goal.changed', data: { goal: null }, location: { directory: '/w' } }),
+    ).toBeNull()
+  })
+})
+
 describe('experimental.job.updated → 后台任务权威状态', () => {
   it('maps a shell job with time and command', () => {
     const p = payloadOf({

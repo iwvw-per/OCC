@@ -1,31 +1,25 @@
 // ============================================
-// useSessionGoal — 读取会话的持久目标(`/goal`)
+// useSessionGoal — 会话的持久目标(`/goal`)
 // ============================================
 //
-// 数据来源是插件 RPC(`api/pluginRpc.ts` 的 `getSessionGoal`),因为服务端没有
-// 专门的目标 REST 端点:目标由 `packages/core/src/plugin/goal.ts` 注册在
-// `opencode.goal` 这个 RPC 上,客户端用 `get` 读、用 `changed` 事件跟。
+// 服务端没有专门的目标 REST 端点:读走插件 RPC(`api/pluginRpc.ts` 的
+// `getSessionGoal`),写走 `/goal` 命令,变更由 `rpc.opencode.goal.changed`
+// 事件推送(见 `api/v2/events.ts` + `useGlobalEvents`)。
 //
-// 兼容性:老服务端没有该 RPC 时 `available` 为 false,UI 应隐藏目标条而不是报错。
+// 因此本 hook 只负责**首次读取**:结果写进 `goalStore`,之后由事件实时更新。
+// 订阅方通过 `useGoal` 读 store,不需要轮询。
 //
-// 实现注意:loading 由「已加载的 sessionId 是否等于当前 sessionId」**派生**,
-// 不在 effect 里同步 setState(那个写法会触发级联渲染告警,也容易和竞态打架)。
+// 兼容性:老服务端没有该 RPC 时 `available` 为 false,UI 应隐藏目标条。
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { getSessionGoal, type GoalState } from '../api/pluginRpc'
+import { useEffect, useRef } from 'react'
+import { getSessionGoal } from '../api/pluginRpc'
+import { goalStore, useGoal, type GoalEntry } from '../store/goalStore'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 
 export interface SessionGoalResult {
-  goal: GoalState | null
+  goal: GoalEntry['goal']
   loading: boolean
   /** 该服务端是否提供 goal RPC */
-  available: boolean
-  refresh: () => void
-}
-
-interface LoadedState {
-  sessionId: string
-  goal: GoalState | null
   available: boolean
 }
 
@@ -34,14 +28,13 @@ export function useSessionGoal(
   directory?: string,
   serverId?: string,
 ): SessionGoalResult {
-  const [loaded, setLoaded] = useState<LoadedState | null>(null)
-  const [nonce, setNonce] = useState(0)
+  const entry = useGoal(sessionId)
   const requestRef = useRef(0)
-
-  const refresh = useCallback(() => setNonce(n => n + 1), [])
 
   useEffect(() => {
     if (!sessionId) return
+    // 已有缓存(含事件推送写进来的)就不再重复读一次
+    if (goalStore.get(sessionId)) return
     const requestId = ++requestRef.current
     let cancelled = false
 
@@ -51,25 +44,23 @@ export function useSessionGoal(
     getSessionGoal(rawSessionId, directory, resolvedServerId)
       .then(goal => {
         if (cancelled || requestRef.current !== requestId) return
-        setLoaded({ sessionId, goal, available: true })
+        goalStore.set(sessionId, { goal, available: true })
       })
       .catch(() => {
         if (cancelled || requestRef.current !== requestId) return
-        // RPC 不存在(旧服务端)或插件未启用:降级为「没有目标」,并标记不可用
-        setLoaded({ sessionId, goal: null, available: false })
+        // RPC 不存在(旧服务端)或插件未启用:降级为「没有目标」
+        goalStore.set(sessionId, { goal: null, available: false })
       })
 
     return () => {
       cancelled = true
     }
-  }, [sessionId, directory, serverId, nonce])
+  }, [sessionId, directory, serverId])
 
-  // 只有「已加载的就是当前会话」时才认为就绪;否则视为加载中
-  const ready = sessionId != null && loaded?.sessionId === sessionId
+  // 「有会话但还没读到过」才算加载中;事件可能先于 RPC 结果到达
   return {
-    goal: ready ? loaded.goal : null,
-    loading: sessionId != null && !ready,
-    available: ready ? loaded.available : true,
-    refresh,
+    goal: entry?.goal ?? null,
+    loading: sessionId != null && entry === undefined,
+    available: entry?.available ?? true,
   }
 }

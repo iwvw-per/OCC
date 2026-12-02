@@ -55,6 +55,8 @@ import { ChatWidthControls } from './ChatWidthControls'
 import { useChatPageViewModel } from './useChatPageViewModel'
 import { PaneInputDock } from './PaneInputDock'
 import { QueuedInboxBar } from './QueuedInboxBar'
+import { GoalBar } from './GoalBar'
+import { useSessionGoal } from '../../hooks/useSessionGoal'
 import { SessionNavigationContext } from '../../contexts/SessionNavigationContext'
 import { useDirectory } from '../../contexts/useDirectory'
 import { usesCustomDesktopTitlebar } from '../../utils/tauri'
@@ -495,6 +497,14 @@ export const ChatPane = memo(function ChatPane({
    * `useSessionRunning`，优先级：服务端权威 > 消息是否定稿 > 会话标志。
    */
   const sessionRunning = useSessionRunning(routeSessionId ?? null)
+
+  /**
+   * 会话的持久目标(`/goal`)。
+   *
+   * 服务端目标只能通过插件 RPC 读(`opencode.goal/get`),写走 `/goal` 命令。
+   * RPC 不存在(旧服务端)时 `goal` 恒为 null,不渲染任何东西。
+   */
+  const { goal: sessionGoal } = useSessionGoal(routeSessionId ?? null, effectiveDirectory, paneServerId)
 
   const handleOutlineScrollToMessage = useCallback(
     (messageId: string) => {
@@ -1374,6 +1384,8 @@ export const ChatPane = memo(function ChatPane({
         topAccessory={
           queuedInbox && queuedInbox.length > 0 ? (
             <QueuedInboxBar items={queuedInbox} onCancel={handleCancelQueued} />
+          ) : sessionGoal ? (
+            <GoalBar goal={sessionGoal} onCommand={handleCommand} />
           ) : undefined
         }
         inputBoxWrapperRef={inputBoxWrapperRef}
