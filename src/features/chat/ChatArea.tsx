@@ -30,7 +30,7 @@ import {
   type Virtualizer,
 } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
-import { MessageRenderer, ProcessCollapseBlock, messageHasFinalContent, messageHasProcessContent } from '../message'
+import { ProcessCollapseBlock, messageHasFinalContent, messageHasProcessContent } from '../message'
 import { MessageErrorView } from '../message/parts'
 import type { ChangedFile } from '../message/parts/changedFiles'
 import type { Message, MessageError } from '../../types/message'
@@ -69,10 +69,9 @@ import { chatContentMaxWidthStyle, getContentPaddingClass } from './contentWidth
 import { getChatWidthDragging, subscribeChatWidthDrag } from './chatWidthDrag'
 import { getChatMorphing, subscribeChatMorphing } from './chatMorph'
 import { useAutoScroll } from './virtual/useAutoScroll'
-import { CompactionDivider, CompactionNode } from './conversationNodes'
+import { CompactionDivider, CompactionNode, MessageBody } from './conversationNodes'
 import { useEmptyWorkingShellGate } from './virtual/useEmptyWorkingShellGate'
 
-const NOOP = () => {}
 /** 过程壳 header 行高（Working / Worked 一行） */
 /** 用户入场生长结束后，空 Working 壳再等多久（有 assistant 则立刻挂，不等） */
 const EMPTY_WORKING_SHELL_EXTRA_DELAY_MS = 500
@@ -160,69 +159,6 @@ export type ChatAreaHandle = {
 }
 
 // ─── 虚拟行 ──────────────────────────────────────────────────
-
-interface MessageBodyProps {
-  message: Message
-  registerMessage?: (id: string, element: HTMLElement | null) => void
-  onUndo?: (userMessageId: string) => void
-  onFork?: (message: Message, forkMessageId?: string) => void | Promise<void>
-  canUndo?: boolean
-  forkMessageId?: string
-  turnDuration?: number
-  isTurnLatestAssistant?: boolean
-  allowStreamingLayoutAnimation: boolean
-  processContentScope?: 'all' | 'process' | 'final' | 'inline'
-  onEntryGrowComplete?: (messageId: string) => void
-  sessionId?: string | null
-  /** 本回合聚合的改动文件，仅在最终回复（final）消息上渲染 */
-  turnFiles?: ChangedFile[]
-}
-
-const MessageBody = memo(function MessageBody({
-  message,
-  registerMessage,
-  onUndo,
-  onFork,
-  canUndo,
-  forkMessageId,
-  turnDuration,
-  isTurnLatestAssistant,
-  allowStreamingLayoutAnimation,
-  processContentScope = 'all',
-  onEntryGrowComplete,
-  sessionId,
-  turnFiles,
-}: MessageBodyProps) {
-  const messageId = message.info.id
-  const isUser = message.info.role === 'user'
-  return (
-    <div
-      ref={node => registerMessage?.(messageId, node as HTMLDivElement | null)}
-      data-message-id={messageId}
-      data-anchor-source-id={forkMessageId ?? messageId}
-    >
-      <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-        <div className={`message-renderer-shell min-w-0 group ${!isUser ? 'w-full' : ''}`}>
-          <MessageRenderer
-            message={message}
-            allowStreamingLayoutAnimation={message.isStreaming ? allowStreamingLayoutAnimation : false}
-            turnDuration={turnDuration}
-            isTurnLatestAssistant={isTurnLatestAssistant}
-            processContentScope={processContentScope}
-            onUndo={isUser ? onUndo : undefined}
-            onFork={onFork}
-            forkMessageId={forkMessageId}
-            canUndo={isUser ? canUndo : undefined}
-            onEnsureParts={NOOP}
-            onEntryGrowComplete={isUser ? onEntryGrowComplete : undefined}
-            sessionId={sessionId}
-            turnFiles={turnFiles}
-          />
-        </div>
-      </div>
-    </div>
-  )
-})
 
 interface RowProps {
   virtualItem: VirtualItem
