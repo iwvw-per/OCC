@@ -319,6 +319,18 @@ describe('messageStore', () => {
     expect(rows[0].error).toBe('gateway down')
   })
 
+  it('updateSessionMetadata merges compaction rows instead of wiping event rows', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')], { compactions: [] })
+    messageStore.upsertCompactionRow('session-1', { id: 'c_failed', at: 2000, status: 'failed', error: 'boom' })
+    // 一次元数据刷新只带回更早的一页压缩行,不含刚落地的失败行
+    messageStore.updateSessionMetadata('session-1', {
+      title: 'T',
+      compactions: [{ id: 'c_old', at: 1000, status: 'completed', summaryChars: 0 }],
+    })
+    const rows = messageStore.getSessionState('session-1')?.compactions ?? []
+    expect(rows.map(r => r.id)).toEqual(['c_old', 'c_failed'])
+  })
+
   it('stores the retained boundary (keepID) from a completion event', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
     messageStore.recordCompactionResult('session-1', {

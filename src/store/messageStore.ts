@@ -809,7 +809,12 @@ class MessageStore {
     if (options.loadError !== undefined) state.loadError = options.loadError
     if (options.compactedAt !== undefined) state.compactedAt = options.compactedAt
     if (options.compactionMarker !== undefined) state.compactionMarker = options.compactionMarker
-    if (options.compactions !== undefined) state.compactions = options.compactions
+    // 与 setMessages / prependMessages 保持同一语义:压缩行**合并**而非覆盖。
+    // 若这里直接替换,一次元数据刷新(标题/目录等)就可能把事件期刚插入的
+    // running / failed 行抹掉 —— 正是「刷新后失败卡片消失」的成因。
+    if (options.compactions !== undefined) {
+      state.compactions = mergeCompactionRows(state.compactions, options.compactions)
+    }
     if (options.model !== undefined) state.model = options.model
     if (options.agent !== undefined) state.agent = options.agent
     if (options.lastTurn !== undefined) state.lastTurn = options.lastTurn
