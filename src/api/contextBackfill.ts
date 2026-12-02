@@ -195,6 +195,20 @@ export function scheduleReconcileSessionUsage(sessionKey: string): void {
 }
 
 /**
+ * 压缩完成后刷新上下文占用快照。
+ *
+ * 压缩改写了上下文,压缩前的 `contextUsageSnapshot` 已失效,而 `session.context`
+ * 每个内存状态只拉一次(大会话可达十几 MB,见 backfillSessionUsage 的注释),
+ * 不会自动重拉 —— 圆环会一直停在压缩前的高水位。压缩后的窗口很小,重拉一次
+ * 代价可接受,因此:丢掉旧快照 → 清掉「只补一次」的去重 → 走低优先级池重补。
+ */
+export function refreshContextSnapshot(sessionKey: string): void {
+  messageStore.clearContextUsageSnapshot(sessionKey)
+  contextBackfilled.delete(sessionKey)
+  enqueueLowPriority(() => backfillSessionUsage(sessionKey, { force: true }))
+}
+
+/**
  * 从轻量接口汇总会话累计用量，并按 id 回填骨架消息。
  *
  * ## 为什么优先用 `session` 而不是 `session.context`

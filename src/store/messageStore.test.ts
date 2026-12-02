@@ -307,6 +307,24 @@ describe('messageStore', () => {
     })
   })
 
+  it('clearContextUsageSnapshot 丢弃压缩前的占用快照', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    messageStore.recordContextUsageSnapshot('session-1', {
+      input: 600,
+      output: 10,
+      reasoning: 0,
+      cache: { read: 0, write: 0 },
+    }, 0)
+    expect(messageStore.getContextUsageSnapshot('session-1')?.tokens.input).toBe(600)
+
+    messageStore.clearContextUsageSnapshot('session-1')
+    expect(messageStore.getContextUsageSnapshot('session-1')).toBeUndefined()
+
+    // 不存在的会话:静默,不新建
+    expect(() => messageStore.clearContextUsageSnapshot('missing')).not.toThrow()
+    expect(messageStore.getSessionState('missing')).toBeUndefined()
+  })
+
   it('upserts and finishes a compaction row (event-driven inline failure)', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')], { compactions: [] })
     messageStore.upsertCompactionRow('session-1', { id: 'c1', at: 1000, status: 'running', reason: 'manual' })

@@ -1010,6 +1010,21 @@ class MessageStore {
   }
 
   /**
+   * 丢弃上下文占用快照。
+   *
+   * 用于压缩完成:旧快照描述的是压缩前的 prompt,骨架消息不带 tokens 时
+   * 圆环只认快照,不作废就会一直停在压缩前的高水位。丢掉后由
+   * `refreshContextSnapshot` 重拉一份压缩后的。
+   */
+  clearContextUsageSnapshot(sessionId: string) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    if (!state?.contextUsage) return
+    state.contextUsage = undefined
+    this.notify([sessionId])
+  }
+
+  /**
    * 记录压缩完成后的上下文规模。
    *
    * 圆环能在压缩后立刻掉下来的关键。v2 的压缩事件里 `tokens` 是**压缩前**用量，

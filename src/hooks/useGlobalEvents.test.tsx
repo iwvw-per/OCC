@@ -45,6 +45,7 @@ const {
   clearSessionRuntimeStateMock,
   clearPaneSessionMock,
   markIdleMock,
+  refreshContextSnapshotMock,
 } = vi.hoisted(() => ({
   subscribeToEventsMock: vi.fn(),
   getSessionStatusMock: vi.fn<(directory?: string) => Promise<Record<string, { type: string }>>>(() =>
@@ -74,6 +75,7 @@ const {
   clearSessionRuntimeStateMock: vi.fn(),
   clearPaneSessionMock: vi.fn(),
   markIdleMock: vi.fn(),
+  refreshContextSnapshotMock: vi.fn(),
   getSoundSnapshotMock: vi.fn(() => ({
     currentSessionEnabled: true,
   })),
@@ -139,6 +141,17 @@ vi.mock('../api/events', () => ({
   subscribeToServerEvents: (_serverId: string, cb: unknown) => subscribeToEventsMock(cb),
 }))
 
+// 压缩完成会通知回填模块刷新上下文快照;这里只断言「被通知了」,
+// 真实的重拉行为在 contextBackfill.test.ts 里单独覆盖。
+vi.mock('../api/contextBackfill', () => ({
+  backfillSessionUsage: vi.fn(),
+  scheduleBackfillSessionUsage: vi.fn(),
+  scheduleReconcileSessionUsage: vi.fn(),
+  scheduleOutlineBackfill: vi.fn(),
+  refreshContextSnapshot: refreshContextSnapshotMock,
+  resetContextBackfill: vi.fn(),
+}))
+
 vi.mock('../store', () => ({
   messageStore: {
     handleMessageUpdated: vi.fn(),
@@ -164,6 +177,7 @@ vi.mock('../store', () => ({
     setQueuedInbox: vi.fn(),
     setCompactionBoundary: vi.fn(),
     clearCompactionBoundary: vi.fn(),
+    clearContextUsageSnapshot: vi.fn(),
     recordSessionUsage: vi.fn(),
     getSessionState: vi.fn(() => null),
     updateSessionMetadata: vi.fn(),
@@ -512,6 +526,23 @@ it('derives one stable compaction row id across started paths (no duplicate rows
     )
   })
 
+it('sets the compaction boundary for auto compactions from the event id', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    vi.mocked(messageStore.setCompactionBoundary).mockClear()
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    // 自动压缩的 started 不带 inputID,只能由事件 id 换前缀推导;不落边界的话
+    // 压缩期间圆环会一直停在压缩前的高水位。
+    callbacks!.onSessionCompacted?.({ sessionID: 'ses_1', status: 'started', reason: 'auto', eventID: 'evt_abc' })
+    expect(messageStore.setCompactionBoundary).toHaveBeenCalledWith('local::ses_1', 'msg_abc')
+  })
+
 it('does not idle or finalize a streaming turn when a manual compaction starts (A)', async () => {
     let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
     subscribeToEventsMock.mockImplementation(cb => {
@@ -713,6 +744,59 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
       expect.stringContaining('ses_1'),
       expect.objectContaining({ keepID: 'msg_retained_first' }),
     )
+  })
+
+  it('uses the compaction message id (not the retained tail start) as the staleness boundary', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    vi.mocked(messageStore.setCompactionBoundary).mockClear()
+    refreshContextSnapshotMock.mockClear()
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    // 完成事件同时带 inputID(压缩消息 id)与 tailStartID(保留窗口起点)。
+    // 保留窗口起点比窗口内「压缩前」的消息还早(实测 keepID < 压缩前最后一条
+    // assistant),用它当边界,那些用量已失效的实测值就判不出「早于压缩」,
+    // 圆环会一直钉在压缩前的高水位。
+    callbacks!.onSessionCompacted?.({
+      sessionID: 'ses_1',
+      status: 'completed',
+      reason: 'manual',
+      inputID: 'msg_compaction',
+      tailStartID: 'msg_retained_first',
+      keepID: 'msg_retained_first',
+      time: 1_700_000_000_000,
+    })
+
+    expect(messageStore.setCompactionBoundary).toHaveBeenCalledWith('local::ses_1', 'msg_compaction')
+    // 压缩改写了上下文:旧占用快照必须作废并重补
+    expect(refreshContextSnapshotMock).toHaveBeenCalledWith('local::ses_1')
+  })
+
+  it('falls back to the retained tail start when the completion carries no compaction message id', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    vi.mocked(messageStore.setCompactionBoundary).mockClear()
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    callbacks!.onSessionCompacted?.({
+      sessionID: 'ses_1',
+      status: 'completed',
+      reason: 'manual',
+      tailStartID: 'msg_tail',
+      time: 1_700_000_000_000,
+    })
+
+    expect(messageStore.setCompactionBoundary).toHaveBeenCalledWith('local::ses_1', 'msg_tail')
   })
 
   it('does not write a zero-size marker when the event carries no sizes', async () => {

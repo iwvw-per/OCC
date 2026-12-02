@@ -14,6 +14,7 @@ import { activeSessionStore } from '../store/activeSessionStore'
 import { notificationStore } from '../store/notificationStore'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
 import { sessionKeyToServerId } from '../utils/sessionKey'
+import { refreshContextSnapshot } from '../api/contextBackfill'
 import type { SessionCompactedPayload } from '../types/api/event'
 
 export function handleSessionCompacted(
@@ -36,6 +37,17 @@ export function handleSessionCompacted(
       status: 'running',
       reason: data.reason === 'auto' ? 'auto' : 'manual',
     })
+    /**
+     * 开始即落下边界:圆环不必等消息列表重拉就能立刻作废「压缩前」的实测值。
+     *
+     * 手动压缩带 `inputID`(= 压缩消息 id);自动压缩的 started 不带,用事件 id
+     * 换 `evt_`→`msg_` 前缀推导(与上面的行 id 同源,实测只差末尾几位,仍在
+     * 所有压缩前消息之后)。此前只在手动路径落下边界,自动压缩期间圆环会一直
+     * 停在压缩前的高水位,直到消息列表重拉。
+     */
+    if (data.inputID || data.eventID) {
+      messageStore.setCompactionBoundary(scopedId, compactionRowID)
+    }
     // 服务端自动压缩(auto)**在这里不做任何事**。
     //
     // 它由服务端自己调度(上下文逼近上限时),此刻往往还有一轮正在跑。客户端
@@ -53,9 +65,6 @@ export function handleSessionCompacted(
     // **不**推进 compactedAt —— 分隔条必须等压缩真正完成才出现,否则
     // 用户会把「刚开始」误读成「已完成」。状态收敛交给服务端 status。
     messageStore.setCompactionRunning(scopedId, true)
-    // started 里带压缩边界 id(= 压缩消息 id):提前落下,圆环不必等消息
-    // 列表重拉就能立刻作废「压缩前」的实测值。
-    if (data.inputID) messageStore.setCompactionBoundary(scopedId, data.inputID)
     return
   }
 
@@ -109,10 +118,18 @@ export function handleSessionCompacted(
       activeSessionStore.updateStatus(scopedId, { type: 'idle' })
     }
   }
-  // 压缩边界:v2 compaction part 的 tail_start_id(压缩后保留内容首条 id)
-  // 或 started 的 inputID。落下它,圆环判「最后一条实测值早于压缩」才有据可依,
-  // 即使消息列表重拉没带上压缩记录也不会把压缩前的用量当成当前值。
-  const compactionBoundaryId = data.tailStartID ?? data.inputID
+  /**
+   * 压缩边界:**优先用压缩消息 id**(`inputID`),而不是保留窗口的起点
+   * (`tailStartID` = `keepID`)。
+   *
+   * 圆环判「最后一条实测值早于压缩」靠的是 id 先后。保留窗口的起点位于
+   * **窗口内部** —— 它比窗口里那些「压缩前」的消息还早(实测某会话
+   * keepID=msg_23646a393 < 压缩前最后一条 assistant=msg_23664d454)。
+   * 用它当边界,这些被保留、但用量已失效的实测值就判不出「早于压缩」,
+   * 圆环会一直钉在压缩前的高水位(用户报的「压缩后上下文没更新」)。
+   * 压缩消息 id 晚于所有压缩前消息、早于所有压缩后消息,才是正确的边界。
+   */
+  const compactionBoundaryId = data.inputID ?? data.tailStartID
   if (compactionBoundaryId) messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)
   messageStore.finishCompactionRow(scopedId, {
     status: 'completed',
@@ -128,6 +145,17 @@ export function handleSessionCompacted(
   if (data.reason !== 'auto') {
     notificationStore.toast('completed', i18n.t('chat:notification.compactionDone'))
   }
+  /**
+   * 压缩改写了上下文,旧的占用快照(`session.context` 里最后一条带 tokens 的
+   * assistant)描述的是压缩前的 prompt,必须作废。
+   *
+   * 为什么光靠边界不够:骨架投影的消息不带 tokens,圆环这时**只**认快照
+   * (见 sessionStatsCompute 的取值顺序)。而 `session.context` 每个内存状态
+   * 只拉一次(大会话可达十几 MB),压缩后不会自动重拉 —— 快照会一直停在
+   * 压缩前的高水位(用户报的「压缩后上下文没更新」)。压缩后的窗口很小,
+   * 重拉一次代价可接受,因此这里丢掉旧快照并允许重补一次。
+   */
+  refreshContextSnapshot(scopedId)
   messageStore.markServerSessionsStale(sessionKeyToServerId(scopedId))
   dispatch(scopedId, cb => cb.onSessionCompacted?.(data))
 }

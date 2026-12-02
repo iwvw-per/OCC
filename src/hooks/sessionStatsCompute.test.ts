@@ -416,6 +416,48 @@ describe('v2 compaction marker → context usage', () => {
     // 规模未知时不能把上下文显示成 0
     expect(stats.contextUsed).toBe(5100)
   })
+
+  it('作废被保留、但用量已失效的实测值 —— 边界必须是压缩消息 id,不是保留窗口起点', () => {
+    /**
+     * 实测数据(本机 ses_dce8330d,手动压缩):
+     *   压缩前最后一条 assistant:tokens = 602624(cache.read)+575+720 = 603919
+     *   保留窗口起点 keepID = msg_23646a393(比上面那条更早)
+     *   压缩消息 id        = msg_236bb1f73(比上面那条更晚)
+     *
+     * 压缩会保留最近的消息,但被保留消息的 tokens 描述的是**压缩前**的 prompt。
+     * 「最后一条实测值是否早于压缩」必须用压缩消息 id 去判:它晚于所有压缩前
+     * 消息。若误用保留窗口起点(它比窗口内的消息还早),就判不出「早于压缩」,
+     * 圆环会一直钉在压缩前的高水位 —— 用户报的「压缩后上下文没更新」。
+     */
+    const retained = assistantMessage('msg_23664d454', 1000, {
+      input: 575,
+      output: 720,
+      reasoning: 0,
+      cache: { read: 602624, write: 0 },
+    })
+    const messages = [retained]
+
+    const withTailStart = computeSessionStats(messages, 1_000_000, undefined, undefined, {
+      at: BASE,
+      id: 'msg_23646a393',
+      keepID: 'msg_23646a393',
+      summaryChars: 7232,
+      recentChars: 0,
+    })
+    // 错误边界:停在压缩前的 603.9k
+    expect(withTailStart.contextUsed).toBe(603_919)
+
+    const withCompactionId = computeSessionStats(messages, 1_000_000, undefined, undefined, {
+      at: BASE,
+      id: 'msg_236bb1f73',
+      keepID: 'msg_23646a393',
+      summaryChars: 7232,
+      recentChars: 0,
+    })
+    // 正确边界:实测值早于压缩 → 未知,而不是压缩前的假高水位
+    expect(withCompactionId.contextUsed).toBeNull()
+    expect(withCompactionId.contextPercent).toBeNull()
+  })
 })
 
 describe('contextPercent 在窗口未知时为 null（不猜默认窗口）', () => {

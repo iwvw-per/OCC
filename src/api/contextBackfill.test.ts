@@ -17,6 +17,7 @@ const getSessionCachedMock = vi.fn()
 const getContext = vi.fn()
 const recordFallback = vi.fn()
 const recordSnapshot = vi.fn()
+const clearSnapshot = vi.fn()
 const applyUsageBackfill = vi.fn()
 /** 捕获 contextBackfill 在模块加载时注册的淘汰回调 */
 let evictListener: ((key: string) => void) | null = null
@@ -34,6 +35,7 @@ vi.mock('../store/messageStore', () => ({
   messageStore: {
     recordSessionUsageFallback: recordFallback,
     recordContextUsageSnapshot: recordSnapshot,
+    clearContextUsageSnapshot: clearSnapshot,
     applyUsageBackfill,
     onSessionEvicted: (fn: (key: string) => void) => {
       evictListener = fn
@@ -54,7 +56,7 @@ getSessionCachedMock.mockImplementation(async (_id: unknown, _dir: unknown, serv
   getSession(serverId, _id),
 )
 
-const { backfillSessionUsage, resetContextBackfill } = await import('./contextBackfill')
+const { backfillSessionUsage, refreshContextSnapshot, resetContextBackfill } = await import('./contextBackfill')
 
 const KEY = 'local::ses_1'
 
@@ -424,5 +426,31 @@ describe('force：周期对账只穿透轻量 totals', () => {
     await backfillSessionUsage(KEY, { force: true })
     // force 必须绕过缓存包装,否则对账永远读到 15s 内的旧值,纠不了丢失事件的错
     expect(getSessionCachedMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshContextSnapshot(压缩后刷新上下文占用)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetContextBackfill()
+    getSession.mockResolvedValue(null)
+  })
+
+  it('作废旧快照并重拉一次 session.context(即使已经补过)', async () => {
+    getContext.mockResolvedValue([assistant({ input: 1000, cache: { read: 500 } })])
+
+    await backfillSessionUsage(KEY)
+    expect(getContext).toHaveBeenCalledTimes(1)
+    getContext.mockClear()
+    recordSnapshot.mockClear()
+
+    refreshContextSnapshot(KEY)
+    // 旧快照立刻作废:骨架消息不带 tokens 时圆环只认快照,不清就会停在压缩前
+    expect(clearSnapshot).toHaveBeenCalledWith(KEY)
+
+    await new Promise(resolve => setTimeout(resolve, 5))
+    // 压缩后窗口很小,允许重拉一次
+    expect(getContext).toHaveBeenCalledTimes(1)
+    expect(recordSnapshot).toHaveBeenCalledTimes(1)
   })
 })
