@@ -35,6 +35,13 @@ import {
 import type { RevertState, RevertHistoryItem, QueuedInboxItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
 import type { CompactionRow } from '../types/api/message'
 import { finishCompactionRow, mergeCompactionRows, upsertCompactionRow } from './compactionRows'
+import {
+  clearMessageIndices,
+  getMessageIndex,
+  getPartIndex,
+  invalidateMessageIndex,
+  invalidateSessionIndices,
+} from './messageIndexCache'
 
 // Re-export types for consumers
 export type { RevertState, RevertHistoryItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
@@ -143,8 +150,6 @@ class MessageStore {
    * 重建（每帧 flush 最多一次），同一帧内的多个 delta 共用同一份索引，把每个
    * token 的 O(m)+O(p) 扫描降为 O(1)。
    */
-  private messageIndexCache = new Map<string, { messages: Message[]; byId: Map<string, number> }>()
-  private partIndexCache = new Map<string, Map<string, { parts: Content[]; byId: Map<string, number> }>>()
   /**
    * delta 乱序缓冲（D5）。
    *
@@ -327,7 +332,7 @@ class MessageStore {
       const state = this.sessions.get(sessionId)
       if (!state) continue
 
-      const byId = this.getMessageIndex(sessionId, state)
+      const byId = getMessageIndex(sessionId, state.messages)
       let newMessages: Message[] | null = null
 
       for (const [messageId, dirtyPartIds] of dirtyPartsByMessage) {
@@ -337,7 +342,7 @@ class MessageStore {
         const message = (newMessages ?? state.messages)[msgIndex]
         if (!message) continue
 
-        const partIndex = this.getPartIndex(sessionId, messageId, message.content)
+        const partIndex = getPartIndex(sessionId, messageId, message.content)
         let partsChanged = false
         const newContent = message.content.slice()
         for (const partId of dirtyPartIds) {
@@ -491,45 +496,6 @@ class MessageStore {
   // ============================================
   // Session Management
   // ============================================
-
-  /**
-   * 返回 session 的 message id→index 映射，绑定当前 messages 数组引用。
-   * 引用未变时直接复用；变了才重建（每帧最多一次）。
-   */
-  private getMessageIndex(sessionId: string, state: SessionState): Map<string, number> {
-    const cached = this.messageIndexCache.get(sessionId)
-    if (cached && cached.messages === state.messages) return cached.byId
-    const byId = new Map<string, number>()
-    for (let i = 0; i < state.messages.length; i++) {
-      byId.set(state.messages[i].info.id, i)
-    }
-    this.messageIndexCache.set(sessionId, { messages: state.messages, byId })
-    // messages 变更时顺带清理已不在会话内的 part 索引，避免长会话滚动时无界增长
-    const perMessage = this.partIndexCache.get(sessionId)
-    if (perMessage && perMessage.size > byId.size * 2) {
-      for (const messageId of perMessage.keys()) {
-        if (!byId.has(messageId)) perMessage.delete(messageId)
-      }
-    }
-    return byId
-  }
-
-  /** 返回某条消息内 part id→index 映射，绑定当前 parts 数组引用。 */
-  private getPartIndex(sessionId: string, messageId: string, parts: Content[]): Map<string, number> {
-    let perMessage = this.partIndexCache.get(sessionId)
-    if (!perMessage) {
-      perMessage = new Map()
-      this.partIndexCache.set(sessionId, perMessage)
-    }
-    const cached = perMessage.get(messageId)
-    if (cached && cached.parts === parts) return cached.byId
-    const byId = new Map<string, number>()
-    for (let i = 0; i < parts.length; i++) {
-      byId.set(parts[i].id, i)
-    }
-    perMessage.set(messageId, { parts, byId })
-    return byId
-  }
 
   /**
    * 把任意前缀的复合 key 归并到该会话的权威 bucket。
@@ -687,8 +653,7 @@ class MessageStore {
       this.dirtyPartsBySession.delete(oldestId)
       this.pendingDeltas.delete(oldestId)
       this.idleGeneration.delete(oldestId)
-      this.messageIndexCache.delete(oldestId)
-      this.partIndexCache.delete(oldestId)
+      invalidateSessionIndices(oldestId)
       this.rawSessionToKey.delete(rawSessionIdOfKey(oldestId))
       this.rawSessionServers.delete(rawSessionIdOfKey(oldestId))
       // 状态连同 usage/contextUsage 一起丢了：通知依赖它们的模块可以重新补
@@ -1813,8 +1778,7 @@ class MessageStore {
     this.dirtyPartsBySession.clear()
     this.pendingDeltas.clear()
     this.idleGeneration.clear()
-    this.messageIndexCache.clear()
-    this.partIndexCache.clear()
+    clearMessageIndices()
     this.rawSessionToKey.clear()
     this.rawSessionServers.clear()
     this.optimisticMessageIds.clear()
@@ -1836,8 +1800,7 @@ class MessageStore {
     this.dirtyPartsBySession.delete(sessionId)
     this.pendingDeltas.delete(sessionId)
     this.idleGeneration.delete(sessionId)
-    this.messageIndexCache.delete(sessionId)
-    this.partIndexCache.delete(sessionId)
+    invalidateSessionIndices(sessionId)
     // 只清掉映射到本 key 的 raw 项；其它前缀若仍持有权威 key 则不动
     const raw = rawSessionIdOfKey(sessionId)
     if (this.rawSessionToKey.get(raw) === sessionId) {
@@ -1944,7 +1907,7 @@ class MessageStore {
     const state = this.sessions.get(sessionKey)
     if (!state) return
 
-    let msgIndex = this.getMessageIndex(sessionKey, state).get(apiPart.messageID)
+    let msgIndex = getMessageIndex(sessionKey, state.messages).get(apiPart.messageID)
     if (msgIndex === undefined && apiPart.type === 'text') {
       const text = (apiPart as ApiPart & { text?: string }).text
       const optimisticIndex =
@@ -1965,7 +1928,7 @@ class MessageStore {
           { ...optimistic, info: { ...optimistic.info, id: apiPart.messageID } },
           ...state.messages.slice(optimisticIndex + 1),
         ]
-        this.messageIndexCache.delete(sessionKey)
+        invalidateMessageIndex(sessionKey)
         msgIndex = optimisticIndex
       }
     }
@@ -1973,7 +1936,7 @@ class MessageStore {
 
     const oldMessage = state.messages[msgIndex]
     let newContent = [...oldMessage.content]
-    const existingPartIndex = this.getPartIndex(sessionKey, apiPart.messageID, oldMessage.content).get(apiPart.id)
+    const existingPartIndex = getPartIndex(sessionKey, apiPart.messageID, oldMessage.content).get(apiPart.id)
     const incoming = toUIPart(apiPart)
     // v2 content 模型只有 text/reasoning/tool：v1 专有 part（file/agent/step-* 等）折叠为空
     if (!incoming) return
@@ -2011,7 +1974,7 @@ class MessageStore {
     const state = this.sessions.get(sessionKey)
     if (!state) return
 
-    const msgIndex = this.getMessageIndex(sessionKey, state).get(data.messageID)
+    const msgIndex = getMessageIndex(sessionKey, state.messages).get(data.messageID)
     if (msgIndex === undefined) {
       // D5：消息尚未建立（delta 先于 message.updated 到达），暂存待回放
       this.bufferPendingDelta(sessionKey, data)
@@ -2019,7 +1982,7 @@ class MessageStore {
     }
     const msg = state.messages[msgIndex]
 
-    const partIndex = this.getPartIndex(sessionKey, data.messageID, msg.content).get(data.partID)
+    const partIndex = getPartIndex(sessionKey, data.messageID, msg.content).get(data.partID)
     if (partIndex === undefined) {
       // D5：part 尚未建立（delta 先于 part.updated 到达），暂存待回放
       this.bufferPendingDelta(sessionKey, data)
@@ -2088,7 +2051,7 @@ class MessageStore {
     const state = this.sessions.get(sessionKey)
     if (!state) return
 
-    const messageIndex = this.getMessageIndex(sessionKey, state)
+    const messageIndex = getMessageIndex(sessionKey, state.messages)
     const remaining = new Map<string, string>()
     let appliedAny = false
 
@@ -2101,7 +2064,7 @@ class MessageStore {
         continue
       }
       const msg = state.messages[msgIndex]
-      const partIndex = this.getPartIndex(sessionKey, messageID, msg.content).get(partID)
+      const partIndex = getPartIndex(sessionKey, messageID, msg.content).get(partID)
       if (partIndex === undefined) {
         remaining.set(key, delta)
         continue
@@ -2138,7 +2101,7 @@ class MessageStore {
     const state = this.sessions.get(sessionKey)
     if (!state) return
 
-    const msgIndex = this.getMessageIndex(sessionKey, state).get(data.messageID)
+    const msgIndex = getMessageIndex(sessionKey, state.messages).get(data.messageID)
     if (msgIndex === undefined) return
 
     const oldMessage = state.messages[msgIndex]
