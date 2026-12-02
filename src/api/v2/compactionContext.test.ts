@@ -60,8 +60,6 @@ describe('compaction marker end-to-end', () => {
     expect(page.compaction).toEqual({
       at: COMPACTION_AT,
       id: 'msg_b2',
-      // 压缩记录之后第一条会渲染的消息 → 分隔条插在它之前(压缩点)
-      resumeId: 'msg_c3',
       summaryChars: 5442,
       recentChars: 92_322,
     })

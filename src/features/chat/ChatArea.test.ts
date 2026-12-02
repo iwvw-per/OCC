@@ -1837,88 +1837,68 @@ describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
     expect(shouldShowCompactionDivider([], 120)).toBe(false)
   })
 
-  it('inserts the divider before the first post-compaction message', () => {
+  it('inserts the divider before the first message newer than the compaction', () => {
     const items = [
       { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
       { kind: 'message' as const, key: 'msg_200', message: createUserMessage('msg_200', 200) },
     ]
-    const next = insertCompactionDivider(items, 'msg_150', 160)
+    const next = insertCompactionDivider(items, 160)
     expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message'])
     expect(next[1].key).toBe('compaction-divider')
   })
 
-  it('treats the boundary id as the first retained message (inclusive)', () => {
-    const items = [
-      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
-      { kind: 'message' as const, key: 'msg_200', message: createUserMessage('msg_200', 200) },
-    ]
-    const next = insertCompactionDivider(items, 'msg_200', 160)
-    expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message'])
-  })
-
-  it('keeps the marker at the compaction point: new messages land below it', () => {
-    // boundaryId 是压缩记录 id(压缩发生的位置)。压缩记录本身不渲染,
-    // 所以刚压缩完(其后没有新消息)分隔条落在末尾;之后发的新消息在其下方。
-    const boundary = 'msg_200'
-    const before = [
-      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
-      { kind: 'message' as const, key: 'msg_190', message: createUserMessage('msg_190', 190) },
-    ]
-    expect(insertCompactionDivider(before, boundary, 200).map(i => i.kind)).toEqual([
-      'message',
-      'message',
-      'divider',
-    ])
-
-    const after = [...before, { kind: 'message' as const, key: 'msg_300', message: createUserMessage('msg_300', 300) }]
-    expect(insertCompactionDivider(after, boundary, 200).map(i => i.kind)).toEqual([
-      'message',
-      'message',
-      'divider',
-      'message',
-    ])
-  })
-
-  it('does not insert a divider when there is no compaction record', () => {
-    const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
-    expect(insertCompactionDivider(items, undefined, 160)).toBe(items)
-  })
-
-  it('places the divider before a post-compaction message whose id is legacy-format', () => {
-    // 压缩点锚点(resumeId)是一条旧 32 位 hex/UUID 用户消息;精确命中,不受 id 格式影响。
-    const resumeId = 'msg_4afca8efca804fdd99c18b032d5c22f7'
+  it('anchors by time, so a post-compaction message with a legacy-format id is not skipped', () => {
+    // 用户消息 id 是旧 32 位 hex/UUID;按时间比较不受 id 格式影响。
+    const legacyId = 'msg_4afca8efca804fdd99c18b032d5c22f7'
     const items = [
       {
         kind: 'message' as const,
         key: 'msg_203dfd8c3001Yj5kOxjVyRjkv9',
         message: createUserMessage('msg_203dfd8c3001Yj5kOxjVyRjkv9', 100),
       },
-      { kind: 'message' as const, key: resumeId, message: createUserMessage(resumeId, 300) },
+      { kind: 'message' as const, key: legacyId, message: createUserMessage(legacyId, 300) },
       {
         kind: 'message' as const,
         key: 'msg_23461ed5a001ZNquCyLqXyIN5T',
         message: createAssistantMessage('msg_23461ed5a001ZNquCyLqXyIN5T', [], 400),
       },
     ]
-    const next = insertCompactionDivider(items, resumeId, 200)
+    const next = insertCompactionDivider(items, 200)
     expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message', 'message'])
   })
 
-  it('places the divider before a legacy boundary id even though it sorts after new ids', () => {
-    // 旧 32 位 hex id 与新版 id 的字典序不可比,必须靠精确匹配定位。
-    const legacyKeep = 'msg_dc3e87fc940348df85af394e42e7a1c5'
+  it('falls at the end when the compaction is the last action (last message may be long ago)', () => {
+    // 压缩是最后发生的动作:此前所有消息都在分隔条上方 → 分隔条落在末尾。
     const items = [
-      { kind: 'message' as const, key: 'msg_2326a', message: createUserMessage('msg_2326a', 100) },
-      { kind: 'message' as const, key: legacyKeep, message: createAssistantMessage(legacyKeep, [], 200) },
-      { kind: 'message' as const, key: 'msg_2326b', message: createUserMessage('msg_2326b', 300) },
+      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
+      { kind: 'message' as const, key: 'msg_190', message: createUserMessage('msg_190', 190) },
     ]
-    const next = insertCompactionDivider(items, legacyKeep, 160)
-    expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message', 'message'])
+    // 压缩时间远晚于最后一条消息
+    const next = insertCompactionDivider(items, 9_999_999)
+    expect(next.map(item => item.kind)).toEqual(['message', 'message', 'divider'])
+  })
+
+  it('keeps the marker fixed when new messages arrive: they land below it', () => {
+    const items = [
+      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
+      { kind: 'message' as const, key: 'msg_190', message: createUserMessage('msg_190', 190) },
+    ]
+    // 压缩刚完成:落在末尾
+    expect(insertCompactionDivider(items, 200).map(i => i.kind)).toEqual(['message', 'message', 'divider'])
+
+    // 之后新发的消息在分隔条下方
+    const after = [...items, { kind: 'message' as const, key: 'msg_300', message: createUserMessage('msg_300', 300) }]
+    expect(insertCompactionDivider(after, 200).map(i => i.kind)).toEqual([
+      'message',
+      'message',
+      'divider',
+      'message',
+    ])
   })
 
   it('returns the same reference when there is no compaction', () => {
     const items = [{ kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) }]
-    expect(insertCompactionDivider(items, undefined, undefined)).toBe(items)
+    expect(insertCompactionDivider(items, undefined)).toBe(items)
   })
 })
 

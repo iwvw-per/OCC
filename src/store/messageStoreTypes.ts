@@ -117,7 +117,7 @@ export interface SessionState {
    * 字符规模，用于推算压缩后的上下文：旧轮次已被摘要取代，把它们再算进上下文
    * 会让圆环停在压缩前的高水位 —— 这正是「压缩完占用没变」的原因。
    */
-  compactionMarker?: { at: number; id?: string; keepID?: string; resumeId?: string; summaryChars: number; recentChars: number }
+  compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
   /**
    * 会话在服务端绑定的模型与 agent。
    *
@@ -216,7 +216,7 @@ export interface SessionStateSnapshot {
    * 分隔条要固定在压缩边界处:用 id 比消息先后,而骨架投影会改写 time.created,
    * 不能用时间比较。没有该标记时才退回 compactedAt 时间比较。
    */
-  compactionMarker?: { at: number; id?: string; keepID?: string; resumeId?: string; summaryChars: number; recentChars: number }
+  compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
   /** 该会话是否正在压缩(用于「正在压缩…」提示) */
   compactionRunning?: boolean
   /**

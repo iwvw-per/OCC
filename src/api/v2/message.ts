@@ -546,18 +546,13 @@ export async function adaptMessagePageAsync(raw: unknown): Promise<{
  * 近期消息，即下面两个字符数。
  */
 export interface CompactionMarker {
-  /** 压缩完成时间(消息的 time.created) */
-  at: number
   /**
-   * 压缩记录之后**第一条会渲染的消息**(user/assistant)的 id。
+   * 压缩时间(压缩记录的 `time.created`)。
    *
-   * 这是分隔条**定位依据**:插在它之前,即「压缩发生在对话流的这个位置」。
-   * 用它而不是 id 大小比较:用户消息的 id 可能是旧版 32 位 hex/UUID
-   * (`msg_4afca8efca804fdd99c18b032d5c22f7`),与压缩记录的新格式 id
-   * (`msg_234612af...`)字典序不可比,用 `id > 记录id` 会把这类用户消息跳过,
-   * 分隔条就落到它后面的助手消息之前(用户消息跑到分隔条上方)。
+   * 实测它是压缩**开始**时间(= `session.compaction.started` 的时间),不是结束时间。
+   * 分隔条按时间定位:压缩是最后发生的动作,早于它的消息都在上方。
    */
-  resumeId?: string
+  at: number
   /**
    * 压缩后保留的第一条消息 id(`metadata.keepID`,v2.1+ 用 keepID 取代 recent)。
    * 用于上下文规模估算,不用于分隔条定位(保留窗口可能很长,离压缩点很远)。
@@ -580,14 +575,12 @@ export interface CompactionMarker {
 /** 从一页消息里找出最近一次「已完成」的压缩标记(含摘要规模)。 */
 export function findCompactionMarker(data: unknown[]): CompactionMarker | undefined {
   let marker: CompactionMarker | undefined
-  let markerIndex = -1
   for (let i = 0; i < data.length; i++) {
     const m = rec(data[i])
     if (str(m.type) !== 'compaction' || str(m.status) !== 'completed') continue
     const created = num(rec(m.time).created)
     if (created == null) continue
     if (marker && created <= marker.at) continue
-    markerIndex = i
     marker = {
       at: created,
       id: str(m.id) || undefined,
@@ -600,20 +593,6 @@ export function findCompactionMarker(data: unknown[]): CompactionMarker | undefi
       // 让上界只包含摘要(宁可低估也不虚高)。
       recentChars: num(m.recentChars) ?? (str(m.recent) ?? '').length,
     }
-  }
-  if (!marker || markerIndex < 0) return undefined
-  /**
-   * 找压缩点:消息列表按**最新在前**返回(见 nativeListMessage 的 desc),比压缩
-   * 记录更晚的消息落在更小的下标侧。取其中下标最大的一条(user/assistant,时间
-   * 上最早),分隔条就插在它之前。这样不依赖 id 格式,也不依赖 time.created 是否
-   * 被骨架投影改写。
-   */
-  for (let i = markerIndex - 1; i >= 0; i--) {
-    const t = str(rec(data[i]).type)
-    if (t !== 'user' && t !== 'assistant') continue
-    const id = str(rec(data[i]).id)
-    if (id) marker.resumeId = id
-    break
   }
   return marker
 }

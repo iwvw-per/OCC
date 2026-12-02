@@ -1578,17 +1578,6 @@ export function shouldShowCompactionDivider(messages: Message[], compactedAt: nu
 
 const COMPACTION_DIVIDER_KEY = 'compaction-divider'
 
-/**
- * 旧版消息 id:`msg_` + 32 位 hex。
- *
- * 新版 id 是 `msg_` + 时间前缀 + 随机后缀(见 @opencode/schema identifier.ts),
- * 两种格式的字典序不可比。跨格式比较会把老消息误判成「压缩后」,所以只在
- * 同格式之间用 id 排序兜底。
- */
-function isLegacyMessageId(id: string): boolean {
-  return /^msg_[0-9a-f]{32}$/.test(id)
-}
-
 function timelineItemMessages(item: ProcessTimelineItem): Message[] {
   if (item.kind === 'divider') return []
   if (item.kind === 'message') return [item.message]
@@ -1599,67 +1588,38 @@ function timelineItemMessages(item: ProcessTimelineItem): Message[] {
 }
 
 /**
- * 分隔条插入下标(压缩点)。
+ * 分隔条插入下标。
  *
- * 锚点优先用 `resumeId` —— 压缩记录**之后第一条会渲染的消息**的 id(在
- * `findCompactionMarker` 里按消息列表顺序算好)。分隔条插在它之前,就是「压缩
- * 发生在对话流的这个位置」,用户之后发的新消息都落在下方。
+ * 压缩是**最后发生的动作**:压缩那一刻已经存在的消息都在上方,压缩之后新产生的
+ * 消息都在下方。所以按**时间**定位 —— 插在「第一条 `time.created` 晚于压缩时间」
+ * 的消息之前;若没有任何消息晚于压缩时间,返回 `items.length`(落在末尾,所有消息
+ * 都在上方)。最后一条消息可能距压缩很久,也不影响。
  *
- * 不靠 id 大小比较定位:用户消息的 id 可能是旧版 32 位 hex/UUID
- * (`msg_4afca8ef...`),与压缩记录的新格式 id 字典序不可比。`resumeId` 精确命中
- * 最可靠;命不中时退回**时间**(第一条晚于压缩完成时间的消息),再退回**同格式
- * id 顺序**;都定位不到且压缩记录在对话尾部时,落在末尾。
+ * 不用 id 大小比较:用户消息的 id 可能是旧 32 位 hex/UUID,与压缩记录的新格式 id
+ * 字典序不可比。
  */
-function findCompactionSplitIndex(
-  items: ProcessTimelineItem[],
-  boundaryId: string | undefined,
-  compactedAt: number | undefined,
-): number {
-  if (!boundaryId && compactedAt == null) return -1
-  // 1) 压缩点锚点精确命中(压缩记录之后第一条会渲染的消息)。
-  if (boundaryId) {
-    for (let i = 0; i < items.length; i++) {
-      if (timelineItemMessages(items[i]).some(m => m.info.id === boundaryId)) return i
-    }
+function findCompactionSplitIndex(items: ProcessTimelineItem[], compactedAt: number | undefined): number {
+  if (compactedAt == null) return -1
+  for (let i = 0; i < items.length; i++) {
+    if (timelineItemMessages(items[i]).some(m => (m.info.time?.created ?? 0) > compactedAt)) return i
   }
-  // 2) 时间兜底:第一条晚于压缩完成时间的消息(真实时间路径最稳)。
-  if (compactedAt != null) {
-    for (let i = 0; i < items.length; i++) {
-      if (timelineItemMessages(items[i]).some(m => (m.info.time?.created ?? 0) > compactedAt)) return i
-    }
-  }
-  // 3) 同格式 id 顺序兜底(新旧两种 id 格式字典序不可比,只在同格式间比)。
-  if (boundaryId) {
-    const legacy = isLegacyMessageId(boundaryId)
-    for (let i = 0; i < items.length; i++) {
-      const hit = timelineItemMessages(items[i]).some(m => {
-        const id = m.info.id
-        return isLegacyMessageId(id) === legacy && id > boundaryId
-      })
-      if (hit) return i
-    }
-    // 4) 有锚点但都定位不到:压缩刚发生在对话尾部 → 落在末尾。
-    return items.length
-  }
-  return -1
+  // 没有比压缩更晚的消息:压缩是最后发生的动作 → 落在末尾。
+  return items.length
 }
 
 /**
- * 把「历史已压缩」分隔条插到**压缩点**(压缩记录在对话流中的位置)。
+ * 把「历史已压缩」分隔条插到压缩发生的位置(按时间)。
  *
- * 它是跟随对话流的一个普通位置标记:压缩完成后出现在压缩所处的位置,用户随后
- * 发的新消息都落在它**下方**,不会把它挤到末尾。没有压缩过的会话不出现。
- *
- * `compactedAt` 为空(压缩尚未完成)时不插入;返回原数组引用表示无变化。
+ * 压缩前已有的消息在上方,压缩后新产生的消息在下方,分隔条不会跑到末尾去。
+ * 没有压缩过的会话不出现;`compactedAt` 为空(压缩尚未完成)时不插入。
  */
 export function insertCompactionDivider(
   items: ProcessTimelineItem[],
-  boundaryId: string | undefined,
   compactedAt: number | undefined,
 ): ProcessTimelineItem[] {
   if (items.length === 0) return items
   if (compactedAt == null) return items
-  const splitIndex = findCompactionSplitIndex(items, boundaryId, compactedAt)
+  const splitIndex = findCompactionSplitIndex(items, compactedAt)
   if (splitIndex < 0) return items
   const next = items.slice()
   next.splice(splitIndex, 0, { kind: 'divider', key: COMPACTION_DIVIDER_KEY })
