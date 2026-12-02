@@ -56,7 +56,6 @@ import {
 } from './chatPageModel'
 import { useTheme } from '../../hooks/useTheme'
 import { LoadingState } from '../../components/ui/LoadingState'
-import { Spinner } from '../../components/ui/Spinner'
 import { getStreamingHotIndexes, getTimelineRowYClass, mergeVirtualRangeIndexes } from './chatAreaUtils'
 import { computePrependRestoreScrollTop } from './chatPageModel'
 import {
@@ -70,6 +69,7 @@ import { chatContentMaxWidthStyle, getContentPaddingClass } from './contentWidth
 import { getChatWidthDragging, subscribeChatWidthDrag } from './chatWidthDrag'
 import { getChatMorphing, subscribeChatMorphing } from './chatMorph'
 import { useAutoScroll } from './virtual/useAutoScroll'
+import { CompactionDivider, CompactionNode } from './conversationNodes'
 import { useEmptyWorkingShellGate } from './virtual/useEmptyWorkingShellGate'
 
 const NOOP = () => {}
@@ -265,7 +265,6 @@ const VirtualRow = memo(
     onHydrateTurn,
     compactionDelta,
   }: RowProps) {
-    const { t } = useTranslation('message')
     const rowRef = useRef<HTMLDivElement | null>(null)
 
     const setRef = useCallback(
@@ -326,42 +325,9 @@ const VirtualRow = memo(
           style={chatContentMaxWidthStyle}
         >
           {item.kind === 'divider' ? (
-            <div className="flex items-center gap-3 py-2 text-ui-sm text-text-400" data-compaction-divider>
-              <span className="flex-1 h-px bg-border-200/70" />
-              <span className="shrink-0 leading-none">{t('system.contextCompacted')}</span>
-              <span className="flex-1 h-px bg-border-200/70" />
-            </div>
+            <CompactionDivider />
           ) : item.kind === 'compaction' ? (
-            <div className="w-full" data-compaction-row={item.row.status}>
-              <div className="flex items-center gap-3 py-2 text-ui-sm text-text-400" data-compaction-divider>
-                <span className="flex-1 h-px bg-border-200/70" />
-                <span className="shrink-0 leading-none flex items-center gap-1.5">
-                  {item.row.status === 'running' ? <Spinner size="xs" /> : null}
-                  {item.row.status === 'failed'
-                    ? t('system.compactionFailed')
-                    : item.row.status === 'running'
-                      ? t('system.compacting')
-                      : t('system.contextCompacted')}
-                </span>
-                <span className="flex-1 h-px bg-border-200/70" />
-              </div>
-              {item.row.status === 'running' && compactionDelta ? (
-                <div
-                  className="mx-auto mb-2 max-h-16 overflow-hidden whitespace-pre-wrap break-words rounded-lg bg-bg-200/60 px-3 py-2 text-ui-sm text-text-300"
-                  data-compaction-delta
-                >
-                  {compactionDelta}
-                </div>
-              ) : null}
-              {item.row.status === 'failed' && item.row.error ? (
-                <div
-                  className="mb-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-ui-sm text-text-200"
-                  data-compaction-error
-                >
-                  {item.row.error}
-                </div>
-              ) : null}
-            </div>
+            <CompactionNode status={item.row.status} error={item.row.error} delta={compactionDelta} />
           ) : item.kind === 'message' ? (
             <div className="flex flex-col gap-2">
               <MessageBody

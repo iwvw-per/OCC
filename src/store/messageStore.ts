@@ -34,6 +34,7 @@ import {
 } from './messageToolSettle'
 import type { RevertState, RevertHistoryItem, QueuedInboxItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
 import type { CompactionRow } from '../types/api/message'
+import { finishCompactionRow, mergeCompactionRows, upsertCompactionRow } from './compactionRows'
 
 // Re-export types for consumers
 export type { RevertState, RevertHistoryItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
@@ -1527,9 +1528,7 @@ class MessageStore {
      */
     if (options?.compactions !== undefined) {
       // 与事件期插入的行合并(按 id 去重),避免「刷新把刚落地的失败行抹掉」。
-      const byId = new Map<string, CompactionRow>()
-      for (const row of [...(state.compactions ?? []), ...options.compactions]) byId.set(row.id, row)
-      state.compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+      state.compactions = mergeCompactionRows(state.compactions, options.compactions)
     }
     state.isStale = false
 
@@ -1614,20 +1613,7 @@ class MessageStore {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state) return
-    const rows = [...(state.compactions ?? [])]
-    const i = rows.findIndex(r => r.id === row.id)
-    const next = {
-      id: row.id,
-      at: row.at,
-      status: row.status,
-      ...(row.reason ? { reason: row.reason } : {}),
-      ...(row.error ? { error: row.error } : {}),
-      summaryChars: row.summaryChars ?? 0,
-    }
-    if (i >= 0) rows[i] = next
-    else rows.push(next)
-    rows.sort((a, b) => a.at - b.at)
-    state.compactions = rows
+    state.compactions = upsertCompactionRow(state.compactions, row)
     this.notify([sessionId])
   }
 
@@ -1638,23 +1624,10 @@ class MessageStore {
   ) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
-    if (!state || !state.compactions?.length) return
-    const rows = [...state.compactions]
-    let i = -1
-    for (let k = rows.length - 1; k >= 0; k--) {
-      if (rows[k].status === 'running') {
-        i = k
-        break
-      }
-    }
-    if (i < 0) return
-    rows[i] = {
-      ...rows[i],
-      status: patch.status,
-      ...(patch.error ? { error: patch.error } : {}),
-      ...(patch.summaryChars !== undefined ? { summaryChars: patch.summaryChars } : {}),
-    }
-    state.compactions = rows
+    if (!state) return
+    const next = finishCompactionRow(state.compactions, patch)
+    if (!next) return
+    state.compactions = next
     this.notify([sessionId])
   }
 
@@ -1690,9 +1663,7 @@ class MessageStore {
     if (options?.compaction !== undefined) state.compactionMarker = options.compaction
     if (options?.compactions !== undefined) {
       // 上滑加载更早的一页:把该页的压缩行并入(按 id 去重),保持时间升序。
-      const byId = new Map<string, CompactionRow>()
-      for (const row of [...(state.compactions ?? []), ...options.compactions]) byId.set(row.id, row)
-      state.compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+      state.compactions = mergeCompactionRows(state.compactions, options.compactions)
     }
 
     this.notify([sessionId])

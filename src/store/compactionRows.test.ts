@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { finishCompactionRow, mergeCompactionRows, upsertCompactionRow } from './compactionRows'
+import type { CompactionRow } from '../types/api/message'
+
+const row = (id: string, at: number, patch: Partial<CompactionRow> = {}): CompactionRow => ({
+  id,
+  at,
+  status: 'completed',
+  summaryChars: 0,
+  ...patch,
+})
+
+describe('mergeCompactionRows', () => {
+  it('dedupes by id (incoming wins) and sorts by time', () => {
+    const existing = [row('b', 20, { status: 'running' }), row('a', 10)]
+    const merged = mergeCompactionRows(existing, [row('b', 20, { status: 'failed', error: 'boom' })])
+    expect(merged.map(r => r.id)).toEqual(['a', 'b'])
+    expect(merged[1]).toMatchObject({ status: 'failed', error: 'boom' })
+  })
+
+  it('treats undefined existing as an empty list', () => {
+    expect(mergeCompactionRows(undefined, [row('a', 1)])).toHaveLength(1)
+  })
+
+  it('keeps a just-landed event row when a page merge arrives', () => {
+    // 事件期插入的失败行 + 新版页面(不含它)不应把它抹掉 —— 这正是「刷新抹掉失败行」的回归
+    const eventRow = row('msg_x', 100, { status: 'failed', error: 'gateway down' })
+    const merged = mergeCompactionRows([eventRow], [row('msg_y', 50)])
+    expect(merged.map(r => r.id)).toEqual(['msg_y', 'msg_x'])
+  })
+})
+
+describe('upsertCompactionRow', () => {
+  it('inserts new rows in time order and replaces by id', () => {
+    let rows = upsertCompactionRow(undefined, { id: 'c2', at: 20, status: 'completed' })
+    rows = upsertCompactionRow(rows, { id: 'c1', at: 10, status: 'running', reason: 'manual' })
+    expect(rows.map(r => r.id)).toEqual(['c1', 'c2'])
+    expect(rows[0]).toMatchObject({ status: 'running', reason: 'manual', summaryChars: 0 })
+
+    rows = upsertCompactionRow(rows, { id: 'c1', at: 10, status: 'completed' })
+    expect(rows).toHaveLength(2)
+    expect(rows[0].status).toBe('completed')
+  })
+})
+
+describe('finishCompactionRow', () => {
+  it('returns null when there is no running row (caller skips notify)', () => {
+    expect(finishCompactionRow(undefined, { status: 'completed' })).toBeNull()
+    expect(finishCompactionRow([row('c1', 1)], { status: 'completed' })).toBeNull()
+  })
+
+  it('converges the most recent running row', () => {
+    const rows = [row('c1', 1, { status: 'running' }), row('c2', 2, { status: 'running' })]
+    const next = finishCompactionRow(rows, { status: 'failed', error: 'boom' })
+    expect(next?.[0].status).toBe('running')
+    expect(next?.[1]).toMatchObject({ status: 'failed', error: 'boom' })
+    // 原始数组不被就地修改
+    expect(rows[1].status).toBe('running')
+  })
+
+  it('carries summaryChars when provided', () => {
+    const next = finishCompactionRow([row('c1', 1, { status: 'running' })], {
+      status: 'completed',
+      summaryChars: 42,
+    })
+    expect(next?.[0].summaryChars).toBe(42)
+  })
+})
