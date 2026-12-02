@@ -1626,7 +1626,11 @@ onPartDelta: data => {
           // 清通知：会话已不在列表，通知留着会让项目行永久亮未读点
           for (const id of removedSessionIds) notificationStore.removeSessionNotifications(id)
           clearSessionRuntimeState(scopedId)
-          for (const id of removedSessionIds) paneLayoutStore.clearSession(id)
+          for (const id of removedSessionIds) {
+            paneLayoutStore.clearSession(id)
+            // 会话没了,缓存的目标也要清,避免 goalStore 无限增长
+            goalStore.clear(id)
+          }
         },
 
         onServerConnected: data => {

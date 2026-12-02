@@ -20,6 +20,7 @@ vi.mock('./sdk', () => ({
 
 import {
   cancelBackgroundJob,
+  listBackgroundJobs,
   deleteArtifact,
   deleteSavedPermission,
   exportSession,
@@ -42,6 +43,29 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   fetchMock.mockReset()
+})
+
+describe('listBackgroundJobs', () => {
+  it('passes sessionID to the server for filtering', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [] }))
+    await listBackgroundJobs('local', 'ses_1')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/experimental/job?sessionID=ses_1')
+  })
+
+  it('omits the query without a sessionID', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [] }))
+    await listBackgroundJobs('local')
+    const url = String(fetchMock.mock.calls[0][0])
+    expect(url.endsWith('/api/experimental/job')).toBe(true)
+  })
+
+  it('can request descendants', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [] }))
+    await listBackgroundJobs('local', 'ses_1', { descendants: true })
+    const url = String(fetchMock.mock.calls[0][0])
+    expect(url).toContain('sessionID=ses_1')
+    expect(url).toContain('descendants=true')
+  })
 })
 
 describe('location scoping', () => {

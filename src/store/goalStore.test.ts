@@ -36,6 +36,12 @@ describe('goalStore', () => {
     expect(listener).toHaveBeenCalledTimes(2)
   })
 
+  it('clear removes the entry entirely', () => {
+    goalStore.set('local::ses_1', { goal: GOAL, available: true })
+    goalStore.clear('local::ses_1')
+    expect(goalStore.get('local::ses_1')).toBeUndefined()
+  })
+
   it('supports clearing a goal', () => {
     goalStore.set('local::ses_1', { goal: GOAL, available: true })
     goalStore.set('local::ses_1', { goal: null, available: true })
