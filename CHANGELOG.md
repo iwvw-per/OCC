@@ -1,5 +1,25 @@
 # Changelog
 
+## [v2.2.25] - 2026-12-02
+
+- fix(chat): stop the compaction row from rendering twice (ecb15d34)
+- fix(chat): place the compaction divider by time (compaction is the last action) (ca7b54a8)
+- fix(chat): anchor the compaction divider by list position, not id ordering (40debd71)
+- fix(chat): anchor the compaction marker at the compaction point in the flow (71528d7f)
+- fix(chat): show a visible compaction-done notice at the stream tail (84f72ac8)
+- fix(chat): place compaction bar using the real boundary (metadata.keepID) (96c11ed0)
+- fix(chat): place compaction bar at the compaction boundary, not every chat tail (6f22740b)
+- chore(chat): fix stale comment about compaction divider placement (d1a89175)
+- fix(chat): append compaction bar at the end; only after a real compaction (f9cbcb38)
+- fix(chat): background subagents read as running; keep compaction state on reload (c1575056)
+- fix(chat): keep compaction divider at boundary; don't reopen finished turn during compaction (1561ab33)
+- fix(sidebar): align folder loading row with session rows (single status slot) (21a79c58)
+- fix(sidebar): project running status takes the time slot, right-aligned (e937e954)
+- chore(deps): update pele 1.12.0 -> 1.13.0 (85d0cf5e)
+- style(workstatus): unbold section titles (220dbf79)
+- feat(icons): align concept icons with ZCode; fix input footer bleed (b989709d)
+- feat(design): align visual system with ZCode/OpenChamber (ee8d10b1)
+
 ## [v2.2.24] - 2026-12-01
 
 - fix(capabilities): 对齐插件检查、搜索与后台任务的真实字段 (c45e0b28)
