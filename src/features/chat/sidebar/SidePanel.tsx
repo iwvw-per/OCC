@@ -575,6 +575,7 @@ export function SidePanel({
     onSelectSession: handleSelectActive,
     onRenameSession: handleRenameFolderSession,
     onDeleteSession: handleDeleteFolderSession,
+    onArchivedSelectedSession: () => onNewSession(),
     onSessionChanged: () => void refresh(),
     onNewSessionInDirectory: handleNewSessionInDirectory,
     onRemoveProject: handleRemoveProjectClick,

@@ -127,6 +127,8 @@ interface FolderRecentListProps {
   onSelectSession: (session: ApiSession) => void
   onRenameSession: (session: ApiSession, newTitle: string) => Promise<void>
   onDeleteSession: (session: ApiSession) => Promise<void>
+  /** 归档的正是当前打开的会话时触发:调用方据此回到欢迎页 */
+  onArchivedSelectedSession?: () => void
   /** 会话标题等元数据在右键菜单中被外部修改后触发刷新 */
   onSessionChanged?: () => void
   onReorderProject: (draggedPath: string, targetPath: string) => void
@@ -169,6 +171,7 @@ export function FolderRecentList({
   onSelectSession,
   onRenameSession,
   onDeleteSession,
+  onArchivedSelectedSession,
   onSessionChanged,
   onReorderProject,
   onNewSessionInDirectory,
@@ -368,6 +371,7 @@ export function FolderRecentList({
                   onSelectSession={onSelectSession}
                   onRenameSession={onRenameSession}
                   onRequestDeleteSession={setPendingDelete}
+                  onArchivedSelectedSession={onArchivedSelectedSession}
                   expandedChildSessionIds={expandedChildSessionIds}
                   inlineChildSessions={inlineChildSessions}
                   onSelectChildSession={onSelectChildSession}
@@ -594,6 +598,8 @@ interface FolderRecentSectionProps {
   onSelectSession: (session: ApiSession) => void
   onRenameSession: (session: ApiSession, newTitle: string) => Promise<void>
   onRequestDeleteSession: (pending: PendingDeleteSession) => void
+  /** 归档的正是当前打开的会话时触发 */
+  onArchivedSelectedSession?: () => void
   expandedChildSessionIds?: Set<string>
   inlineChildSessions?: Map<string, ApiSession[]>
   onSelectChildSession?: (session: ApiSession) => void
@@ -636,6 +642,7 @@ function FolderRecentSection({
   onSelectSession,
   onRenameSession,
   onRequestDeleteSession,
+  onArchivedSelectedSession,
   expandedChildSessionIds,
   inlineChildSessions,
   onSelectChildSession,
@@ -837,11 +844,13 @@ function FolderRecentSection({
         // 本地移除不会收敛分页上限：归档掉最后一条「多取的探针行」后，
         // hasMore 会停在 true，导致只剩 5 条也显示加载更多。重新拉取校准。
         await refresh()
+        // 归档的是当前打开的会话:关掉它,回到欢迎页(否则页面还停在已归档会话上)
+        if (selectedSessionId === sessionId) onArchivedSelectedSession?.()
       } catch {
         // 归档失败静默（由列表刷新兜底）
       }
     },
-    [sessions, serverId, removeLocalSession, refresh],
+    [sessions, serverId, selectedSessionId, onArchivedSelectedSession, removeLocalSession, refresh],
   )
 
   const projectName =

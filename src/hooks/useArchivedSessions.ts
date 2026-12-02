@@ -158,7 +158,21 @@ export function useArchivedSessions(options: UseArchivedSessionsOptions = {}): U
   const restore = useCallback(
     async (sessionId: string) => {
       const session = indexSessions.find(item => item.id === sessionId)
-      await restoreSession(sessionId, session?.directory, serverId)
+      const restored = await restoreSession(sessionId, session?.directory, serverId)
+      const targetServerId = serverId ?? serverStore.getActiveServerId()
+      // 把「恢复」写进索引:否则取消归档的会话只能等 SSE,而残缺的事件载荷会把
+      // 标题清空 —— 表现为「取消归档后标题消失,刷新才出现」。
+      // 用归档列表里已知的完整条目兜底 title/directory(服务端响应/事件可能缺字段)。
+      const base = session ?? restored
+      sessionListIndexStore.applySessionChanged(targetServerId, {
+        ...base,
+        ...restored,
+        id: sessionId,
+        title: restored?.title || base.title,
+        directory: restored?.directory || base.directory,
+        time: { ...(base.time ?? {}), ...(restored?.time ?? {}), archived: 0 },
+      } as ApiSession)
+      // 归档视图立即移除(不等 SSE)
       sessionListIndexStore.remove(bucket, sessionId)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

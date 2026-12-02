@@ -81,6 +81,23 @@ describe('sessionListIndexStore', () => {
     expect(sessionListIndexStore.get(archived)).toEqual([])
   })
 
+  it('keeps the title when a restored session arrives without one (partial payload)', () => {
+    sessionListIndexStore.replace(active, [], { limit: 5, hasMore: false })
+    sessionListIndexStore.replace(
+      archived,
+      [makeSession('a', { time: { created: 1, updated: 3, archived: 99 } })],
+      { limit: 5, hasMore: false },
+    )
+
+    // 取消归档的事件/响应可能缺 title:应从归档条目里补回,而不是把标题清空
+    sessionListIndexStore.applySessionChanged('srv-a', { id: 'a', time: { archived: 0 } } as never)
+
+    const activeItems = sessionListIndexStore.get(active) ?? []
+    expect(activeItems.map(s => s.id)).toEqual(['a'])
+    expect(activeItems[0].title).toBe('Session a')
+    expect(sessionListIndexStore.get(archived)).toEqual([])
+  })
+
   it('does not resurrect an archived session via a stale active-bucket response (D3)', () => {
     sessionListIndexStore.replace(active, [makeSession('a')], { limit: 5, hasMore: false })
     // 记录归档前的成员版本，模拟一份「归档前发出、归档后返回」的列表响应
