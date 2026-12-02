@@ -89,7 +89,7 @@ export function processActiveLabel(children: ProcessShellChild[]): string | unde
 
 export function estimateTimelineItemSize(item: ProcessTimelineItem | undefined): number {
   if (!item) return ROW_ESTIMATE
-  if (item.kind === 'divider') return COMPACTION_DIVIDER_ESTIMATE
+  if (item.kind === 'divider' || item.kind === 'compaction') return COMPACTION_DIVIDER_ESTIMATE
   if (item.kind === 'message') return ROW_ESTIMATE
   /**
    * 内容原样输出的壳（最后一轮）**始终展开**：它是用户此刻要读的内容，

@@ -89,6 +89,25 @@ export interface MessageWithParts {
   }
 }
 
+/**
+ * A compaction record (incl. running / failed).
+ *
+ * Rendered inline in the timeline the way opencode's GUI does: running shows
+ * "compacting", completed shows the "history compacted" divider, failed shows a
+ * persistent red error card. The record sits in the message list, so the row is
+ * placed at its position in the flow.
+ */
+export interface CompactionRow {
+  id: string
+  /** compaction time (record time.created; measured to be the START time) */
+  at: number
+  status: 'running' | 'completed' | 'failed'
+  reason?: 'auto' | 'manual'
+  /** failure text (server error.message or error string) */
+  error?: string
+  summaryChars: number
+}
+
 export type TextPartInput = SDKTextPartInput
 
 export type FilePartInput = SDKFilePartInput

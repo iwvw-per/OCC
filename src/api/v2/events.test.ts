@@ -261,6 +261,9 @@ describe('v2 event → GlobalEvent', () => {
     })
     expect(started?.type).toBe(EventTypes.SESSION_COMPACTED)
     expect(started?.properties.status).toBe('started')
+    // 压缩 part 的 started 必须带上压缩消息 id,否则与 session.compaction.started
+    // 各生成一条 running 行(界面出现两条「正在压缩...」)
+    expect(started?.properties.inputID).toBe('msg_1')
 
     const ended = payloadOf({
       type: 'message.part.updated',

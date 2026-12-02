@@ -3,6 +3,7 @@ import { isAbortedMessage, isVisibleReasoningContent, isVisibleTextContent } fro
 import { messageCompletedAt } from '../../store/messagePartMerge'
 import { collectChangedFiles } from '../message/parts/changedFiles'
 import type { ChangedFile } from '../message/parts/changedFiles'
+import type { CompactionRow } from '../../types/api/message'
 
 export const PAGE_MESSAGE_COUNT = 20
 export const PAGE_EXTREME_RENDER_WEIGHT = 700
@@ -807,6 +808,18 @@ export type ProcessTimelineItem =
       kind: 'divider'
       key: string
     }
+  | {
+      /**
+       * Compaction row (incl. running / failed).
+       *
+       * Rendered inline like opencode's GUI: running shows "compacting", completed
+       * shows the "history compacted" divider, failed shows a persistent red error
+       * card. Placed at the compaction's position in the flow (by time).
+       */
+      kind: 'compaction'
+      key: string
+      row: CompactionRow
+    }
 
 /** 两行是否可共享同一对象（VirtualRow 靠 item 引用短路） */
 export function sameProcessTimelineItem(a: ProcessTimelineItem, b: ProcessTimelineItem): boolean {
@@ -815,6 +828,17 @@ export function sameProcessTimelineItem(a: ProcessTimelineItem, b: ProcessTimeli
 
   // 分隔条是单例行,同 key 即等价(内容只由 i18n 决定)
   if (a.kind === 'divider' && b.kind === 'divider') return true
+
+  if (a.kind === 'compaction' && b.kind === 'compaction') {
+    return (
+      a.row === b.row ||
+      (a.row.id === b.row.id &&
+        a.row.status === b.row.status &&
+        a.row.error === b.row.error &&
+        a.row.summaryChars === b.row.summaryChars &&
+        a.row.at === b.row.at)
+    )
+  }
 
   if (a.kind === 'message' && b.kind === 'message') {
     return a.message === b.message && a.processContentScope === b.processContentScope
@@ -1579,7 +1603,7 @@ export function shouldShowCompactionDivider(messages: Message[], compactedAt: nu
 const COMPACTION_DIVIDER_KEY = 'compaction-divider'
 
 function timelineItemMessages(item: ProcessTimelineItem): Message[] {
-  if (item.kind === 'divider') return []
+  if (item.kind === 'divider' || item.kind === 'compaction') return []
   if (item.kind === 'message') return [item.message]
   const messages = item.children.map(child => child.message)
   if (item.finalMessage) messages.push(item.finalMessage)
@@ -1623,6 +1647,25 @@ export function insertCompactionDivider(
   if (splitIndex < 0) return items
   const next = items.slice()
   next.splice(splitIndex, 0, { kind: 'divider', key: COMPACTION_DIVIDER_KEY })
+  return next
+}
+
+/**
+ * Insert every compaction record as its own timeline row at the compaction's
+ * position (by time), like opencode's GUI which keeps a compaction message in
+ * the flow. Running / failed rows are rendered with their own status.
+ */
+export function insertCompactionRows(
+  items: ProcessTimelineItem[],
+  rows: CompactionRow[] | undefined,
+): ProcessTimelineItem[] {
+  if (!rows || rows.length === 0) return items
+  let next = items.slice()
+  for (const row of rows) {
+    const idx = findCompactionSplitIndex(next, row.at)
+    const at = idx < 0 ? next.length : idx
+    next.splice(at, 0, { kind: 'compaction', key: `compaction:${row.id}`, row })
+  }
   return next
 }
 

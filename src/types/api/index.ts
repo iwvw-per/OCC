@@ -31,6 +31,7 @@ export type {
   AssistantMessage,
   MessageSummary,
   MessageWithParts,
+  CompactionRow,
   Part,
   TextPart,
   ReasoningPart,

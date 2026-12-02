@@ -154,6 +154,8 @@ vi.mock('../store', () => ({
     hasUnsettledAssistant: vi.fn(() => false),
     settleByAuthoritativeIdle: vi.fn(() => false),
     recordCompactionResult: vi.fn(),
+    upsertCompactionRow: vi.fn(),
+    finishCompactionRow: vi.fn(),
     setCompactionRunning: vi.fn(),
     appendCompactionDelta: vi.fn(),
     upsertRemoteUserMessage: vi.fn(),
@@ -483,6 +485,31 @@ it('does not re-interrupt a manual compaction it just started (regression)', asy
     expect(activeSessionStoreMock.updateStatus).not.toHaveBeenCalled()
     expect(messageStore.recordCompactionResult).not.toHaveBeenCalled()
     expect(messageStore.setCompactionRunning).toHaveBeenCalledWith('local::ses_1', true)
+  })
+
+it('derives one stable compaction row id across started paths (no duplicate rows)', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    vi.mocked(messageStore.upsertCompactionRow).mockClear()
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    // 手动:以 inputID(= 压缩消息 id)为行 id
+    callbacks!.onSessionCompacted?.({ sessionID: 'ses_1', status: 'started', reason: 'manual', inputID: 'msg_c' })
+    expect(messageStore.upsertCompactionRow).toHaveBeenLastCalledWith(
+      'local::ses_1',
+      expect.objectContaining({ id: 'msg_c', status: 'running' }),
+    )
+    // 自动:started 不带 inputID,由事件 id 换前缀算出与消息列表一致的 id
+    callbacks!.onSessionCompacted?.({ sessionID: 'ses_1', status: 'started', reason: 'auto', eventID: 'evt_abc' })
+    expect(messageStore.upsertCompactionRow).toHaveBeenLastCalledWith(
+      'local::ses_1',
+      expect.objectContaining({ id: 'msg_abc', status: 'running' }),
+    )
   })
 
 it('does not idle or finalize a streaming turn when a manual compaction starts (A)', async () => {

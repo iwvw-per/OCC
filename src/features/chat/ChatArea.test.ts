@@ -18,6 +18,7 @@ import {
   seedMeasuredPageHeightsFromPreviousPages,
   shouldShowCompactionDivider,
   insertCompactionDivider,
+  insertCompactionRows,
 } from './chatPageModel'
 import { getStreamingHotIndexes, getTimelineRowYClass, mergeVirtualRangeIndexes } from './chatAreaUtils'
 import { buildVisibleMessageEntries, getVisibleMessageForkTargetId } from './chatAreaVisibility'
@@ -1894,6 +1895,19 @@ describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
       'divider',
       'message',
     ])
+  })
+
+  it('renders a compaction row (incl. failed) at its position by time', () => {
+    const items = [
+      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
+      { kind: 'message' as const, key: 'msg_200', message: createUserMessage('msg_200', 200) },
+    ]
+    const next = insertCompactionRows(items, [
+      { id: 'c1', at: 150, status: 'failed', reason: 'manual', error: 'boom', summaryChars: 0 },
+    ])
+    expect(next.map(i => i.kind)).toEqual(['message', 'compaction', 'message'])
+    const row = next[1]
+    expect(row.kind === 'compaction' && row.row.status).toBe('failed')
   })
 
   it('returns the same reference when there is no compaction', () => {

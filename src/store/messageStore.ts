@@ -33,6 +33,7 @@ import {
   computeTrimCount,
 } from './messageToolSettle'
 import type { RevertState, RevertHistoryItem, QueuedInboxItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
+import type { CompactionRow } from '../types/api/message'
 
 // Re-export types for consumers
 export type { RevertState, RevertHistoryItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
@@ -778,6 +779,7 @@ class MessageStore {
       loadError?: MessageError
       compactedAt?: number
       compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
+      compactions?: CompactionRow[]
       /** 会话绑定的模型（服务端权威） */
       model?: { providerID: string; modelID: string; variant?: string }
       /** 会话绑定的 agent（服务端权威） */
@@ -806,6 +808,7 @@ class MessageStore {
     if (options.loadError !== undefined) state.loadError = options.loadError
     if (options.compactedAt !== undefined) state.compactedAt = options.compactedAt
     if (options.compactionMarker !== undefined) state.compactionMarker = options.compactionMarker
+    if (options.compactions !== undefined) state.compactions = options.compactions
     if (options.model !== undefined) state.model = options.model
     if (options.agent !== undefined) state.agent = options.agent
     if (options.lastTurn !== undefined) state.lastTurn = options.lastTurn
@@ -1461,6 +1464,7 @@ class MessageStore {
       revertState?: ApiSession['revert'] | null
       compactedAt?: number
       compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
+      compactions?: CompactionRow[]
     },
   ) {
     sessionId = this.resolveKey(sessionId, true)
@@ -1516,6 +1520,17 @@ class MessageStore {
      */
     if (options?.compactedAt !== undefined) state.compactedAt = options.compactedAt
     if (options?.compactionMarker !== undefined) state.compactionMarker = options.compactionMarker
+    /**
+     * 压缩行随本页消息一起刷新(和消息一样,只覆盖加载窗口内的部分)。
+     * 与 compactedAt 的「保留」语义不同:压缩行要精确对应已加载的消息,否则会把
+     * 视口外的旧压缩画到当前窗口里。incremental 的 prepend 另做合并(见 prependMessages)。
+     */
+    if (options?.compactions !== undefined) {
+      // 与事件期插入的行合并(按 id 去重),避免「刷新把刚落地的失败行抹掉」。
+      const byId = new Map<string, CompactionRow>()
+      for (const row of [...(state.compactions ?? []), ...options.compactions]) byId.set(row.id, row)
+      state.compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+    }
     state.isStale = false
 
     // D5：HTTP 快照是权威全量，此前因乱序暂存的 delta 已被快照覆盖，丢弃以免重复回放
@@ -1585,12 +1600,70 @@ class MessageStore {
    * 刚拉回来就裁掉会让上滑「拉不动」。单会话条数上限只在 append/SSE 增长路径
    * 作为内存兜底，历史加载路径的规模由用户滚动行为决定。
    */
+  /**
+   * 插入 / 更新一条压缩行(事件驱动,像 opencode GUI 一样把压缩当时间线一行)。
+   *
+   * 手动 / 自动压缩在 `session.compaction.started` 时先落一条 running 行,完成或
+   * 失败时由 finishCompactionRow 收敛。这样失败会**立刻**内联出红色错误卡片,
+   * 不必等消息列表重拉。
+   */
+  upsertCompactionRow(
+    sessionId: string,
+    row: { id: string; at: number; status: 'running' | 'completed' | 'failed'; reason?: 'auto' | 'manual'; error?: string; summaryChars?: number },
+  ) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    if (!state) return
+    const rows = [...(state.compactions ?? [])]
+    const i = rows.findIndex(r => r.id === row.id)
+    const next = {
+      id: row.id,
+      at: row.at,
+      status: row.status,
+      ...(row.reason ? { reason: row.reason } : {}),
+      ...(row.error ? { error: row.error } : {}),
+      summaryChars: row.summaryChars ?? 0,
+    }
+    if (i >= 0) rows[i] = next
+    else rows.push(next)
+    rows.sort((a, b) => a.at - b.at)
+    state.compactions = rows
+    this.notify([sessionId])
+  }
+
+  /** 收敛最近一条 running 压缩行(完成 / 失败);没有 running 行时忽略。 */
+  finishCompactionRow(
+    sessionId: string,
+    patch: { status: 'completed' | 'failed'; error?: string; summaryChars?: number },
+  ) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    if (!state || !state.compactions?.length) return
+    const rows = [...state.compactions]
+    let i = -1
+    for (let k = rows.length - 1; k >= 0; k--) {
+      if (rows[k].status === 'running') {
+        i = k
+        break
+      }
+    }
+    if (i < 0) return
+    rows[i] = {
+      ...rows[i],
+      status: patch.status,
+      ...(patch.error ? { error: patch.error } : {}),
+      ...(patch.summaryChars !== undefined ? { summaryChars: patch.summaryChars } : {}),
+    }
+    state.compactions = rows
+    this.notify([sessionId])
+  }
+
   prependMessages(
     sessionId: string,
     apiMessages: ApiMessageWithParts[],
     hasMore: boolean,
     historyCursor?: string,
-    options?: { compactedAt?: number; compaction?: SessionState['compactionMarker'] },
+    options?: { compactedAt?: number; compaction?: SessionState['compactionMarker']; compactions?: CompactionRow[] },
   ) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
@@ -1615,6 +1688,12 @@ class MessageStore {
     state.historyCursor = historyCursor
     if (options?.compactedAt !== undefined) state.compactedAt = options.compactedAt
     if (options?.compaction !== undefined) state.compactionMarker = options.compaction
+    if (options?.compactions !== undefined) {
+      // 上滑加载更早的一页:把该页的压缩行并入(按 id 去重),保持时间升序。
+      const byId = new Map<string, CompactionRow>()
+      for (const row of [...(state.compactions ?? []), ...options.compactions]) byId.set(row.id, row)
+      state.compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+    }
 
     this.notify([sessionId])
   }

@@ -307,6 +307,18 @@ describe('messageStore', () => {
     })
   })
 
+  it('upserts and finishes a compaction row (event-driven inline failure)', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')], { compactions: [] })
+    messageStore.upsertCompactionRow('session-1', { id: 'c1', at: 1000, status: 'running', reason: 'manual' })
+    expect(messageStore.getSessionState('session-1')?.compactions?.map(r => r.status)).toEqual(['running'])
+
+    messageStore.finishCompactionRow('session-1', { status: 'failed', error: 'gateway down' })
+    const rows = messageStore.getSessionState('session-1')?.compactions ?? []
+    expect(rows).toHaveLength(1)
+    expect(rows[0].status).toBe('failed')
+    expect(rows[0].error).toBe('gateway down')
+  })
+
   it('stores the retained boundary (keepID) from a completion event', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
     messageStore.recordCompactionResult('session-1', {

@@ -34,6 +34,7 @@ import { MessageRenderer, ProcessCollapseBlock, messageHasFinalContent, messageH
 import { MessageErrorView } from '../message/parts'
 import type { ChangedFile } from '../message/parts/changedFiles'
 import type { Message, MessageError } from '../../types/message'
+import type { CompactionRow } from '../../types/api/message'
 import { RetryStatusInline, type RetryStatusInlineData } from './RetryStatusInline'
 import { InlineQuestion } from './InlineQuestion'
 import {
@@ -49,6 +50,7 @@ import {
   buildTurnLatestAssistantIdSet,
   collectTurnChangedFiles,
   insertCompactionDivider,
+  insertCompactionRows,
   reuseProcessTimelineItems,
   type ProcessTimelineItem,
 } from './chatPageModel'
@@ -123,6 +125,8 @@ interface ChatAreaProps {
   hasTrimmedHistory?: boolean
   /** 最近一次已完成压缩的时间戳;有值时在消息流中显示「历史已压缩」分隔条 */
   compactedAt?: number
+  /** 本窗口内所有压缩记录(含 running/failed),按时间渲染为时间线行 */
+  compactions?: CompactionRow[]
   /** 该会话是否正在压缩;为真时在消息流末尾显示「正在压缩…」提示 */
   compactionRunning?: boolean
   /** 压缩摘要的流式尾部文本(仅用于「正在压缩」时的实时反馈) */
@@ -237,6 +241,8 @@ interface RowProps {
   onEntryGrowComplete?: (messageId: string) => void
   sessionId?: string | null
   onHydrateTurn?: (turnUserMessageId: string) => void | Promise<void>
+  /** 压缩摘要流式增量(running 压缩行内展示)。 */
+  compactionDelta?: string
 }
 
 const VirtualRow = memo(
@@ -257,6 +263,7 @@ const VirtualRow = memo(
     onEntryGrowComplete,
     sessionId,
     onHydrateTurn,
+    compactionDelta,
   }: RowProps) {
     const { t } = useTranslation('message')
     const rowRef = useRef<HTMLDivElement | null>(null)
@@ -323,6 +330,37 @@ const VirtualRow = memo(
               <span className="flex-1 h-px bg-border-200/70" />
               <span className="shrink-0 leading-none">{t('system.contextCompacted')}</span>
               <span className="flex-1 h-px bg-border-200/70" />
+            </div>
+          ) : item.kind === 'compaction' ? (
+            <div className="w-full" data-compaction-row={item.row.status}>
+              <div className="flex items-center gap-3 py-2 text-ui-sm text-text-400" data-compaction-divider>
+                <span className="flex-1 h-px bg-border-200/70" />
+                <span className="shrink-0 leading-none flex items-center gap-1.5">
+                  {item.row.status === 'running' ? <Spinner size="xs" /> : null}
+                  {item.row.status === 'failed'
+                    ? t('system.compactionFailed')
+                    : item.row.status === 'running'
+                      ? t('system.compacting')
+                      : t('system.contextCompacted')}
+                </span>
+                <span className="flex-1 h-px bg-border-200/70" />
+              </div>
+              {item.row.status === 'running' && compactionDelta ? (
+                <div
+                  className="mx-auto mb-2 max-h-16 overflow-hidden whitespace-pre-wrap break-words rounded-lg bg-bg-200/60 px-3 py-2 text-ui-sm text-text-300"
+                  data-compaction-delta
+                >
+                  {compactionDelta}
+                </div>
+              ) : null}
+              {item.row.status === 'failed' && item.row.error ? (
+                <div
+                  className="mb-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-ui-sm text-text-200"
+                  data-compaction-error
+                >
+                  {item.row.error}
+                </div>
+              ) : null}
             </div>
           ) : item.kind === 'message' ? (
             <div className="flex flex-col gap-2">
@@ -475,7 +513,7 @@ export const ChatArea = memo(
         hasMoreHistory = false,
         hasTrimmedHistory = false,
         compactedAt,
-        compactionRunning,
+        compactions,
         compactionDelta,
         onLoadMore,
         onHydrateTurn,
@@ -547,8 +585,10 @@ export const ChatArea = memo(
               messageHasFinal: messageHasFinalContent,
               isUserEntryReady: emptyShellGate.isReady,
             })
-        // 「历史已压缩」分隔条按时间插到压缩发生处:没有压缩的会话不出现,发出新消息也不清除。
-        const next = insertCompactionDivider(base, compactedAt)
+        // 压缩行(含 running / failed)按时间插到压缩发生处,像 opencode GUI 一样。
+        // 没有 compactions(旧快照 / 骨架路径)时退回「历史已压缩」单条分隔条。
+        const next =
+          compactions !== undefined ? insertCompactionRows(base, compactions) : insertCompactionDivider(base, compactedAt)
         const previous =
           previousTimelineRef.current.processCollapseEnabled === processCollapseEnabled
             ? previousTimelineRef.current.items
@@ -577,6 +617,7 @@ export const ChatArea = memo(
          */
         serverRunning,
         compactedAt,
+        compactions,
         emptyShellGate.version,
         emptyShellGate.isReady,
       ])
@@ -599,7 +640,7 @@ export const ChatArea = memo(
         const map = new Map<string, number>()
         for (let index = 0; index < timeline.length; index++) {
           const item = timeline[index]
-          if (item.kind === 'divider') continue
+          if (item.kind === 'divider' || item.kind === 'compaction') continue
           if (item.kind === 'message') {
             map.set(item.message.info.id, index)
             continue
@@ -1558,6 +1599,7 @@ export const ChatArea = memo(
                     onEntryGrowComplete={emptyShellGate.onEntryGrowComplete}
                     sessionId={sessionId}
                     onHydrateTurn={onHydrateTurn}
+                    compactionDelta={timelineItem.kind === 'compaction' ? compactionDelta : undefined}
                   />
                 )
               })}
@@ -1566,31 +1608,10 @@ export const ChatArea = memo(
             {/* 压缩分隔条：仅在「最后一次压缩晚于当前最后一条消息」时显示在消息流末尾。
                 一旦用户又发了新消息，说明压缩点已经不在末尾，分隔条自然消失，
                 避免它一直悬在最新对话下方造成误解。 */}
-            {/* 压缩进行中:给出「正在压缩…」反馈。压缩可能持续几十秒,没有反馈
-                用户会以为点击没生效而反复点。completed/failed 事件到达后自动消失。 */}
-            {compactionRunning && (
-              <div className={`w-full mx-auto ${paddingClass}`} style={chatContentMaxWidthStyle}>
-                <div
-                  className="flex items-center gap-3 py-2 text-ui-sm text-text-400"
-                  data-compaction-running
-                >
-                  <span className="flex-1 h-px bg-border-200/70" />
-                  <span className="shrink-0 leading-none flex items-center gap-1.5">
-                    <Spinner size="xs" />
-                    {t('message:system.compacting')}
-                  </span>
-                  <span className="flex-1 h-px bg-border-200/70" />
-                </div>
-                {compactionDelta ? (
-                  <div
-                    className="mx-auto mb-2 max-h-16 overflow-hidden whitespace-pre-wrap break-words rounded-lg bg-bg-200/60 px-3 py-2 text-ui-sm text-text-300"
-                    data-compaction-delta
-                  >
-                    {compactionDelta}
-                  </div>
-                ) : null}
-              </div>
-            )}
+            {/* 「正在压缩...」不再单列在消息流末尾:压缩本身就是流里的一行
+                (item.kind === 'compaction',见上),running 行自带 Spinner + 流式摘要,
+                completed / failed 到达后行内收敛。若这里再画一条,界面会同时出现两条
+                「正在压缩...」(用户报的现象)。 */}
 
             {/* 顺序必须是：消息 → 内嵌提问 → 重试/错误提示 → 输入框占位。
                 旧 Virtuoso Footer 就是这样；换 virtualizer 后 paddingEnd 在前、提示在后，会叠到输入框下。 */}

@@ -86,6 +86,12 @@ export interface SessionCompactedPayload {
    * 用它可提前作废「压缩前」的实测上下文,不必等消息列表重拉。
    */
   inputID?: string
+  /**
+   * 原始事件 id(`evt_...`)。自动压缩的 `started` 不带 inputID,但压缩消息 id
+   * 由事件 id 推导(`msg_` = `evt_` 换前缀,见 schema `SessionMessage.ID.fromEvent`)。
+   * 前端据此算出与消息列表一致的 id,避免同一压缩开出两条 running 行。
+   */
+  eventID?: string
   status: 'started' | 'completed' | 'failed'
   reason?: 'auto' | 'manual'
   error?: string

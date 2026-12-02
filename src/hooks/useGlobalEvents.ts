@@ -1317,6 +1317,18 @@ onPartDelta: data => {
           const scopedId = scope(data.sessionID)
           // started 只是开始信号：标记一下并等待结果，不提示也不刷新。
           if (data.status === 'started') {
+            // 像 opencode GUI 那样把压缩当作时间线一行:开始即落一条 running 行。
+            // id 必须与**消息列表里的压缩记录 id** 一致(手动=inputID;自动=事件 id
+            // 换 `evt_`→`msg_` 前缀),否则消息列表重拉时同一压缩会并存两条 running 行。
+            const compactionRowID =
+              data.inputID ??
+              (data.eventID ? data.eventID.replace(/^evt_/, 'msg_') : `compaction:${Date.now()}`)
+            messageStore.upsertCompactionRow(scopedId, {
+              id: compactionRowID,
+              at: Date.now(),
+              status: 'running',
+              reason: data.reason === 'auto' ? 'auto' : 'manual',
+            })
             // 服务端自动压缩(auto)**在这里不做任何事**。
             //
             // 它由服务端自己调度(上下文逼近上限时),此刻往往还有一轮正在跑。客户端
@@ -1345,6 +1357,10 @@ onPartDelta: data => {
           // 自动压缩失败不打扰用户（后台行为，下一轮仍会重试）。
           if (data.status === 'failed') {
             messageStore.setCompactionRunning(scopedId, false)
+            messageStore.finishCompactionRow(scopedId, {
+              status: 'failed',
+              ...(data.error ? { error: data.error } : {}),
+            })
             // 压缩没成功:撤掉 started 落下的边界,让压缩前的实测值重新生效。
             messageStore.clearCompactionBoundary(scopedId)
             // 手动压缩的乐观 busy 是本地加的:失败后没有真实轮次在跑就立刻落 idle。
@@ -1391,6 +1407,10 @@ onPartDelta: data => {
           // 即使消息列表重拉没带上压缩记录也不会把压缩前的用量当成当前值。
           const compactionBoundaryId = data.tailStartID ?? data.inputID
           if (compactionBoundaryId) messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)
+          messageStore.finishCompactionRow(scopedId, {
+            status: 'completed',
+            ...(data.summaryChars !== undefined ? { summaryChars: data.summaryChars } : {}),
+          })
           const hasSize = data.summaryChars !== undefined || data.recentChars !== undefined
           messageStore.recordCompactionResult(scopedId, {
             ...(hasSize ? { summaryChars: data.summaryChars, recentChars: data.recentChars } : {}),

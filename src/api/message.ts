@@ -6,7 +6,7 @@
 import { buildHeaders } from './sdk'
 import { logger } from '../utils/logger'
 import { nativePrompt, nativeListMessages } from './v2NativeMessage'
-import { adaptMessagePage, type CompactionMarker, type IdleMarker, type SessionConfigMarkers } from './v2/message'
+import { adaptMessagePage, type CompactionMarker, type CompactionRow, type IdleMarker, type SessionConfigMarkers } from './v2/message'
 import { adaptTurnSkeleton, isTurnSkeleton, type SkeletonTurnRecord } from './turnSkeleton'
 import { sanitizeMessageWithParts } from './sanitize'
 import { resolveSessionTarget } from '../utils/sessionKey'
@@ -79,6 +79,8 @@ export interface SessionMessagePage {
   compactedAt?: number
   /** 压缩标记（摘要/近期消息规模）：用于推算压缩后的上下文用量 */
   compaction?: CompactionMarker
+  /** all compaction rows (incl. running/failed) in this window */
+  compactions?: CompactionRow[]
   /** 本页内最近一次轮次结论（`type: "idle"` 消息） */
   idle?: IdleMarker
   /** 本页内的会话配置切换记录（model-switched / agent-switched） */
@@ -144,6 +146,7 @@ export async function getSessionMessagePage(
           nextCursor: page.nextCursor,
           compactedAt: page.compactedAt,
           compaction: page.compaction,
+          compactions: page.compactions,
           idle: page.idle,
           config: page.config,
         }
@@ -373,6 +376,7 @@ async function fetchV2SkeletonMessages(
       hasMore: nextCursor != null,
       compactedAt: page.compactedAt,
       compaction: page.compaction,
+      compactions: page.compactions,
       idle: page.idle,
       config: page.config,
       turns,
@@ -389,6 +393,7 @@ async function fetchV2SkeletonMessages(
     hasMore: false,
     compactedAt: page.compactedAt,
     compaction: page.compaction,
+    compactions: page.compactions,
     idle: page.idle,
     config: page.config,
   }
@@ -475,6 +480,8 @@ export interface LightweightMessages {
   compactedAt?: number
   /** 压缩标记（摘要/近期消息规模）：用于推算压缩后的上下文用量 */
   compaction?: CompactionMarker
+  /** all compaction rows (incl. running/failed) in this window */
+  compactions?: CompactionRow[]
   /** 最近一次轮次结论（骨架路径会带回，供「这轮成功/失败」判定） */
   idle?: IdleMarker
   /** 会话配置切换记录（骨架路径会带回，供模型/agent 还原） */
@@ -589,6 +596,8 @@ export interface SessionTurnPage {
   compactedAt?: number
   /** 压缩标记（摘要/近期消息规模）：用于推算压缩后的上下文用量 */
   compaction?: CompactionMarker
+  /** all compaction rows (incl. running/failed) in this window */
+  compactions?: CompactionRow[]
   /** 本批内最近一次轮次结论（`type: "idle"` 消息） */
   idle?: IdleMarker
   /** 本批内的会话配置切换记录（model-switched / agent-switched） */
@@ -728,6 +737,7 @@ export async function getSessionTurnPage(
   let reachedEnd = false
   let compactedAt: number | undefined
   let compaction: CompactionMarker | undefined
+  let compactions: CompactionRow[] = []
   let idle: IdleMarker | undefined
   const config: SessionConfigMarkers = { model: undefined, agent: undefined }
 
@@ -758,6 +768,11 @@ export async function getSessionTurnPage(
     if (page.compaction && (!compaction || page.compaction.at >= compaction.at)) {
       compaction = page.compaction
     }
+    if (page.compactions?.length) {
+      const byId = new Map(compactions.map(r => [r.id, r]))
+      for (const r of page.compactions) byId.set(r.id, r)
+      compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+    }
     mergeMarkers(page)
 
     // 无游标或空页（残留游标）都算到最早。
@@ -782,6 +797,7 @@ export async function getSessionTurnPage(
     hasMore,
     compactedAt,
     compaction,
+    compactions,
     ...(idle ? { idle } : {}),
     config,
   }
@@ -844,6 +860,7 @@ export async function getSessionFirstScreen(
       let turns = first.messages.reduce((count, m) => count + (isUserApiMessage(m) ? 1 : 0), 0)
       let compactedAt = first.compactedAt
       let compaction = first.compaction
+      let compactions = first.compactions ? [...first.compactions] : []
       let idle = first.idle
       const config: SessionConfigMarkers = { ...(first.config ?? {}) }
       let pages = 0
@@ -896,6 +913,11 @@ export async function getSessionFirstScreen(
         if (more.compaction && (!compaction || more.compaction.at >= compaction.at)) {
           compaction = more.compaction
         }
+        if (more.compactions?.length) {
+          const byId = new Map(compactions.map(r => [r.id, r]))
+          for (const r of more.compactions) byId.set(r.id, r)
+          compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+        }
         if (more.idle && (!idle || more.idle.at >= idle.at)) idle = more.idle
         const mModel = more.config?.model
         if (mModel && (!config.model || mModel.at >= config.model.at)) {
@@ -914,6 +936,7 @@ export async function getSessionFirstScreen(
         hasMore: cursor != null,
         compactedAt,
         compaction,
+        compactions,
         ...(idle ? { idle } : {}),
         config,
       }

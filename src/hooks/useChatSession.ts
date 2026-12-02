@@ -53,6 +53,7 @@ import {
 import { describeSendFailure } from '../api/sendFailure'
 import { recoverPendingInbox } from '../api/inboxRecovery'
 import { getMessageText, isUserMessage, type AssistantMessageInfo, type Message as UIMessage } from '../types/message'
+import type { CompactionRow } from '../types/api/message'
 import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler } from '../utils'
 import { logger } from '../utils/logger'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
@@ -93,6 +94,7 @@ const EMPTY_SESSION_STATE = {
   directory: '',
   title: null,
   compactedAt: undefined as number | undefined,
+  compactions: undefined as CompactionRow[] | undefined,
   compactionMarker: undefined as
     | { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
     | undefined,
@@ -204,6 +206,7 @@ export function useChatSession({
   const sessionLoadedFromSkeleton = perSessionState.loadedFromSkeleton
   const compactedAt = perSessionState.compactedAt
   const compactionMarker = perSessionState.compactionMarker
+  const compactions = perSessionState.compactions
   const compactionRunning = perSessionState.compactionRunning === true
   const compactionDelta = perSessionState.compactionDelta
   const queuedInbox = perSessionState.queuedInbox
@@ -1483,6 +1486,7 @@ export function useChatSession({
     sessionLoadedFromSkeleton,
     compactedAt,
     compactionMarker,
+    compactions,
     compactionRunning,
     compactionDelta,
     queuedInbox,

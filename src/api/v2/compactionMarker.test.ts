@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findCompactionMarker } from './message'
+import { collectCompactionRows, findCompactionMarker } from './message'
 
 /**
  * v2 压缩记录的解析。
@@ -84,6 +84,21 @@ describe('findCompactionMarker', () => {
   it('leaves keepID undefined when metadata is missing (pre-2.1 rows)', () => {
     const marker = findCompactionMarker([compactionEntry({ metadata: undefined })])
     expect(marker?.keepID).toBeUndefined()
+  })
+
+  it('collects every compaction record incl. running and failed', () => {
+    const rows = collectCompactionRows([
+      { id: 'msg_c1', type: 'compaction', status: 'completed', reason: 'manual', time: { created: 100 }, summary: 'abc' },
+      { id: 'msg_c2', type: 'compaction', status: 'failed', reason: 'manual', time: { created: 200 }, error: { type: 'provider.internal', message: 'gateway down' } },
+      { id: 'msg_c3', type: 'compaction', status: 'running', reason: 'auto', time: { created: 300 } },
+      { id: 'msg_u', type: 'user', time: { created: 50 } },
+    ])
+    expect(rows.map(r => [r.id, r.status])).toEqual([
+      ['msg_c1', 'completed'],
+      ['msg_c2', 'failed'],
+      ['msg_c3', 'running'],
+    ])
+    expect(rows[1].error).toBe('gateway down')
   })
 
   it('returns undefined when there is no compaction at all', () => {

@@ -408,6 +408,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
                     historyCursor: pageResult.page.nextCursor,
                     compactedAt: pageResult.page.compactedAt,
                     compactionMarker: pageResult.page.compaction,
+                    compactions: pageResult.page.compactions,
                   }
                 : {}),
               directory: sessionInfo?.directory ?? dir ?? '',
@@ -691,6 +692,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
               : {}),
             compactedAt: skeleton.compactedAt,
             compactionMarker: skeleton.compaction,
+            ...(skeleton.compactions ? { compactions: skeleton.compactions } : {}),
           })
           if (resolvedModel || resolvedAgent || lastTurn) {
             messageStore.updateSessionMetadata(sid, {
@@ -855,6 +857,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             loadState: 'loaded',
             compactedAt: page.compactedAt,
             compactionMarker: page.compaction,
+            compactions: page.compactions,
             ...(resolvedModel ? { model: resolvedModel } : {}),
             ...(resolvedAgent ? { agent: resolvedAgent } : {}),
             ...(lastTurn ? { lastTurn } : {}),
@@ -905,6 +908,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             : {}),
           compactedAt: page.compactedAt,
           compactionMarker: page.compaction,
+          compactions: page.compactions,
         })
         // 会话绑定的模型/agent 与轮次结论单独写一次（setMessages 的入参不含这些，
         // 它们不属于「消息页」的语义，而是会话级元数据）。

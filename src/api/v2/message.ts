@@ -1,4 +1,5 @@
-import type { MessageWithParts, Part, TextPart, ReasoningPart, ToolPart, FilePart, AgentPart } from '../../types'
+import type { MessageWithParts, Part, TextPart, ReasoningPart, ToolPart, FilePart, AgentPart, CompactionRow } from '../../types'
+export type { CompactionRow } from '../../types'
 import { rec, str, num, list, toMessageError } from './adapt'
 import { mapInSlices } from '../../utils/chunkedWork'
 
@@ -479,6 +480,8 @@ export function adaptMessagePage(raw: unknown): {
   compactedAt?: number
   /** 压缩标记（摘要/近期消息规模） */
   compaction?: CompactionMarker
+  /** all compaction rows (incl. running/failed), for inline timeline rendering */
+  compactions: CompactionRow[]
   /** 本页内最近一次轮次结论（idle 消息） */
   idle?: IdleMarker
   /** 本页内的会话配置切换记录 */
@@ -495,6 +498,7 @@ export function adaptMessagePage(raw: unknown): {
     prevCursor: str(cursor.previous) ?? undefined,
     compactedAt: compaction?.at,
     compaction,
+    compactions: collectCompactionRows(data),
     idle: markers.idle,
     config: markers.config,
   }
@@ -513,6 +517,8 @@ export async function adaptMessagePageAsync(raw: unknown): Promise<{
   prevCursor?: string
   compactedAt?: number
   compaction?: CompactionMarker
+  /** all compaction rows (incl. running/failed), for inline timeline rendering */
+  compactions: CompactionRow[]
   idle?: IdleMarker
   config: SessionConfigMarkers
 }> {
@@ -528,6 +534,7 @@ export async function adaptMessagePageAsync(raw: unknown): Promise<{
     prevCursor: str(cursor.previous) ?? undefined,
     compactedAt: compaction?.at,
     compaction,
+    compactions: collectCompactionRows(data),
     idle: markers.idle,
     config: markers.config,
   }
@@ -573,6 +580,32 @@ export interface CompactionMarker {
 }
 
 /** 从一页消息里找出最近一次「已完成」的压缩标记(含摘要规模)。 */
+/** Collect every compaction record in a page (incl. running / failed), ascending by time. */
+export function collectCompactionRows(data: unknown[]): CompactionRow[] {
+  const rows: CompactionRow[] = []
+  for (const item of data) {
+    const m = rec(item)
+    if (str(m.type) !== 'compaction') continue
+    const id = str(m.id)
+    const at = num(rec(m.time).created)
+    const status = str(m.status)
+    if (!id || at == null) continue
+    if (status !== 'running' && status !== 'completed' && status !== 'failed') continue
+    const reason = str(m.reason)
+    const errorMsg = str(rec(m.error).message) ?? str(m.error)
+    rows.push({
+      id,
+      at,
+      status,
+      ...(reason === 'auto' || reason === 'manual' ? { reason } : {}),
+      ...(errorMsg ? { error: errorMsg } : {}),
+      summaryChars: num(m.summaryChars) ?? (str(m.summary) ?? '').length,
+    })
+  }
+  rows.sort((a, b) => a.at - b.at)
+  return rows
+}
+
 export function findCompactionMarker(data: unknown[]): CompactionMarker | undefined {
   let marker: CompactionMarker | undefined
   for (let i = 0; i < data.length; i++) {

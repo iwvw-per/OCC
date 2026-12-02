@@ -290,6 +290,7 @@ export function useSessionState(sessionId: string | null): SessionStateSnapshot 
       title: state.title ?? null,
       compactedAt: state.compactedAt,
       compactionMarker: state.compactionMarker,
+      compactions: state.compactions,
       compactionRunning: state.compactionRunning === true,
       compactionDelta: state.compactionDelta,
       queuedInbox: state.queuedInbox,

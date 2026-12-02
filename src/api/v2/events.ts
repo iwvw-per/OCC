@@ -505,7 +505,11 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
         sessionID,
         status: tailStartID ? 'completed' : 'started',
         reason: part.auto === true ? 'auto' : 'manual',
-        // 压缩边界：压缩后保留内容的第一条消息 id（v2 用 id 而非时间戳）
+        // 压缩消息 id = 该 compaction part 所属消息的 id。必须透出,
+        // 否则这条 `started` 与 `session.compaction.started`(带 inputID 时)
+        // 会各生成一条 id 不同的 running 行,界面出现两条「正在压缩...」。
+        inputID: messageID,
+        // 压缩边界:压缩后保留内容的第一条消息 id(v2 用 id 而非时间戳)
         ...(tailStartID ? { tailStartID } : {}),
       })
     }
@@ -735,6 +739,10 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
         reason: str(data.reason),
         // 压缩边界 id(= 压缩消息 id)。上游 schema 明确提供,别丢。
         ...(str(data.inputID) ? { inputID: str(data.inputID) } : {}),
+        // 自动压缩的 started 不带 inputID(上游只发 reason:"auto")。此时压缩消息
+        // id 由事件 id 推导(`evt_` → `msg_` 换前缀)。透出事件 id,让前端算出与
+        // 消息列表一致的 id,避免另开一条 running 行。
+        ...(str(e.id) ? { eventID: str(e.id) } : {}),
       })
     // v2 压缩成功：携带压缩摘要文本，落定后需要刷新消息列表才能看到压缩分隔与
     // 精简后的历史。失败（如 "Nothing to compact yet"）同样要提示，否则用户点了
