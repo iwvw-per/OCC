@@ -777,7 +777,7 @@ class MessageStore {
       loadState?: SessionState['loadState']
       loadError?: MessageError
       compactedAt?: number
-      compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
+      compactionMarker?: { at: number; id?: string; keepID?: string; resumeId?: string; summaryChars: number; recentChars: number }
       /** 会话绑定的模型（服务端权威） */
       model?: { providerID: string; modelID: string; variant?: string }
       /** 会话绑定的 agent（服务端权威） */
@@ -1050,6 +1050,8 @@ class MessageStore {
       id?: string
       /** 压缩后保留的第一条消息 id(session.compaction.ended 的 metadata.keepID) */
       keepID?: string
+      /** 压缩记录之后第一条会渲染的消息 id(分隔条定位锚点,来自消息列表) */
+      resumeId?: string
       tokens?: TokenUsage
       cost?: number
       at?: number
@@ -1067,9 +1069,9 @@ class MessageStore {
         // 完成事件不带 id(started 才带):必须保留 started 落下的边界,否则
         // 「完成 → 消息列表重拉」之间会有一段边界丢失的空窗,圆环会闪回旧值。
         id: options.id ?? state.compactionMarker?.id,
-        // keepID 是分隔条的定位依据:完成事件顶层 metadata 给出,立刻落下,
-        // 免得「完成 → 重拉」之间没有边界、分隔条先落到对话末尾再跳位。
+        // keepID 用于上下文规模;resumeId 才是分隔条定位锚点(由消息列表重拉补上)。
         keepID: options.keepID ?? state.compactionMarker?.keepID,
+        resumeId: options.resumeId ?? state.compactionMarker?.resumeId,
         summaryChars: options.summaryChars ?? 0,
         recentChars: options.recentChars ?? 0,
       }
@@ -1132,8 +1134,9 @@ class MessageStore {
     state.compactionMarker = {
       at: prev?.at ?? 0,
       id,
-      // 只更新边界 id(inputID),别把完成时落下的 keepID 抹掉。
+      // 只更新边界 id(inputID),别把完成时落下的 keepID / resumeId 抹掉。
       keepID: prev?.keepID,
+      resumeId: prev?.resumeId,
       summaryChars: prev?.summaryChars ?? 0,
       recentChars: prev?.recentChars ?? 0,
     }
@@ -1462,7 +1465,7 @@ class MessageStore {
       historyCursor?: string
       revertState?: ApiSession['revert'] | null
       compactedAt?: number
-      compactionMarker?: { at: number; id?: string; keepID?: string; summaryChars: number; recentChars: number }
+      compactionMarker?: { at: number; id?: string; keepID?: string; resumeId?: string; summaryChars: number; recentChars: number }
     },
   ) {
     sessionId = this.resolveKey(sessionId, true)

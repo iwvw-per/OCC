@@ -1884,6 +1884,26 @@ describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
     expect(insertCompactionDivider(items, undefined, 160)).toBe(items)
   })
 
+  it('places the divider before a post-compaction message whose id is legacy-format', () => {
+    // 压缩点锚点(resumeId)是一条旧 32 位 hex/UUID 用户消息;精确命中,不受 id 格式影响。
+    const resumeId = 'msg_4afca8efca804fdd99c18b032d5c22f7'
+    const items = [
+      {
+        kind: 'message' as const,
+        key: 'msg_203dfd8c3001Yj5kOxjVyRjkv9',
+        message: createUserMessage('msg_203dfd8c3001Yj5kOxjVyRjkv9', 100),
+      },
+      { kind: 'message' as const, key: resumeId, message: createUserMessage(resumeId, 300) },
+      {
+        kind: 'message' as const,
+        key: 'msg_23461ed5a001ZNquCyLqXyIN5T',
+        message: createAssistantMessage('msg_23461ed5a001ZNquCyLqXyIN5T', [], 400),
+      },
+    ]
+    const next = insertCompactionDivider(items, resumeId, 200)
+    expect(next.map(item => item.kind)).toEqual(['message', 'divider', 'message', 'message'])
+  })
+
   it('places the divider before a legacy boundary id even though it sorts after new ids', () => {
     // 旧 32 位 hex id 与新版 id 的字典序不可比,必须靠精确匹配定位。
     const legacyKeep = 'msg_dc3e87fc940348df85af394e42e7a1c5'

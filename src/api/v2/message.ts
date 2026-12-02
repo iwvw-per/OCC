@@ -546,22 +546,29 @@ export async function adaptMessagePageAsync(raw: unknown): Promise<{
  * 近期消息，即下面两个字符数。
  */
 export interface CompactionMarker {
-  /** 压缩完成时间（消息的 time.created） */
+  /** 压缩完成时间(消息的 time.created) */
   at: number
   /**
-   * 压缩后保留的第一条消息 id(`metadata.keepID`,v2.1+ 用 keepID 取代 recent)。
+   * 压缩记录之后**第一条会渲染的消息**(user/assistant)的 id。
    *
-   * 这是分隔条**真正的定位依据**:从这条消息起是保留的近期消息,它之前才是被
-   * 摘要替代的历史。注意别用压缩记录自身的 id——那是最新 id,比所有对话消息都新。
+   * 这是分隔条**定位依据**:插在它之前,即「压缩发生在对话流的这个位置」。
+   * 用它而不是 id 大小比较:用户消息的 id 可能是旧版 32 位 hex/UUID
+   * (`msg_4afca8efca804fdd99c18b032d5c22f7`),与压缩记录的新格式 id
+   * (`msg_234612af...`)字典序不可比,用 `id > 记录id` 会把这类用户消息跳过,
+   * 分隔条就落到它后面的助手消息之前(用户消息跑到分隔条上方)。
+   */
+  resumeId?: string
+  /**
+   * 压缩后保留的第一条消息 id(`metadata.keepID`,v2.1+ 用 keepID 取代 recent)。
+   * 用于上下文规模估算,不用于分隔条定位(保留窗口可能很长,离压缩点很远)。
    */
   keepID?: string
   /**
    * 这条压缩记录的 id(`msg_...`)。
    *
-   * 用作「压缩边界」的位置判据:opencode 的消息 id 是 `msg_` + 升序编码的时间戳
-   * (packages/schema/src/identifier.ts),字符串比较即创建先后。用位置而非时间,
-   * 是因为走网关骨架投影时消息的 `time.created` 会被换成轮次时间,与压缩记录的
-   * `time.created` 不同源,比较必然误判。
+   * 用作「压缩边界」的位置判据之一:opencode 的消息 id 是 `msg_` + 升序编码的
+   * 时间戳(packages/schema/src/identifier.ts)。但用户消息可能是旧格式,
+   * 跨格式不可比,所以只作兜底。
    */
   id?: string
   /** 压缩摘要字符数 */
@@ -570,27 +577,43 @@ export interface CompactionMarker {
   recentChars: number
 }
 
-/** 从一页消息里找出最近一次「已完成」的压缩标记（含摘要规模）。 */
+/** 从一页消息里找出最近一次「已完成」的压缩标记(含摘要规模)。 */
 export function findCompactionMarker(data: unknown[]): CompactionMarker | undefined {
   let marker: CompactionMarker | undefined
-  for (const item of data) {
-    const m = rec(item)
+  let markerIndex = -1
+  for (let i = 0; i < data.length; i++) {
+    const m = rec(data[i])
     if (str(m.type) !== 'compaction' || str(m.status) !== 'completed') continue
     const created = num(rec(m.time).created)
     if (created == null) continue
     if (marker && created <= marker.at) continue
+    markerIndex = i
     marker = {
       at: created,
       id: str(m.id) || undefined,
       // v2.1+ 压缩记录用 metadata.keepID 指向「保留的第一条消息」,取代旧的 recent。
       keepID: str(rec(m.metadata).keepID) || undefined,
-      // 轮次骨架路径下，主机 Agent 会把摘要 / 保留消息的**全文**换成字符数
-      // （`summaryChars` / `recentChars`），只留计数以省带宽；两条路径都要支持。
+      // 轮次骨架路径下,主机 Agent 会把摘要 / 保留消息的**全文**换成字符数
+      // (`summaryChars` / `recentChars`),只留计数以省带宽;两条路径都要支持。
       summaryChars: num(m.summaryChars) ?? (str(m.summary) ?? '').length,
-      // `recent` 是压缩后原样保留的近期消息；没有该字段时按 0 计，
-      // 让上界只包含摘要（宁可低估也不虚高）。
+      // `recent` 是压缩后原样保留的近期消息;没有该字段时按 0 计,
+      // 让上界只包含摘要(宁可低估也不虚高)。
       recentChars: num(m.recentChars) ?? (str(m.recent) ?? '').length,
     }
+  }
+  if (!marker || markerIndex < 0) return undefined
+  /**
+   * 找压缩点:消息列表按**最新在前**返回(见 nativeListMessage 的 desc),比压缩
+   * 记录更晚的消息落在更小的下标侧。取其中下标最大的一条(user/assistant,时间
+   * 上最早),分隔条就插在它之前。这样不依赖 id 格式,也不依赖 time.created 是否
+   * 被骨架投影改写。
+   */
+  for (let i = markerIndex - 1; i >= 0; i--) {
+    const t = str(rec(data[i]).type)
+    if (t !== 'user' && t !== 'assistant') continue
+    const id = str(rec(data[i]).id)
+    if (id) marker.resumeId = id
+    break
   }
   return marker
 }

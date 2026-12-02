@@ -1599,44 +1599,49 @@ function timelineItemMessages(item: ProcessTimelineItem): Message[] {
 }
 
 /**
- * 分隔条插入下标。
+ * 分隔条插入下标(压缩点)。
  *
- * `boundaryId` 是**压缩记录自身的 id**(`session.compaction.*` 的 inputID,也等于
- * 消息列表里那条 `type: "compaction"` 记录 id)。它标记「压缩发生在对话流的这个
- * 位置」:分隔条插在**第一条晚于它的对话消息之前**,也就是插在压缩点;其后新发的
- * 消息都落在分隔条**下方**,分隔条不会跑到末尾去。
+ * 锚点优先用 `resumeId` —— 压缩记录**之后第一条会渲染的消息**的 id(在
+ * `findCompactionMarker` 里按消息列表顺序算好)。分隔条插在它之前,就是「压缩
+ * 发生在对话流的这个位置」,用户之后发的新消息都落在下方。
  *
- * 压缩记录本身会被消息适配层丢弃(不渲染),命中不了精确 id,所以按 id 顺序定位。
- * 新旧两种 id 格式(`msg_` + 32 hex 与 `msg_` + 时间前缀 + 随机后缀)字典序不可比,
- * 只在同格式之间比较。
- *
- * 其后还没有新消息(刚压缩完)时返回 `items.length`:分隔条就落在末尾,因为压缩
- * 正是发生在对话尾部。
+ * 不靠 id 大小比较定位:用户消息的 id 可能是旧版 32 位 hex/UUID
+ * (`msg_4afca8ef...`),与压缩记录的新格式 id 字典序不可比。`resumeId` 精确命中
+ * 最可靠;命不中时退回**时间**(第一条晚于压缩完成时间的消息),再退回**同格式
+ * id 顺序**;都定位不到且压缩记录在对话尾部时,落在末尾。
  */
 function findCompactionSplitIndex(
   items: ProcessTimelineItem[],
   boundaryId: string | undefined,
   compactedAt: number | undefined,
 ): number {
-  if (!boundaryId) {
-    // 没有压缩记录(没压缩过,或旧记录缺 id)时不猜位置、不插入。
-    void compactedAt
-    return -1
+  if (!boundaryId && compactedAt == null) return -1
+  // 1) 压缩点锚点精确命中(压缩记录之后第一条会渲染的消息)。
+  if (boundaryId) {
+    for (let i = 0; i < items.length; i++) {
+      if (timelineItemMessages(items[i]).some(m => m.info.id === boundaryId)) return i
+    }
   }
-  // 压缩记录若恰好进入了时间线(理论上不会),精确命中优先。
-  for (let i = 0; i < items.length; i++) {
-    if (timelineItemMessages(items[i]).some(m => m.info.id === boundaryId)) return i
+  // 2) 时间兜底:第一条晚于压缩完成时间的消息(真实时间路径最稳)。
+  if (compactedAt != null) {
+    for (let i = 0; i < items.length; i++) {
+      if (timelineItemMessages(items[i]).some(m => (m.info.time?.created ?? 0) > compactedAt)) return i
+    }
   }
-  const legacy = isLegacyMessageId(boundaryId)
-  for (let i = 0; i < items.length; i++) {
-    const hit = timelineItemMessages(items[i]).some(m => {
-      const id = m.info.id
-      return isLegacyMessageId(id) === legacy && id > boundaryId
-    })
-    if (hit) return i
+  // 3) 同格式 id 顺序兜底(新旧两种 id 格式字典序不可比,只在同格式间比)。
+  if (boundaryId) {
+    const legacy = isLegacyMessageId(boundaryId)
+    for (let i = 0; i < items.length; i++) {
+      const hit = timelineItemMessages(items[i]).some(m => {
+        const id = m.info.id
+        return isLegacyMessageId(id) === legacy && id > boundaryId
+      })
+      if (hit) return i
+    }
+    // 4) 有锚点但都定位不到:压缩刚发生在对话尾部 → 落在末尾。
+    return items.length
   }
-  // 其后还没有新消息:压缩刚发生在对话尾部,分隔条落在末尾。
-  return items.length
+  return -1
 }
 
 /**

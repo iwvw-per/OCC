@@ -86,6 +86,28 @@ describe('findCompactionMarker', () => {
     expect(marker?.keepID).toBeUndefined()
   })
 
+  it('computes resumeId as the first rendered message after the compaction record', () => {
+    // 消息列表按最新在前返回:user(最新)→ idle → compaction(旧)→ assistant
+    const page = [
+      { id: 'msg_4afca8efca804fdd99c18b032d5c22f7', type: 'user', time: { created: 1796175162693 } },
+      { id: 'msg_23461c6f3001x94jGXLOkezd4t', type: 'idle', time: { created: 1796175152883 } },
+      compactionEntry({ id: 'msg_234612af0001UADbi44ro6NgVM', time: { created: 1796175112964 } }),
+      { id: 'msg_203dfd8c3001Yj5kOxjVyRjkv9', type: 'assistant', time: { created: 1795361331422 } },
+    ]
+    const marker = findCompactionMarker(page)
+    // 跳过不渲染的 idle,取压缩记录之后第一条 user/assistant
+    expect(marker?.resumeId).toBe('msg_4afca8efca804fdd99c18b032d5c22f7')
+  })
+
+  it('leaves resumeId undefined when nothing rendered came after the record', () => {
+    const marker = findCompactionMarker([
+      compactionEntry({ id: 'msg_comp_latest' }),
+      { id: 'msg_old', type: 'assistant', time: { created: 1 } },
+    ])
+    // 压缩记录已是最新(其后没有会渲染的消息)→ 没有 resumeId,分隔条落末尾
+    expect(marker?.resumeId).toBeUndefined()
+  })
+
   it('returns undefined when there is no compaction at all', () => {
     expect(findCompactionMarker([{ type: 'assistant' }, { type: 'user' }])).toBeUndefined()
   })
