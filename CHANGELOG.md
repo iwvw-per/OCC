@@ -1,5 +1,29 @@
 # Changelog
 
+## [v2.2.26] - 2026-12-02
+
+- fix: address code-review findings before the release (18a090cc)
+- fix(ui): don't label an unknown context usage as an unknown window (a07bb870)
+- fix(compaction): stop the context ring sticking at the pre-compaction value (9c273d8c)
+- perf(jobs): filter background jobs server-side and drop stale goal cache (7db0391c)
+- docs(agents): note pluginRpc/sessionLog, goalStore/backgroundJobStore, goal & job hooks (75e6c7da)
+- feat(jobs): cancel a running background job from its detail dialog (d6c2d048)
+- feat(goal): show a live goal bar above the composer (1421cbb7)
+- feat(goal): read a session's persistent goal over plugin RPC (cf0d512d)
+- feat(api): add plugin RPC client and goal readers (00209c99)
+- feat(api): add session.log reader and a replay test that drives messageStore (4782de08)
+- feat(jobs): use the server Job registry as the authoritative background-job source (db325e3a)
+- fix(sessions): compare composite session keys when archiving (830767d6)
+- docs(agents): note conversationNodes and store helper modules (9e417874)
+- refactor(store): extract message/part index cache from messageStore (cef849cd)
+- refactor(hooks): extract pending permission/question state from useGlobalEvents (95e5179d)
+- refactor(chat): extract ProcessShellNode from ChatArea (2df195a4)
+- fix(sessions): close the archived session and keep the unarchived title (8dacc8bb)
+- refactor(chat): extract MessageBody from ChatArea (56bfc63b)
+- refactor(hooks): extract session.compaction handler from useGlobalEvents (6bc07d85)
+- fix(store): as for compactions on metadata refresh (cbc8e48b)
+- refactor(chat): extract compaction node rendering and row logic (951d16cf)
+
 ## [v2.2.25] - 2026-12-02
 
 - fix(chat): stop the compaction row from rendering twice (ecb15d34)
