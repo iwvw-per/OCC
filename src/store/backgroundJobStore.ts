@@ -93,6 +93,49 @@ class BackgroundJobStore {
     return value
   }
 
+  /**
+   * 用服务端 Job registry 的权威状态校正(v2 `experimental.job.updated`)。
+   *
+   * 与 `set` 的区别:这是**服务端真相**,不受「终态不可回退」与 running 白名单
+   * 约束 —— 它自己就是判定依据。重启后 Job registry 仍能给出正确终态,因此
+   * 这是修掉「刷新后后台任务全部显示已结束」的正确路径。
+   */
+  applyAuthoritativeJob(sessionId: string, job: LiveBackgroundJob): void {
+    if (job.status === 'unknown') return
+    let jobs = this.bySession.get(sessionId)
+    if (!jobs) {
+      jobs = new Map()
+      this.bySession.set(sessionId, jobs)
+    }
+    const next: LiveBackgroundJob = { ...job, authoritative: true }
+    const existing = jobs.get(job.id)
+    // 内容完全相同则不通知,避免高频 job.updated 触发无谓重渲
+    if (
+      existing &&
+      existing.status === next.status &&
+      existing.at === next.at &&
+      existing.exit === next.exit &&
+      existing.output === next.output &&
+      existing.title === next.title &&
+      existing.authoritative === true
+    ) {
+      return
+    }
+    jobs.set(job.id, next)
+    // 权威状态同步维护 running 现场,挡住后续滞后来源把它打回终态
+    let running = this.lastRunningIds.get(sessionId)
+    if (next.status === 'running') {
+      if (!running) {
+        running = new Set()
+        this.lastRunningIds.set(sessionId, running)
+      }
+      running.add(job.id)
+    } else if (running) {
+      running.delete(job.id)
+    }
+    this.invalidate(sessionId)
+  }
+
   /** 记录一条后台任务状态 */
   set(sessionId: string, job: LiveBackgroundJob): void {
     /**

@@ -90,6 +90,7 @@ export type {
   ServerConnectedPayload,
   SessionErrorPayload,
   SessionCompactedPayload,
+  JobUpdatedPayload,
   PartDeltaPayload,
   PartRemovedPayload,
   PermissionRepliedPayload,

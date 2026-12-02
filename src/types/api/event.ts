@@ -79,6 +79,37 @@ export interface CompactionTokenUsage {
   cache: { read: number; write: number }
 }
 
+/**
+ * v2 `experimental.job.updated` 的后台任务载荷(`Job.Info`)。
+ *
+ * 服务端 schema: `packages/schema/src/job.ts` —— 五种 kind 共享
+ * `{ id, sessionID, status, title?, time: { started, completed? } }`,
+ * 各自附加 `shellID+command` / `childSessionID+agent+description` /
+ * `path+model` / `path` / 无。
+ */
+export interface JobUpdatedPayload {
+  kind: 'shell' | 'subagent' | 'image' | 'video' | 'codemode'
+  id: string
+  sessionID: string
+  status: 'running' | 'completed' | 'error' | 'cancelled'
+  title?: string
+  time: { started: number; completed?: number }
+  /** kind=shell */
+  shellID?: string
+  /** kind=shell */
+  command?: string
+  /** kind=subagent */
+  childSessionID?: string
+  /** kind=subagent */
+  agent?: string
+  /** kind=subagent */
+  description?: string
+  /** kind=image|video */
+  path?: string
+  /** kind=image */
+  model?: string
+}
+
 export interface SessionCompactedPayload {
   sessionID: string
   /**
@@ -373,6 +404,8 @@ export const EventTypes = {
   /** 后台 shell 生命周期：工作状态面板「后台任务」的权威状态来源 */
   SHELL_CREATED: 'shell.created',
   SHELL_EXITED: 'shell.exited',
+  /** v2 `experimental.job.updated`:后台任务的权威状态(shell/subagent/image/video/codemode) */
+  JOB_UPDATED: 'experimental.job.updated',
   /** 插件装/卸/重载:插件面板据此失效重读 */
   PLUGIN_UPDATED: 'plugin.updated',
 } as const satisfies Record<
@@ -392,6 +425,7 @@ export const EventTypes = {
   | 'shell.created'
   | 'shell.exited'
   | 'plugin.updated'
+  | 'experimental.job.updated'
 >
 
 export type EventType = SDKGlobalEvent['payload']['type']
@@ -460,6 +494,14 @@ export interface EventCallbacks {
   }) => void
   /** 后台 shell 退出（v2 `shell.exited`）：终态与退出码 */
   onShellExited?: (data: { id: string; status: string; exit?: number; endedAt: number }) => void
+  /**
+   * 后台任务的**权威**状态(v2 `experimental.job.updated`)。
+   *
+   * 与上面基于 shell/synthetic 的推导不同,这是服务端 Job registry 的真相:
+   * 五种 kind(shell/subagent/image/video/codemode)、结构化 time/status,
+   * 且跨进程重启后仍然准确。前端应优先用它校正 `backgroundJobStore`。
+   */
+  onJobUpdated?: (data: JobUpdatedPayload) => void
   onSessionDeleted?: (sessionId: string) => void
   onSessionIdle?: (data: SessionIdlePayload) => void
   /** 会话压缩结束（v2）：成功/失败都回调，用于提示与刷新消息 */

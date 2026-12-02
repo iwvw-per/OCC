@@ -1241,6 +1241,27 @@ onPartDelta: data => {
           }),
 
         /**
+         * 后台任务的**权威**状态(v2 `experimental.job.updated`)。
+         *
+         * 服务端 Job registry 是唯一真相:五种 kind、结构化 time、进程重启后仍准确。
+         * 此前后台任务状态全靠「工具输出文本 + synthetic XML」反推,刷新后连
+         * 「是否已结束」都只能标 unknown。这里直接校正 backgroundJobStore。
+         */
+        onJobUpdated: info => {
+          if (isEphemeralSession(info.sessionID)) return
+          const scopedId = scope(info.sessionID)
+          backgroundJobStore.applyAuthoritativeJob(scopedId, {
+            id: info.id,
+            status: info.status,
+            at: info.time.completed ?? info.time.started,
+            ...(info.title ? { title: info.title } : {}),
+            ...(info.command ? { title: info.title ?? info.command } : {}),
+            ...(info.description ? { title: info.title ?? info.description } : {}),
+            // 服务端没有 exit 字段:shell 的退出码仍由 shell.exited 补
+          })
+        },
+
+        /**
          * 压缩摘要流式增量(v2 `session.compaction.delta`,ephemeral)。
          *
          * 压缩要 30~60s,期间只有「正在压缩…」转圈太单薄;把摘要尾部实时显示

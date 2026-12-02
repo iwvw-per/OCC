@@ -25,6 +25,7 @@ import type {
   ServerConnectedPayload,
   SessionErrorPayload,
   SessionCompactedPayload,
+  JobUpdatedPayload,
   TodoUpdatedPayload,
 } from './types'
 import type {
@@ -768,6 +769,11 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
   // 字符串比较提前处理(服务端 schema 有该事件)。
   if ((payload.type as string) === EventTypes.PLUGIN_UPDATED) {
     callbacks.onPluginUpdated?.()
+    return
+  }
+  // experimental.job.updated 同样不在 SDK 2.0.28 的事件联合里(服务端 schema 有该事件)。
+  if ((payload.type as string) === EventTypes.JOB_UPDATED) {
+    callbacks.onJobUpdated?.((payload as { properties?: JobUpdatedPayload }).properties ?? ({} as JobUpdatedPayload))
     return
   }
   if ((payload.type as string) === EventTypes.SESSION_RETRY_SCHEDULED) {

@@ -833,6 +833,90 @@ describe('v2 事件载荷形状(与官方 schema 对齐)', () => {
   })
 })
 
+describe('experimental.job.updated → 后台任务权威状态', () => {
+  it('maps a shell job with time and command', () => {
+    const p = payloadOf({
+      type: 'experimental.job.updated',
+      data: {
+        info: {
+          kind: 'shell',
+          id: 'job_1',
+          sessionID: 'ses_1',
+          status: 'running',
+          title: 'build',
+          time: { started: 1000 },
+          shellID: 'sh_1',
+          command: 'npm run build',
+        },
+      },
+      location: { directory: '/w' },
+    })
+    expect(p?.type).toBe(EventTypes.JOB_UPDATED)
+    expect(p?.properties).toMatchObject({
+      kind: 'shell',
+      id: 'job_1',
+      sessionID: 'ses_1',
+      status: 'running',
+      title: 'build',
+      time: { started: 1000 },
+      shellID: 'sh_1',
+      command: 'npm run build',
+    })
+  })
+
+  it('keeps completed time for a finished subagent job', () => {
+    const p = payloadOf({
+      type: 'experimental.job.updated',
+      data: {
+        info: {
+          kind: 'subagent',
+          id: 'job_2',
+          sessionID: 'ses_1',
+          status: 'completed',
+          time: { started: 1000, completed: 2000 },
+          childSessionID: 'ses_child',
+          agent: 'explore',
+          description: 'Map the repo',
+        },
+      },
+      location: { directory: '/w' },
+    })
+    expect(p?.properties).toMatchObject({
+      kind: 'subagent',
+      status: 'completed',
+      time: { started: 1000, completed: 2000 },
+      childSessionID: 'ses_child',
+      agent: 'explore',
+      description: 'Map the repo',
+    })
+  })
+
+  it('drops malformed or unknown job payloads', () => {
+    expect(
+      payloadOf({
+        type: 'experimental.job.updated',
+        data: { info: { kind: 'mystery', id: 'j', sessionID: 's', status: 'running', time: { started: 1 } } },
+        location: { directory: '/w' },
+      }),
+    ).toBeNull()
+    expect(
+      payloadOf({
+        type: 'experimental.job.updated',
+        data: { info: { kind: 'shell', id: 'j', sessionID: 's', status: 'weird', time: { started: 1 } } },
+        location: { directory: '/w' },
+      }),
+    ).toBeNull()
+    // 缺 time.started
+    expect(
+      payloadOf({
+        type: 'experimental.job.updated',
+        data: { info: { kind: 'shell', id: 'j', sessionID: 's', status: 'running', time: {} } },
+        location: { directory: '/w' },
+      }),
+    ).toBeNull()
+  })
+})
+
 describe('session.compaction.delta → 压缩摘要流式', () => {
   it('映射为 SESSION_COMPACTION_DELTA,带 sessionID + text', () => {
     const p = payloadOf({

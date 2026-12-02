@@ -60,6 +60,35 @@ describe('后台任务状态：权威来源可以纠正历史推导', () => {
     backgroundJobStore.clearAll()
   })
 
+  it('applyAuthoritativeJob writes the server Job registry state directly', () => {
+    // 历史推导写了一个 completed（非权威）
+    backgroundJobStore.set(SID, { id: 'job_1', status: 'completed', at: 1000, authoritative: false })
+
+    // 服务端 job.list / experimental.job.updated 说它还在跑
+    backgroundJobStore.applyAuthoritativeJob(SID, { id: 'job_1', status: 'running', at: 1500, title: 'build' })
+
+    const job = backgroundJobStore.getSnapshot(SID).get('job_1')
+    expect(job?.status).toBe('running')
+    expect(job?.authoritative).toBe(true)
+    expect(job?.title).toBe('build')
+  })
+
+  it('applyAuthoritativeJob does not notify when nothing changed', () => {
+    backgroundJobStore.applyAuthoritativeJob(SID, { id: 'job_2', status: 'running', at: 1000 })
+    let notifications = 0
+    const unsubscribe = backgroundJobStore.subscribe(() => {
+      notifications++
+    })
+    backgroundJobStore.applyAuthoritativeJob(SID, { id: 'job_2', status: 'running', at: 1000 })
+    unsubscribe()
+    expect(notifications).toBe(0)
+  })
+
+  it('applyAuthoritativeJob ignores unknown status', () => {
+    backgroundJobStore.applyAuthoritativeJob(SID, { id: 'job_3', status: 'unknown', at: 1 })
+    expect(backgroundJobStore.getSnapshot(SID).has('job_3')).toBe(false)
+  })
+
   it('lets a real shell.created event override the inferred "completed"', () => {
     // 骨架/历史推导先写进一个 completed（非权威）
     backgroundJobStore.set(SID, {

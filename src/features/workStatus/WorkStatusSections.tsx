@@ -54,6 +54,7 @@ import { SubagentDialog } from './SubagentDialog'
 import { useSessionNavigation } from '../../contexts/SessionNavigationContext'
 import { backgroundJobStore, useLiveBackgroundJobs } from '../../store/backgroundJobStore'
 import { useReconcileRunningShells } from '../../hooks/useReconcileRunningShells'
+import { useReconcileBackgroundJobs } from '../../hooks/useReconcileBackgroundJobs'
 import type { MCPStatus } from '../../types/api/mcp'
 import type { PluginStatus } from '../../types/api/plugin'
 
@@ -386,6 +387,9 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
    */
   const derivedJobIds = useMemo(() => new Set(allJobs.map(job => job.id)), [allJobs])
   useReconcileRunningShells(sessionId, directory, serverId, derivedJobIds)
+  // 服务端 Job registry 是权威源(含五种 kind 与终态):优先用它校正,
+  // 上面的 shell.list 校正保留给「旧服务端没有 /api/experimental/job」的降级路径。
+  useReconcileBackgroundJobs(sessionId, serverId)
 
   /**
    * 子代理去重。

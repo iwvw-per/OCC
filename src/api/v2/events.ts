@@ -732,6 +732,56 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
     case 'filesystem.changed':
       return globalEvent(directory, EventTypes.FILE_EDITED, { ...data })
 
+    /**
+     * 后台任务的权威状态(v2 `experimental.job.updated`,ephemeral)。
+     *
+     * 服务端 Job registry 是唯一真相:五种 kind、结构化 time、跨进程重启仍准确。
+     * 前端此前只能从工具输出文本 + synthetic XML 反推(见 features/workStatus/
+     * backgroundJobs.ts),刷新后连「是否已结束」都只能标 unknown。接这条事件后
+     * 由它校正 backgroundJobStore。
+     */
+    case 'experimental.job.updated': {
+      const info = rec(data.info)
+      const kind = str(info.kind)
+      const id = str(info.id)
+      const status = str(info.status)
+      const sessionID = str(info.sessionID)
+      if (!id || !sessionID || !status) return null
+      if (kind !== 'shell' && kind !== 'subagent' && kind !== 'image' && kind !== 'video' && kind !== 'codemode') {
+        return null
+      }
+      if (status !== 'running' && status !== 'completed' && status !== 'error' && status !== 'cancelled') {
+        return null
+      }
+      const time = rec(info.time)
+      const started = num(time.started)
+      if (started == null) return null
+      const completed = num(time.completed)
+      const title = str(info.title)
+      const shellID = str(info.shellID)
+      const command = str(info.command)
+      const childSessionID = str(info.childSessionID)
+      const agent = str(info.agent)
+      const description = str(info.description)
+      const path = str(info.path)
+      const model = str(info.model)
+      return globalEvent(directory, EventTypes.JOB_UPDATED, {
+        kind,
+        id,
+        sessionID,
+        status,
+        time: { started, ...(completed != null ? { completed } : {}) },
+        ...(title ? { title } : {}),
+        ...(shellID ? { shellID } : {}),
+        ...(command ? { command } : {}),
+        ...(childSessionID ? { childSessionID } : {}),
+        ...(agent ? { agent } : {}),
+        ...(description ? { description } : {}),
+        ...(path ? { path } : {}),
+        ...(model ? { model } : {}),
+      })
+    }
+
     case 'session.compaction.started':
       return globalEvent(directory, EventTypes.SESSION_COMPACTED, {
         sessionID,
