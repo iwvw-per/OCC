@@ -24,12 +24,16 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `session.ts`：会话生命周期调用（创建、删除、中断、恢复）。
 - `v2/` 目录：OpenCode v2 原生 API 适配层（Session, Message, File, Agent, Worktree 等）。
 - `turnSkeleton.ts`：轮次骨架与工具调用聚合还原逻辑。
+- `pluginRpc.ts`:插件 RPC 调用(`/api/rpc/:id/:method`);goal 等无 REST 端点的能力由此读取。
+- `sessionLog.ts`:读取耐久会话事件日志(`session.log`),用于回放/诊断。
 
 ### 2. 状态管理 (`src/store/`)
 采用轻量模块化 Store 模式（基于事件驱动与自定义 hook）：
 - `messageStore.ts`：会话消息流核心存储与更新。
 - `compactionRows.ts`:压缩行(`CompactionRow[]`)的纯合并/upsert/finish 逻辑。
 - `messageIndexCache.ts`:消息 / part 的 id→index 缓存(引用绑定 + 按会话失效)。
+- `goalStore.ts`:会话持久目标(`/goal`)的客户端缓存,由 RPC 初读 + `rpc.opencode.goal.changed` 事件更新。
+- `backgroundJobStore.ts`:后台任务状态;权威来源是服务端 Job registry。
 - `activeSessionStore.ts`：当前激活会话、运行状态跟踪。
 - `serverStore.ts`：远程/本地服务器连接配置。
 - `layoutStore.ts`：UI 布局、侧边栏折叠与面板大小。
@@ -49,6 +53,9 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `sessionTurnStats.ts` / `sessionStatsCompute.ts`：会话耗时、Token 用量与工具执行统计。
 - `useDynamicVirtualScroll.ts`：动态高度虚拟滚动实现。
 - `useSessionManager.ts`：会话切换、数据合并与协调。
+- `useSessionGoal.ts`:读取会话目标(写入口走 `/goal` 命令)。
+- `useReconcileBackgroundJobs.ts`:用 `job.list` 校正后台任务。
+- `compactionEvents.ts` / `pendingRequests.ts`:压缩状态机、权限/提问待处理请求。
 
 ### 5. 独立辅助项目
 - `src-router/`：Rust 编写的动态网关服务（基于 Caddy/Axum），不参与前端 Vite 构建，仅在特定 Docker 容器与网关部署中使用。
