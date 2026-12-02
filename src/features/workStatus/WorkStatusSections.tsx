@@ -27,7 +27,7 @@ import {
 import { Spinner } from '../../components/ui/Spinner'
 import { Switch } from '../../components/ui/Switch'
 import { getDirectoryName } from '../../utils/directoryUtils'
-import { formatCost, formatDuration } from '../../utils/formatUtils'
+import { formatCost, formatDuration, formatNumber as formatTokens } from '../../utils/formatUtils'
 import { sessionKeyToSessionId } from '../../utils/sessionKey'
 import { useMessages } from '../../store/messageStoreHooks'
 import { useTodos } from '../../store/todoStore'
@@ -124,11 +124,16 @@ export const WorkStatusSessionSection = memo(function WorkStatusSessionSection({
         </>
       ) : (
         <WorkStatusRow
+          icon={<DatabaseIcon size={14} />}
           label={t('workStatus.context.label')}
           value={
             <>
               {compactButton}
-              <WorkStatusValue tone="muted">—</WorkStatusValue>
+              {/* 占用未知(压缩后还没跑新一轮)时,窗口本身仍然知道,一并显示出来,
+                  免得看起来像「模型窗口也丢了」。 */}
+              <WorkStatusValue tone="muted">
+                {contextLimit > 0 ? `\u2014 / ${formatTokens(contextLimit)}` : '\u2014'}
+              </WorkStatusValue>
             </>
           }
         />

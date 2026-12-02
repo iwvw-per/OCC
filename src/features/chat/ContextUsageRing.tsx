@@ -52,9 +52,10 @@ export function ContextUsageRing({ contextLimit, onOpenDetails, className }: Con
           : 'text-accent-main-100'
   const ceiling = autoCompactCeiling(stats.contextLimit)
 
+  const windowKnown = stats.contextLimit > 0
   const title = known
     ? `${t('sidebar.contextUsage')}: ${formatTokens(stats.contextUsed ?? 0)} / ${formatTokens(stats.contextLimit)} · ${Math.round(percent)}% · ${t('sidebar.contextAutoCompactAt', { value: formatTokens(ceiling) })} · ${formatCost(stats.totalCost)}`
-    : `${t('sidebar.contextUsage')}: ${stats.contextUsed === null ? '—' : formatTokens(stats.contextUsed)} · ${t('sidebar.contextLimitUnknown')} · ${formatCost(stats.totalCost)}`
+    : `${t('sidebar.contextUsage')}: ${stats.contextUsed === null ? '—' : formatTokens(stats.contextUsed)} / ${windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')} · ${formatCost(stats.totalCost)}`
 
   return (
     <NativeTooltip>

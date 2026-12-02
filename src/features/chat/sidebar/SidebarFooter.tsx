@@ -59,7 +59,15 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const menuRef = useRef<HTMLDivElement>(null)
   const closeTimeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  /** 上下文窗口是否已知：未知时不画占用条、不显示百分比（见 contextPercent 为 null 的约定） */
+  /**
+   * 窗口(分母)是否已知 —— 与「占用是否已知」是两回事。
+   *
+   * 压缩刚完成、下一轮还没跑时,服务端没有任何压缩后的实测用量,占用是未知的;
+   * 但模型的上下文窗口仍然知道。旧实现把两者混成一个 `contextKnown`,于是
+   * 压缩后底栏会显示成「— / 窗口未知」,看起来像模型窗口丢了。
+   */
+  const windowKnown = stats.contextLimit > 0
+  /** 占用是否已知:决定百分比与进度条能否画(见 contextPercent 为 null 的约定) */
   const contextKnown = stats.contextPercent !== null
   const statsColor = !contextKnown
     ? 'bg-text-500/40'
@@ -211,7 +219,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             <div className="flex justify-between text-ui-xs text-text-400 tabular-nums">
               <span>
                 {stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} /{' '}
-                {contextKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')}
+                {windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')}
               </span>
               <span>{formatCost(stats.totalCost)}</span>
             </div>
@@ -301,7 +309,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
               paddingLeft: showLabels ? 6 : 5,
               paddingRight: showLabels ? 8 : 4,
             }}
-            title={`Context: ${stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} tokens • ${contextKnown ? `${Math.round(stats.contextPercent!)}%` : t('sidebar.contextLimitUnknown')} • ${formatCost(stats.totalCost)}`}
+            title={`Context: ${stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} / ${windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')} tokens • ${contextKnown ? `${Math.round(stats.contextPercent!)}%` : '\u2014'} • ${formatCost(stats.totalCost)}`}
           >
             {/* 状态指示器 */}
             <StatusIndicator percent={stats.contextPercent ?? 0} size={20} />
@@ -313,7 +321,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             >
               <span className="text-ui-caption tabular-nums text-text-300 truncate">
                 {stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} /{' '}
-                {contextKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')}
+                {windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')}
               </span>
               <span
                 className={`text-ui-caption font-medium ml-2 ${
