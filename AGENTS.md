@@ -28,6 +28,8 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 ### 2. 状态管理 (`src/store/`)
 采用轻量模块化 Store 模式（基于事件驱动与自定义 hook）：
 - `messageStore.ts`：会话消息流核心存储与更新。
+- `compactionRows.ts`:压缩行(`CompactionRow[]`)的纯合并/upsert/finish 逻辑。
+- `messageIndexCache.ts`:消息 / part 的 id→index 缓存(引用绑定 + 按会话失效)。
 - `activeSessionStore.ts`：当前激活会话、运行状态跟踪。
 - `serverStore.ts`：远程/本地服务器连接配置。
 - `layoutStore.ts`：UI 布局、侧边栏折叠与面板大小。
@@ -35,6 +37,7 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 ### 3. 业务特征模块 (`src/features/`)
 - `chat/`：聊天主界面，包含虚拟列表、流式消息渲染与滚动控制：
   - `ChatArea.tsx`：主聊天区域容器。
+  - `conversationNodes/`:单个时间线节点渲染(divider / compaction / message / process-shell);`ChatArea` 按 kind 分派。
   - `virtual/useAutoScroll.ts`：自动滚动触底与粘底逻辑。
   - `chatPageModel.ts`：会话滚动锚点恢复与计算。
 - `message/`：单条消息渲染、Markdown 语法高亮、工具调用卡片（ToolCall）。
