@@ -17,6 +17,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { formatDetailedDateTime, formatDuration } from '../../utils/formatUtils'
 import { cn } from '../../utils/cn'
 import { tryGetShellOutput } from '../../api/shell'
+import { cancelBackgroundJob } from '../../api/opencodeFeatures'
 import type { BackgroundJob } from './backgroundJobs'
 
 /** 一次拉取的输出字节上限：够看一屏多，又不至于把弹窗拖慢 */
@@ -52,6 +53,8 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
   const [output, setOutput] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState<string | null>(null)
   /** 请求序号：快速切换任务时丢弃上一个任务的迟到响应 */
   const requestIdRef = useRef(0)
 
@@ -68,6 +71,7 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
     setLoadedFor(jobId)
     setOutput('')
     setError(null)
+    setCancelError(null)
     setLoading(jobId !== null)
   }
 
@@ -146,6 +150,26 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
             : t('chat:workStatus.backgroundJob.unknown')
     : ''
 
+  /**
+   * 取消正在运行的后台任务(`job.cancel`)。
+   *
+   * 不本地改状态:服务端会推 `experimental.job.updated`(status=cancelled),
+   * 由 backgroundJobStore 收敛,弹窗与面板一起更新。失败则显示错误文本。
+   */
+  const handleCancel = useCallback(async () => {
+    if (!jobId) return
+    setCancelling(true)
+    setCancelError(null)
+    try {
+      await cancelBackgroundJob(jobId, serverId)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      setCancelError(t('chat:workStatus.backgroundJob.cancelFailed', { message, defaultValue: 'Stop failed: {{message}}' }))
+    } finally {
+      setCancelling(false)
+    }
+  }, [jobId, serverId, t])
+
   return (
     <Dialog isOpen={job !== null} onClose={onClose} title={t('chat:workStatus.backgroundJob.dialogTitle')} width={840}>
       {job ? (
@@ -206,11 +230,22 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
             ) : null}
           </div>
 
-          {job.messageId && onScrollToMessage ? (
-            <div className="flex justify-end border-t border-edge pt-2">
-              <Button variant="ghost" size="sm" onClick={handleJump}>
-                {t('chat:workStatus.backgroundJob.jumpToMessage')}
-              </Button>
+          {job.status === 'running' || (job.messageId && onScrollToMessage) ? (
+            <div className="flex items-center justify-between gap-2 border-t border-edge pt-2">
+              <div className="flex min-w-0 items-center gap-2">
+                {job.status === 'running' ? (
+                  <Button variant="ghost" size="sm" disabled={cancelling} onClick={() => void handleCancel()}>
+                    {cancelling ? <Spinner size="xs" /> : null}
+                    {t('chat:workStatus.backgroundJob.cancel', { defaultValue: 'Stop' })}
+                  </Button>
+                ) : null}
+                {cancelError ? <span className="text-ui-xs text-error-100">{cancelError}</span> : null}
+              </div>
+              {job.messageId && onScrollToMessage ? (
+                <Button variant="ghost" size="sm" onClick={handleJump}>
+                  {t('chat:workStatus.backgroundJob.jumpToMessage')}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>

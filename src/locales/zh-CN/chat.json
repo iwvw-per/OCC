@@ -559,7 +559,9 @@
       "kindSubagent": "子代理",
       "outputExpired": "输出已被服务端清理（任务结束后不再保留）",
       "clearSettled": "清除已结束的后台任务",
-      "clearSettledShort": "清除"
+      "clearSettledShort": "清除",
+      "cancel": "停止",
+      "cancelFailed": "停止失败:{{message}}"
     }
   },
   "resumeRefreshing": "正在更新…",

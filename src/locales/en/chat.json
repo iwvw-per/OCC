@@ -559,7 +559,9 @@
       "kindSubagent": "Subagent",
       "outputExpired": "Output was cleaned up by the server after the job finished",
       "clearSettled": "Clear finished background jobs",
-      "clearSettledShort": "Clear finished"
+      "clearSettledShort": "Clear finished",
+      "cancel": "Stop",
+      "cancelFailed": "Stop failed: {{message}}"
     }
   },
   "resumeRefreshing": "Updating…",
