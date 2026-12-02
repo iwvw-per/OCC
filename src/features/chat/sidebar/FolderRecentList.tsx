@@ -845,7 +845,8 @@ function FolderRecentSection({
         // hasMore 会停在 true，导致只剩 5 条也显示加载更多。重新拉取校准。
         await refresh()
         // 归档的是当前打开的会话:关掉它,回到欢迎页(否则页面还停在已归档会话上)
-        if (selectedSessionId === sessionId) onArchivedSelectedSession?.()
+        if (selectedSessionId && splitSessionKey(selectedSessionId).sessionId === sessionId)
+          onArchivedSelectedSession?.()
       } catch {
         // 归档失败静默（由列表刷新兜底）
       }

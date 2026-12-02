@@ -450,7 +450,7 @@ export function SidePanel({
         await refresh()
       }
 
-      if (selectedSessionId === session.id) {
+      if (selectedSessionId && splitSessionKey(selectedSessionId).sessionId === session.id) {
         onNewSession()
       }
     },
