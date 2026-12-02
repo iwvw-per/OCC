@@ -733,14 +733,6 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
       return globalEvent(directory, EventTypes.FILE_EDITED, { ...data })
 
     /**
-     * 后台任务的权威状态(v2 `experimental.job.updated`,ephemeral)。
-     *
-     * 服务端 Job registry 是唯一真相:五种 kind、结构化 time、跨进程重启仍准确。
-     * 前端此前只能从工具输出文本 + synthetic XML 反推(见 features/workStatus/
-     * backgroundJobs.ts),刷新后连「是否已结束」都只能标 unknown。接这条事件后
-     * 由它校正 backgroundJobStore。
-     */
-    /**
      * 插件 RPC 事件(v2 `rpc.<rpcID>.<method>`)。
      *
      * 协议层把 `rpc.*` 一律投递到 `/api/event`(见 protocol/groups/event.ts 的
@@ -758,6 +750,14 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
       })
     }
 
+    /**
+     * 后台任务的权威状态(v2 `experimental.job.updated`,ephemeral)。
+     *
+     * 服务端 Job registry 是唯一真相:五种 kind、结构化 time、跨进程重启仍准确。
+     * 前端此前只能从工具输出文本 + synthetic XML 反推(见 features/workStatus/
+     * backgroundJobs.ts),刷新后连「是否已结束」都只能标 unknown。接这条事件后
+     * 由它校正 backgroundJobStore。
+     */
     case 'experimental.job.updated': {
       const info = rec(data.info)
       const kind = str(info.kind)

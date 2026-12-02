@@ -73,6 +73,20 @@ describe('后台任务状态：权威来源可以纠正历史推导', () => {
     expect(job?.title).toBe('build')
   })
 
+  it('applyAuthoritativeJob keeps output/exit accumulated by set()', () => {
+    // 完成通知(synthetic)写入了输出摘要与退出码
+    backgroundJobStore.set(SID, { id: 'job_x', status: 'completed', at: 1000, output: 'line', exit: 0 })
+
+    // 权威来源只带 { id, status, at, title }:不能把 output/exit 冲掉
+    backgroundJobStore.applyAuthoritativeJob(SID, { id: 'job_x', status: 'completed', at: 1200, title: 'build' })
+
+    const job = backgroundJobStore.getSnapshot(SID).get('job_x')
+    expect(job?.output).toBe('line')
+    expect(job?.exit).toBe(0)
+    expect(job?.title).toBe('build')
+    expect(job?.at).toBe(1200)
+  })
+
   it('applyAuthoritativeJob does not notify when nothing changed', () => {
     backgroundJobStore.applyAuthoritativeJob(SID, { id: 'job_2', status: 'running', at: 1000 })
     let notifications = 0

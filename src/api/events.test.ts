@@ -89,6 +89,29 @@ describe('subscribeToEvents (v2 stream)', () => {
     expect(received).toBe('中文𠮷😀')
   })
 
+  it('drops a malformed experimental.job.updated without throwing', async () => {
+    // info 缺 time:归一化阶段就应丢弃,绝不能把半成品传给下游
+    // (下游会读 info.time.completed)。
+    subscribeMock.mockReturnValue(
+      source([
+        v2Event('experimental.job.updated', {
+          info: { kind: 'shell', id: 'job_1', sessionID: 'ses_1', status: 'running' },
+        }),
+      ]),
+    )
+
+    const { subscribeToEvents } = await import('./events')
+
+    const onJobUpdated = vi.fn()
+    const onError = vi.fn()
+    const unsubscribe = subscribeToEvents({ onJobUpdated, onError })
+    await new Promise(resolve => setTimeout(resolve, 10))
+    unsubscribe()
+
+    expect(onJobUpdated).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
   it('dispatches server.connected with the server timestamp', async () => {
     subscribeMock.mockReturnValue(source([v2Event('server.connected', {})]))
 

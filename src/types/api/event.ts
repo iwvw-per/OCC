@@ -80,14 +80,6 @@ export interface CompactionTokenUsage {
 }
 
 /**
- * v2 `experimental.job.updated` 的后台任务载荷(`Job.Info`)。
- *
- * 服务端 schema: `packages/schema/src/job.ts` —— 五种 kind 共享
- * `{ id, sessionID, status, title?, time: { started, completed? } }`,
- * 各自附加 `shellID+command` / `childSessionID+agent+description` /
- * `path+model` / `path` / 无。
- */
-/**
  * 会话持久目标(`Goal.State`,见 `packages/schema/src/goal.ts`)。
  */
 export interface GoalStatePayload {
@@ -102,6 +94,14 @@ export interface GoalStatePayload {
   updatedAt: number
 }
 
+/**
+ * v2 `experimental.job.updated` 的后台任务载荷(`Job.Info`)。
+ *
+ * 服务端 schema: `packages/schema/src/job.ts` —— 五种 kind 共享
+ * `{ id, sessionID, status, title?, time: { started, completed? } }`,
+ * 各自附加 `shellID+command` / `childSessionID+agent+description` /
+ * `path+model` / `path` / 无。
+ */
 export interface JobUpdatedPayload {
   kind: 'shell' | 'subagent' | 'image' | 'video' | 'codemode'
   id: string

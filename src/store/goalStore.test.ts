@@ -36,6 +36,16 @@ describe('goalStore', () => {
     expect(listener).toHaveBeenCalledTimes(2)
   })
 
+  it('notifies when only maxRounds changes (same updatedAt)', () => {
+    goalStore.set('local::ses_1', { goal: GOAL, available: true })
+    const listener = vi.fn()
+    goalStore.subscribe(listener)
+    // 服务端没推进 updatedAt、只调整上限:不能当成没变而丢掉
+    goalStore.set('local::ses_1', { goal: { ...GOAL, maxRounds: 80 }, available: true })
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(goalStore.get('local::ses_1')?.goal?.maxRounds).toBe(80)
+  })
+
   it('clear removes the entry entirely', () => {
     goalStore.set('local::ses_1', { goal: GOAL, available: true })
     goalStore.clear('local::ses_1')

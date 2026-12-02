@@ -10,6 +10,17 @@ interface GoalBarProps {
 }
 
 /**
+ * 状态 → 文案/颜色。
+ *
+ * 用查表代替嵌套三元:状态与配色原本分散在两处,新增状态时容易只改一处。
+ */
+const STATUS_META = {
+  active: { labelKey: 'goal.status.active', fallback: '进行中', color: 'text-accent-main-100' },
+  paused: { labelKey: 'goal.status.paused', fallback: '已暂停', color: 'text-warning-100' },
+  complete: { labelKey: 'goal.status.complete', fallback: '已完成', color: 'text-success-100' },
+} as const
+
+/**
  * 持久目标条(`/goal`)。
  *
  * 目标由服务端 `opencode.goal` 插件维护(`packages/core/src/plugin/goal.ts`),
@@ -21,12 +32,8 @@ interface GoalBarProps {
  */
 export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) {
   const { t } = useTranslation('chat')
-  const statusLabel =
-    goal.status === 'active'
-      ? t('goal.status.active', { defaultValue: '进行中' })
-      : goal.status === 'paused'
-        ? t('goal.status.paused', { defaultValue: '已暂停' })
-        : t('goal.status.complete', { defaultValue: '已完成' })
+  const meta = STATUS_META[goal.status]
+  const statusLabel = t(meta.labelKey, { defaultValue: meta.fallback })
 
   return (
     <div
@@ -38,13 +45,7 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
         <TargetIcon size={12} />
         <span>{t('goal.title', { defaultValue: '目标' })}</span>
         <span
-          className={
-            goal.status === 'active'
-              ? 'text-accent-main-100'
-              : goal.status === 'paused'
-                ? 'text-warning-100'
-                : 'text-success-100'
-          }
+          className={meta.color}
         >
           {statusLabel}
         </span>

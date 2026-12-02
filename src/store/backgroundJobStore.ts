@@ -107,8 +107,15 @@ class BackgroundJobStore {
       jobs = new Map()
       this.bySession.set(sessionId, jobs)
     }
-    const next: LiveBackgroundJob = { ...job, authoritative: true }
     const existing = jobs.get(job.id)
+    /**
+     * 与已有条目合并,而不是整条覆盖。
+     *
+     * 权威来源(Job registry / `experimental.job.updated`)只带
+     * `{ id, status, at, title }`,没有 `output` / `exit`;直接覆盖会把 `set()`
+     * 从完成通知里累积到的输出摘要和退出码丢掉。
+     */
+    const next: LiveBackgroundJob = { ...existing, ...job, authoritative: true }
     // 内容完全相同则不通知,避免高频 job.updated 触发无谓重渲
     if (
       existing &&

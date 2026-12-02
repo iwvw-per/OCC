@@ -852,12 +852,8 @@ function MarkdownTableCell({
   )
 }
 
-function MarkdownTableRow({ children, isReasoning }: { children: React.ReactNode; isReasoning: boolean }) {
-  return (
-    <tr className={isReasoning ? 'hover:bg-hover transition-colors' : 'hover:bg-hover transition-colors'}>
-      {children}
-    </tr>
-  )
+function MarkdownTableRow({ children }: { children: React.ReactNode }) {
+  return <tr className="hover:bg-hover transition-colors">{children}</tr>
 }
 
 function MarkdownTableHeader({ children, isReasoning }: { children: React.ReactNode; isReasoning: boolean }) {
@@ -880,7 +876,7 @@ function renderTableFromSrc(src: string, isReasoning: boolean): React.ReactNode 
   return (
     <MarkdownTable isReasoning={isReasoning}>
       <MarkdownTableHeader isReasoning={isReasoning}>
-        <MarkdownTableRow isReasoning={isReasoning}>
+        <MarkdownTableRow>
           {tableToken.header.map((cell, i) => {
             const isLastHeader = i === tableToken.header.length - 1
             return (
@@ -910,7 +906,7 @@ function renderTableFromSrc(src: string, isReasoning: boolean): React.ReactNode 
       </MarkdownTableHeader>
       <tbody>
         {tableToken.rows.map((row, rowIndex) => (
-          <MarkdownTableRow key={rowIndex} isReasoning={isReasoning}>
+          <MarkdownTableRow key={rowIndex}>
             {row.map((cell, cellIndex) => (
               <MarkdownTableCell key={cellIndex} isHeader={false} isReasoning={isReasoning}>
                 {cell.tokens ? renderInlineTokensToReact(cell.tokens, isReasoning) : cell.text}

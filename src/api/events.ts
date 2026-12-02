@@ -786,7 +786,12 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
   }
   // experimental.job.updated 同样不在 SDK 2.0.28 的事件联合里(服务端 schema 有该事件)。
   if ((payload.type as string) === EventTypes.JOB_UPDATED) {
-    callbacks.onJobUpdated?.((payload as { properties?: JobUpdatedPayload }).properties ?? ({} as JobUpdatedPayload))
+    const job = (payload as { properties?: JobUpdatedPayload }).properties
+    // 必须带完整任务载荷:下游会读 `info.time.completed`,缺失时直接抛错。
+    // 不能把 {} 强转成 JobUpdatedPayload 混过去(旧实现就是这么写的)。
+    if (job && typeof job.id === 'string' && typeof job.status === 'string' && job.time) {
+      callbacks.onJobUpdated?.(job)
+    }
     return
   }
   if ((payload.type as string) === EventTypes.SESSION_RETRY_SCHEDULED) {

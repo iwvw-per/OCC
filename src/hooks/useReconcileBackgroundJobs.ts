@@ -59,7 +59,14 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       const rawSessionId = sessionKeyToSessionId(sessionId)
       // 只取本会话直接拥有的任务:子代理任务由 childSessionStore 单独呈现,
       // 这里用 descendants 会把同一子会话在面板里列两次。
-      const jobs = await listBackgroundJobs(resolvedServerId, rawSessionId)
+      let jobs: BackgroundJob[]
+      try {
+        jobs = await listBackgroundJobs(resolvedServerId, rawSessionId)
+      } catch {
+        // 旧服务端没有 job.list(404)或网络失败:静默降级,保留消息推导。
+        // `void run()` 没有 await 方,catch 必须在这里,否则是未处理的 rejection。
+        return
+      }
       if (cancelled) return
       for (const job of jobs) {
         // 服务端已按 sessionID 过滤;仍兜底收窄一次,兼容不带该参数的旧实现

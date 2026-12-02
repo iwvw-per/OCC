@@ -239,7 +239,7 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
                     {t('chat:workStatus.backgroundJob.cancel', { defaultValue: 'Stop' })}
                   </Button>
                 ) : null}
-                {cancelError ? <span className="text-ui-xs text-error-100">{cancelError}</span> : null}
+                {cancelError ? <span className="text-ui-xs text-danger-100">{cancelError}</span> : null}
               </div>
               {job.messageId && onScrollToMessage ? (
                 <Button variant="ghost" size="sm" onClick={handleJump}>

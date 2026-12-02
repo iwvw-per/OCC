@@ -1470,7 +1470,7 @@ $$`
     expect(copyButton.parentElement).toHaveClass('absolute')
     expect(copyButton.parentElement).toHaveClass('inset-y-0')
     expect(copyButton.closest('th')?.querySelector('.pr-8')).toBeInTheDocument()
-    expect(copyButton.closest('tr')).toHaveClass('hover:bg-bg-200/12')
+    expect(copyButton.closest('tr')).toHaveClass('hover:bg-hover')
   })
 
   it('keeps table text cells unwrapped and ignores alignment styles like the old renderer', () => {

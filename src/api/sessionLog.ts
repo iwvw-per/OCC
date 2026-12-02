@@ -133,7 +133,12 @@ export async function readSessionLog(
   try {
     for (;;) {
       const { done, value } = await reader.read()
-      if (done) break
+      if (done) {
+        // 服务端断开时最后一帧可能没有结尾空行:不 flush 会丢掉它
+        // (例如末尾的 `log.synced` 水位 / 最后一条事件)。
+        consume(parser.flush())
+        break
+      }
       if (value) consume(parser.push(decoder.decode(value, { stream: true })))
       if (truncated && options.after == null) {
         // 只读模式且已达上限:主动断开,避免服务端继续推

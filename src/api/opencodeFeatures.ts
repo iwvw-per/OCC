@@ -198,7 +198,8 @@ export function getFeatureFlags(directory?: string, serverId?: string): Promise<
  * 列出后台任务。
  *
  * `sessionID` 交给服务端过滤(`job.list` 支持该查询参数),避免把整台服务器的
- * 任务都拉回来再在客户端剪枝;`descendants` 让子代理会话的任务一并返回。
+ * 任务都拉回来再在客户端剪枝;`descendants` 让子代理会话的任务一并返回
+ * (仅在同时提供 `sessionID` 时生效 —— 服务端按会话聚合,没有会话就没有可展开的子树)。
  */
 export function listBackgroundJobs(
   serverId?: string,

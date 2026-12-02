@@ -929,6 +929,9 @@ describe('preferences sync', () => {
     const { login } = await import('./aiagent')
     const account = await login('panel.example.com', 'salen', 'secret-pass-1')
     const { pushPreferences } = await import('./preferencesSync')
+    // 导入偏好模块的链路会写入默认外观(合法可同步键),而本用例要验证的是
+    // 「完全没有可同步键」时的本地短路,因此导入完成后先清掉这些默认值。
+    localStorage.clear()
     const written = await pushPreferences(account, true)
 
     expect(written).toBe(0)

@@ -62,6 +62,11 @@ function sameGoal(a: GoalStatePayload | null, b: GoalStatePayload | null): boole
     a.objective === b.objective &&
     a.status === b.status &&
     a.rounds === b.rounds &&
+    // maxRounds / stalls / boot 也会被服务端单独推进(自动轮次、连续无进展计数、
+    // 会话重启),漏掉它们会让「只剩这几个字段变化」的推送被当成没变而丢掉。
+    a.maxRounds === b.maxRounds &&
+    a.stalls === b.stalls &&
+    a.boot === b.boot &&
     a.reason === b.reason &&
     a.updatedAt === b.updatedAt
   )

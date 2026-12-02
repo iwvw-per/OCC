@@ -15,6 +15,7 @@
 
 import { getUnifiedFetch, serverStore } from '../store/serverStore'
 import { buildHeaders } from './sdk'
+import type { GoalStatePayload } from '../types/api/event'
 
 export class PluginRpcError extends Error {
   readonly status: number
@@ -57,7 +58,8 @@ export async function callPluginRpc<T>(
   )
 
   if (!response.ok) {
-    // 404 = 该 RPC 未注册;其它 4xx 多为插件未启用 —— 都按「不可用」降级
+    // 404 = 该 RPC 未注册;400/403 = 请求被拒(多为插件未启用)→ 按「不可用」降级。
+    // 其它 4xx(401/405/429 等)是真错误,不能伪装成「没有该能力」。
     const unavailable = response.status === 404 || response.status === 400 || response.status === 403
     throw new PluginRpcError(`rpc ${rpcID}.${method} failed: HTTP ${response.status}`, response.status, unavailable)
   }
@@ -74,26 +76,22 @@ export async function callPluginRpc<T>(
 // Goal(`/goal` 持久目标)
 // ============================================
 
-/** `Goal.State`(见 `packages/schema/src/goal.ts`)。 */
-export interface GoalState {
-  id: string
-  objective: string
-  status: 'active' | 'paused' | 'complete'
-  reason?: string
-  /** 自设定或上次恢复以来发送的续跑轮数 */
-  rounds: number
-  maxRounds: number
-  /** 连续无进展轮数 */
-  stalls?: number
-  boot: string
-  updatedAt: number
-}
+/**
+ * `Goal.State`(见 `packages/schema/src/goal.ts`)。
+ *
+ * 与事件载荷 `GoalStatePayload` 共用同一份定义 —— 两处各写一份结构相同的
+ * 接口,服务端加字段时必然漏掉一边。
+ */
+export type GoalState = GoalStatePayload
 
 /**
  * 读取会话的持久目标。
  *
- * 返回 `null` 有两种含义(服务端 schema 就是 `NullOr(State)`):没有目标,
- * 或 RPC 不可用(旧服务端)。调用方可用 `isGoalRpcAvailable` 区分。
+ * 返回 `null` 表示「会话没有目标」(服务端 schema 是 `NullOr(State)`)。
+ *
+ * ⚠️ 与旧注释不同:RPC 不可用(旧服务端 / 插件未启用)时这里**会抛**
+ * `PluginRpcError`(`unavailable === true`),不会静默返回 `null`。需要降级的
+ * 调用方(如 `useSessionGoal`)必须自己捕获并判断 `unavailable`。
  */
 export async function getSessionGoal(
   sessionID: string,
