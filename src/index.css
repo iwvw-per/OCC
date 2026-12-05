@@ -12,6 +12,18 @@
 }
 
 /* ============================================
+ * 按钮键盘焦点：不显示描边
+ * ============================================
+ * 产品决定：去掉按钮在键盘聚焦时的高亮（浏览器默认 outline）。
+ * 用无层规则覆盖 utilities 层里的 focus-visible:outline-*；
+ * 共享按钮样式里的 accent ring 已在 utils/interaction.ts 去掉。
+ */
+button:focus-visible,
+[role='button']:focus-visible {
+  outline: none;
+}
+
+/* ============================================
  * Tauri WebView backdrop-filter 修复
  * ============================================
  * WebView2 (Windows) 和 WebKitGTK (Linux) 的部分版本

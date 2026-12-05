@@ -8,7 +8,7 @@ import { ToastContainer } from './components/ToastContainer'
 import { RightPanel } from './components/RightPanel'
 import { BottomPanel } from './components/BottomPanel'
 import { DesktopTitlebar } from './components/DesktopTitlebar'
-import { useDirectory, useGlobalEvents, useGlobalKeybindings, useRouter } from './hooks'
+import { useDirectory, useGlobalEvents, useGlobalKeybindings, useIsMobile, useRouter } from './hooks'
 import { useGlobalHaptics } from './hooks/useGlobalHaptics'
 import { useInputCapabilities } from './hooks/useInputCapabilities'
 import { useViewportHeight } from './hooks/useViewportHeight'
@@ -28,6 +28,7 @@ import {
   useCurrentSessionId,
   updateStore,
 } from './store'
+import { useActiveSurface, closeSurface, getActiveSurface, openSurface } from './store/surfaceStore'
 import {
   ChatViewportProvider,
   CHAT_SURFACE_MIN_WIDTH,
@@ -52,16 +53,17 @@ import { InternalDragLayer } from './components/InternalDragLayer'
 const SettingsDialog = lazy(() =>
   import('./features/settings/SettingsDialog').then(module => ({ default: module.SettingsDialog })),
 )
+const SettingsSurface = lazy(() =>
+  import('./features/settings/SettingsDialog').then(module => ({ default: module.SettingsSurface })),
+)
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then(module => ({ default: module.CommandPalette })),
 )
 const CloseServiceDialog = lazy(() =>
   import('./components/CloseServiceDialog').then(module => ({ default: module.CloseServiceDialog })),
 )
-const AutomationsDialog = lazy(() =>
-  import('./features/automation/AutomationsDialog').then(module => ({
-    default: module.AutomationsDialog,
-  })),
+const SurfacePage = lazy(() =>
+  import('./features/surface/SurfacePage').then(module => ({ default: module.SurfacePage })),
 )
 /**
  * 惰性弹窗的「首次打开后保持挂载」闩锁。
@@ -418,15 +420,66 @@ function App() {
   }, [paneLayout.focusedSessionId])
 
   const dialogs = useAppDialogs()
-  const openSettings = dialogs.settings.openDefault
-  const openSettingsTab = dialogs.settings.openTab
-  const openAboutSettings = dialogs.settings.openAbout
+  const isMobileLayout = useIsMobile()
   const closeSettings = dialogs.settings.close
-  const openProject = dialogs.project.show
+  const openSettingsDefault = dialogs.settings.openDefault
+  const openSettingsTabRaw = dialogs.settings.openTab
+  const openAboutSettingsRaw = dialogs.settings.openAbout
+  const showProjectDialog = dialogs.project.show
+  const openSettings = useCallback(() => {
+    // 承载页与设置页互斥:打开设置时收起承载页
+    closeSurface()
+    openSettingsDefault()
+  }, [openSettingsDefault])
+  const openSettingsTab = useCallback(
+    (tab: Parameters<typeof openSettingsTabRaw>[0]) => {
+      closeSurface()
+      openSettingsTabRaw(tab)
+    },
+    [openSettingsTabRaw],
+  )
+  const openAboutSettings = useCallback(() => {
+    closeSurface()
+    openAboutSettingsRaw()
+  }, [openAboutSettingsRaw])
+  const openProject = useCallback(() => {
+    closeSurface()
+    closeSettings()
+    showProjectDialog()
+  }, [closeSettings, showProjectDialog])
   const closeProjectDialog = dialogs.project.close
   const currentSessionId = useCurrentSessionId()
-  const openAutomations = dialogs.automations.show
-  const closeAutomations = dialogs.automations.close
+  const activeSurface = useActiveSurface()
+  const openAutomations = useCallback(() => {
+    // 承载页与设置页互斥:打开自动化时收起设置
+    closeSettings()
+    openSurface('automations')
+  }, [closeSettings])
+  // 侧栏按钮的「再点一下关闭」:当前就在自动化页时点它 = 关闭
+  const toggleAutomations = useCallback(() => {
+    if (getActiveSurface() === 'automations') {
+      closeSurface()
+      return
+    }
+    closeSettings()
+    openSurface('automations')
+  }, [closeSettings])
+  // 侧栏齿轮同理:设置已打开时再点 = 关闭
+  const toggleSettings = useCallback(() => {
+    if (dialogs.settings.open) {
+      closeSettings()
+      return
+    }
+    closeSurface()
+    openSettingsDefault()
+  }, [dialogs.settings.open, closeSettings, openSettingsDefault])
+
+  // 侧栏/路由切到别的会话或目录时,自动收起盖住主区的承载页与设置页,
+  // 让用户立刻看到主界面的变化(点击项目、会话或新建对话都走路由变化)。
+  useEffect(() => {
+    closeSurface()
+    closeSettings()
+  }, [routeSessionKey, routeDirectory, closeSettings])
 
   const renderPaneLeaf = useCallback(
     (paneId: string, paneSessionId: string | null) => (
@@ -567,7 +620,7 @@ function App() {
 
   // 惰性弹窗的挂载闩锁:未打开过就不渲染,避免把它们的 chunk 拉进启动路径
   const settingsMounted = useLatchedOpen(dialogs.settings.open)
-  const automationsMounted = useLatchedOpen(dialogs.automations.open)
+  const surfaceMounted = useLatchedOpen(activeSurface !== null)
   const commandPaletteMounted = useLatchedOpen(commandPaletteOpen)
   const closeServiceMounted = useLatchedOpen(showCloseDialog)
 
@@ -592,7 +645,7 @@ function App() {
       )}
       <div
         ref={surfaceRef}
-        className={`flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''}`}
+        className={`relative flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''}`}
         style={{ minWidth: `${CHAT_SURFACE_MIN_WIDTH}px` }}
       >
         <div className="flex-1 min-h-0">
@@ -609,6 +662,30 @@ function App() {
           className="transition-[padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]"
           style={{ paddingRight: 'var(--right-drawer-width, 0px)' }}
         />
+
+        {/* 承载页:盖住聊天主区(不含侧栏/标题栏/右侧面板),承载自动化、
+            后台任务等大块功能。 */}
+        {surfaceMounted ? (
+          <Suspense fallback={null}>
+            <SurfacePage
+              active={activeSurface}
+              onClose={closeSurface}
+              automationsDirectory={routeDirectory || currentDirectory || ''}
+              automationsSessionId={currentSessionId}
+            />
+          </Suspense>
+        ) : null}
+
+        {/* 桌面端设置页:与承载页同一模式,盖住聊天主区而不是居中弹窗。 */}
+        {!isMobileLayout && settingsMounted ? (
+          <Suspense fallback={null}>
+            <SettingsSurface
+              isOpen={dialogs.settings.open}
+              onClose={closeSettings}
+              initialTab={dialogs.settings.initialTab}
+            />
+          </Suspense>
+        ) : null}
       </div>
 
       {desktopFullHeightSidebar ? (
@@ -658,10 +735,10 @@ function App() {
               onOpen={handleOpenSidebar}
               onClose={handleCloseSidebar}
               contextLimit={focusedController?.contextLimit}
-              onOpenSettings={openSettings}
+              onOpenSettings={toggleSettings}
               projectDialogOpen={dialogs.project.open}
               onProjectDialogClose={closeProjectDialog}
-              onOpenAutomations={openAutomations}
+              onOpenAutomations={toggleAutomations}
             />
             <div className="flex flex-col min-w-0 flex-1 h-full overflow-hidden">
               <DesktopTitlebar headerProps={desktopTitlebarHeaderProps} showNav={false} />
@@ -682,10 +759,10 @@ function App() {
                 onOpen={handleOpenSidebar}
                 onClose={handleCloseSidebar}
                 contextLimit={focusedController?.contextLimit}
-                onOpenSettings={openSettings}
+                onOpenSettings={toggleSettings}
                 projectDialogOpen={dialogs.project.open}
                 onProjectDialogClose={closeProjectDialog}
-                onOpenAutomations={openAutomations}
+                onOpenAutomations={toggleAutomations}
               />
 
               {/* 主界面：移动端挂滑动手势（右滑开侧栏、从右边缘左滑开右栏）。 */}
@@ -708,19 +785,11 @@ function App() {
         )}
 
         <Suspense fallback={null}>
-          {settingsMounted ? (
+          {settingsMounted && isMobileLayout ? (
             <SettingsDialog
               isOpen={dialogs.settings.open}
               onClose={closeSettings}
               initialTab={dialogs.settings.initialTab}
-            />
-          ) : null}
-          {automationsMounted ? (
-            <AutomationsDialog
-              isOpen={dialogs.automations.open}
-              onClose={closeAutomations}
-              defaultDirectory={routeDirectory || currentDirectory || ''}
-              defaultSessionId={currentSessionId}
             />
           ) : null}
           {commandPaletteMounted ? (

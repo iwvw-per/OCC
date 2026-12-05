@@ -18,6 +18,7 @@ import {
   Settings2Icon,
 } from '../../components/Icons'
 import { useIsMobile } from '../../hooks'
+import { useCaptureEscape } from '../../hooks/useCaptureEscape'
 import { isTauri } from '../../utils/tauri'
 import { KeybindingsSection } from './KeybindingsSection'
 import { AgentSettings } from './components/AgentSettings'
@@ -148,12 +149,21 @@ function TabContent({ tab }: { tab: SettingsTab }) {
 }
 
 // ============================================
-// Main Settings Dialog
+// SettingsView — 设置主体(导航 + 内容)
+//
+// 同一份逻辑复用到两种外壳:
+//   - SettingsDialog:移动端/弹窗,包在 Dialog 里;
+//   - SettingsSurface:桌面端承载页,盖在聊天主区上(见文件末尾)。
 // ============================================
 
-export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: SettingsDialogProps) {
+function SettingsView({
+  isOpen,
+  onClose,
+  initialTab = 'servers',
+  isMobile,
+  inSurface = false,
+}: SettingsDialogProps & { isMobile: boolean; inSurface?: boolean }) {
   const { t } = useTranslation(['settings', 'commands'])
-  const isMobile = useIsMobile()
   const isTauriDesktop = isTauri() && !isMobile
   const scrollRef = useRef<HTMLDivElement>(null)
   const highlightFrameRef = useRef<number | null>(null)
@@ -342,20 +352,23 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
   // 移动端：全屏体验，顶部 sticky tab
   if (isMobile) {
     return (
-      <Dialog
-        isOpen={isOpen}
-        onClose={onClose}
-        title=""
-        ariaLabel={t('title')}
-        width="100%"
-        className="h-full"
-        showCloseButton={false}
-        fullscreenOnMobile
-        rawContent
-      >
-        <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
+          {/* Header:标题 + 关闭(右上,与桌面端/承载页一致) */}
+          <div className="shrink-0 flex items-center gap-3 px-4 pt-3 pb-2">
+            <h2 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-text-100">{t('title')}</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('closeSettings')}
+              title={t('closeSettings')}
+              className="shrink-0 p-1.5 rounded-lg text-text-400 hover:text-text-100 hover:bg-hover transition-colors"
+            >
+              <CloseIcon size={16} />
+            </button>
+          </div>
+
           {/* Sticky Tabs — 无标题、无线条，与桌面端设计语言一致 */}
-          <div className="shrink-0 pt-3">
+          <div className="shrink-0">
             <div
               role="tablist"
               aria-label={t('title')}
@@ -396,41 +409,35 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
           >
             <TabContent tab={tab} />
           </div>
-        </div>
-      </Dialog>
+      </div>
     )
   }
 
-  // 桌面端：左侧导航 + 右侧内容
+  // 桌面端：顶部标题栏(关闭按钮在右上,与承载页一致) + 左侧导航 + 右侧内容
   return (
-    <Dialog
-      isOpen={isOpen}
-      onClose={onClose}
-      title=""
-      ariaLabel={t('title')}
-      width="min(97vw, 1040px)"
-      showCloseButton={false}
-      rawContent
-    >
-      <div className="relative flex h-[min(90vh,820px)]">
+    <div className={`flex w-full flex-col ${inSurface ? 'h-full' : 'h-[min(90vh,820px)]'}`}>
+      <header className="h-11 shrink-0 flex items-center gap-3 px-4 border-b border-edge">
+        <h2 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-text-100">{t('title')}</h2>
+        <NativeTooltip>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 p-1.5 rounded-lg text-text-400 hover:text-text-100 hover:bg-hover transition-colors"
+            aria-label={t('closeSettings')}
+            title={t('closeSettings')}
+          >
+            <CloseIcon size={16} />
+          </button>
+        </NativeTooltip>
+      </header>
+      <div className="relative flex flex-1 min-h-0">
         {/* Left Nav — 独立的侧栏表面，与右侧内容用分隔线区分 */}
         <nav
           aria-label={t('title')}
           className="w-[204px] xl:w-[228px] shrink-0 p-3 flex flex-col min-h-0 bg-bg-100/70 border-r border-edge"
         >
-          <div className="mb-3 shrink-0 flex items-center gap-2">
-            <div className="min-w-0 flex-1">{search}</div>
-            <NativeTooltip>
-              <button
-                type="button"
-                onClick={onClose}
-                className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400/60 hover:text-text-200 hover:bg-hover transition-colors"
-                aria-label={t('closeSettings')}
-                title={t('closeSettings')}
-              >
-                <CloseIcon size={15} />
-              </button>
-            </NativeTooltip>
+          <div className="mb-3 shrink-0">
+            <div className="min-w-0">{search}</div>
           </div>
           <div
             role="tablist"
@@ -497,6 +504,50 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
           <TabContent tab={tab} />
         </div>
       </div>
+    </div>
+  )
+}
+
+// ============================================
+// SettingsDialog — 移动端全屏弹窗
+// ============================================
+
+export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: SettingsDialogProps) {
+  const isMobile = useIsMobile()
+  const { t } = useTranslation('settings')
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title=""
+      ariaLabel={t('title')}
+      width={isMobile ? '100%' : 'min(97vw, 1040px)'}
+      className={isMobile ? 'h-full' : ''}
+      showCloseButton={false}
+      fullscreenOnMobile={isMobile}
+      rawContent
+    >
+      <SettingsView isOpen={isOpen} onClose={onClose} initialTab={initialTab} isMobile={isMobile} />
     </Dialog>
+  )
+}
+
+// ============================================
+// SettingsSurface — 桌面端承载页(盖住聊天主区)
+// ============================================
+
+export function SettingsSurface({ isOpen, onClose, initialTab = 'servers' }: SettingsDialogProps) {
+  const { t } = useTranslation('settings')
+
+  // Esc 关闭(实现见 useCaptureEscape:必须挂 window 捕获阶段,否则会被
+  // 全局快捷键层在 document 捕获阶段吞掉)。
+  useCaptureEscape(isOpen, onClose)
+
+  if (!isOpen) return null
+
+  return (
+    <div className="absolute inset-0 z-30 flex bg-bg-100" role="region" aria-label={t('title')}>
+      <SettingsView isOpen onClose={onClose} initialTab={initialTab} isMobile={false} inSurface />
+    </div>
   )
 }

@@ -1,8 +1,11 @@
 // ============================================
 // useAppDialogs — 应用级弹窗的开合状态
 //
-// 把 App.tsx 里散落的 useState 收敛成一处：设置、项目、定时任务、命令面板、
+// 把 App.tsx 里散落的 useState 收敛成一处：设置、项目、命令面板、
 // 关闭服务确认。这样 App 组件只关心「弹窗开关」，不再各写一对 setter。
+//
+// 注:自动化任务/后台任务已移入覆盖主区的承载页(见 store/surfaceStore),
+// 不再是应用级弹窗,因此不在这里维护。
 // ============================================
 
 import { useCallback, useMemo, useState } from 'react'
@@ -19,7 +22,6 @@ export interface AppDialogsApi {
     close: () => void
   }
   project: { open: boolean; show: () => void; close: () => void }
-  automations: { open: boolean; show: () => void; close: () => void }
   commandPalette: { open: boolean; show: () => void; close: () => void }
   closeService: ReturnType<typeof useCloseServiceDialog>
 }
@@ -28,7 +30,6 @@ export function useAppDialogs(): AppDialogsApi {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('servers')
   const [projectOpen, setProjectOpen] = useState(false)
-  const [automationsOpen, setAutomationsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const closeService = useCloseServiceDialog()
 
@@ -42,8 +43,6 @@ export function useAppDialogs(): AppDialogsApi {
 
   const showProject = useCallback(() => setProjectOpen(true), [])
   const closeProject = useCallback(() => setProjectOpen(false), [])
-  const showAutomations = useCallback(() => setAutomationsOpen(true), [])
-  const closeAutomations = useCallback(() => setAutomationsOpen(false), [])
   const showCommandPalette = useCallback(() => setCommandPaletteOpen(true), [])
   const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), [])
 
@@ -58,7 +57,6 @@ export function useAppDialogs(): AppDialogsApi {
         close: closeSettings,
       },
       project: { open: projectOpen, show: showProject, close: closeProject },
-      automations: { open: automationsOpen, show: showAutomations, close: closeAutomations },
       commandPalette: { open: commandPaletteOpen, show: showCommandPalette, close: closeCommandPalette },
       closeService,
     }),
@@ -66,7 +64,6 @@ export function useAppDialogs(): AppDialogsApi {
       settingsOpen,
       settingsTab,
       projectOpen,
-      automationsOpen,
       commandPaletteOpen,
       closeService,
       openSettingsTab,
@@ -75,8 +72,6 @@ export function useAppDialogs(): AppDialogsApi {
       closeSettings,
       showProject,
       closeProject,
-      showAutomations,
-      closeAutomations,
       showCommandPalette,
       closeCommandPalette,
     ],

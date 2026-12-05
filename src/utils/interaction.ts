@@ -131,21 +131,17 @@ export const interactive = {
   ].join(' '),
 
   /**
-   * 焦点环。仅在键盘导航时出现（focus-visible），鼠标点击不显示。
+   * 焦点环。键盘导航时出现（focus-visible），鼠标点击不显示。
    *
-   * 用 ring 而非 outline：ring 是 box-shadow，不占布局空间，不会在聚焦时
-   * 推动相邻元素。已在自带 focus 样式（如 Radix 原语）的控件上不要叠加本项。
-   *
-   * 注意：ring 专属于**键盘焦点**，因此交互态一律不用 ring —— 否则鼠标悬停
-   * 与键盘聚焦无法区分，约定即失效。
+   * 产品决定：按钮不再显示键盘焦点高亮（用户要求去掉那一圈 accent 色描边）。
+   * 这里保留常量给调用点复用，但只关掉轮廓、不再画 ring。
    */
-  focusRing:
-    'outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/50 focus-visible:ring-offset-1 focus-visible:ring-offset-bg-100',
+  focusRing: 'outline-none',
 
   /**
-   * 紧凑控件的焦点环（尺寸小的按钮 / 图标按钮），环更细以免盖住内容。
+   * 紧凑控件的焦点环（尺寸小的按钮 / 图标按钮），与 focusRing 同步去掉高亮。
    */
-  focusRingCompact: 'outline-none focus-visible:ring-1 focus-visible:ring-accent-main-100/60',
+  focusRingCompact: 'outline-none',
 
   /**
    * 禁用态统一写法。放在交互态之后，用 `disabled:` 保证优先级不依赖顺序。

@@ -44,6 +44,8 @@ class BackgroundJobStore {
   private bySession = new Map<string, Map<string, LiveBackgroundJob>>()
   private listeners = new Set<Listener>()
   private snapshots = new Map<string, Map<string, LiveBackgroundJob>>()
+  /** 每次内容变化自增:承载页用它订阅「整表」变化,而不只是某个会话 */
+  private version = 0
   /**
    * sessionId → 最近一次 `shell.list` 里确实在跑的 shell id。
    *
@@ -352,8 +354,15 @@ class BackgroundJobStore {
 
   private invalidate(sessionId: string) {
     this.snapshots.delete(sessionId)
+    this.version += 1
     this.listeners.forEach(listener => listener())
   }
+
+  /** 整表版本号:承载页据此订阅任意会话的变化。 */
+  getVersion = (): number => this.version
+
+  /** 已登记过后台任务的会话 key(serverId::sessionId)。 */
+  sessionKeys = (): string[] => [...this.bySession.keys()]
 }
 
 const EMPTY_JOBS = new Map<string, LiveBackgroundJob>()

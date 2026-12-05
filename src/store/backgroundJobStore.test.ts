@@ -269,3 +269,30 @@ describe('后台任务状态：权威来源可以纠正历史推导', () => {
     })
   })
 })
+
+describe('承载页：整表版本与会话枚举', () => {
+  beforeEach(() => {
+    backgroundJobStore.clearAll()
+  })
+
+  it('sessionKeys lists only sessions that registered a job', () => {
+    backgroundJobStore.set('ses_a', { id: 'sh_1', status: 'running', at: 1 })
+    backgroundJobStore.set('ses_b', { id: 'sh_2', status: 'running', at: 1 })
+
+    expect(backgroundJobStore.sessionKeys().sort()).toEqual(['ses_a', 'ses_b'])
+  })
+
+  it('getVersion bumps on every content change', () => {
+    const before = backgroundJobStore.getVersion()
+    backgroundJobStore.set('ses_a', { id: 'sh_1', status: 'running', at: 1 })
+    expect(backgroundJobStore.getVersion()).toBeGreaterThan(before)
+  })
+
+  it('getVersion does not bump on a deduped no-op write', () => {
+    backgroundJobStore.set('ses_a', { id: 'sh_1', status: 'running', at: 1 })
+    const settled = backgroundJobStore.getVersion()
+    // 同状态、同标题、同退出码的重复写入不通知
+    backgroundJobStore.set('ses_a', { id: 'sh_1', status: 'running', at: 1 })
+    expect(backgroundJobStore.getVersion()).toBe(settled)
+  })
+})

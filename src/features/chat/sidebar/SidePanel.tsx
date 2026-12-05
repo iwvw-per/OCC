@@ -18,7 +18,7 @@ import {
   TrashIcon,
   SearchIcon,
   CloseIcon,
-  AutomationIcon,
+  AppWindowIcon,
   ManageSessionsIcon,
   CollapseAllIcon,
   ExpandAllIcon,
@@ -706,7 +706,7 @@ export function SidePanel({
           </button>
         </NativeTooltip>
 
-        {/* 自动化任务 - 新建项目下方 */}
+        {/* 工作台 - 新建项目下方 */}
         {onOpenAutomations ? (
           <NativeTooltip>
             <button
@@ -726,7 +726,7 @@ export function SidePanel({
               title={t('sidebar.automations')}
             >
               <span className="size-5 flex items-center justify-center shrink-0">
-                <AutomationIcon size={16} />
+                <AppWindowIcon size={16} />
               </span>
               <span
                 className="ml-2 text-ui-base whitespace-nowrap transition-opacity duration-300"
