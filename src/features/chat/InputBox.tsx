@@ -1737,8 +1737,11 @@ function InputBoxComponent({
       >
         <div
           ref={contentWrapRef}
+          data-input-surface
           onPointerDown={handleContainerPointerDown}
-          className={`relative flex flex-col gap-2 bg-background ${isCollapsed || isMorphing ? 'justify-end' : ''}`}
+          className={`relative flex flex-col gap-2 ${isCollapsed ? '' : 'bg-background'} ${
+            isCollapsed || isMorphing ? 'justify-end' : ''
+          }`}
           style={{
             // 翻转全程（isMorphing）用固定 height 钉住展开高度：composer 在里面变形、
             // FloatingActions 进出文档流都不会改变外层盒子高度 → ChatPane 量到的
@@ -1753,15 +1756,27 @@ function InputBoxComponent({
             maxHeight: composerMaxHeight,
             // 收起态视觉下移；transform 与几何用同一条缓动，展开时平滑归零。
             transform: isCollapsed ? collapsedVisualOffset : 'none',
-            transition: 'transform 480ms cubic-bezier(0.16, 1, 0.3, 1)',
+            // 不透明底只在展开的圆角矩形上有意义：它挡住输入框四角缺口，以及输入框
+            // 与信息栏之间 8px 缝隙里漏出的消息文字。收起成药丸后（移动端滚动收起 /
+            // 桌面端 collapsedInputDock 的胶囊态），外层盒子仍被 minHeight 钉在
+            // 展开高度，如果继续铺不透明底，药丸上方一整块消息都会被盖住 —— 所以收起态
+            // 必须透明。翻转期间用 background-color 与 transform 同节奏过渡，避免硬切。
+            transition:
+              'transform 480ms cubic-bezier(0.16, 1, 0.3, 1), background-color 480ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
           {/* 输入框上沿的渐隐过渡：消息内容滚到这里的部分淡入不透明底，
-              不再从输入框的圆角缺口/上沿硬切出来。高度刻意压低（24px）。 */}
-          {!isCollapsed && !hideFooter && (
+              不再从输入框的圆角缺口/上沿硬切出来。高度刻意压低（24px）。
+              收起成药丸后没有不透明底可衔接，渐隐也失去意义——但不直接卸载，
+              否则翻转那一帧会「啪」地消失；改成随外层底同节奏淡出。 */}
+          {!hideFooter && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-gradient-to-t from-background to-transparent"
+              data-input-fade
+              className={`pointer-events-none absolute inset-x-0 bottom-full h-6 bg-gradient-to-t from-background to-transparent ${
+                isCollapsed ? 'opacity-0' : 'opacity-100'
+              }`}
+              style={{ transition: 'opacity 480ms cubic-bezier(0.16, 1, 0.3, 1)' }}
             />
           )}
           {/* FloatingActions —

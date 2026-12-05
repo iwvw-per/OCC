@@ -132,6 +132,28 @@ describe('InputBox 收起动画', () => {
     expect(document.querySelector('.animate-composer-capsule-in')).toBeNull()
   })
 
+  it('不透明输入区底只在展开态铺开：收起成药丸后撤掉，露出下方消息', () => {
+    viewportState.enableCollapsedInputDock = true
+    const { rerender } = render(<InputBox paneId="pane-test" onSend={vi.fn()} isAtBottom />)
+
+    const surface = document.querySelector('[data-input-surface]') as HTMLElement
+    const fade = document.querySelector('[data-input-fade]') as HTMLElement
+    expect(surface).not.toBeNull()
+    expect(fade).not.toBeNull()
+    // 展开的圆角矩形：铺不透明底，挡住四角缺口与信息栏缝隙漏出的消息文字；
+    // 上沿渐隐与底衔接，一起可见。
+    expect(surface.classList.contains('bg-background')).toBe(true)
+    expect(fade.classList.contains('opacity-100')).toBe(true)
+
+    // 离底 → 收起成药丸（移动端/桌面端胶囊态）：底必须撤掉，
+    // 否则外层被 minHeight 钉在展开高度，药丸上方一整块消息都会被盖住。
+    rerender(<InputBox paneId="pane-test" onSend={vi.fn()} isAtBottom={false} />)
+    expect(surface.classList.contains('bg-background')).toBe(false)
+    // 上沿渐隐不卸载、改为淡出：翻转那一帧不会硬切。
+    expect(document.querySelector('[data-input-fade]')).toBe(fade)
+    expect(fade.classList.contains('opacity-0')).toBe(true)
+  })
+
   it('收起翻转时：挂上 data-morphing 打开 CSS 几何过渡，并把高度写成药丸像素值', () => {
     viewportState.enableCollapsedInputDock = true
     const { rerender } = render(<InputBox paneId="pane-test" onSend={vi.fn()} isAtBottom />)
