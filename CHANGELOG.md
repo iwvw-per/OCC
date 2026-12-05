@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.29] - 2026-12-05
+
+- feat(settings): make the composer capsule collapse a shared toggle (58bf3e37)
+- fix(chat): stop the composer backdrop covering messages once collapsed (0e1f8d9b)
+
 ## [v2.2.28] - 2026-12-05
 
 - feat(workspace): add a workspace page for automations, background jobs and settings (68391537)
