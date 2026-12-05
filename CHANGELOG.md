@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.28] - 2026-12-05
+
+- feat(workspace): add a workspace page for automations, background jobs and settings (68391537)
+
 ## [v2.2.27] - 2026-12-05
 
 - style(ui): polish panel tabs, flat search fields and input dock (de9ba41e)
