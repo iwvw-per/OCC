@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.27] - 2026-12-05
+
+- style(ui): polish panel tabs, flat search fields and input dock (de9ba41e)
+- fix(sessions): keep the full minimal session row clickable (4b91d37f)
+
 ## [v2.2.26] - 2026-12-02
 
 - fix: address code-review findings before the release (18a090cc)

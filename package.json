@@ -1,6 +1,6 @@
 {
   "name": "occ",
-  "version": "2.2.26",
+  "version": "2.2.27",
   "description": "A third-party web frontend for OpenCode",
   "license": "GPL-3.0-only",
   "type": "module",
