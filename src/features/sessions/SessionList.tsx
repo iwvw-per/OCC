@@ -190,7 +190,7 @@ export function SessionList({
                 placeholder={t('sessions.searchChats')}
                 aria-label={t('sessions.searchChats')}
                 autoComplete="off"
-                className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 border border-transparent focus:border-edge rounded-lg py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 focus:outline-none focus:shadow-sm transition-all duration-200"
+                className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-lg py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 transition-all duration-200"
               />
             </div>
             <IconButton
@@ -760,6 +760,7 @@ function SessionListItemComponent({
       <>
         <div
           onContextMenu={handleContextMenu}
+          onClick={handleClick}
           className={cn(
             // 与父级会话行（ActiveSessionItem）保持同一套几何：
             // pl-[6px] pr-3 py-2 rounded-lg。子行此前用 px-2 py-1.5，

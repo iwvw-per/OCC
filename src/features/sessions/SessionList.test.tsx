@@ -92,6 +92,31 @@ describe('SessionListItem', () => {
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the full minimal row clickable outside the inner content button', () => {
+    const onSelect = vi.fn()
+
+    render(
+      <SessionListItem
+        session={session}
+        isSelected={false}
+        onSelect={onSelect}
+        onDelete={vi.fn()}
+        onRename={vi.fn()}
+        preferTouchUi={false}
+        density="minimal"
+      />,
+    )
+
+    const sessionButton = screen.getByRole('button', { name: /Session One/i })
+    const sessionRow = sessionButton.parentElement
+
+    expect(sessionRow).not.toBeNull()
+
+    fireEvent.click(sessionRow!)
+
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
   it('pins and unpins a session from the row action', () => {
     render(
       <SessionListItem
