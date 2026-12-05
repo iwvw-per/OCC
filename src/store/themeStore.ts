@@ -144,8 +144,8 @@ const DEFAULT_EXTERNAL_FILE_DROP_MODE: ExternalFileDropMode = 'upload-first'
 const DEFAULT_OUTLINE_CURRENT_HIGHLIGHT = true
 /** 连续助手消息时，仅在回合末尾显示分叉/复制按钮 */
 const DEFAULT_ACTIONS_ON_LATEST_ASSISTANT_ONLY = true
-/** 桌面端是否启用输入框上滚收起（移动端始终可用） */
-const DEFAULT_DESKTOP_COLLAPSED_INPUT_DOCK = true
+/** 输入框上滚是否收起为胶囊（移动端与桌面端共用同一开关） */
+const DEFAULT_COLLAPSED_INPUT_DOCK = true
 /** 输入框下方信息栏（自动放行 / 会话统计 / 任务进度）默认隐藏 */
 const DEFAULT_SHOW_INPUT_STATUS_BAR = false
 
@@ -302,8 +302,8 @@ export interface ThemeState {
   outlineCurrentHighlight: boolean
   /** 连续助手消息时，仅在回合末尾显示分叉/复制按钮 */
   actionsOnLatestAssistantOnly: boolean
-  /** 桌面端是否启用输入框上滚收起为胶囊 */
-  desktopCollapsedInputDock: boolean
+  /** 是否启用输入框上滚收起为胶囊（移动端与桌面端共用） */
+  collapsedInputDock: boolean
   /** 是否显示输入框下方的信息栏（自动放行 / 会话统计 / 任务进度） */
   showInputStatusBar: boolean
   /** 信息栏里具体展示哪几项（三项独立开关） */
@@ -352,7 +352,9 @@ const STORAGE_KEY_MANUAL_TERMINAL_TITLES = 'manual-terminal-titles'
 const STORAGE_KEY_EXTERNAL_FILE_DROP_MODE = 'external-file-drop-mode'
 const STORAGE_KEY_OUTLINE_CURRENT_HIGHLIGHT = 'outline-current-highlight'
 const STORAGE_KEY_ACTIONS_ON_LATEST_ASSISTANT_ONLY = 'actions-on-latest-assistant-only'
-const STORAGE_KEY_DESKTOP_COLLAPSED_INPUT_DOCK = 'desktop-collapsed-input-dock'
+// 键名保留历史的 'desktop-collapsed-input-dock' 字符串：它同时被 preferencesSync
+// 的同步白名单和本地持久化引用，改名会让已保存的偏好与云同步失联。
+const STORAGE_KEY_COLLAPSED_INPUT_DOCK = 'desktop-collapsed-input-dock'
 const STORAGE_KEY_SHOW_INPUT_STATUS_BAR = 'show-input-status-bar'
 const STORAGE_KEY_INPUT_STATUS_BAR_FIELDS = 'input-status-bar-fields'
 const STORAGE_KEY_SESSION_STATS_FIELDS_DESKTOP = 'session-stats-fields-desktop'
@@ -509,11 +511,9 @@ class ThemeStore {
         ? DEFAULT_ACTIONS_ON_LATEST_ASSISTANT_ONLY
         : savedActionsOnLatestAssistantOnly === 'true'
 
-    const savedDesktopCollapsedInputDock = localStorage.getItem(STORAGE_KEY_DESKTOP_COLLAPSED_INPUT_DOCK)
-    const desktopCollapsedInputDock =
-      savedDesktopCollapsedInputDock === null
-        ? DEFAULT_DESKTOP_COLLAPSED_INPUT_DOCK
-        : savedDesktopCollapsedInputDock === 'true'
+    const savedCollapsedInputDock = localStorage.getItem(STORAGE_KEY_COLLAPSED_INPUT_DOCK)
+    const collapsedInputDock =
+      savedCollapsedInputDock === null ? DEFAULT_COLLAPSED_INPUT_DOCK : savedCollapsedInputDock === 'true'
 
     const savedShowInputStatusBar = localStorage.getItem(STORAGE_KEY_SHOW_INPUT_STATUS_BAR)
     const showInputStatusBar =
@@ -568,7 +568,7 @@ class ThemeStore {
       externalFileDropMode,
       outlineCurrentHighlight,
       actionsOnLatestAssistantOnly,
-      desktopCollapsedInputDock,
+      collapsedInputDock,
       showInputStatusBar,
       inputStatusBarFields,
       sessionStatsFieldsDesktop,
@@ -676,8 +676,8 @@ class ThemeStore {
     return this.state.actionsOnLatestAssistantOnly
   }
 
-  get desktopCollapsedInputDock() {
-    return this.state.desktopCollapsedInputDock
+  get collapsedInputDock() {
+    return this.state.collapsedInputDock
   }
 
   get showInputStatusBar() {
@@ -1039,10 +1039,10 @@ class ThemeStore {
     this.emit()
   }
 
-  setDesktopCollapsedInputDock(enabled: boolean) {
-    if (this.state.desktopCollapsedInputDock === enabled) return
-    this.state = { ...this.state, desktopCollapsedInputDock: enabled }
-    localStorage.setItem(STORAGE_KEY_DESKTOP_COLLAPSED_INPUT_DOCK, String(enabled))
+  setCollapsedInputDock(enabled: boolean) {
+    if (this.state.collapsedInputDock === enabled) return
+    this.state = { ...this.state, collapsedInputDock: enabled }
+    localStorage.setItem(STORAGE_KEY_COLLAPSED_INPUT_DOCK, String(enabled))
     this.emit()
   }
 
@@ -1314,10 +1314,13 @@ function normalizeThemeBackup(raw: unknown): ThemeBackup {
       typeof parsed?.actionsOnLatestAssistantOnly === 'boolean'
         ? parsed.actionsOnLatestAssistantOnly
         : DEFAULT_ACTIONS_ON_LATEST_ASSISTANT_ONLY,
-    desktopCollapsedInputDock:
-      typeof parsed?.desktopCollapsedInputDock === 'boolean'
-        ? parsed.desktopCollapsedInputDock
-        : DEFAULT_DESKTOP_COLLAPSED_INPUT_DOCK,
+    // 兼容旧备份里的 desktopCollapsedInputDock 字段名
+    collapsedInputDock:
+      typeof parsed?.collapsedInputDock === 'boolean'
+        ? parsed.collapsedInputDock
+        : typeof parsed?.desktopCollapsedInputDock === 'boolean'
+          ? parsed.desktopCollapsedInputDock
+          : DEFAULT_COLLAPSED_INPUT_DOCK,
     showInputStatusBar:
       typeof parsed?.showInputStatusBar === 'boolean' ? parsed.showInputStatusBar : DEFAULT_SHOW_INPUT_STATUS_BAR,
     inputStatusBarFields: (() => {
@@ -1397,7 +1400,7 @@ export function importThemeBackup(raw: unknown): void {
   localStorage.setItem(STORAGE_KEY_EXTERNAL_FILE_DROP_MODE, backup.externalFileDropMode)
   localStorage.setItem(STORAGE_KEY_OUTLINE_CURRENT_HIGHLIGHT, String(backup.outlineCurrentHighlight))
   localStorage.setItem(STORAGE_KEY_ACTIONS_ON_LATEST_ASSISTANT_ONLY, String(backup.actionsOnLatestAssistantOnly))
-  localStorage.setItem(STORAGE_KEY_DESKTOP_COLLAPSED_INPUT_DOCK, String(backup.desktopCollapsedInputDock))
+  localStorage.setItem(STORAGE_KEY_COLLAPSED_INPUT_DOCK, String(backup.collapsedInputDock))
   localStorage.setItem(STORAGE_KEY_SHOW_INPUT_STATUS_BAR, String(backup.showInputStatusBar))
   localStorage.setItem(STORAGE_KEY_INPUT_STATUS_BAR_FIELDS, JSON.stringify(backup.inputStatusBarFields))
   localStorage.setItem(STORAGE_KEY_SESSION_STATS_FIELDS_DESKTOP, JSON.stringify(backup.sessionStatsFieldsDesktop))

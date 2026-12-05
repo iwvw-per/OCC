@@ -236,8 +236,8 @@ export function useTheme() {
     themeStore.setActionsOnLatestAssistantOnly(enabled)
   }, [])
 
-  const setDesktopCollapsedInputDock = useCallback((enabled: boolean) => {
-    themeStore.setDesktopCollapsedInputDock(enabled)
+  const setCollapsedInputDock = useCallback((enabled: boolean) => {
+    themeStore.setCollapsedInputDock(enabled)
   }, [])
 
   const setShowInputStatusBar = useCallback((enabled: boolean) => {
@@ -364,9 +364,9 @@ export function useTheme() {
     actionsOnLatestAssistantOnly: state.actionsOnLatestAssistantOnly,
     setActionsOnLatestAssistantOnly,
 
-    // 桌面端输入框上滚收起
-    desktopCollapsedInputDock: state.desktopCollapsedInputDock,
-    setDesktopCollapsedInputDock,
+    // 输入框上滚收起为胶囊（移动端与桌面端共用）
+    collapsedInputDock: state.collapsedInputDock,
+    setCollapsedInputDock,
 
     // 输入框下方信息栏
     showInputStatusBar: state.showInputStatusBar,

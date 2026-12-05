@@ -61,8 +61,8 @@ export function ChatSettings() {
     setOutlineCurrentHighlight,
     actionsOnLatestAssistantOnly,
     setActionsOnLatestAssistantOnly,
-    desktopCollapsedInputDock,
-    setDesktopCollapsedInputDock,
+    collapsedInputDock,
+    setCollapsedInputDock,
     showInputStatusBar,
     setShowInputStatusBar,
     inputStatusBarFields,
@@ -177,14 +177,11 @@ export function ChatSettings() {
         </SettingRow>
 
         <SettingRow
-          label={t('chat.desktopCollapsedInputDock')}
-          description={t('chat.desktopCollapsedInputDockDesc')}
-          onClick={() => setDesktopCollapsedInputDock(!desktopCollapsedInputDock)}
+          label={t('chat.collapsedInputDock')}
+          description={t('chat.collapsedInputDockDesc')}
+          onClick={() => setCollapsedInputDock(!collapsedInputDock)}
         >
-          <Toggle
-            enabled={desktopCollapsedInputDock}
-            onChange={() => setDesktopCollapsedInputDock(!desktopCollapsedInputDock)}
-          />
+          <Toggle enabled={collapsedInputDock} onChange={() => setCollapsedInputDock(!collapsedInputDock)} />
         </SettingRow>
 
         <SettingRow

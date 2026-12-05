@@ -51,7 +51,7 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'chat.renderUserMarkdown',
     'chat.outlineCurrentHighlight',
     'chat.actionsOnLatestAssistantOnly',
-    'chat.desktopCollapsedInputDock',
+    'chat.collapsedInputDock',
     'chat.showInputStatusBar',
     'chat.statusBarAutoApprove',
     'chat.statusBarSessionStats',

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { CHAT_SURFACE_MIN_WIDTH, useChatViewportController } from './chatViewport'
 import { DESKTOP_SIDEBAR_MIN_WIDTH } from '../../constants/desktopWindow'
+import { themeStore } from '../../store/themeStore'
 
 /**
  * 侧栏宽度必须是「常量」，不随视口 / 设备类型变化。
@@ -118,5 +119,30 @@ describe('mobile overlay layout', () => {
     // 1024x768 触摸:短边 768 不小于断点 → docked
     const { result } = renderAt(1024, { touch: true, height: 768 })
     expect(result.current.value.interaction.sidebarBehavior).toBe('docked')
+  })
+})
+
+describe('collapsed input dock follows the shared setting', () => {
+  afterEach(() => themeStore.setCollapsedInputDock(true))
+
+  it('is on by default on a mobile overlay', () => {
+    const { result } = renderAt(420, { touch: true, height: 900 })
+    // 先确认确实落到移动端 overlay 形态
+    expect(result.current.value.interaction.sidebarBehavior).toBe('overlay')
+    expect(result.current.value.interaction.enableCollapsedInputDock).toBe(true)
+  })
+
+  it('can be turned off on mobile (no forced capsule)', () => {
+    themeStore.setCollapsedInputDock(false)
+    const { result } = renderAt(420, { touch: true, height: 900 })
+    expect(result.current.value.interaction.enableCollapsedInputDock).toBe(false)
+  })
+
+  it('follows the same setting on desktop', () => {
+    themeStore.setCollapsedInputDock(false)
+    expect(renderAt(1440).result.current.value.interaction.enableCollapsedInputDock).toBe(false)
+
+    themeStore.setCollapsedInputDock(true)
+    expect(renderAt(1440).result.current.value.interaction.enableCollapsedInputDock).toBe(true)
   })
 })

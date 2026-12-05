@@ -55,8 +55,8 @@ interface ComputedViewportInput {
   requestedRightPanelWidth: number
   preferTouchUi: boolean
   touchCapable: boolean
-  /** 桌面端设置开关：上滚时收起输入框 */
-  desktopCollapsedInputDock: boolean
+  /** 输入框上滚是否收起为胶囊（移动端与桌面端共用） */
+  collapsedInputDock: boolean
   /** Windows 全高侧栏：收起时的最小宽度（顶部按钮行宽度），默认 49px rail */
   sidebarRailWidth?: number
   /** Windows 全高侧栏：拖拽调节宽度的下限（顶部按钮行合计宽度），默认 SIDEBAR_HARD_MIN_WIDTH */
@@ -128,7 +128,7 @@ function computeChatViewport(input: ComputedViewportInput): Omit<ChatViewportVal
     requestedRightPanelWidth,
     preferTouchUi,
     touchCapable,
-    desktopCollapsedInputDock,
+    collapsedInputDock,
     sidebarRailWidth,
     sidebarHardMinWidth,
   } = input
@@ -217,8 +217,8 @@ function computeChatViewport(input: ComputedViewportInput): Omit<ChatViewportVal
       // message outline rail, prefer pointer interaction whenever hover is
       // available; only switch to touch when the UI itself prefers touch.
       outlineInteraction: overlayPanels || preferTouchUi ? 'touch' : 'pointer',
-      // 移动端（overlay）始终开启；桌面端由设置开关控制
-      enableCollapsedInputDock: overlayPanels || desktopCollapsedInputDock,
+      // 移动端与桌面端共用同一个设置开关（默认开启）；不再对移动端强制胶囊化。
+      enableCollapsedInputDock: collapsedInputDock,
     },
     layout: {
       viewportWidth,
@@ -292,9 +292,9 @@ export function useChatViewportController({
 }) {
   const { preferTouchUi, hasCoarsePointer, hasTouch } = useInputCapabilities()
   const touchCapable = preferTouchUi || hasCoarsePointer || hasTouch
-  const desktopCollapsedInputDock = useSyncExternalStore(
+  const collapsedInputDock = useSyncExternalStore(
     themeStore.subscribe,
-    () => themeStore.getSnapshot().desktopCollapsedInputDock,
+    () => themeStore.getSnapshot().collapsedInputDock,
   )
   const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(null)
   const surfaceRef = useCallback((node: HTMLElement | null) => {
@@ -374,7 +374,7 @@ export function useChatViewportController({
         requestedRightPanelWidth,
         preferTouchUi,
         touchCapable,
-        desktopCollapsedInputDock,
+        collapsedInputDock,
         sidebarRailWidth,
         sidebarHardMinWidth,
       }),
@@ -389,7 +389,7 @@ export function useChatViewportController({
       requestedRightPanelWidth,
       preferTouchUi,
       touchCapable,
-      desktopCollapsedInputDock,
+      collapsedInputDock,
       sidebarRailWidth,
       sidebarHardMinWidth,
     ],
