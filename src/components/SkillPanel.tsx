@@ -93,7 +93,7 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
             placeholder={t('skillPanel.filterPlaceholder')}
             aria-label={t('skillPanel.filterPlaceholder')}
             autoComplete="off"
-            className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 border border-transparent focus:border-edge rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400/70 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset transition-all"
+            className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400/70 transition-all"
           />
           <SearchIcon size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 group-focus-within:text-accent-main-100 transition-colors" />
         </div>

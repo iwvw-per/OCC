@@ -21,9 +21,8 @@ import {
 } from './Icons'
 import { layoutStore, useLayoutStore, type PanelTab, type PanelPosition, type PanelTabType } from '../store/layoutStore'
 import { updatePtySession } from '../api/pty'
-import { useTheme } from '../hooks'
+import { useIsMobile, useTheme } from '../hooks'
 import { uiErrorHandler } from '../utils'
-import { interactive } from '../utils/interaction'
 import {
   getInternalDragSnapshot,
   startInternalDrag,
@@ -101,6 +100,7 @@ export const PanelContainer = memo(function PanelContainer({
 }: PanelContainerProps) {
   const { t } = useTranslation(['components', 'common'])
   const { manualTerminalTitles } = useTheme()
+  const isMobile = useIsMobile()
   const layout = useLayoutStore()
 
   const isOpen = forceOpen || (position === 'bottom' ? layout.bottomPanelOpen : layout.rightPanelOpen)
@@ -319,7 +319,7 @@ export const PanelContainer = memo(function PanelContainer({
     <>
       {/* Header with Tabs */}
       <div
-        className={`${position === 'right' ? 'mobile-safe-topbar-14' : ''} flex items-center justify-between px-3 z-20 bg-input relative shrink-0`}
+        className={`${isMobile && position === 'right' ? 'mobile-safe-topbar-14' : 'h-10'} relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-edge bg-header px-2`}
       >
         {/* Tabs Container - 水平滚动 */}
         <div
@@ -372,7 +372,7 @@ export const PanelContainer = memo(function PanelContainer({
                   })
                 }
               }}
-              className={cn('ml-1', addMenuPos ? interactive.toggleActiveNeutral : 'text-text-400 hover:text-text-100')}
+              className={cn('ml-1', addMenuPos ? 'bg-hover text-text-100' : 'text-text-400 hover:text-text-100')}
             >
               <PlusIcon size={16} />
             </IconButton>
@@ -576,14 +576,15 @@ const PanelTabButton = memo(function PanelTabButton({
       onClick={onClick}
       onContextMenu={onContextMenu}
       onDoubleClick={canRename ? onDoubleClick : undefined}
-      className={`
-        group flex items-center gap-1.5 px-2 py-1 rounded-md text-ui-caption shrink-0
-        border border-transparent cursor-pointer select-none
-        transition-all duration-150 ease-out
-        ${isActive ? 'bg-bg-000 text-text-100 shadow-raised border-edge' : 'text-text-300 hover:bg-hover active:bg-selected'}
-        ${isDragging ? 'opacity-40 scale-95' : ''}
-        ${isDragOver ? 'border-accent-main-100 bg-accent-main-100/10' : ''}
-      `}
+      className={cn(
+        'group flex items-center gap-1.5 px-2 py-1 rounded-md text-ui-caption shrink-0',
+        'cursor-pointer select-none transition-colors duration-150',
+        isActive
+          ? 'bg-card text-text-100'
+          : 'text-text-400 hover:bg-hover hover:text-text-200 active:bg-selected',
+        isDragging && 'opacity-40',
+        isDragOver && 'bg-accent-main-100/10',
+      )}
     >
       {/* Status indicator for terminals */}
       {statusColor && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusColor}`} />}

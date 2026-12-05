@@ -494,7 +494,7 @@ export const FileExplorer = memo(function FileExplorer({
               placeholder={t('fileExplorer.searchFiles')}
               aria-label={t('fileExplorer.searchFiles')}
               autoComplete="off"
-              className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 border border-transparent focus:border-edge rounded-lg py-1 pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400/70 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset transition-all"
+              className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-lg py-1 pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400/70 transition-all"
             />
             {searchQuery && (
               <IconButton
