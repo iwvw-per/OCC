@@ -335,11 +335,6 @@ body,
   }
 }
 
-/* 键盘弹起时隐藏底部 Tab Bar：把纵向空间让给输入框（移动端主流做法）。 */
-:root[data-keyboard-open] [data-mobile-tabbar] {
-  display: none;
-}
-
 /* ============================================
  * Design System - Theme Tokens
  * ============================================
@@ -1141,6 +1136,24 @@ body {
   [data-sidebar] [data-icon-button] {
     min-width: 2.5rem;
     min-height: 2.5rem;
+  }
+
+  /*
+   * 触屏交互基线：
+   * - touch-action: manipulation 去掉点在按钮上的点击延迟与双击缩放手势；
+   * - 透明 tap highlight，避免浏览器默认灰块盖住各组件自己定义的 active 底色。
+   */
+  button,
+  [role='button'],
+  [role='menuitem'],
+  [role='option'],
+  [role='tab'],
+  [role='switch'],
+  a[href],
+  label[for],
+  summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 

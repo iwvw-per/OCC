@@ -29,6 +29,8 @@ interface InputToolbarProps {
   modelSelectorRef?: React.RefObject<ModelSelectorHandle | null>
   /** 模型菜单开合:菜单打开时抑制输入框滚动收起 */
   onModelMenuOpenChange?: (open: boolean) => void
+  /** 菜单打开且无可用模型时补拉一次 */
+  onRequestModels?: () => void
 }
 
 export function InputToolbar({
@@ -45,6 +47,7 @@ export function InputToolbar({
   inputContainerRef,
   modelSelectorRef,
   onModelMenuOpenChange,
+  onRequestModels,
 }: InputToolbarProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { presentation } = useChatViewport()
@@ -188,6 +191,7 @@ export function InputToolbar({
               selectedVariant={selectedVariant}
               onVariantChange={onVariantChange}
               onMenuOpenChange={onModelMenuOpenChange}
+              onRequestModels={onRequestModels}
             />
           </div>
         )}

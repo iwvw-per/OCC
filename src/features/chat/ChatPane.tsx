@@ -1420,6 +1420,7 @@ export const ChatPane = memo(function ChatPane({
           selectedModelKey,
           onModelChange: handleModelChange,
           modelsLoading,
+          onRefreshModels: refetchModels,
           modelSelectorRef,
           rootPath: effectiveDirectory,
           sessionId: routeSessionId,

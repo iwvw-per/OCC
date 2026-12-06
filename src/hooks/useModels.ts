@@ -93,18 +93,53 @@ async function _fetchModels(serverId: string, force = false) {
 const _retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const _failureCount = new Map<string, number>()
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000]
+// 重试不设「次数上限」。服务端/隧道可能长时间不可用（本地 serve 刚起、后台被
+// 回收、网络切换），之前 5 次（约 30s）后就永久放弃，之后回到前台也不再拉，
+// 模型选择器便一直空着——用户报的「很多情况下拉取模型失败」正是这里。
+// 超过上面的退避表后固定用这个间隔继续重试，直到拿到非空列表或页面隐藏。
+const RETRY_MAX_DELAY_MS = 30_000
 
 function _scheduleRetry(serverId: string) {
   if (_retryTimers.has(serverId)) return
   const attempt = _failureCount.get(serverId) ?? 0
-  if (attempt >= RETRY_DELAYS_MS.length) return
   _failureCount.set(serverId, attempt + 1)
-  const delay = RETRY_DELAYS_MS[attempt]
+  const delay = attempt < RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempt] : RETRY_MAX_DELAY_MS
   const timer = setTimeout(() => {
     _retryTimers.delete(serverId)
+    // 后台不继续轮询：移动端定时器会被冻结，回到前台由 _refetchStaleServers 补拉。
+    if (typeof document !== 'undefined' && document.hidden) return
     void _fetchModels(serverId, true)
   }, delay)
   _retryTimers.set(serverId, timer)
+}
+
+/**
+ * 回到前台 / 网络恢复时，把所有「空列表或出错」的服务器立刻补拉一次并重置退避。
+ *
+ * 移动端最常见的空模型场景就是 App 在后台待久了：定时器被冻结、SSE 断掉，
+ * 回前台时若不主动补拉，选择器会一直停在旧状态（空列表 + 已放弃重试）。
+ */
+function _refetchStaleServers() {
+  for (const [serverId, state] of _states) {
+    if (state.isLoading) continue
+    if (state.models.length > 0 && !state.error) continue
+    _failureCount.delete(serverId)
+    const timer = _retryTimers.get(serverId)
+    if (timer) {
+      clearTimeout(timer)
+      _retryTimers.delete(serverId)
+    }
+    void _fetchModels(serverId, true)
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') _refetchStaleServers()
+  })
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', _refetchStaleServers)
 }
 
 /** 强制刷新指定服务器（缺省 = 活动服务器）的模型列表 */

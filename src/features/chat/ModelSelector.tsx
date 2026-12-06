@@ -54,6 +54,8 @@ interface ModelSelectorProps {
   onVariantChange?: (variant: string | undefined) => void
   /** 菜单开合变化:供外部在菜单打开期间抑制输入框滚动收起 */
   onMenuOpenChange?: (open: boolean) => void
+  /** 菜单打开且当前没有任何模型时触发一次补拉（断网 / 后台回来等场景） */
+  onRequestModels?: () => void
 }
 
 // ============================================
@@ -75,6 +77,7 @@ export const ModelSelector = memo(
       selectedVariant,
       onVariantChange,
       onMenuOpenChange,
+      onRequestModels,
     },
     ref,
   ) {
@@ -190,6 +193,9 @@ export const ModelSelector = memo(
     const openMenu = useCallback(
       (preferredIndex?: number) => {
         if (disabled || isLoading) return
+        // 打开时列表为空就顺手补拉一次：很多「未找到模型」只是上一次拉取
+        // 失败后放弃了重试（断网、后台回来），用户重开菜单即可自愈。
+        if (models.length === 0) onRequestModels?.()
         let targetIndex = 0
         if (typeof preferredIndex === 'number') {
           targetIndex = Math.max(0, Math.min(preferredIndex, visibleModels.length - 1))
@@ -201,7 +207,7 @@ export const ModelSelector = memo(
         setHighlightedIndex(targetIndex)
         setIsOpen(true)
       },
-      [disabled, isLoading, selectedModelKey, visibleModels],
+      [disabled, isLoading, models.length, onRequestModels, selectedModelKey, visibleModels],
     )
 
     const cancelEndpointHoverClose = useCallback(() => {
@@ -466,7 +472,7 @@ export const ModelSelector = memo(
           role="option"
           aria-selected={isActive}
           onClick={() => handleSelectEndpoint(group.providerId)}
-          className={`flex min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover ${
+          className={`flex min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover active:bg-selected ${
             isActive ? 'text-text-100' : 'text-text-200'
           }`}
         >
@@ -489,7 +495,7 @@ export const ModelSelector = memo(
           onClick={() => setEndpointsOpen(open => !open)}
           onMouseEnter={handleEndpointMouseEnter}
           onMouseLeave={handleEndpointMouseLeave}
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-ui-base text-text-200 transition-colors duration-100 hover:bg-hover"
+          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-ui-base text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
         >
           <PackageIcon size={16} className="shrink-0 text-text-400" />
           <span className="min-w-0 truncate text-text-100">{activeProviderGroup?.providerName ?? '—'}</span>
@@ -513,7 +519,14 @@ export const ModelSelector = memo(
       >
         {visibleModels.length === 0 ? (
           <div className="px-4 py-10 text-center" role="status" aria-live="polite">
-            <div className="text-ui-base text-text-400">{t('modelSelector.noModelsFound')}</div>
+            {isLoading ? (
+              <div className="flex items-center justify-center gap-2 text-ui-base text-text-400">
+                <SpinnerIcon size={14} className="animate-spin" />
+                {t('modelSelector.loadingModels')}
+              </div>
+            ) : (
+              <div className="text-ui-base text-text-400">{t('modelSelector.noModelsFound')}</div>
+            )}
           </div>
         ) : (
           visibleModels.map((model, index) => {
@@ -531,7 +544,7 @@ export const ModelSelector = memo(
                 onFocus={() => setHighlightedIndex(index)}
                 onMouseMove={() => setHighlightedIndex(index)}
                 onKeyDown={e => handleItemKeyDown(e, index)}
-                className={`flex w-full min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover ${
+                className={`flex w-full min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover active:bg-selected ${
                   isSelected || isHL ? 'text-text-100' : 'text-text-200'
                 }`}
               >

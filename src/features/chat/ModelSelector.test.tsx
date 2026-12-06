@@ -295,4 +295,29 @@ describe('ModelSelector', () => {
       inputCapabilities.preferTouchUi = false
     }
   })
+
+  it('requests a refetch when opening while the model list is empty', () => {
+    const onRequestModels = vi.fn()
+    render(<ModelSelector models={[]} selectedModelKey={null} onSelect={vi.fn()} onRequestModels={onRequestModels} />)
+
+    fireEvent.click(screen.getByRole('button'))
+
+    expect(onRequestModels).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not request a refetch when models are already loaded', () => {
+    const onRequestModels = vi.fn()
+    render(
+      <ModelSelector
+        models={MODELS}
+        selectedModelKey={'openai:gpt-4.1'}
+        onSelect={vi.fn()}
+        onRequestModels={onRequestModels}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^GPT-4\.1/ }))
+
+    expect(onRequestModels).not.toHaveBeenCalled()
+  })
 })

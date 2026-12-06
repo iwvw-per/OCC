@@ -1,11 +1,4 @@
 {
-  "tabbar": {
-    "ariaLabel": "Primary navigation",
-    "chat": "Chat",
-    "sessions": "Chats",
-    "workspace": "Workspace",
-    "settings": "Settings"
-  },
   "header": {
     "openCode": "OCC",
     "newChat": "New Chat",
@@ -165,6 +158,7 @@
     "selectModel": "Select model",
     "searchModels": "Search models...",
     "noModelsFound": "No models found",
+    "loadingModels": "Loading models...",
     "tryDifferentKeyword": "Try a different keyword",
     "pinned": "Pinned",
     "recent": "Recent",

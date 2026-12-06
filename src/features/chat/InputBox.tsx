@@ -179,6 +179,8 @@ export interface InputBoxProps {
   onModelChange?: (modelKey: string, model: ModelInfo) => void
   modelsLoading?: boolean
   modelSelectorRef?: React.RefObject<ModelSelectorHandle | null>
+  /** 模型列表为空时，打开模型菜单会调用它补拉一次 */
+  onRefreshModels?: () => void
   rootPath?: string
   sessionId?: string | null
   // Undo/Redo
@@ -249,6 +251,7 @@ function InputBoxComponent({
   onModelChange,
   modelsLoading = false,
   modelSelectorRef,
+  onRefreshModels,
   rootPath = '',
   sessionId,
   revertedText,
@@ -2030,6 +2033,7 @@ function InputBoxComponent({
                         onModelChange={onModelChange}
                         modelsLoading={modelsLoading}
                         onModelMenuOpenChange={setModelMenuOpen}
+                        onRequestModels={onRefreshModels}
                         inputContainerRef={inputContainerRef}
                         modelSelectorRef={modelSelectorRef}
                       />
