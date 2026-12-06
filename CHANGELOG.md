@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.31] - 2026-12-06
+
+- fix(mobile): drop the bottom tab bar and harden model fetching (5d3b9b47)
+
 ## [v2.2.30] - 2026-12-06
 
 - fix(mobile): panel swipe guard, raw-html pre scroll, tooltip a11y name (6aa12b50)
