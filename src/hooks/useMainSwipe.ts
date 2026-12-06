@@ -30,7 +30,7 @@ const SWIPE_TRIGGER_PX = 60
  * 只看 overflow 不够：很多容器写了 `overflow-x-auto` 但内容没溢出，
  * 那种情况下横向滑动不会滚动任何东西，应当仍然允许开侧栏。
  */
-function isInsideHorizontalScroller(target: EventTarget | null): boolean {
+export function isInsideHorizontalScroller(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   let node: Element | null = target
   while (node && node !== document.body) {

@@ -270,7 +270,15 @@ export function NativeTooltip({ children, description, shortcut, side, align, de
   if (!isIconOnly && !description && !shortcut && redundantTitle) return cloneElement(children, { title: undefined })
   // 触摸端不建 Tooltip,但要保留「去掉原生 title」这一步:否则气泡没了,
   // 长按却弹出浏览器原生 title 提示,与自绘提示的意图不一致。
-  if (touchDisabled) return cloneElement(children, { title: undefined })
+  // 同时：纯图标控件若原本只靠 title 提供可访问名,剥掉 title 后要补一个
+  // aria-label,否则触摸端这些控件对读屏就变成无名按钮。
+  if (touchDisabled) {
+    const hasAriaLabel = Boolean((children.props as Record<string, unknown>)['aria-label'])
+    return cloneElement(children, {
+      title: undefined,
+      ...(!hasAriaLabel && titleText ? { 'aria-label': titleText } : {}),
+    })
+  }
   return (
     <HintTooltip
       title={title}

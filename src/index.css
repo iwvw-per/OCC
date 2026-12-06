@@ -816,6 +816,13 @@ body {
   background: hsl(var(--bg-100) / 0.45);
 }
 
+/* 原始 HTML 里的 <pre> 等宽内容在窄屏会超出右缘，此前被 .markdown-content
+ * 的 overflow:hidden 直接裁掉。给 pre 自身的横向滚动，避免内容"消失"。 */
+.markdown-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .markdown-content .markdown-html-table {
   width: 100%;
   min-width: max-content;

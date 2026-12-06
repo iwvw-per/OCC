@@ -1,6 +1,7 @@
 import { memo, useState, useCallback, useRef, useLayoutEffect, useEffect } from 'react'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useOverlayDialogA11y } from '../../hooks/useOverlayDialogA11y'
+import { isInsideHorizontalScroller } from '../../hooks/useMainSwipe'
 import { LAYER_PANEL } from '../../constants/layers'
 
 const ANIMATION_EASE = 'ease-[cubic-bezier(0.25,1,0.5,1)]'
@@ -216,6 +217,12 @@ export const ResizablePanel = memo(function ResizablePanel({
   // 右侧 overlay 面板：右滑关闭。仅接管横向意图明显的手势，纵向滚动放行。
   const handleOverlaySwipeStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length !== 1) return
+    // 起点落在可横向滚动的容器内（tab 条、diff、终端内容）→ 把手势让给容器，
+    // 否则在其中右滑会误把整个面板关掉。与 useMainSwipe 的守卫保持一致。
+    if (isInsideHorizontalScroller(e.target)) {
+      overlaySwipeAxis.current = 'vertical'
+      return
+    }
     overlaySwipeStartX.current = e.touches[0].clientX
     overlaySwipeStartY.current = e.touches[0].clientY
     overlaySwipeDeltaX.current = 0
