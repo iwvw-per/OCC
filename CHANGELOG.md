@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.2.30] - 2026-12-06
+
+- fix(mobile): panel swipe guard, raw-html pre scroll, tooltip a11y name (6aa12b50)
+- feat(mobile): bottom tab bar + discoverable list actions + polish (1122b694)
+- feat(mobile): P1 usability fixes for phone UX (b2a85c95)
+
 ## [v2.2.29] - 2026-12-05
 
 - feat(settings): make the composer capsule collapse a shared toggle (58bf3e37)
