@@ -227,7 +227,7 @@ body,
 }
 
 .dialog-safe-region {
-  top: calc(var(--desktop-titlebar-height, 0px) + var(--app-safe-top, 0px));
+  top: calc(var(--desktop-titlebar-height, 0px) + max(var(--app-safe-top, 0px), var(--safe-area-inset-top, 0px)));
   padding-right: max(1rem, var(--safe-area-inset-right));
   padding-bottom: max(1rem, var(--safe-area-inset-bottom));
   padding-left: max(1rem, var(--safe-area-inset-left));
@@ -333,6 +333,11 @@ body,
   :root:not(.tauri-app) #root {
     padding-bottom: var(--keyboard-inset-bottom, 0px);
   }
+}
+
+/* 键盘弹起时隐藏底部 Tab Bar：把纵向空间让给输入框（移动端主流做法）。 */
+:root[data-keyboard-open] [data-mobile-tabbar] {
+  display: none;
 }
 
 /* ============================================
@@ -1132,7 +1137,7 @@ body {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   /*
    * 移动端小屏空间有限，曾在此把 [data-setting-desc] 的说明文本全部隐藏。
    * 但这会让设置的发现与理解完全依赖标签，得不偿失——改为保留描述

@@ -75,6 +75,9 @@ export function useViewportHeight() {
 
     const setKeyboardInset = (keyboardInset: number) => {
       root.style.setProperty('--keyboard-inset-bottom', `${Math.round(keyboardInset)}px`)
+      // 供 CSS 判断键盘是否弹出（如隐藏底部 Tab Bar，把空间让给输入框）。
+      if (keyboardInset > 0) root.setAttribute('data-keyboard-open', '')
+      else root.removeAttribute('data-keyboard-open')
     }
 
     const hasKeyboardFocus = () => isKeyboardEditableElement(document.activeElement)

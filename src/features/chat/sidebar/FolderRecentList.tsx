@@ -12,6 +12,7 @@ import {
   TrashIcon,
   CheckIcon,
   ExternalLinkIcon,
+  MenuDotsIcon,
 } from '../../../components/Icons'
 import { ExpandableSection, Spinner, NativeTooltip } from '../../../components/ui'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
@@ -1120,6 +1121,23 @@ function FolderRecentSection({
                 {removeArmed ? <CheckIcon size={12} /> : <TrashIcon size={12} />}
               </button>
             </NativeTooltip>
+          )}
+          {/* 触摸端「更多」：hover 的 +/打开/移除 在触屏够不到，长按又不可发现；
+              给一个显式入口打开同一个项目菜单，长按保留为快捷方式。 */}
+          {preferTouchUi && !isEditMode && project.worktree && !removeArmed && (
+            <button
+              type="button"
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => {
+                e.stopPropagation()
+                setContextMenu({ x: e.clientX, y: e.clientY })
+              }}
+              className="absolute right-1.5 z-10 flex items-center justify-center size-7 rounded-full text-text-400 hover:text-text-100"
+              title={t('common:more')}
+              aria-label={t('common:more')}
+            >
+              <MenuDotsIcon size={14} />
+            </button>
           )}
           {/* 管理模式下保留展开/收起，否则选不了内部会话 */}
           {isEditMode && (

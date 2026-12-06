@@ -8,6 +8,7 @@ import {
   PinIcon,
   ArchiveIcon,
   SpinnerIcon,
+  MenuDotsIcon,
 } from '../../components/Icons'
 import { getSelectionRoundClass } from './selectionRound'
 import { formatRelativeTime } from '../../utils/dateUtils'
@@ -1017,6 +1018,23 @@ function SessionListItemComponent({
           </div>
         </div>
       </button>
+
+      {/* 触摸端可见的「更多」入口：长按是唯一入口时用户根本不知道这些操作存在。
+          长按仍保留为快捷方式，但不再唯一。 */}
+      {!isEditMode && preferTouchUi && !actionsVisible && (
+        <button
+          type="button"
+          aria-label={t('common:more')}
+          title={t('common:more')}
+          onClick={e => {
+            e.stopPropagation()
+            setShowActions(true)
+          }}
+          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover"
+        >
+          <MenuDotsIcon size={16} />
+        </button>
+      )}
 
       {/* Actions: hover on desktop, long-press on mobile — 管理模式下隐藏 */}
       {!isEditMode && (

@@ -1,4 +1,11 @@
 {
+  "tabbar": {
+    "ariaLabel": "主导航",
+    "chat": "对话",
+    "sessions": "会话",
+    "workspace": "工作区",
+    "settings": "设置"
+  },
   "header": {
     "openCode": "OCC",
     "newChat": "新对话",

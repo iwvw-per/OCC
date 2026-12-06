@@ -5,6 +5,7 @@ import { Sidebar } from './features/chat'
 import { ChatPane } from './features/chat/ChatPane'
 import { SplitContainer } from './features/chat/SplitContainer'
 import { ToastContainer } from './components/ToastContainer'
+import { MobileTabBar, type MobileTab } from './components/MobileTabBar'
 import { RightPanel } from './components/RightPanel'
 import { BottomPanel } from './components/BottomPanel'
 import { DesktopTitlebar } from './components/DesktopTitlebar'
@@ -22,6 +23,7 @@ import {
   layoutStore,
   paneLayoutStore,
   useLayoutStore,
+  useLayoutSelector,
   usePaneController,
   usePaneControllers,
   usePaneLayout,
@@ -474,6 +476,51 @@ function App() {
     openSettingsDefault()
   }, [dialogs.settings.open, closeSettings, openSettingsDefault])
 
+  const bottomPanelOpen = useLayoutSelector(s => s.bottomPanelOpen)
+
+  // 底部 Tab 选中态与切换。Tab 只是入口：点「会话」仍从左侧滑出抽屉，
+  // 而不是把会话列表变成内容页（保留移动端既有的抽屉交互）。
+  const mobileTab: MobileTab | null = dialogs.settings.open
+    ? 'settings'
+    : activeSurface
+      ? 'workspace'
+      : sidebarExpanded
+        ? 'sessions'
+        : !rightPanelOpen && !bottomPanelOpen
+          ? 'chat'
+          : null
+
+  const handleMobileTabSelect = useCallback(
+    (tab: MobileTab) => {
+      if (tab === 'chat') {
+        closeSettings()
+        closeSurface()
+        handleCloseSidebar()
+        layoutStore.closeRightPanel()
+        layoutStore.closeBottomPanel()
+        return
+      }
+      if (tab === 'sessions') {
+        closeSettings()
+        closeSurface()
+        if (sidebarExpanded) handleCloseSidebar()
+        else handleOpenSidebar()
+        return
+      }
+      if (tab === 'workspace') {
+        closeSettings()
+        handleCloseSidebar()
+        if (getActiveSurface() === 'automations') closeSurface()
+        else openSurface('automations')
+        return
+      }
+      // settings
+      handleCloseSidebar()
+      openSettings()
+    },
+    [closeSettings, handleCloseSidebar, handleOpenSidebar, sidebarExpanded, openSettings],
+  )
+
   // 侧栏/路由切到别的会话或目录时,自动收起盖住主区的承载页与设置页,
   // 让用户立刻看到主界面的变化(点击项目、会话或新建对话都走路由变化)。
   useEffect(() => {
@@ -780,6 +827,9 @@ function App() {
                 desktopMainArea
               )}
             </div>
+            {/* 手机端底部主导航：恒久可见、一指可达，取代隐藏式抽屉导航。
+                保留抽屉：点「会话」Tab 仍从左侧滑出列表。 */}
+            {isMobilePanelLayout ? <MobileTabBar active={mobileTab} onSelect={handleMobileTabSelect} /> : null}
             <ToastContainer onOpenAbout={openAboutSettings} />
           </>
         )}

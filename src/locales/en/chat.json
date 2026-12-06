@@ -1,4 +1,11 @@
 {
+  "tabbar": {
+    "ariaLabel": "Primary navigation",
+    "chat": "Chat",
+    "sessions": "Chats",
+    "workspace": "Workspace",
+    "settings": "Settings"
+  },
   "header": {
     "openCode": "OCC",
     "newChat": "New Chat",

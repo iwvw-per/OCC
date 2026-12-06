@@ -163,7 +163,7 @@ export function TodoList({
                 }`}
               >
                 <span className="shrink-0 flex items-center">{getTodoIcon(todo.status)}</span>
-                <span className={todo.status === 'completed' ? 'line-through' : ''}>{todo.content}</span>
+                <span className={`min-w-0 break-words ${todo.status === 'completed' ? 'line-through' : ''}`}>{todo.content}</span>
                 {todo.priority === 'high' && todo.status !== 'completed' && (
                   <span className="text-ui-xs text-warning-100 bg-warning-100/10 px-1 rounded ml-auto shrink-0">
                     !
