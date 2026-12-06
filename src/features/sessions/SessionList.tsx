@@ -776,7 +776,7 @@ function SessionListItemComponent({
               : isSelected
                 ? cn(interactive.rowSelected, 'border-edge')
                 : 'text-text-300',
-            showActions && !isEditMode && 'bg-bg-200',
+            showActions && !isEditMode && 'bg-selected',
           )}
         >
           <span className="relative shrink-0 flex items-center justify-center size-5" title={statusIndicatorTitle}>
@@ -933,7 +933,7 @@ function SessionListItemComponent({
           : isSelected
             ? cn(interactive.rowSelected, 'border-edge')
             : '',
-        showActions && !isEditMode && 'bg-bg-200',
+        showActions && !isEditMode && 'bg-selected',
       )}
     >
       <button

@@ -475,7 +475,12 @@ body,
   --color-secondary-foreground: hsl(var(--text-100));
   --color-toast: hsl(var(--surface-popover));
   --color-edge: hsl(var(--border-200) / 0.7);
-  --color-edge-muted: hsl(var(--border-100) / 0.45);
+  /**
+   * 次级线:只用于「网格」(表格单元格、代码行号栏),不作为区域/条目分隔。
+   * 此前取 border-100/0.45,与 --color-edge 色源不同,同一屏里会出现两种灰度的线;
+   * 统一到同一色源、只降不透明度,线的层次才可解释。
+   */
+  --color-edge-muted: hsl(var(--border-200) / 0.5);
   --color-edge-strong: hsl(var(--border-300));
 
   /* ============================================
@@ -718,11 +723,19 @@ body,
   --surface-input: var(--bg-000);
   --surface-input-border: var(--border-200);
   --surface-input-border-hover: var(--border-300);
-  --surface-header: var(--bg-100);
-  --surface-panel: var(--bg-100);
-  --surface-sidebar: var(--bg-100);
-  --surface-hover: var(--bg-200);
-  --surface-selected: var(--bg-200);
+  --surface-header: var(--bg-200);
+  --surface-panel: var(--bg-200);
+  --surface-sidebar: var(--bg-200);
+  /**
+   * 交互态用**与平面无关的半透明浮层**,而不是写死的灰阶。
+   *
+   * 此前 hover / selected 固定为 `bg-200`。一旦把侧栏/顶栏/面板下沉到 `bg-200`,
+   * 它们落在自己的底色上就完全看不见了。改成「按对比色叠一层」,同一档在
+   * 内容面(亮底变暗、暗底变亮)与下沉面(同向)都能读到,不必为每个平面再调一次。
+   * 用 `--text-100` 做基色还保证方向与主题一致:亮色主题变暗、暗色主题变亮。
+   */
+  --surface-hover: var(--text-100) / 0.05;
+  --surface-selected: var(--text-100) / 0.05;
   --surface-secondary: var(--bg-200);
   /* 主操作默认沿用品牌色(保留 7 套主题的个性);Zai 主题会覆盖为中性近黑/近白。 */
   --primary: var(--accent-main-000);
@@ -831,15 +844,15 @@ body {
 .markdown-content .markdown-html-table td {
   min-width: 7rem;
   padding: 0.625rem 0.75rem;
-  border-right: 1px solid hsl(var(--border-200) / 0.45);
+  /**
+   * 只留横向行线,不画逐格竖线。
+   *
+   * 竖线把表格切成一张「Excel 网格」,是正文里最强的分割噪声;成熟文档阅读器
+   * (GitHub / Notion / Apple 的 table)都靠列对齐 + 行线阅读,不靠竖线。
+   */
   border-bottom: 1px solid hsl(var(--border-200) / 0.45);
   text-align: left;
   vertical-align: middle;
-}
-
-.markdown-content .markdown-html-table th:last-child,
-.markdown-content .markdown-html-table td:last-child {
-  border-right: 0;
 }
 
 .markdown-content .markdown-html-table tr:last-child > td {

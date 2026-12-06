@@ -634,12 +634,12 @@ function App() {
   // 移动端右栏是覆盖式 overlay（不挤压主区），二者都恒为 0。
   const desktopMainArea = (
     <div
-      className="flex-1 flex min-w-0 h-full overflow-hidden bg-bg-000 relative"
+      className="flex-1 flex min-w-0 h-full overflow-hidden bg-background relative"
       style={{ '--right-drawer-width': `${rightPanelDrawerWidth}px` } as React.CSSProperties}
     >
       {!desktopFullHeightSidebar && (
         <div
-          className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-bg-100 border-b border-edge"
+          className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-header border-b border-edge"
           style={{ height: 'var(--chat-header-height, 2.75rem)' }}
         />
       )}

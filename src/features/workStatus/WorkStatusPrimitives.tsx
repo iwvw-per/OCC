@@ -12,12 +12,14 @@ import { interactive } from '../../utils/interaction'
 import { ChevronDownIcon } from '../../components/Icons'
 import { workStatusStore } from '../../store/workStatusStore'
 
-/** 板块是面板的直接兄弟节点，分隔线用 :not(:first-child)。
- *  注意 Tailwind 任意变体必须带 &，写成 [&:not(:first-child)] 才会生成规则。
- *  分隔线走伪元素而非 border,好让线横向外扩掉滚动容器的 p-2.5,
- *  在面板上呈现通栏,而正文仍保持内缩。 */
-const SECTION_CLASS =
-  'relative flex flex-col [&:not(:first-child)]:mt-2.5 [&:not(:first-child)]:pt-2.5 [&:not(:first-child)]:before:absolute [&:not(:first-child)]:before:content-[\'\'] [&:not(:first-child)]:before:inset-x-[-0.625rem] [&:not(:first-child)]:before:top-0 [&:not(:first-child)]:before:h-px [&:not(:first-child)]:before:bg-border-200/40'
+/**
+ * 板块是面板的直接兄弟节点,靠**间距**分组,不画分隔线。
+ *
+ * 此前每个板块(除第一个)顶部都有一条通栏伪元素细线。面板一共六七个板块,
+ * 于是右侧一屏就有五六条同权重横线 —— 线本应表达「结构边界」,这里却在
+ * 逐条切分条目关系,视觉上碎而不稳。间距已足够说明分组,线反而在抢注意力。
+ */
+const SECTION_CLASS = 'flex flex-col [&:not(:first-child)]:mt-3.5'
 
 const HEADING_CLASS = 'text-ui-sm font-normal text-text-100'
 
