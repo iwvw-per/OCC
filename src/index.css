@@ -723,13 +723,13 @@ body,
   --surface-input: var(--bg-000);
   --surface-input-border: var(--border-200);
   --surface-input-border-hover: var(--border-300);
-  --surface-header: var(--bg-200);
-  --surface-panel: var(--bg-200);
-  --surface-sidebar: var(--bg-200);
+  --surface-header: var(--bg-300);
+  --surface-panel: var(--bg-300);
+  --surface-sidebar: var(--bg-300);
   /**
    * 交互态用**与平面无关的半透明浮层**,而不是写死的灰阶。
    *
-   * 此前 hover / selected 固定为 `bg-200`。一旦把侧栏/顶栏/面板下沉到 `bg-200`,
+   * 此前 hover / selected 固定为 `bg-200`。一旦把侧栏/顶栏/面板下沉到 `bg-300`,
    * 它们落在自己的底色上就完全看不见了。改成「按对比色叠一层」,同一档在
    * 内容面(亮底变暗、暗底变亮)与下沉面(同向)都能读到,不必为每个平面再调一次。
    * 用 `--text-100` 做基色还保证方向与主题一致:亮色主题变暗、暗色主题变亮。

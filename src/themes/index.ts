@@ -1014,11 +1014,13 @@ const zaiLight: ThemeColors = {
     input: '0 0% 100%',
     inputBorder: '0 0% 88%',
     inputBorderHover: '0 0% 80%',
-    header: '0 0% 96%',
-    panel: '0 0% 96%',
-    sidebar: '0 0% 96%',
-    hover: '0 0% 93%',
-    selected: '0 0% 91%',
+    header: '0 0% 90%',
+    panel: '0 0% 90%',
+    sidebar: '0 0% 90%',
+    // hover / selected 故意不在这里写死:
+    // 侧栏/顶栏/面板已下沉到 bg-300,写死灰阶(旧值 93%/91%)落在下沉面上
+    // 要么看不见、要么方向相反。交给 index.css 的「与平面无关的半透明浮层」
+    // (--surface-hover/selected = text-100/5%),亮暗与任意平面都能读到同一档。
     secondary: '0 0% 90%',
   },
 }
@@ -1091,11 +1093,10 @@ const zaiDark: ThemeColors = {
     input: '0 0% 15%',
     inputBorder: '0 0% 25%',
     inputBorderHover: '0 0% 32%',
-    header: '0 0% 6%',
-    panel: '0 0% 6%',
-    sidebar: '0 0% 6%',
-    hover: '0 0% 20%',
-    selected: '0 0% 23%',
+    header: '0 0% 4%',
+    panel: '0 0% 4%',
+    sidebar: '0 0% 4%',
+    // 同 zaiLight:hover/selected 交给 index.css 的平面无关浮层。
     secondary: '0 0% 25%',
   },
 }
