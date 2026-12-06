@@ -1,5 +1,16 @@
 # Changelog
 
+## [v2.2.32] - 2026-12-06
+
+- style(ui): conform base components to the written radius/spacing standard (78d01213)
+- fix(sidebar): don't light the whole row when pressing the touch "more" button (34eb64e1)
+- fix(sidebar): stop the touch "more" button overlapping row text (2c469bb6)
+- fix(sidebar): restore the solid selected-conversation fill (966ac7fd)
+- fix(sidebar): progress-bar tracks vanish on the recessed sidebar (2f0c9273)
+- style(sidebar): drop the remaining region hairlines inside the sidebar (c119f7bd)
+- style(sidebar): make the chrome plane actually visible (fixes "no visible effect") (03e4ac15)
+- style(ui): give regions a real plane hierarchy instead of piling on dividers (73a89d89)
+
 ## [v2.2.31] - 2026-12-06
 
 - fix(mobile): drop the bottom tab bar and harden model fetching (5d3b9b47)
