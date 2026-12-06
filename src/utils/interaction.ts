@@ -55,6 +55,21 @@ export const interactive = {
   ),
 
   /**
+   * 同 `row`，但把「整行按压底色」限定为**按到主体内容时**才出现。
+   *
+   * 列表行行尾常挂绝对定位的操作按钮（⋯ / 删除 / 归档）。`:active` 会沿祖先链
+   * 传播：按这些按钮时整行也会被点亮，看起来像点的是整行而不是那个按钮。
+   * 这里改用 `:has()` 判断主体按钮是否处于 `:active`——只有按主体按钮才给整行
+   * 上底色，按行尾操作按钮则不会。用法：行用本类，主体按钮加 `data-row-main`。
+   */
+  rowPress: [
+    'cursor-pointer select-none',
+    'transition-colors duration-150',
+    'hover:bg-hover',
+    '[&:has([data-row-main]:active)]:bg-selected',
+  ].join(' '),
+
+  /**
    * 列表行选中态。与 `row` 组合使用：
    * `cn(interactive.row, selected && interactive.rowSelected)`
    *

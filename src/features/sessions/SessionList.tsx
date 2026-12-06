@@ -768,7 +768,7 @@ function SessionListItemComponent({
             // 悬停高亮的圆角与左右边界都和父行对不齐。
             'group relative flex items-center gap-1 pl-[6px] pr-3 py-1.5 rounded-lg border border-transparent select-none',
             getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'md'),
-            interactive.row,
+            interactive.rowPress,
             isEditMode
               ? isChecked
                 ? cn(interactive.rowSelected, 'border-edge')
@@ -828,6 +828,7 @@ function SessionListItemComponent({
               e.stopPropagation()
               handleClick(e)
             }}
+            data-row-main
             className={`peer flex min-w-0 flex-1 items-center gap-1.5 bg-transparent border-none p-0 text-left select-none ${
               !isEditMode && onArchive
                 ? isArchiving || actionsVisible
@@ -925,7 +926,7 @@ function SessionListItemComponent({
         itemPaddingClass,
         'cursor-default transition-all duration-200 border border-transparent select-none',
         getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'lg'),
-        interactive.row,
+        interactive.rowPress,
         isEditMode
           ? isChecked
             ? cn(interactive.rowSelected, 'border-edge')
@@ -944,6 +945,7 @@ function SessionListItemComponent({
           e.stopPropagation()
           handleClick(e)
         }}
+        data-row-main
         className="peer flex min-w-0 flex-1 items-start bg-transparent border-none p-0 text-left select-none"
       >
         <div

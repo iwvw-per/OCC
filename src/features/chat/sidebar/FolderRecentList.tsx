@@ -960,7 +960,7 @@ function FolderRecentSection({
             // 时间/状态点是按钮的兄弟节点,给整行右侧让出等宽留白,否则会压在 ⋯ 上。
             preferTouchUi && project.worktree && !isEditMode && 'pr-9',
             getSelectionRoundClass(isEditMode && isProjectChecked, projectCheckedPrev, folderCheckedNext, 'md'),
-            interactive.row,
+            interactive.rowPress,
             isEditMode && isProjectChecked && interactive.rowSelected,
           )}
           {...(isEditMode
@@ -974,6 +974,7 @@ function FolderRecentSection({
           <NativeTooltip>
             <button
               type="button"
+              data-row-main
               onMouseDown={e => {
                 if (!isEditMode) return
                 e.preventDefault()
