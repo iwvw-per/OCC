@@ -948,7 +948,13 @@ function SessionListItemComponent({
       >
         <div
           className={`flex-1 min-w-0 transition-[padding] duration-200 ${
-            showActions ? 'pr-[132px] md:pr-[88px]' : 'pr-1 group-hover:pr-[132px] md:group-hover:pr-[88px]'
+            showActions
+              ? 'pr-[132px] md:pr-[88px]'
+              : preferTouchUi
+                ? // 触屏端行尾有绝对定位的 ⋯ 按钮(right-2 + w-9 = 44px),
+                  // 未展开操作时也要让出等宽留白,否则标题末尾会压在 ⋯ 上。
+                  'pr-11'
+                : 'pr-1 group-hover:pr-[132px] md:group-hover:pr-[88px]'
           }`}
         >
           <NativeTooltip>

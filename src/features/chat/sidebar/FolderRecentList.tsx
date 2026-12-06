@@ -956,6 +956,9 @@ function FolderRecentSection({
           data-project-row
           className={cn(
             'group/folder relative flex w-full items-center transition-colors duration-150 select-none',
+            // 触屏端行尾有绝对定位的 ⋯ 按钮(right-1.5 + size-7 ≈ 34px)。
+            // 时间/状态点是按钮的兄弟节点,给整行右侧让出等宽留白,否则会压在 ⋯ 上。
+            preferTouchUi && project.worktree && !isEditMode && 'pr-9',
             getSelectionRoundClass(isEditMode && isProjectChecked, projectCheckedPrev, folderCheckedNext, 'md'),
             interactive.row,
             isEditMode && isProjectChecked && interactive.rowSelected,
