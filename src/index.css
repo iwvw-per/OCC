@@ -1114,9 +1114,10 @@ body {
     ):not([role='radio']):not([role='menuitemcheckbox']):not([role='menuitemradio']):not([data-compact]) {
     /*
      * 只加 min-height 会把「宽高相等 + 按尺寸取圆角」的圆形按钮拉成椭圆:
-     * 发送/停止 FAB(.chat-fab,展开态 30px → 30×40)、侧栏 size-6 圆按钮
-     * (24px → 24×40)。圆形按钮的可点区域本就等于它自己,要放大必须等比
-     * (同时加 min-width),只加高只会变形。这里直接豁免,保留设计尺寸。
+     * 发送/停止 FAB(.chat-fab)、侧栏 size-6 圆按钮(24px)。
+     * 圆形按钮的可点区域本就等于它自己,要放大必须等比(同时加 min-width),
+     * 只加高只会变形。这里直接豁免,改由各自规则等比放大
+     * (如 .chat-fab 在触屏下把展开态放大到 40px)。
      */
     min-height: 40px;
   }
@@ -1133,11 +1134,12 @@ body {
 
 @media (max-width: 768px) {
   /*
-   * 移动端小屏空间有限，隐藏设置面板里所有说明/描述文本。
-   * 由组件在描述节点上标注 data-setting-desc，桌面端不受影响。
+   * 移动端小屏空间有限，曾在此把 [data-setting-desc] 的说明文本全部隐藏。
+   * 但这会让设置的发现与理解完全依赖标签，得不偿失——改为保留描述
+   * （只是视觉上更紧凑），由 SettingsSearch 帮用户定位。
    */
   [data-setting-desc] {
-    display: none;
+    font-size: var(--text-ui-caption, 0.75rem);
   }
 
   /*
@@ -1947,6 +1949,15 @@ html[data-chat-width-dragging] .glass-alt {
   width: var(--chat-fab-expanded-size);
   height: var(--chat-fab-expanded-size);
   border-radius: calc(var(--chat-fab-expanded-size) / 2);
+}
+
+/* 触屏设备：发送/停止是最关键也最高频的动作，展开态放大到 40px，
+ * 与全局触控下限一致，避免 30px 圆按钮成为屏幕上最小的目标。
+ * 收起态仍保持 36px 与药丸齐高（那是「回到底部」，风险较低）。 */
+@media (hover: none) and (pointer: coarse) {
+  :root {
+    --chat-fab-expanded-size: 40px;
+  }
 }
 
 /* 停止态换个同色系深一档的底，与发送区分。 */

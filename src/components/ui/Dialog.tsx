@@ -7,6 +7,7 @@ import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useBackClose } from '../../hooks/useBackClose'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { LAYER_DIALOG } from '../../constants/layers'
+import { acquireAppInert } from './appInert'
 
 interface DialogProps {
   isOpen: boolean
@@ -263,6 +264,13 @@ export function Dialog({
   }, [isOpen, requestClose, handleFocusTrap, getTopOpenDialog])
 
   useBackClose(isOpen, requestClose)
+
+  // 应用根节点在模态打开期间设为 inert：键盘焦点陷阱挡得住 Tab，
+  // 挡不住 VoiceOver/TalkBack 的滑动导航；inert 同时移除焦点与无障碍树。
+  useEffect(() => {
+    if (!isOpen) return
+    return acquireAppInert()
+  }, [isOpen])
 
   useEffect(() => {
     if (!isOpen || !isVisible) return

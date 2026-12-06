@@ -9,6 +9,7 @@ import {
   LAYER_DRAG,
   LAYER_PANEL,
   LAYER_POPUP,
+  LAYER_TOAST,
   LAYER_TOOLTIP,
 } from '../../constants/layers'
 
@@ -24,9 +25,10 @@ import {
  */
 
 describe('浮层层级', () => {
-  it('顺序为 面板 < 对话框 < 弹层 < 提示 < 上下文菜单 < 拖拽层', () => {
+  it('顺序为 面板 < 对话框 < toast < 弹层 < 提示 < 上下文菜单 < 拖拽层', () => {
     expect(LAYER_PANEL).toBeLessThan(LAYER_DIALOG)
-    expect(LAYER_DIALOG).toBeLessThan(LAYER_POPUP)
+    expect(LAYER_DIALOG).toBeLessThan(LAYER_TOAST)
+    expect(LAYER_TOAST).toBeLessThan(LAYER_POPUP)
     expect(LAYER_POPUP).toBeLessThan(LAYER_TOOLTIP)
     expect(LAYER_TOOLTIP).toBeLessThan(LAYER_CONTEXT_MENU)
     expect(LAYER_CONTEXT_MENU).toBeLessThan(LAYER_DRAG)

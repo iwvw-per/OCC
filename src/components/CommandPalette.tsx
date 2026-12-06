@@ -11,6 +11,7 @@ import { formatKeybinding, parseKeybinding } from '../store/keybindingStore'
 import { useDelayedRender } from '../hooks/useDelayedRender'
 import { scrollItemIntoView } from '../utils/scrollUtils'
 import { LAYER_DIALOG } from '../constants/layers'
+import { acquireAppInert } from './ui/appInert'
 
 // ============================================
 // Types
@@ -182,6 +183,12 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
     document.addEventListener('keydown', handleKeyDown, { capture: true })
     return () => document.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [isOpen, filteredCommands, activeIndex, executeCommand, onClose])
+
+  // 与 Dialog 一致：打开时把应用根节点移出无障碍树/焦点顺序。
+  useEffect(() => {
+    if (!isOpen) return
+    return acquireAppInert()
+  }, [isOpen])
 
   // Scroll selected item into view
   useLayoutEffect(() => {

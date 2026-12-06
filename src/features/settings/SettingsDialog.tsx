@@ -367,6 +367,9 @@ function SettingsView({
             </button>
           </div>
 
+          {/* 搜索：移动端此前完全缺失，只能横向滚动 12 个 tab 找设置。 */}
+          <div className="shrink-0 px-4 pb-2">{search}</div>
+
           {/* Sticky Tabs — 无标题、无线条，与桌面端设计语言一致 */}
           <div className="shrink-0">
             <div

@@ -25,6 +25,9 @@ export const LAYER_PANEL = 100
 /** 模态对话框、命令面板 */
 export const LAYER_DIALOG = 300
 
+/** 提示 toast：必须高于对话框，否则弹窗打开时权限/错误/更新提示会被盖住 */
+export const LAYER_TOAST = 350
+
 /** 下拉框、浮层(Popover)、下拉菜单 —— 需要盖在对话框之上 */
 export const LAYER_POPUP = 400
 

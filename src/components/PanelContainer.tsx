@@ -631,10 +631,11 @@ const PanelTabButton = memo(function PanelTabButton({
             aria-label={t('common:close')}
             className={`
             touch-target-sm
-            p-1 -mr-0.5 rounded shrink-0
+            relative p-1 -mr-0.5 rounded shrink-0
+            after:absolute after:-inset-1.5 after:content-['']
             transition-all duration-150 ease-out
             hover:bg-danger-100/20 text-text-400 hover:text-danger-100
-            ${isActive ? '' : 'opacity-0 group-hover:opacity-100'}
+            ${isActive ? '' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100'}
           `}
             title={t('common:close')}
           >

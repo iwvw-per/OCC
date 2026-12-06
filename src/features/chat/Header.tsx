@@ -155,6 +155,15 @@ export function Header({
   const { currentDirectory } = useDirectory()
   const { presentation, interaction } = useChatViewport()
 
+  // 移动端（overlay）下右栏与底栏都是全屏 sheet，且同层；开一个前先关另一个，
+  // 避免两个全屏面板叠在一起、关掉上面那个才露出下面那个。
+  const handleToggleBottomPanel = () => {
+    if (interaction.bottomPanelBehavior === 'overlay' && !bottomPanelOpen && rightPanelOpen) {
+      layoutStore.closeRightPanel()
+    }
+    layoutStore.toggleBottomPanel()
+  }
+
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [editTitle, setEditTitle] = useState('')
@@ -177,7 +186,9 @@ export function Header({
   const isCompact = presentation.isCompact
   // 移动端：顶栏只保留会话标题与面板开关，
   // 隐藏分享、MCP、工作状态三个按钮，避免窄屏顶栏过于拥挤。
-  const isMobileLayout = isTauriMobile()
+  // 用 overlay 布局判定（覆盖 Tauri 移动端 + 手机浏览器/PWA），
+  // 而非 isTauriMobile()——后者只看 Tauri UA，会让手机浏览器仍渲染全部按钮。
+  const isMobileLayout = interaction.sidebarBehavior === 'overlay'
 
   useEffect(() => {
     document.title = currentSessionTitle ? `${currentSessionTitle} - OCC` : 'OCC'
@@ -307,7 +318,7 @@ export function Header({
 
           <IconButton
             aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
-            onClick={() => layoutStore.toggleBottomPanel()}
+            onClick={handleToggleBottomPanel}
             className={cn(
               bottomPanelOpen
                 ? interactive.toggleActive
@@ -444,7 +455,7 @@ export function Header({
 
           <IconButton
             aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
-            onClick={() => layoutStore.toggleBottomPanel()}
+            onClick={handleToggleBottomPanel}
             className={cn(
               bottomPanelOpen
                 ? interactive.toggleActive

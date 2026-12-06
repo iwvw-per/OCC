@@ -148,27 +148,48 @@ interface MobileExtraKey {
   data?: string
   label: string
   modifier?: ModifierKey
+  /** 工具栏动作键（复制/粘贴），与终端数据键互斥。 */
+  action?: 'copy' | 'paste'
 }
 
-const MOBILE_EXTRA_KEY_ROWS: MobileExtraKey[][] = [
-  [
-    { label: 'ESC', data: '\x1b' },
-    { label: '/', data: '/' },
-    { label: '-', data: '-' },
-    { label: 'HOME', data: '\x1b[H' },
-    { label: '↑', data: '\x1b[A' },
-    { label: 'END', data: '\x1b[F' },
-    { label: 'PGUP', data: '\x1b[5~' },
-  ],
-  [
-    { label: 'TAB', data: '\t' },
-    { label: 'CTRL', modifier: 'ctrl' },
-    { label: 'ALT', modifier: 'alt' },
-    { label: '←', data: '\x1b[D' },
-    { label: '↓', data: '\x1b[B' },
-    { label: '→', data: '\x1b[C' },
-    { label: 'PGDN', data: '\x1b[6~' },
-  ],
+interface MobileExtraKeyRow {
+  columns: number
+  keys: MobileExtraKey[]
+}
+
+const MOBILE_EXTRA_KEY_ROWS: MobileExtraKeyRow[] = [
+  {
+    columns: 7,
+    keys: [
+      { label: 'ESC', data: '\x1b' },
+      { label: '/', data: '/' },
+      { label: '-', data: '-' },
+      { label: 'HOME', data: '\x1b[H' },
+      { label: '↑', data: '\x1b[A' },
+      { label: 'END', data: '\x1b[F' },
+      { label: 'PGUP', data: '\x1b[5~' },
+    ],
+  },
+  {
+    columns: 7,
+    keys: [
+      { label: 'TAB', data: '\t' },
+      { label: 'CTRL', modifier: 'ctrl' },
+      { label: 'ALT', modifier: 'alt' },
+      { label: '←', data: '\x1b[D' },
+      { label: '↓', data: '\x1b[B' },
+      { label: '→', data: '\x1b[C' },
+      { label: 'PGDN', data: '\x1b[6~' },
+    ],
+  },
+  // 触屏没有鼠标右键/键盘快捷键，复制粘贴必须给显式入口。
+  {
+    columns: 2,
+    keys: [
+      { label: 'COPY', action: 'copy' },
+      { label: 'PASTE', action: 'paste' },
+    ],
+  },
 ]
 
 function toCtrlSequence(data: string): string {
@@ -267,11 +288,19 @@ interface MobileExtraKeysProps {
   onFocusTerminal: () => void
   onSend: (data: string) => void
   onToggleSticky: (modifier: ModifierKey) => void
+  onCopy: () => void
+  onPaste: () => void
   stickyModifiers: StickyModifiers
 }
 
-function MobileExtraKeys({ onSend, stickyModifiers, onToggleSticky, onFocusTerminal }: MobileExtraKeysProps) {
-  const toolbarGridStyle = { gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' } as const
+function MobileExtraKeys({
+  onSend,
+  stickyModifiers,
+  onToggleSticky,
+  onFocusTerminal,
+  onCopy,
+  onPaste,
+}: MobileExtraKeysProps) {
   const press = useRepeatablePress()
 
   const handleSend = useCallback(
@@ -295,8 +324,12 @@ function MobileExtraKeys({ onSend, stickyModifiers, onToggleSticky, onFocusTermi
       <div className="px-1 py-1">
         <div className="grid gap-0.5">
           {MOBILE_EXTRA_KEY_ROWS.map((row, rowIndex) => (
-            <div key={rowIndex} className="grid w-full gap-0.5" style={toolbarGridStyle}>
-              {row.map(key => {
+            <div
+              key={rowIndex}
+              className="grid w-full gap-0.5"
+              style={{ gridTemplateColumns: `repeat(${row.columns}, minmax(0, 1fr))` }}
+            >
+              {row.keys.map(key => {
                 const isActive = key.modifier ? stickyModifiers[key.modifier] : false
 
                 return (
@@ -307,11 +340,25 @@ function MobileExtraKeys({ onSend, stickyModifiers, onToggleSticky, onFocusTermi
                     className={isActive ? btnActive : btnNormal}
                     onPointerDown={e => {
                       e.preventDefault()
-                      const { modifier, data } = key
+                      const { modifier, data, action } = key
                       if (modifier) {
                         // 粘滞修饰键：单次切换，不连发
                         press(() => {
                           onToggleSticky(modifier)
+                          onFocusTerminal()
+                        }, false)
+                        return
+                      }
+                      if (action === 'copy') {
+                        press(() => {
+                          onCopy()
+                          onFocusTerminal()
+                        }, false)
+                        return
+                      }
+                      if (action === 'paste') {
+                        press(() => {
+                          onPaste()
                           onFocusTerminal()
                         }, false)
                         return
@@ -404,6 +451,26 @@ export const Terminal = memo(function Terminal({ ptyId, directory, serverId, isA
     },
     [clearStickyModifiers],
   )
+
+  // 触屏工具栏的复制/粘贴：右键菜单与键盘快捷键都够不到，必须给显式按钮。
+  const handleCopySelection = useCallback(() => {
+    const terminal = terminalRef.current
+    if (!terminal) return
+    const selected = terminal.getSelection()
+    if (!selected) return
+    void copyTextToClipboard(selected)
+      .then(() => terminal.clearSelection())
+      .catch(() => {})
+  }, [])
+
+  const handlePasteClipboard = useCallback(() => {
+    void readTextFromClipboard()
+      .then(text => {
+        if (!text || !mountedRef.current) return
+        sendTerminalData(text)
+      })
+      .catch(() => {})
+  }, [sendTerminalData])
 
   useEffect(() => {
     manualTerminalTitlesRef.current = manualTerminalTitles
@@ -1145,6 +1212,8 @@ export const Terminal = memo(function Terminal({ ptyId, directory, serverId, isA
             onToggleSticky={toggleStickyModifier}
             onSend={sendTerminalData}
             onFocusTerminal={focusTerminal}
+            onCopy={handleCopySelection}
+            onPaste={handlePasteClipboard}
           />
         )}
       </div>

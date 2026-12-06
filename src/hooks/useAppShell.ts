@@ -51,6 +51,7 @@ export interface AppShell {
 export function useAppShell(options: UseAppShellOptions): AppShell {
   const rightPanelOpen = useLayoutSelector(s => s.rightPanelOpen)
   const rightPanelWidth = useLayoutSelector(s => s.rightPanelWidth)
+  const bottomPanelOpen = useLayoutSelector(s => s.bottomPanelOpen)
   const isMobilePanelLayout = options.chatViewport.interaction.sidebarBehavior === 'overlay'
   const { setSidebarExpanded } = options
 
@@ -63,6 +64,10 @@ export function useAppShell(options: UseAppShellOptions): AppShell {
     layoutStore.setSidebarExpandedTransientMode(isMobilePanelLayout)
     if (isMobilePanelLayout && !wasMobilePanelLayoutRef.current) {
       layoutStore.setSidebarExpandedTransient(false)
+      // 右栏/底栏在移动端是覆盖式全屏 sheet：进入移动布局时一并收起，
+      // 否则从 localStorage 恢复的旧状态会在手机上直接盖住对话。
+      layoutStore.closeRightPanel()
+      layoutStore.closeBottomPanel()
     } else if (!isMobilePanelLayout && wasMobilePanelLayoutRef.current) {
       layoutStore.reloadFromStorage()
     }
@@ -105,16 +110,19 @@ export function useAppShell(options: UseAppShellOptions): AppShell {
     }
     // 移动端：右栏是覆盖式 overlay；切到右栏时收起侧栏（临时交互，不落盘同步）
     if (options.sidebarExpanded) layoutStore.setSidebarExpandedTransient(false)
+    // 底栏与右栏同为全屏 sheet，互斥，避免叠层。
+    if (bottomPanelOpen) layoutStore.closeBottomPanel()
     layoutStore.openRightPanel()
-  }, [isMobilePanelLayout, options, rightPanelOpen])
+  }, [isMobilePanelLayout, options, rightPanelOpen, bottomPanelOpen])
 
   // 从屏幕右边缘内滑开右栏时用:与 toggleRightPanel 打开分支同语义,
   // 但已打开时是空操作(手势只负责打开,关闭由右栏自身的右滑完成)。
   const openRightPanel = useCallback(() => {
     if (!isMobilePanelLayout || rightPanelOpen) return
     if (options.sidebarExpanded) layoutStore.setSidebarExpandedTransient(false)
+    if (bottomPanelOpen) layoutStore.closeBottomPanel()
     layoutStore.openRightPanel()
-  }, [isMobilePanelLayout, options.sidebarExpanded, rightPanelOpen])
+  }, [isMobilePanelLayout, options.sidebarExpanded, rightPanelOpen, bottomPanelOpen])
 
   // 桌面端把应用顶栏并入标题栏：仅当聚焦 pane 是 single（非 split，或 split 中被全屏）
   // 时传入 Header handlers，让 DesktopTitlebar 内嵌渲染 Header 内容。

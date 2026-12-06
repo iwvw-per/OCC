@@ -19,6 +19,7 @@ import { FloatingActions } from './input/InputActions'
 import { ChatFab, type ChatFabMode } from './input/ChatFab'
 import { CheckIcon, ArrowUpIcon } from '../../components/Icons'
 import { Spinner } from '../../components/ui/Spinner'
+import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useMobileCollapse } from './input/useMobileCollapse'
 import { useAttachmentRail } from './input/useAttachmentRail'
 import { useMentionTrigger } from './input/useMentionTrigger'
@@ -271,6 +272,11 @@ function InputBoxComponent({
 }: InputBoxProps) {
   const { t } = useTranslation('chat')
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
+  const { preferTouchUi } = useInputCapabilities()
+  // 触屏设备没有 Shift 键，若沿用「Enter 发送」，用户将无法输入多行文本。
+  // 因此触摸端强制走「Enter 换行、点发送按钮发送」——与微信/Telegram 等消息应用
+  // 一致；可 hover 的设备（含触屏电脑）仍遵循 sendOnEnter 设置，桌面行为不变。
+  const enterSends = sendOnEnter && !preferTouchUi
   // 合并文件能力：优先用 fileCapabilities，回退到 supportsImages。
   //
   // ⚠️ 能力「未知」不等于「不支持」。模型列表尚未加载完（或加载失败）时
@@ -887,7 +893,7 @@ function InputBoxComponent({
       const sendKey = keybindingStore.getKey('sendMessage')
       const isPlainEnter = e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
 
-      if (!sendOnEnter) {
+      if (!enterSends) {
         // Shift+Enter 发送：裸 Enter 只换行，Shift+Enter 直接发送
         if (e.key === 'Enter' && e.shiftKey && !isImeComposing) {
           e.preventDefault()
@@ -919,7 +925,7 @@ function InputBoxComponent({
       text,
       attachments,
       handleHistoryKeyDown,
-      sendOnEnter,
+      enterSends,
     ],
   )
 
@@ -1980,7 +1986,7 @@ function InputBoxComponent({
                         onFocus={handleFocus}
                         onBlur={handleBlur}
                         disabled={inputDisabled}
-                        enterKeyHint={sendOnEnter ? 'send' : 'enter'}
+                        enterKeyHint={enterSends ? 'send' : 'enter'}
                         autoCapitalize="sentences"
                         placeholder={placeholder}
                         className={`w-full resize-none focus:outline-none focus:ring-0 bg-transparent text-text-100 placeholder:text-text-400 custom-scrollbar ${isCompact ? 'px-3' : 'px-4'}`}

@@ -526,6 +526,10 @@ export const ChatArea = memo(
 
       const [isLoadingMore, setIsLoadingMore] = useState(false)
       const loadingMoreRef = useRef(false)
+      // 触摸拖拽期间抑制程序化贴底：流式增长会把 scrollTop 拉回底部，
+      // 与手指上拉抢前 24px（触屏没有 wheel 事件，早期逃逸逻辑不生效）。
+      // 这里不置 userScrolled（否则轻点一下就收起输入框），只临时暂停贴底。
+      const touchingRef = useRef(false)
 
       // ── 自动滚动 ──
       // userScrolled 判定用小阈值（10px），和 UI 回底按钮的 60/150 阈值分开。
@@ -549,7 +553,10 @@ export const ChatArea = memo(
       // 用 useCallback 固定引用（依赖 userScrolledRef，后者来自 useAutoScroll 且稳定）：
       // 它被多个 useLayoutEffect 读取，若每次 render 都是新函数，把这些 effect 的
       // 依赖补全后会导致它们每帧都重跑，反而破坏贴底/重试条的既有行为。
-      const shouldAnchorBottom = useCallback(() => !userScrolledRef.current, [userScrolledRef])
+      const shouldAnchorBottom = useCallback(
+        () => !userScrolledRef.current && !touchingRef.current,
+        [userScrolledRef],
+      )
 
       // ── 滚动状态（同步计算，不使用 rAF） ──
       // prevState.bottom 仍是几何贴底，给 scrollToBottomIfAtBottom 用。
@@ -1145,8 +1152,15 @@ export const ChatArea = memo(
       )
 
       const onTouchStart = useCallback(() => {
+        touchingRef.current = true
         releasePrependPin()
       }, [releasePrependPin])
+
+      // 触摸结束/取消后恢复贴底判定。手指未移动（userScrolled 仍为 false）时，
+      // 下一次内容增长会自动贴回底部；若已上移越过死区则保持用户位置。
+      const onTouchEnd = useCallback(() => {
+        touchingRef.current = false
+      }, [])
 
       // ── Effects（parent key remount 后，这里只处理本实例生命周期） ──
 
@@ -1408,6 +1422,8 @@ export const ChatArea = memo(
             }}
             onWheel={onWheel}
             onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
+            onTouchCancel={onTouchEnd}
             onScroll={onScroll}
             onClick={autoHandleInteraction}
           >

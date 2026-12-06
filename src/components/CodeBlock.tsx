@@ -124,7 +124,10 @@ export const CodeBlock = memo(function CodeBlock({
 }: CodeBlockProps) {
   const { codeWordWrap } = useSyncExternalStore(themeStore.subscribe, themeStore.getSnapshot)
   const { preferTouchUi } = useInputCapabilities()
-  const resolvedWordWrap = wordwrap ?? codeWordWrap
+  // 触摸设备默认换行：手机上一行只放得下 ~40 个等宽字符，且横向滚动条默认隐藏，
+  // 不换行会让长行静默溢出屏幕、用户以为代码被截断。显式传入的 wordwrap
+  // （如推理块）优先；桌面端仍严格遵循用户的 codeWordWrap 设置。
+  const resolvedWordWrap = wordwrap ?? (codeWordWrap || preferTouchUi)
   const isReasoning = variant === 'reasoning'
   const highlightCode = code
 

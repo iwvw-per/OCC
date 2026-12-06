@@ -97,6 +97,26 @@ describe('CodeBlock', () => {
     expect(screen.getByText('ts')).toBeInTheDocument()
   })
 
+  it('wraps long code lines by default on touch UI', () => {
+    useInputCapabilitiesMock.mockReturnValue({
+      canHover: false,
+      hasCoarsePointer: true,
+      hasTouch: true,
+      preferTouchUi: true,
+    })
+
+    const { container } = render(<CodeBlock code="const value = 'a very long line'" language="ts" />)
+
+    expect(container.querySelector('pre')?.className).toContain('whitespace-pre-wrap')
+  })
+
+  it('keeps no-wrap on desktop when the user has not enabled word wrap', () => {
+    const { container } = render(<CodeBlock code="const value = 1" language="ts" />)
+
+    expect(container.querySelector('pre')?.className).toContain('whitespace-pre')
+    expect(container.querySelector('pre')?.className).not.toContain('whitespace-pre-wrap')
+  })
+
   it('composes a preview action into the existing code block chrome', () => {
     const { container } = render(
       <CodeBlock

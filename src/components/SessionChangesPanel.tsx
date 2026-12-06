@@ -1034,6 +1034,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
         <div
           className={`
             h-1.5 cursor-row-resize shrink-0 relative
+            after:absolute after:inset-x-0 after:-top-2 after:-bottom-2 after:content-['']
             hover:bg-accent-main-100/50 active:bg-accent-main-100 transition-colors
             ${isResizing ? 'bg-accent-main-100' : 'bg-bg-200/60'}
           `}

@@ -105,6 +105,22 @@ vi.mock('../../store/keybindingStore', () => ({
   matchesKeybinding: (event: KeyboardEvent, key: string) => key === 'Enter' && event.key === 'Enter',
 }))
 
+// 触摸能力可控：用于验证「触摸端 Enter 换行、按钮发送」。
+const inputCaps = vi.hoisted(() => ({ preferTouchUi: false }))
+
+vi.mock('../../hooks/useInputCapabilities', () => ({
+  useInputCapabilities: () => ({
+    canHover: !inputCaps.preferTouchUi,
+    hasCoarsePointer: inputCaps.preferTouchUi,
+    hasTouch: inputCaps.preferTouchUi,
+    preferTouchUi: inputCaps.preferTouchUi,
+  }),
+}))
+
+beforeEach(() => {
+  inputCaps.preferTouchUi = false
+})
+
 describe('InputBox 收起动画', () => {
   beforeEach(() => {
     viewportState.enableCollapsedInputDock = false
@@ -669,5 +685,36 @@ describe('InputBox 回前台补拉状态', () => {
 
     expect(textarea.placeholder).not.toBe(refreshingText())
     expect(screen.getByRole('status').textContent).toContain(refreshingText())
+  })
+})
+
+describe('InputBox 触摸端发送键', () => {
+  it('触摸端：裸 Enter 不发送（用于换行），点发送按钮才发送', () => {
+    inputCaps.preferTouchUi = true
+    const onSend = vi.fn()
+
+    render(<InputBox paneId="pane-test" onSend={onSend} />)
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'first line' } })
+
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(onSend).toHaveBeenCalledWith('first line', [], { agent: undefined, variant: undefined })
+  })
+
+  it('桌面端：保持 Enter 直接发送', () => {
+    inputCaps.preferTouchUi = false
+    const onSend = vi.fn()
+
+    render(<InputBox paneId="pane-test" onSend={onSend} />)
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'desktop prompt' } })
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+
+    expect(onSend).toHaveBeenCalledWith('desktop prompt', [], { agent: undefined, variant: undefined })
   })
 })

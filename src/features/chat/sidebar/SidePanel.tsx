@@ -635,6 +635,20 @@ export function SidePanel({
               <span className="text-ui-base font-semibold text-text-100 tracking-tight">{t('header.openCode')}</span>
             </a>
           </div>
+
+          {/* 移动端可见关闭：全屏抽屉会盖住背景遮罩，若只有手势/返回键，
+              不熟悉操作的用户会被困住。给一个显式出口。 */}
+          {isMobile && onCloseMobile ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label={t('common:close')}
+              title={t('common:close')}
+              className="h-8 w-8 -mr-1 flex items-center justify-center rounded-lg text-text-300 hover:text-text-100 shrink-0"
+            >
+              <CloseIcon size={18} />
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -711,7 +725,12 @@ export function SidePanel({
           <NativeTooltip>
             <button
               type="button"
-              onClick={onOpenAutomations}
+              onClick={() => {
+                // 承载页(SurfacePage) z-20 低于抽屉 z-40；移动端若先不关抽屉，
+                // 用户点「工作台」会以为没反应。先收起抽屉再打开承载页。
+                if (isMobile && onCloseMobile) onCloseMobile()
+                onOpenAutomations?.()
+              }}
               aria-label={t('sidebar.automations')}
               className={cn(
                 'h-8 flex items-center rounded-lg text-text-300 group overflow-hidden',

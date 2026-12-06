@@ -276,7 +276,13 @@ export const ResizablePanel = memo(function ResizablePanel({
             top: 'calc(var(--overlay-safe-top, 0px) + var(--desktop-titlebar-height, 0px))',
             height: 'calc(100% - var(--overlay-safe-top, 0px) - var(--desktop-titlebar-height, 0px))',
           } as React.CSSProperties)
-        : ({ zIndex: LAYER_PANEL, height: `${effectiveSize}px` } as React.CSSProperties)
+        : ({
+            zIndex: LAYER_PANEL,
+            height: `${effectiveSize}px`,
+            // 键盘弹起时抬到底部 inset 之上：面板是 position:fixed，不会随
+            // #root 的 padding 收缩，终端输入框与顶部行否则会被键盘盖住。
+            bottom: 'var(--keyboard-inset-bottom, 0px)',
+          } as React.CSSProperties)
 
     return (
       <>
