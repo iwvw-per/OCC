@@ -210,7 +210,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                 </button>
               </div>
             </div>
-            <div className="w-full h-1.5 bg-bg-300 rounded-full overflow-hidden relative mb-2">
+            <div className="w-full h-1.5 bg-text-100/10 rounded-full overflow-hidden relative mb-2">
               <div
                 className={`absolute inset-0 ${statsColor} transition-transform duration-500 ease-out origin-left`}
                 style={{ transform: `scaleX(${contextKnown ? Math.min(100, stats.contextPercent!) / 100 : 0})` }}
