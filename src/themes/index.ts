@@ -1017,10 +1017,11 @@ const zaiLight: ThemeColors = {
     header: '0 0% 90%',
     panel: '0 0% 90%',
     sidebar: '0 0% 90%',
-    // hover / selected 故意不在这里写死:
-    // 侧栏/顶栏/面板已下沉到 bg-300,写死灰阶(旧值 93%/91%)落在下沉面上
-    // 要么看不见、要么方向相反。交给 index.css 的「与平面无关的半透明浮层」
-    // (--surface-hover/selected = text-100/5%),亮暗与任意平面都能读到同一档。
+    // hover 交给 index.css 的「与平面无关的半透明浮层」(text-100/5%);
+    // selected 是**持久态**,需要一个明显高于 hover 的填充,单独写死:
+    // 比侧栏(90%)再深 5% 的 85%,复现之前"选中明显压深"的观感。
+    // (旧值是 91%,那是配合旧侧栏 96% 的;侧栏现在 90%,91% 会比侧栏更浅而看不见。)
+    selected: '0 0% 85%',
     secondary: '0 0% 90%',
   },
 }
@@ -1096,7 +1097,9 @@ const zaiDark: ThemeColors = {
     header: '0 0% 4%',
     panel: '0 0% 4%',
     sidebar: '0 0% 4%',
-    // 同 zaiLight:hover/selected 交给 index.css 的平面无关浮层。
+    // 同 zaiLight:hover 交给浮层;selected 单独写死为 23%(旧值),
+    // 在 4% 的侧栏上复现之前明显的灰色选中填充。
+    selected: '0 0% 23%',
     secondary: '0 0% 25%',
   },
 }

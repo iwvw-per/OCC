@@ -58,9 +58,10 @@ export const interactive = {
    * 列表行选中态。与 `row` 组合使用：
    * `cn(interactive.row, selected && interactive.rowSelected)`
    *
-   * 与 row 同为 `bg-selected`，靠 `text-text-100` 拉高文字亮度来区分「选中」与
-   * 「悬停」。这样做的原因：若选中改用 accent 浅底，会与 hover 形成两种色相，
-   * 在侧边栏这类大色块区域显得杂乱；同底色 + 文字色既清晰又不需要边框。
+   * selected 是比 hover 更重的填充(`bg-selected`,由主题给一个明显高于 hover
+   * 的 solid 值,如 zai 的 85% / 23%),再用 `text-text-100` 提亮文字,让"选中"
+   * 一眼可辨。若选中改用 accent 浅底,会与 hover 形成两种色相,在侧边栏这类
+   * 大色块区域显得杂乱;同色系、只加重量 + 提亮文字最干净。
    */
   rowSelected: 'bg-selected text-text-100',
 
