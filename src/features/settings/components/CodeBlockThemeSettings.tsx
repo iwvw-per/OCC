@@ -210,7 +210,7 @@ function CodeBlockThemeSelect({
             ref={menuRef}
             role="listbox"
             aria-label={ariaLabel}
-            className="fixed max-h-64 overflow-y-auto rounded-lg border border-edge glass flex flex-col gap-0.5 p-1 shadow-lg custom-scrollbar"
+            className="fixed max-h-64 overflow-y-auto rounded-xl border border-edge glass flex flex-col gap-0.5 p-1.5 shadow-lg custom-scrollbar"
             style={{ ...pos, zIndex: LAYER_POPUP }}
           >
             {!hasResults && (

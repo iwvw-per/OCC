@@ -26,8 +26,8 @@ const variantStyles: Record<ButtonVariant, string> = {
 const sizeStyles: Record<ButtonSize, string> = {
   // 对齐 ZCode 的紧凑基线:默认 h-7,大号也只到 h-8(原 lg 为 h-10,偏粗)。
   sm: 'h-6 px-2 rounded-md text-ui-sm',
-  md: 'h-7 px-2.5 rounded-md text-ui-base',
-  lg: 'h-8 px-3 rounded-lg text-ui-base',
+  md: 'h-7 px-3 rounded-md text-ui-base',
+  lg: 'h-8 px-3 rounded-md text-ui-base',
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(

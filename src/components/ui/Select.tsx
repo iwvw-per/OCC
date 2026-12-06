@@ -22,7 +22,7 @@ export const SelectTrigger = forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-md border border-edge bg-transparent px-2.5',
+      'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-md border border-edge bg-transparent px-3',
       'text-ui-caption text-text-100 transition-colors',
       'hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 focus-visible:outline-none',
       'disabled:opacity-40 disabled:cursor-not-allowed',
@@ -50,7 +50,7 @@ export const SelectContent = forwardRef<
       // 层级统一走 LAYER_POPUP(必须高于 Dialog):见 constants/layers.ts 的说明。
       style={{ zIndex: LAYER_POPUP, ...style }}
       className={cn(
-        'relative max-h-72 min-w-[8rem] overflow-hidden rounded-lg border border-popover-border bg-menu p-1 shadow-floating',
+        'relative max-h-72 min-w-[8rem] overflow-hidden rounded-xl border border-popover-border bg-menu p-1.5 shadow-floating',
         'overlay-surface',
         position === 'popper' && 'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
         className,

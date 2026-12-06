@@ -102,7 +102,7 @@ export function ContextMenu({
       ref={menuRef}
       role="menu"
       aria-label={ariaLabel}
-      className="fixed bg-menu border border-popover-border rounded-lg shadow-floating p-1 overflow-y-auto overlay-context"
+      className="fixed bg-menu border border-popover-border rounded-xl shadow-floating p-1.5 overflow-y-auto overlay-context"
       style={{
         left: position.x,
         top: position.y,

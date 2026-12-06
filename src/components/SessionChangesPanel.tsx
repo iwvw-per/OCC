@@ -855,7 +855,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
               minWidth="170px"
               maxWidth="min(220px, calc(100vw - 24px))"
               constrainToRef={containerRef}
-              className="!rounded-lg !p-1"
+              className="!rounded-xl !p-1.5"
             >
               <div
                 id={changeMenuId}
@@ -1015,7 +1015,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
         createPortal(
           <div
             ref={fileContextMenuRef}
-            className="fixed z-[9999] bg-bg-100 border border-edge rounded-lg shadow-lg p-1 min-w-[160px]"
+            className="fixed z-[9999] bg-bg-100 border border-edge rounded-xl shadow-lg p-1.5 min-w-[160px]"
             style={{ left: fileContextMenu.x, top: fileContextMenu.y }}
           >
             <button

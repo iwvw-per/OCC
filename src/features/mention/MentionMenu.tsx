@@ -396,7 +396,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         {currentPath !== '.' && (
           <NativeTooltip>
             <button
-              className="w-full px-2.5 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-lg transition-colors text-text-300 hover:bg-hover mb-0.5"
+              className="w-full px-3 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-md transition-colors text-text-300 hover:bg-hover mb-0.5"
               onClick={() => {
                 if (onNavigate) {
                   const pathParts = normalizePath(currentPath).split('/')
@@ -418,7 +418,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         {items.map((item, index) => (
           <button
             key={`${item.type}-${item.value}`}
-            className={`w-full px-2.5 py-2 md:py-1.5 flex items-center justify-between text-left rounded-lg transition-colors ${
+            className={`w-full px-3 py-2 md:py-1.5 flex items-center justify-between text-left rounded-md transition-colors ${
               index === selectedIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-hover'
             }`}
             onClick={() => {

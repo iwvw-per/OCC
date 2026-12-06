@@ -70,8 +70,8 @@ const triggerVariant: Record<TabsVariant, { base: string; active: string; inacti
 
 const triggerSize: Record<TabsSize, string> = {
   sm: 'px-2 py-1 text-ui-xs',
-  md: 'px-2.5 py-1.5 text-ui-sm',
-  lg: 'px-2.5 py-1.5 text-ui-caption',
+  md: 'px-3 py-1.5 text-ui-sm',
+  lg: 'px-3 py-1.5 text-ui-caption',
 }
 
 interface TabsProps extends React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root> {

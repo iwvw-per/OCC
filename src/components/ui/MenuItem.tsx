@@ -36,7 +36,7 @@ export function MenuItem({
       onClick={onClick}
       {...selectionProps}
       className={cn(
-        'w-full px-2.5 py-1.5 rounded-lg flex items-start gap-2 text-left bg-transparent border-none select-none',
+        'w-full px-3 py-1.5 rounded-md flex items-start gap-2 text-left bg-transparent border-none select-none',
         'transition-colors duration-150',
         // 禁用态优先于交互态：用 disabled: 前缀而非三元，避免顺序依赖
         interactive.disabled,

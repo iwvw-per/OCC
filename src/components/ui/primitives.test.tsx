@@ -155,7 +155,7 @@ describe('Input and Textarea', () => {
     const input = screen.getByLabelText('名称')
     fireEvent.change(input, { target: { value: 'hello' } })
     expect(input).toHaveValue('hello')
-    // tailwind-merge 应让调用方的 px-5 覆盖默认 px-2.5，而不是并存
+    // tailwind-merge 应让调用方的 px-5 覆盖默认 px-3，而不是并存
     expect(input.className).toContain('px-5')
     expect(input.className).not.toContain('px-2.5')
   })

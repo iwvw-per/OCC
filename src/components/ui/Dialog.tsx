@@ -341,7 +341,7 @@ export function Dialog({
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           className={`
-            relative bg-popover border border-popover-border rounded-2xl shadow-floating 
+            relative bg-popover border border-popover-border rounded-xl shadow-floating 
             flex flex-col overflow-hidden
             ${isFullscreen ? '!rounded-none border-0' : ''}
             ${isDraggingActive ? '' : 'transition-all duration-200 ease-out'}

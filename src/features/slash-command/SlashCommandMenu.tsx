@@ -268,7 +268,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
             <button
               key={cmd.name}
               title={cmd.description}
-              className={`w-full px-2.5 py-2 md:py-1.5 flex items-center gap-3 text-left rounded-lg transition-colors ${
+              className={`w-full px-3 py-2 md:py-1.5 flex items-center gap-3 text-left rounded-md transition-colors ${
                 index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-hover'
               }`}
               onClick={() => onSelect(cmd)}
