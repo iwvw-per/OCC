@@ -290,7 +290,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
     : null
 
   return (
-    <div className="shrink-0 pb-[var(--safe-area-inset-bottom)] border-t border-edge">
+    <div className="shrink-0 pb-[var(--safe-area-inset-bottom)]">
       <div ref={containerRef} className="flex flex-col gap-0.5 mx-2 py-2">
         {/* 状态/设置触发按钮 */}
         <NativeTooltip>

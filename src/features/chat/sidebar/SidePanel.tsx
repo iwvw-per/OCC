@@ -798,8 +798,9 @@ export function SidePanel({
         )}
       </div>
 
-      {/* 搜索与列表之间的全宽分割线（负 margin 抵消导航区的 mx-2，通栏显示） */}
-      {showLabels && <div className="-mx-2 h-px bg-border-200/50" />}
+      {/* 搜索/导航与下方列表之间不再画通栏分割线：侧栏已下沉为独立平面,
+          导航、主机行、项目列表靠间距归组即可;多一条同权重横线只会把侧栏
+          切成"碎条"。 */}
 
       {/* ===== Main Content ===== */}
       <div
@@ -924,13 +925,13 @@ export function SidePanel({
             )}
           </div>
 
-          {/* 主机标题与工具栏下方：与项目列表之间的全宽分割线 */}
-          <div className="h-px bg-border-200/50" />
-
           {/* 项目列表：已保存项目文件夹树（统一按目录查询）。
               列表为空时由 FolderRecentList 渲染空状态；工作区解析的等待用文件夹内
               的局部 spinner 过渡，不做整列表转圈，避免打开会话导致侧栏整体重载。
-              主机切换由底部 HostQuickSwitcher 承担，不再单独占一个 tab。 */}
+              主机切换由底部 HostQuickSwitcher 承担，不再单独占一个 tab。
+              这里不再画「主机工具栏 / 列表」之间的全宽分割线：工具栏（Local + 排序
+              /筛选/管理）本就是列表的表头,上下各一条线会把它夹成一条窄带,视觉上
+              碎且挤。表头与列表靠间距归组,侧栏内部不再有任何分区横线。 */}
           <div
             ref={selectionRootRef}
             key={activeServerId}

@@ -60,7 +60,7 @@ export function HostQuickSwitcher() {
   if (!showHosts && !syncAvailable) return null
 
   return (
-    <div className="shrink-0 px-2 py-1.5 border-t border-edge">
+    <div className="shrink-0 px-2 py-1.5">
       <div className="flex flex-wrap items-center gap-1">
         {showHosts &&
           visibleServers.map(server => (

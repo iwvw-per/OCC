@@ -473,7 +473,7 @@ function PinnedFolderSection({
   const [isExpanded, setIsExpanded] = useState(true)
 
   return (
-    <div className="relative transition-all duration-150 group/folder mb-1.5 border-b border-edge pb-1.5">
+    <div className="relative transition-all duration-150 group/folder mb-1.5 pb-1.5">
       <div className={cn('relative flex w-full items-center rounded-md select-none', interactive.row)}>
         <NativeTooltip>
           <button
