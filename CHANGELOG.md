@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.2.33] - 2026-12-07
+
+- feat: polish native UI/mobile gestures, Lobe model icons, new app icon, state machine & perf fixes (a3b66e6d)
+- style(sidebar): fade the session list above the host status (d5722490)
+- fix(chat): welcome input docks at the bottom; tidy composer attach/send spacing (03f3c089)
+
 ## [v2.2.32] - 2026-12-06
 
 - style(ui): conform base components to the written radius/spacing standard (78d01213)
