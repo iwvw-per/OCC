@@ -516,7 +516,12 @@ export function SidePanel({
 
   const handleListTouchStart = useCallback(
     (e: React.TouchEvent) => {
-      if (!isMobile || isPullRefreshing || e.touches.length !== 1) return
+      if (!isMobile || e.touches.length !== 1) return
+      // 触摸滚动侧栏列表时收起搜索输入法（对齐原生 iOS/Android 抽屉体验）
+      if (document.activeElement === searchInputRef.current) {
+        searchInputRef.current?.blur()
+      }
+      if (isPullRefreshing) return
       const root = selectionRootRef.current
       const scroller = root?.querySelector<HTMLElement>('.overflow-y-auto') ?? (root?.firstElementChild as HTMLElement | null)
       if (!scroller || scroller.scrollTop > 0) return
@@ -732,7 +737,10 @@ export function SidePanel({
 
       {/* ===== Navigation ===== */}
       {isMobile ? (
-        <div className="flex flex-col gap-2 mx-3 mt-3 mb-2">
+        <div
+          className="flex flex-col gap-2 mx-3 mt-3 mb-2"
+          style={{ paddingTop: 'var(--app-safe-top, 0px)' }}
+        >
           {/* 移动端主操作按钮：高辨识度微光卡片按钮，与下方项目列表拉开层级 */}
           <button
             type="button"

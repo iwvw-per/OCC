@@ -52,8 +52,9 @@ export function Dialog({
   const restoreFocusTimerRef = useRef<number | null>(null)
   const handoffFocusTimerRef = useRef<number | null>(null)
 
-  // 拖拽条区域 ref —— 下滑关闭只从这个区域开始
+  // 拖拽条区域 ref（从把手开始立即拖拽；从内容区顶部开始也可无缝衔接下滑关闭）
   const dragHandleRef = useRef<HTMLDivElement>(null)
+  const dragFromHandleRef = useRef(false)
 
   // 触摸下滑关闭手势（支持速度甩关 + 向上轻拉阻尼）
   const touchStartY = useRef<number | null>(null)
@@ -128,48 +129,75 @@ export function Dialog({
     }, 200)
   }, [onClose, restorePreviousFocus, focusFirstFocusable, getTopOpenDialog])
 
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    // 只有从拖拽条区域开始的触摸才能触发下滑关闭
-    const handle = dragHandleRef.current
-    if (!handle || !handle.contains(e.target as Node)) return
-
-    const y = e.touches[0].clientY
-    touchStartY.current = y
-    touchStartX.current = e.touches[0].clientX
-    lastTouchY.current = y
-    lastTouchTime.current = performance.now()
-    velocityY.current = 0
-    dragOffsetY.current = 0
-    isDragging.current = false
-    setIsDraggingActive(false)
-  }, [])
-
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (touchStartY.current === null || touchStartX.current === null) return
-
-    const y = e.touches[0].clientY
-    const deltaY = y - touchStartY.current
-    const deltaX = Math.abs(e.touches[0].clientX - touchStartX.current)
-
-    const now = performance.now()
-    const dt = now - lastTouchTime.current
-    if (dt > 0) velocityY.current = (y - lastTouchY.current) / dt
-    lastTouchY.current = y
-    lastTouchTime.current = now
-
-    if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > deltaX) {
-      isDragging.current = true
-      setIsDraggingActive(true)
-      const damped = deltaY >= 0 ? deltaY : Math.max(-18, deltaY * 0.14)
-      dragOffsetY.current = damped
-      setDragY(damped)
+  const hasScrolledAncestor = useCallback((target: EventTarget | null, boundary: HTMLElement | null): boolean => {
+    let node = target instanceof HTMLElement ? target : null
+    while (node && node !== boundary) {
+      if (node.scrollTop > 0) return true
+      node = node.parentElement
     }
+    return false
   }, [])
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      if (!isMobile || isFullscreen || e.touches.length !== 1) return
+      const handle = dragHandleRef.current
+      const fromHandle = Boolean(handle && handle.contains(e.target as Node))
+      if (!fromHandle && hasScrolledAncestor(e.target, dialogRef.current)) return
+
+      const y = e.touches[0].clientY
+      touchStartY.current = y
+      touchStartX.current = e.touches[0].clientX
+      lastTouchY.current = y
+      lastTouchTime.current = performance.now()
+      velocityY.current = 0
+      dragOffsetY.current = 0
+      dragFromHandleRef.current = fromHandle
+      isDragging.current = false
+      setIsDraggingActive(false)
+    },
+    [isMobile, isFullscreen, hasScrolledAncestor],
+  )
+
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent) => {
+      if (touchStartY.current === null || touchStartX.current === null || e.touches.length !== 1) return
+
+      const y = e.touches[0].clientY
+      const deltaY = y - touchStartY.current
+      const deltaX = Math.abs(e.touches[0].clientX - touchStartX.current)
+
+      if (!dragFromHandleRef.current && !isDragging.current) {
+        // 从内容区向上滑动或内容区已滚动时，放权给原生滚动
+        if (deltaY <= 0 || hasScrolledAncestor(e.target, dialogRef.current)) {
+          touchStartY.current = null
+          touchStartX.current = null
+          return
+        }
+      }
+
+      const now = performance.now()
+      const dt = now - lastTouchTime.current
+      if (dt > 0) velocityY.current = (y - lastTouchY.current) / dt
+      lastTouchY.current = y
+      lastTouchTime.current = now
+
+      if (isDragging.current || (Math.abs(deltaY) > 8 && Math.abs(deltaY) > deltaX)) {
+        if (!dragFromHandleRef.current && deltaY < 0) return
+        isDragging.current = true
+        setIsDraggingActive(true)
+        const damped = deltaY >= 0 ? deltaY : Math.max(-18, deltaY * 0.14)
+        dragOffsetY.current = damped
+        setDragY(damped)
+      }
+    },
+    [hasScrolledAncestor],
+  )
 
   const handleTouchEnd = useCallback(() => {
     if (
       isDragging.current &&
-      (dragOffsetY.current >= 88 || (dragOffsetY.current >= 24 && velocityY.current >= 0.45))
+      (dragOffsetY.current >= 72 || (dragOffsetY.current >= 24 && velocityY.current >= 0.45))
     ) {
       requestClose()
     }
@@ -177,6 +205,7 @@ export function Dialog({
     touchStartX.current = null
     dragOffsetY.current = 0
     velocityY.current = 0
+    dragFromHandleRef.current = false
     isDragging.current = false
     setIsDraggingActive(false)
     setDragY(0)
@@ -364,6 +393,7 @@ export function Dialog({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
           className={`
             relative bg-menu border border-popover-border shadow-floating
             flex flex-col overflow-hidden
@@ -380,6 +410,9 @@ export function Dialog({
             width: isFullscreen || isMobile ? '100%' : typeof width === 'number' ? `${width}px` : width,
             maxWidth: '100%',
             maxHeight: isMobile && !isFullscreen ? '85dvh' : '100%',
+            ...(isFullscreen
+              ? { paddingTop: 'max(var(--app-safe-top, 0px), var(--safe-area-inset-top, 0px))' }
+              : {}),
             opacity: isVisible ? (dragY > 0 ? Math.max(0.3, 1 - dragY / 300) : 1) : isMobile ? 1 : 0,
             transform: isVisible
               ? `scale(1) translateY(${dragY}px)`
@@ -404,11 +437,11 @@ export function Dialog({
           tabIndex={-1}
           onClick={e => e.stopPropagation()}
         >
-          {/* Drag Handle (mobile) - 触摸下滑关闭的唯一触发区域 */}
+          {/* Drag Handle (mobile) */}
           {!isFullscreen && (
             <div
               ref={dragHandleRef}
-              className="md:hidden flex justify-center pt-2.5 pb-1.5 shrink-0 cursor-grab active:cursor-grabbing touch-none"
+              className="md:hidden flex justify-center pt-3 pb-2 shrink-0 cursor-grab active:cursor-grabbing touch-none"
             >
               <div className="w-9 h-1 rounded-full bg-text-400/35" />
             </div>

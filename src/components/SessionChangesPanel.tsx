@@ -160,15 +160,20 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     [sessionId],
   )
   const changeOptions = useMemo<ChangeMode[]>(() => {
+    if (!project) return []
     const options: ChangeMode[] = []
-    if (project?.vcs) options.push('turn', 'git')
-    if (project?.vcs && vcsInfo?.branch && vcsInfo?.default_branch && vcsInfo.branch !== vcsInfo.default_branch) {
+    if (sessionId) options.push('turn')
+    if (project.vcs) options.push('git')
+    if (project.vcs && vcsInfo?.branch && vcsInfo?.default_branch && vcsInfo.branch !== vcsInfo.default_branch) {
       options.push('branch')
     }
-    if (project?.vcs) options.push('session')
+    if (sessionId) options.push('session')
     return options
-  }, [project?.vcs, vcsInfo?.branch, vcsInfo?.default_branch])
-  const preferredChangeMode = useMemo(() => getDefaultChangeMode(changeOptions), [changeOptions])
+  }, [project, sessionId, vcsInfo?.branch, vcsInfo?.default_branch])
+  const preferredChangeMode = useMemo(
+    () => (project && !project.vcs && changeOptions.includes('turn') ? 'turn' : getDefaultChangeMode(changeOptions)),
+    [changeOptions, project],
+  )
   const changeModeMeta = useMemo(
     () => ({
       git: {
@@ -391,7 +396,8 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   const loadDiffMode = useCallback(
     async (mode: ChangeMode, options?: { force?: boolean; project?: ApiProject | null }) => {
       const currentProject = options?.project ?? project
-      if (!sessionId || !currentProject?.vcs) return
+      if (!sessionId) return
+      if ((mode === 'git' || mode === 'branch') && !currentProject?.vcs) return
       if (!options?.force && loadedModes[mode]) return
 
       const requestId = ++diffRequestIdRef.current[mode]
@@ -520,10 +526,11 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   }, [changeMode, changeOptions, preferredChangeMode, setChangeMode])
 
   useEffect(() => {
-    if (!project?.vcs) return
+    if (!project) return
     if (!changeOptions.includes(changeMode)) return
+    if ((changeMode === 'git' || changeMode === 'branch') && !project.vcs) return
     void loadDiffMode(changeMode)
-  }, [changeMode, changeOptions, loadDiffMode, project?.vcs])
+  }, [changeMode, changeOptions, loadDiffMode, project])
 
   useEffect(() => {
     setExpandedDirs(collectExpandedDirPaths(buildChangesTree(diffs)))
@@ -542,7 +549,8 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   // 刷新
   const handleRefresh = useCallback(async () => {
     const nextProject = await loadProjectState()
-    if (!nextProject?.vcs) return
+    if (!nextProject) return
+    if ((changeMode === 'git' || changeMode === 'branch') && !nextProject.vcs) return
     await loadDiffMode(changeMode, { force: true, project: nextProject })
   }, [changeMode, loadDiffMode, loadProjectState])
 
@@ -703,8 +711,12 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     return <div className="p-4 text-center text-danger-100 text-ui-caption">{error}</div>
   }
 
-  if (!project?.vcs) {
-    // 非 git 项目：直接列出工作区文件，仍提供「初始化 Git」入口。
+  const hasNonGitSessionDiffs =
+    Boolean(sessionId) &&
+    (turnDiffs.length > 0 || sessionDiffs.length > 0 || Boolean(revealFile && (loadingModes.turn || loadingModes.session)))
+
+  if (!project?.vcs && !hasNonGitSessionDiffs) {
+    // 非 git 项目且本轮/本会话没有工具改动记录时：列出工作区文件，并提供「初始化 Git」入口。
     return (
       <div className="flex flex-col h-full">
         <div className="relative flex h-10 items-center gap-2 px-3 shrink-0">
@@ -941,6 +953,12 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
             >
               <RetryIcon size={12} className={loading ? 'animate-spin' : ''} />
             </IconButton>
+
+            {!project?.vcs && (
+              <Button onClick={handleInitGit} disabled={initializingGit} size="sm">
+                {initializingGit ? t('sessionChanges.initializingGit') : t('sessionChanges.initGit')}
+              </Button>
+            )}
           </div>
           <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
         </div>

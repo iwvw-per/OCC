@@ -84,6 +84,19 @@ export const Sidebar = memo(function Sidebar({
 
   useOverlayDialogA11y({ isOpen: isOverlay && isOpen, onClose, containerRef: overlayPanelRef })
 
+  // 移动端覆盖式侧栏打开或关闭时自动收起软键盘：
+  // 防止对话输入框仍持有焦点导致打开侧栏时输入法顶起压缩列表，或关闭侧栏后搜索输入法残留。
+  useEffect(() => {
+    if (!isOverlay) return
+    const active = document.activeElement
+    if (
+      active instanceof HTMLElement &&
+      (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable)
+    ) {
+      active.blur()
+    }
+  }, [isOverlay, isOpen])
+
   // 订阅多服务器焦点：focusedServerId 变化时本组件需重渲染，
   // 下方 ProjectDialog 的 serverId 才能跟着更新
   const { focusedServerId } = useMultiServerStore()

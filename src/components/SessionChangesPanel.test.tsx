@@ -392,6 +392,8 @@ describe('SessionChangesPanel', () => {
       time: { created: 0, updated: 0 },
       sandboxes: [],
     })
+    getLastTurnDiff.mockResolvedValue([])
+    getSessionDiff.mockResolvedValue([])
     listDirectory.mockResolvedValue([
       { name: 'src', path: 'src', absolute: '/repo/src', type: 'directory', ignored: false },
       { name: 'README.md', path: 'README.md', absolute: '/repo/README.md', type: 'file', ignored: false },
@@ -410,6 +412,35 @@ describe('SessionChangesPanel', () => {
     expect(screen.getByText('src')).toBeInTheDocument()
     // 仍保留初始化入口
     expect(screen.getByRole('button', { name: 'Initialize Git repository' })).toBeInTheDocument()
+  })
+
+  it('shows turn diffs even when the project is not a git repository', async () => {
+    getCurrentProject.mockResolvedValue({
+      id: 'global',
+      worktree: '/code',
+      time: { created: 0, updated: 0 },
+      sandboxes: [],
+    })
+    getLastTurnDiff.mockResolvedValue([
+      {
+        file: '/root/.config/opencode/opencode.json',
+        before: '{\n  "model": "gemini"\n}\n',
+        after: '{}\n',
+        additions: 1,
+        deletions: 3,
+      },
+    ])
+
+    renderSessionChangesPanel()
+
+    await act(async () => {
+      vi.runAllTimers()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(getLastTurnDiff).toHaveBeenCalledWith('session-1', '/repo', undefined)
+    expect(screen.getAllByText('opencode.json').length).toBeGreaterThan(0)
   })
 
   it('opens the selected change file in the files panel from the context menu', async () => {

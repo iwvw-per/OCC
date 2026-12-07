@@ -273,7 +273,8 @@ export function Header({
 
         <div data-tauri-drag-region className="h-full min-w-0 flex-1" />
 
-        <div className="flex items-center gap-0.5 pointer-events-auto shrink-0 z-20 pr-1">
+        {sessionId && (
+          <div className="flex items-center gap-0.5 pointer-events-auto shrink-0 z-20 pr-1">
           {canOpenDirectory && (
             <OpenDirectoryButton
               directory={targetDirectory}
@@ -353,8 +354,9 @@ export function Header({
             <McpIcon size={15} />
           </IconButton>
 
-          <span className="h-3.5 w-px bg-edge-muted ml-1" aria-hidden="true" />
-        </div>
+            <span className="h-3.5 w-px bg-edge-muted ml-1" aria-hidden="true" />
+          </div>
+        )}
 
         <Dialog
           isOpen={mcpDialogOpen}
@@ -408,7 +410,8 @@ export function Header({
         <div className={cn('min-w-0 flex-1', isMobileLayout ? '' : 'max-w-[min(720px,72%)]')}>{titleControl}</div>
       </div>
 
-      <div className="flex items-center gap-1 pointer-events-auto shrink-0 z-20">
+      {sessionId && (
+        <div className="flex items-center gap-1 pointer-events-auto shrink-0 z-20">
         <div className="flex items-center gap-0.5">
           {!isMobileLayout && canOpenDirectory && (
             <OpenDirectoryButton
@@ -500,8 +503,9 @@ export function Header({
             </IconButton>
           )}
 
+          </div>
         </div>
-      </div>
+      )}
 
       {/* MCP 服务器状态与开关。
           高度：McpPanel 根节点是 h-full，弹窗必须给出确定高度，否则内部列表的 overflow-auto 不生效；
