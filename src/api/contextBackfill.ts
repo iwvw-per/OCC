@@ -112,6 +112,7 @@ export interface AssistantUsageSnapshot {
   tokens: TokenUsage
   cost: number
   created?: number
+  firstToken?: number
   streamed?: number
   completed?: number
 }
@@ -328,6 +329,7 @@ export async function backfillSessionUsage(
           tokens,
           cost: messageCost,
           created: optNum(time.created),
+          firstToken: optNum(time.firstToken) ?? optNum(time.first_token),
           streamed: optNum(time.streamed),
           completed: optNum(time.completed),
         })

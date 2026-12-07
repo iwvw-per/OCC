@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import { LAYER_POPUP } from '../../constants/layers'
+import { BottomSheet } from './BottomSheet'
 
 type DropdownPosition = 'top' | 'bottom'
 type DropdownAlign = 'left' | 'right'
@@ -25,6 +27,8 @@ interface DropdownMenuProps {
   className?: string
   /** 菜单容器的 ref（供调用方判断「点击是否落在菜单内」） */
   menuRef?: React.RefObject<HTMLDivElement | null>
+  /** 移动端降级为 BottomSheet 时的关闭回调（不传时点击遮罩仍会触发全局 mousedown 关闭） */
+  onClose?: () => void
   children: React.ReactNode
 }
 
@@ -52,8 +56,10 @@ export function DropdownMenu({
   zIndex = LAYER_POPUP,
   className = '',
   menuRef,
+  onClose,
   children,
 }: DropdownMenuProps) {
+  const isMobile = useIsMobile()
   const [isVisible, setIsVisible] = useState(false)
   const [posStyle, setPosStyle] = useState<React.CSSProperties>({})
   const [sizeStyle, setSizeStyle] = useState<React.CSSProperties>({})
@@ -190,6 +196,22 @@ export function DropdownMenu({
     }
   }, [shouldRender, updateStyles, triggerRef, constrainToRef])
 
+  // 移动端：所有 DropdownMenu 自动降级为原生感底部抽屉（BottomSheet），
+  // 避免悬空菜单在窄屏/软键盘弹起时偏移、裁切或难以点按。
+  if (isMobile) {
+    return (
+      <BottomSheet
+        isOpen={isOpen}
+        onClose={onClose}
+        zIndex={zIndex}
+        sheetRef={menuRef}
+        className={className}
+      >
+        <div className="p-2">{children}</div>
+      </BottomSheet>
+    )
+  }
+
   if (!shouldRender) return null
 
   return createPortal(
@@ -201,6 +223,7 @@ export function DropdownMenu({
       // - opening：已打开但定位尚未就绪（rAF 前），不播动画，避免先闪一次收起；
       // - open：定位就绪，播入场；
       // - closed：收起中，播退场（useDelayedRender 保留元素到动画结束）。
+      data-side={position}
       data-overlay-state={isVisible ? 'open' : isOpen ? 'opening' : 'closed'}
       className={`
         fixed p-1.5 bg-menu border border-popover-border rounded-xl shadow-floating overlay-surface

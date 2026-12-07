@@ -18,10 +18,18 @@ interface ApprovalCardProps {
  */
 export const ApprovalCard = forwardRef<HTMLDivElement, ApprovalCardProps>(
   ({ header, children, footer, className }, ref) => (
-    <div ref={ref} className={cn('rounded-md border border-edge bg-bg-100 overflow-hidden', className)}>
-      <div className="flex items-center gap-2 px-3 h-8 bg-bg-200/40 text-ui-caption">{header}</div>
-      {children != null && <div className="px-3 py-2.5 text-ui-caption">{children}</div>}
-      {footer && <div className="flex items-center gap-2 px-3 py-2 border-t border-edge">{footer}</div>}
+    <div
+      ref={ref}
+      className={cn(
+        'rounded-xl border border-edge-muted/90 bg-card/85 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045),0_1px_2px_hsl(var(--always-black)/0.1)] overflow-hidden',
+        className,
+      )}
+    >
+      <div className="flex items-center gap-2 px-3.5 h-9 bg-text-100/[0.03] border-b border-edge-muted/70 text-ui-caption">
+        {header}
+      </div>
+      {children != null && <div className="px-3.5 py-2.5 text-ui-caption">{children}</div>}
+      {footer && <div className="flex items-center gap-2 px-3.5 py-2.5 border-t border-edge-muted/70">{footer}</div>}
     </div>
   ),
 )

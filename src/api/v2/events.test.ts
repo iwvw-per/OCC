@@ -979,3 +979,23 @@ describe('session.inbox.delivered → 排队状态收敛', () => {
     expect(p?.properties).toEqual({ sessionID: 'ses_1', inboxID: 'msg_q' })
   })
 })
+
+describe('session.step.first-token → 首 token 时刻（TTFT）', () => {
+  it('映射为 MESSAGE_UPDATED 并写入 time.firstToken', () => {
+    const p = payloadOf({
+      type: 'session.step.first-token',
+      created: 1_700_000_001_500,
+      data: { sessionID: 'ses_1', assistantMessageID: 'msg_a1', at: 1_700_000_001_200 },
+      location: { directory: '/w' },
+    })
+    expect(p?.type).toBe(EventTypes.MESSAGE_UPDATED)
+    expect(p?.properties).toEqual({
+      info: {
+        id: 'msg_a1',
+        sessionID: 'ses_1',
+        role: 'assistant',
+        time: { firstToken: 1_700_000_001_200 },
+      },
+    })
+  })
+})

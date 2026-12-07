@@ -311,4 +311,35 @@ describe('overlayScrollbar thumb drag', () => {
     document.dispatchEvent(pointer('pointermove', { clientY: 500 }))
     expect(vp.scrollTop).toBe(scrollAtDown)
   })
+
+  it('keeps thumb visible when pointer moves from viewport onto thumb (single fadeTimer)', async () => {
+    const { vp, thumb } = setup()
+
+    vp.dispatchEvent(pointer('pointerenter', {}))
+    expect(thumb.classList.contains('os-visible')).toBe(true)
+
+    // 鼠标离开容器进入滑块自身：400ms 淡出定时器必须被取消
+    vp.dispatchEvent(pointer('pointerleave', {}))
+    thumb.dispatchEvent(pointer('pointerenter', {}))
+
+    await new Promise(resolve => setTimeout(resolve, 500))
+    expect(thumb.classList.contains('os-visible')).toBe(true)
+  })
+
+  it('accounts for parent border and scrollTop when positioning thumb', async () => {
+    const { parent, vp, thumb } = setup()
+    Object.defineProperty(parent, 'clientTop', { configurable: true, value: 2 })
+    Object.defineProperty(parent, 'clientLeft', { configurable: true, value: 2 })
+    Object.defineProperty(parent, 'clientWidth', { configurable: true, value: 196 })
+    Object.defineProperty(parent, 'offsetWidth', { configurable: true, value: 200 })
+    parent.scrollTop = 50
+    vp.scrollTop = 0
+
+    vp.dispatchEvent(new Event('scroll'))
+    await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
+
+    // top = (0 - 0) - 2 + 50 + TRACK_PAD(8) = 56px; right = 200 - 2 - 200 - 0 = -2px
+    expect(thumb.style.top).toBe('56px')
+    expect(thumb.style.right).toBe('-2px')
+  })
 })

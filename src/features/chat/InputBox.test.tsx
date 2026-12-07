@@ -153,19 +153,19 @@ describe('InputBox 收起动画', () => {
     const { rerender } = render(<InputBox paneId="pane-test" onSend={vi.fn()} isAtBottom />)
 
     const surface = document.querySelector('[data-input-surface]') as HTMLElement
+    const backdrop = document.querySelector('[data-input-backdrop]') as HTMLElement
     const fade = document.querySelector('[data-input-fade]') as HTMLElement
     expect(surface).not.toBeNull()
+    expect(backdrop).not.toBeNull()
     expect(fade).not.toBeNull()
-    // 展开的圆角矩形：铺不透明底，挡住四角缺口与信息栏缝隙漏出的消息文字；
-    // 上沿渐隐与底衔接，一起可见。
-    expect(surface.classList.contains('bg-background')).toBe(true)
+    // 展开态：底部不透明遮罩（从 26px 圆角切点以下铺设）与顶部渐隐同时可见。
+    expect(backdrop.classList.contains('bg-background')).toBe(true)
+    expect(backdrop.classList.contains('opacity-100')).toBe(true)
     expect(fade.classList.contains('opacity-100')).toBe(true)
 
-    // 离底 → 收起成药丸（移动端/桌面端胶囊态）：底必须撤掉，
-    // 否则外层被 minHeight 钉在展开高度，药丸上方一整块消息都会被盖住。
+    // 离底 → 收起成药丸（移动端/桌面端胶囊态）：遮罩与渐隐一同淡出，露出下方消息。
     rerender(<InputBox paneId="pane-test" onSend={vi.fn()} isAtBottom={false} />)
-    expect(surface.classList.contains('bg-background')).toBe(false)
-    // 上沿渐隐不卸载、改为淡出：翻转那一帧不会硬切。
+    expect(backdrop.classList.contains('opacity-0')).toBe(true)
     expect(document.querySelector('[data-input-fade]')).toBe(fade)
     expect(fade.classList.contains('opacity-0')).toBe(true)
   })

@@ -7,10 +7,10 @@ import { cn } from '../../../utils/cn'
 const SettingLabelContext = createContext<string | undefined>(undefined)
 
 export const settingsFieldClass =
-  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
+  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-lg bg-bg-000/55 text-text-100 placeholder:text-text-400 outline-none border border-edge-muted/90 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000'
 
 export const settingsFieldAreaClass =
-  'min-w-0 w-full px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 resize-y leading-relaxed custom-scrollbar'
+  'min-w-0 w-full px-2.5 py-2 text-ui-caption rounded-lg bg-bg-000/55 text-text-100 placeholder:text-text-400 outline-none border border-edge-muted/90 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000 resize-y leading-relaxed custom-scrollbar'
 
 // ============================================
 // Shared Settings UI Primitives
@@ -160,11 +160,9 @@ export function SettingRow({
       data-setting-row
       data-haptic={onClick && !disabled ? 'light' : undefined}
       className={cn(
-        // 卡片内的一行：内边距 + 上分隔线（首行不画）。
-        // 行自带边框而非由容器 divide-y，是因为 SettingRow/SettingField 是
-        // 独立组件，容器拿不到它们的数量。
-        'w-full border-t border-edge px-4 py-3 first:border-t-0',
-        onClick && !disabled ? 'cursor-pointer active:bg-selected' : '',
+        // 卡片内的一行：内边距 + 上细分隔线（首行不画）。
+        'w-full border-t border-edge-muted/75 px-4 py-3 first:border-t-0 transition-colors duration-150',
+        onClick && !disabled ? 'cursor-pointer hover:bg-hover/65 active:bg-selected' : '',
         disabled ? 'opacity-55' : '',
         className,
       )}
@@ -179,7 +177,7 @@ export function SettingRow({
           <div className="min-w-0">
             <div className="text-ui-base font-medium text-text-100 leading-snug">{label}</div>
             {description && (
-              <div data-setting-desc className="text-ui-sm text-text-300 leading-relaxed mt-0.5">
+              <div data-setting-desc className="text-ui-sm text-text-400 leading-relaxed mt-0.5">
                 {description}
               </div>
             )}
@@ -216,13 +214,13 @@ export function SettingField({
     <div
       data-setting-label={typeof label === 'string' ? label : undefined}
       data-setting-field
-      className={cn('border-t border-edge px-4 py-3 first:border-t-0', className)}
+      className={cn('border-t border-edge-muted/75 px-4 py-3 first:border-t-0', className)}
     >
       <div className="flex items-start justify-between gap-3 min-h-[20px]">
         <div className="min-w-0">
           <div className="text-ui-base font-medium text-text-100 leading-snug">{label}</div>
           {description && (
-            <div data-setting-desc className="text-ui-sm text-text-300 leading-relaxed mt-0.5">
+            <div data-setting-desc className="text-ui-sm text-text-400 leading-relaxed mt-0.5">
               {description}
             </div>
           )}
@@ -270,7 +268,7 @@ export interface SettingsSectionProps {
  */
 export function SettingsCardRow({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('border-t border-edge px-4 py-3 first:border-t-0', className)}>
+    <div className={cn('border-t border-edge-muted/75 px-4 py-3 first:border-t-0', className)}>
       {children}
     </div>
   )
@@ -294,7 +292,7 @@ export function SettingsSection({
           {actions && <div className="shrink-0 flex items-center gap-1.5">{actions}</div>}
         </div>
         {description && (
-          <p data-setting-desc className="text-ui-sm text-text-300 mt-1 leading-relaxed max-w-[46rem]">
+          <p data-setting-desc className="text-ui-sm text-text-400 mt-1 leading-relaxed max-w-[46rem]">
             {description}
           </p>
         )}
@@ -304,7 +302,7 @@ export function SettingsSection({
       ) : (
         <div
           className={cn(
-            'flex flex-col overflow-hidden rounded-xl border border-edge bg-bg-100/40',
+            'flex flex-col overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04),0_1px_2px_hsl(var(--always-black)/0.08)]',
             contentClassName,
           )}
         >

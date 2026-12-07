@@ -318,7 +318,7 @@ function MobileExtraKeys({
 
   return (
     <div
-      className="w-full border-t border-edge bg-bg-100/95 supports-[backdrop-filter]:bg-bg-100/85 supports-[backdrop-filter]:backdrop-blur-sm"
+      className="w-full border-t border-edge-muted bg-bg-100/95 supports-[backdrop-filter]:bg-bg-100/85 supports-[backdrop-filter]:backdrop-blur-sm"
       style={{ WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}
     >
       <div className="px-1 py-1">
@@ -1192,7 +1192,7 @@ export const Terminal = memo(function Terminal({ ptyId, directory, serverId, isA
           ref={containerRef}
           className={`${preferTouchUi ? 'flex-1 min-h-0' : 'h-full'} w-full bg-bg-100 ${preferTouchUi ? 'no-scrollbar' : ''} ${preferTouchUi ? (isTouchScrolling ? 'scrollbar-active' : 'scrollbar-idle') : ''}`}
           style={{
-            padding: preferTouchUi ? '0' : '4px 0 0 4px',
+            padding: preferTouchUi ? '0' : '8px 4px 4px 10px',
             touchAction: touchCapable ? 'pan-y' : 'auto',
           }}
           onClick={() => {

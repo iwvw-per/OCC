@@ -695,7 +695,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({ part, isStrea
   return (
     <div
       ref={rootRef}
-      className={`ring-1 ring-inset ring-border-300/20 rounded-lg overflow-hidden transition-all duration-300 ease-out ${
+      className={`ring-1 ring-inset ring-border-300/20 rounded-lg overflow-hidden transition-[background-color,border-color,box-shadow] duration-200 ease-out ${
         expanded ? 'w-full' : 'w-full max-w-[260px]'
       }`}
     >

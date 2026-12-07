@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { SyncStatusIcon } from './SyncStatusRow'
 import { syncStatusView, formatSyncedAt } from './syncStatus'
+import * as syncEngine from '../../../api/preferencesSyncEngine'
 import type { SyncState } from '../../../api/preferencesSyncEngine'
 
 const STORAGE_KEY = 'opencode-aiagent-account'
@@ -106,6 +107,15 @@ describe('SyncStatusIcon', () => {
     expect(node.getAttribute('aria-label')).toBeTruthy()
     // 原生 title 已由自绘提示(HintTooltip)取代,不再挂在 DOM 上。
     expect(node.getAttribute('title')).toBeNull()
+  })
+
+  it('triggers immediate sync when clicked', () => {
+    seedLoggedInAndEnabled()
+    const spy = vi.spyOn(syncEngine, 'syncNow').mockResolvedValue(undefined)
+    render(<SyncStatusIcon />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(spy).toHaveBeenCalledTimes(1)
+    spy.mockRestore()
   })
 
   it('accepts a SyncState shape from the engine', () => {

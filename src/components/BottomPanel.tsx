@@ -2,7 +2,7 @@ import { lazy, memo, Suspense, useCallback, useState, useEffect, useRef } from '
 import { useTranslation } from 'react-i18next'
 import { TerminalIcon } from './Icons'
 import { PanelContainer } from './PanelContainer'
-import { layoutStore, useLayoutStore, type TerminalTab, type PanelTab } from '../store/layoutStore'
+import { layoutStore, useLayoutSelector, type TerminalTab, type PanelTab } from '../store/layoutStore'
 import { serverStore } from '../store/serverStore'
 import { createPtySession, removePtySession, listPtySessions } from '../api/pty'
 import { useCurrentSessionId } from '../store'
@@ -40,7 +40,8 @@ function PanelFallback() {
 
 export const BottomPanel = memo(function BottomPanel({ directory, serverId, className, style }: BottomPanelProps) {
   const { t } = useTranslation(['components', 'common'])
-  const { bottomPanelOpen, bottomPanelHeight } = useLayoutStore()
+  const bottomPanelOpen = useLayoutSelector(s => s.bottomPanelOpen)
+  const bottomPanelHeight = useLayoutSelector(s => s.bottomPanelHeight)
   const sessionId = useCurrentSessionId()
   const { interaction, layout } = useChatViewport()
 
@@ -262,7 +263,7 @@ interface TerminalContentProps {
 }
 
 const TerminalContent = memo(function TerminalContent({ activeTab, directory, serverId }: TerminalContentProps) {
-  const { panelTabs } = useLayoutStore()
+  const panelTabs = useLayoutSelector(s => s.panelTabs)
 
   // 获取所有 bottom 位置的 terminal tabs
   const terminalTabs = panelTabs.filter(t => t.position === 'bottom' && t.type === 'terminal')
@@ -297,7 +298,7 @@ const FilesContent = memo(function FilesContent({
   sessionId,
   serverId,
 }: FilesContentProps) {
-  const { panelTabs } = useLayoutStore()
+  const panelTabs = useLayoutSelector(s => s.panelTabs)
   const fileTabs = panelTabs.filter(t => t.position === 'bottom' && t.type === 'files')
 
   return (
@@ -335,7 +336,7 @@ const ChangesContent = memo(function ChangesContent({
   isPanelResizing = false,
   serverId,
 }: ChangesContentProps) {
-  const { panelTabs } = useLayoutStore()
+  const panelTabs = useLayoutSelector(s => s.panelTabs)
   const changeTabs = panelTabs.filter(t => t.position === 'bottom' && t.type === 'changes')
 
   return (

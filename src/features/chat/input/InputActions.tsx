@@ -63,7 +63,7 @@ export const FloatingActions = memo(function FloatingActions({
           <button
             type="button"
             onClick={collapsedPermission.onExpand}
-            className="flex items-center gap-1.5 px-3 h-[32px] rounded-full bg-accent-main-100/10 backdrop-blur-md border border-accent-main-100/20 text-ui-caption leading-[14px] text-accent-main-000 hover:bg-accent-main-100/20 transition-colors"
+            className="flex items-center gap-1.5 px-3 h-[32px] rounded-lg bg-accent-main-100/10 backdrop-blur-md border border-accent-main-100/20 text-ui-caption leading-[14px] text-accent-main-000 hover:bg-accent-main-100/20 transition-colors"
           >
             <PermissionListIcon size={14} />
             <span className="whitespace-nowrap">{collapsedPermission.label}</span>
@@ -80,7 +80,7 @@ export const FloatingActions = memo(function FloatingActions({
           <button
             type="button"
             onClick={collapsedQuestion.onExpand}
-            className="flex items-center gap-1.5 px-3 h-[32px] rounded-full bg-accent-main-100/10 backdrop-blur-md border border-accent-main-100/20 text-ui-caption leading-[14px] text-accent-main-000 hover:bg-accent-main-100/20 transition-colors"
+            className="flex items-center gap-1.5 px-3 h-[32px] rounded-lg bg-accent-main-100/10 backdrop-blur-md border border-accent-main-100/20 text-ui-caption leading-[14px] text-accent-main-000 hover:bg-accent-main-100/20 transition-colors"
           >
             <QuestionIcon size={14} />
             <span className="whitespace-nowrap">{collapsedQuestion.label}</span>
@@ -99,7 +99,7 @@ export const FloatingActions = memo(function FloatingActions({
       <PresenceItem show={!!heavyContent}>
         {heavyContent && (
           <span
-            className="flex items-center gap-1.5 px-3 h-[32px] rounded-full bg-bg-100/95 backdrop-blur-md border border-warning-100/40 text-ui-caption leading-[14px] text-warning-100 shadow-sm"
+            className="flex items-center gap-1.5 px-3 h-[32px] rounded-lg bg-bg-100/95 backdrop-blur-md border border-warning-100/40 text-ui-caption leading-[14px] text-warning-100 shadow-sm"
           >
             <span className="whitespace-nowrap">{heavyContent.label}</span>
           </span>

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDirectory, useGitWorkspaceCatalog, useMissingDirectories } from '../../../hooks'
-import { layoutStore, useLayoutStore } from '../../../store'
+import { layoutStore, useLayoutSelector } from '../../../store'
 import { sessionActivityStore } from '../../../store/sessionActivityStore'
 import {
   hideProject as persistHideProject,
@@ -287,7 +287,7 @@ export function useProjectGroups({
   // ---- 展开状态 ----
   // 状态存在 layoutStore 里，键是「主机 + 项目名」（见 projectExpandKey）。
   // 只按项目名会串主机：两台主机上同名的项目会共用一份展开状态。
-  const expandedProjectNames = useLayoutStore().sidebarExpandedProjects
+  const expandedProjectNames = useLayoutSelector(s => s.sidebarExpandedProjects)
   const expandedProjectIds = useMemo(
     () => folderProjects.filter(p => expandedProjectNames.includes(projectExpandKey(p, activeServerId))).map(p => p.id),
     [folderProjects, expandedProjectNames, activeServerId],
@@ -381,7 +381,8 @@ export function useProjectGroups({
     [recentProjects, fetchedProjectLastUsed, projectWorktrees, activeServerId, activityVersion],
   )
 
-  const { sidebarProjectSortField, sidebarProjectSortDesc } = useLayoutStore()
+  const sidebarProjectSortField = useLayoutSelector(s => s.sidebarProjectSortField)
+  const sidebarProjectSortDesc = useLayoutSelector(s => s.sidebarProjectSortDesc)
 
   /**
    * 项目（文件夹）的最终显示顺序：始终自动排序，不保留手动拖拽顺序。

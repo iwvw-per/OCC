@@ -289,6 +289,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
   const loadSessionRef = useRef<
     (sid: string, options?: { force?: boolean; metaOnly?: boolean }) => Promise<void>
   >(async () => {})
+  const hydrateTurnRef = useRef<(turnUserMessageId: string) => Promise<void>>(async () => {})
   /**
    * 补回「因内存预算被裁掉的最旧一段」的入口。
    *
@@ -790,6 +791,20 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
            * 这条分支下面直接 `return` 了，所以不能指望末尾那个统一调用。
            */
           scheduleBackfillSessionUsage(sid)
+
+          // 后台静默回拉最新已定稿一轮的完整 tool part：
+          // 骨架路径剥掉了工具 part，若主机 Agent 未返回 changedFiles（或仅返回无
+          // hunks/editCount 的精简清单），刷新页面后结尾的文件变更卡片会消失或无法
+          // 预览 diff。只回拉最新一轮，不阻塞首屏渲染，同时保证结尾变更条刷新不丢。
+          if (tailTurnId && !unsettledTurns.includes(tailTurnId)) {
+            const tailTurn = turnsMap?.get(tailTurnId)
+            if (tailTurn && tailTurn.stepCount > 0) {
+              queueMicrotask(() => {
+                if (isStale()) return
+                void hydrateTurnRef.current(tailTurnId)
+              })
+            }
+          }
           return
         }
 
@@ -1552,6 +1567,10 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
       if (sessionId) abortMap.get(sessionId)?.abort()
     }
   }, [sessionId])
+
+  useEffect(() => {
+    hydrateTurnRef.current = hydrateTurn
+  }, [hydrateTurn])
 
   // 卸载时取消所有在途请求
   useEffect(() => {

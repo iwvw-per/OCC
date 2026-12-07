@@ -123,8 +123,7 @@ describe('SidePanel header', () => {
     expect(container.querySelector('a[href="#/"]')).not.toBeNull()
   })
 
-  it('draws a divider under the custom header', () => {
-    // 顶栏与下方内容之间必须有分割线：用户反馈换成导航控件后分割线消失
+  it('renders custom header at desktop titlebar height without a hard divider', () => {
     const { container } = render(
       <SidePanel
         {...baseProps}
@@ -133,7 +132,9 @@ describe('SidePanel header', () => {
         headerContent={<span>nav</span>}
       />,
     )
-    const header = container.querySelector('[data-sidebar] > div')
-    expect(header?.className).toContain('border-b')
+    const header = container.querySelector('[data-sidebar] > div') as HTMLElement | null
+    expect(header).not.toBeNull()
+    expect(header?.style.height).toBe('36px')
+    expect(header?.className).not.toContain('border-b')
   })
 })

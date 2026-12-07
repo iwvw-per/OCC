@@ -73,10 +73,23 @@ export function handleSessionCompacted(
   // 自动压缩失败不打扰用户(后台行为,下一轮仍会重试)。
   if (data.status === 'failed') {
     messageStore.setCompactionRunning(scopedId, false)
-    messageStore.finishCompactionRow(scopedId, {
+    const finished = messageStore.finishCompactionRow(scopedId, {
       status: 'failed',
       ...(data.error ? { error: data.error } : {}),
     })
+    if (!finished) {
+      const fallbackId =
+        data.inputID ?? (data.eventID ? data.eventID.replace(/^evt_/, 'msg_') : undefined)
+      if (fallbackId) {
+        messageStore.upsertCompactionRow(scopedId, {
+          id: fallbackId,
+          at: data.time || Date.now(),
+          status: 'failed',
+          reason: data.reason === 'auto' ? 'auto' : 'manual',
+          ...(data.error ? { error: data.error } : {}),
+        })
+      }
+    }
     // 压缩没成功:撤掉 started 落下的边界,让压缩前的实测值重新生效。
     messageStore.clearCompactionBoundary(scopedId)
     // 手动压缩的乐观 busy 是本地加的:失败后没有真实轮次在跑就立刻落 idle。
@@ -129,12 +142,28 @@ export function handleSessionCompacted(
    * 圆环会一直钉在压缩前的高水位(用户报的「压缩后上下文没更新」)。
    * 压缩消息 id 晚于所有压缩前消息、早于所有压缩后消息,才是正确的边界。
    */
-  const compactionBoundaryId = data.inputID ?? data.tailStartID
-  if (compactionBoundaryId) messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)
-  messageStore.finishCompactionRow(scopedId, {
+  const existingBoundaryId = messageStore.getCompactionMarker?.(scopedId)?.id
+  const compactionBoundaryId = data.inputID ?? (existingBoundaryId ? undefined : data.tailStartID)
+  if (compactionBoundaryId) {
+    messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)
+  }
+  const finished = messageStore.finishCompactionRow(scopedId, {
     status: 'completed',
     ...(data.summaryChars !== undefined ? { summaryChars: data.summaryChars } : {}),
   })
+  if (!finished) {
+    const fallbackId =
+      data.inputID ?? (data.eventID ? data.eventID.replace(/^evt_/, 'msg_') : undefined)
+    if (fallbackId) {
+      messageStore.upsertCompactionRow(scopedId, {
+        id: fallbackId,
+        at: data.time || Date.now(),
+        status: 'completed',
+        reason: data.reason === 'auto' ? 'auto' : 'manual',
+        ...(data.summaryChars !== undefined ? { summaryChars: data.summaryChars } : {}),
+      })
+    }
+  }
   const hasSize = data.summaryChars !== undefined || data.recentChars !== undefined
   messageStore.recordCompactionResult(scopedId, {
     ...(hasSize ? { summaryChars: data.summaryChars, recentChars: data.recentChars } : {}),

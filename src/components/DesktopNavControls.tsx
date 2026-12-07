@@ -1,12 +1,5 @@
 import { memo, useCallback } from 'react'
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  FolderOpenIcon,
-  SettingsIcon,
-  AppWindowIcon,
-  SidebarIcon,
-} from './Icons'
+import { FolderOpenIcon, SettingsIcon, AppWindowIcon, SidebarIcon } from './Icons'
 import { IconButton } from './ui/IconButton'
 import { useTranslation } from 'react-i18next'
 import { isTauri } from '../utils/tauri'
@@ -14,7 +7,7 @@ import { cn } from '../utils/cn'
 import { interactive } from '../utils/interaction'
 
 /**
- * 桌面端导航控件组：后退/前进 + 打开项目 + 设置 + 新建窗口 + 侧栏开关。
+ * 桌面端导航控件组：侧栏开关 + 打开项目 + 设置 + 新建窗口。
  *
  * 按钮统一使用项目的标准 IconButton（md、ghost 圆角），与对话顶栏面板按钮
  * （窗口控制按钮左侧那一排）完全一致：同尺寸、同图标大小、同 hover 交互、同间距。
@@ -38,14 +31,6 @@ export const DesktopNavControls = memo(function DesktopNavControls({
   showExtra = true,
 }: DesktopNavControlsProps) {
   const { t } = useTranslation('components')
-
-  const handleBack = useCallback(() => {
-    window.history.back()
-  }, [])
-
-  const handleForward = useCallback(() => {
-    window.history.forward()
-  }, [])
 
   const handleOpenProject = useCallback(() => {
     window.dispatchEvent(new CustomEvent('titlebar:open-project'))
@@ -76,8 +61,10 @@ export const DesktopNavControls = memo(function DesktopNavControls({
     })
   }, [])
 
-  // 与 Header 面板按钮一致：IconButton md，图标 16，text-text-300 hover:text-text-100。
-  const btnClass = cn('text-text-300 hover:text-text-100', interactive.subtle)
+  // 与 36px 桌面顶栏匹配：28px 高、15px 图标、低存在感默认色（hover 再点亮）。
+  // 侧栏开关保留 w-8(32px) 以与下方收起态图标中心（24px）精确对齐。
+  const btnClass = cn('h-7 w-7 text-text-400 hover:text-text-100', interactive.subtle)
+  const toggleBtnClass = cn('h-7 w-8 text-text-400 hover:text-text-100', interactive.subtle)
 
   return (
     <>
@@ -87,38 +74,21 @@ export const DesktopNavControls = memo(function DesktopNavControls({
           title={t(sidebarOpen ? 'desktopTitlebar.collapseSidebar' : 'desktopTitlebar.expandSidebar')}
           onClick={onToggleSidebar}
           aria-pressed={sidebarOpen}
-          className={cn(btnClass, sidebarOpen ? interactive.toggleActive : 'border border-transparent')}
+          className={cn(toggleBtnClass, sidebarOpen ? 'text-text-200' : undefined)}
         >
-          <SidebarIcon size={16} />
+          <SidebarIcon size={15} />
         </IconButton>
       )}
 
       {showExtra && (
         <>
           <IconButton
-            aria-label={t('desktopTitlebar.goBack')}
-            title={t('desktopTitlebar.goBack')}
-            onClick={handleBack}
-            className={btnClass}
-          >
-            <ChevronLeftIcon size={16} />
-          </IconButton>
-          <IconButton
-            aria-label={t('desktopTitlebar.goForward')}
-            title={t('desktopTitlebar.goForward')}
-            onClick={handleForward}
-            className={btnClass}
-          >
-            <ChevronRightIcon size={16} />
-          </IconButton>
-
-          <IconButton
             aria-label={t('desktopTitlebar.openProject')}
             title={t('desktopTitlebar.openProject')}
             onClick={handleOpenProject}
             className={btnClass}
           >
-            <FolderOpenIcon size={16} />
+            <FolderOpenIcon size={15} />
           </IconButton>
 
           <IconButton
@@ -127,7 +97,7 @@ export const DesktopNavControls = memo(function DesktopNavControls({
             onClick={handleOpenSettings}
             className={cn(btnClass, accent ? 'text-accent-main-100' : undefined)}
           >
-            <SettingsIcon size={16} />
+            <SettingsIcon size={15} />
           </IconButton>
 
           <IconButton
@@ -136,7 +106,7 @@ export const DesktopNavControls = memo(function DesktopNavControls({
             onClick={handleNewWindow}
             className={btnClass}
           >
-            <AppWindowIcon size={16} />
+            <AppWindowIcon size={15} />
           </IconButton>
         </>
       )}

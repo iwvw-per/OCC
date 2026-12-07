@@ -214,15 +214,24 @@ const VirtualRow = memo(
       if (item.kind !== 'process-shell') return EMPTY_FILES
       if (item.isActive) return EMPTY_FILES
       const messages: Message[] = []
-      for (const child of item.children) messages.push(child.message)
-      if (item.finalMessage) messages.push(item.finalMessage)
+      const seenMsgIds = new Set<string>()
+      const addMsg = (m: Message | undefined) => {
+        if (!m || seenMsgIds.has(m.info.id)) return
+        seenMsgIds.add(m.info.id)
+        messages.push(m)
+      }
+      for (const child of item.children) addMsg(child.message)
+      if (item.finalMessages) {
+        for (const m of item.finalMessages) addMsg(m)
+      } else {
+        addMsg(item.finalMessage)
+      }
 
-      // 轮次骨架路径：工具 part 已被剥离，改动文件由主机 Agent 单独回填。
-      //
-      // ⚠️ 骨架只有「路径 + 增删行数」，没有 diff 正文（hunks 为空）：chip 上的
-      // 数字能正常显示，但预览面板拿不到内容。这是刻意的取舍 —— diff 全文单轮
-      // 可达数百 KB，正是要剥掉的东西。需要看 diff 时展开「已处理」块会回拉完整
-      // tool part，届时 chip 由 collectTurnChangedFiles 重建，预览自然可用。
+      // 优先从完整 tool part 聚合（包含真实 editCount 次数与 diff hunks 预览）；
+      // 仅在骨架尚未回拉工具 part 时，回退到主机 Agent 附带的精简清单。
+      const fromTools = collectTurnChangedFiles(messages)
+      if (fromTools.length > 0) return fromTools
+
       const fromSkeleton: ChangedFile[] = []
       const seenPaths = new Set<string>()
       for (const message of messages) {
@@ -238,9 +247,7 @@ const VirtualRow = memo(
           })
         }
       }
-      if (fromSkeleton.length > 0) return fromSkeleton
-
-      return collectTurnChangedFiles(messages)
+      return fromSkeleton.length > 0 ? fromSkeleton : EMPTY_FILES
     }, [item])
 
     return (
@@ -1151,15 +1158,39 @@ export const ChatArea = memo(
         [autoHandleWheel, releasePrependPin, loadMore, userScrolledRef, canLoadMoreRef, prependLoading],
       )
 
-      const onTouchStart = useCallback(() => {
-        touchingRef.current = true
-        releasePrependPin()
-      }, [releasePrependPin])
+      const touchStartYRef = useRef<number | null>(null)
+
+      const onTouchStart = useCallback(
+        (e: React.TouchEvent) => {
+          touchingRef.current = true
+          touchStartYRef.current = e.touches[0]?.clientY ?? null
+          releasePrependPin()
+        },
+        [releasePrependPin],
+      )
+
+      // 移动端阅读消息流滑动超过 10px 时自动收起软键盘，模拟 iOS/Android 原生交互
+      const onTouchMove = useCallback((e: React.TouchEvent) => {
+        const startY = touchStartYRef.current
+        if (startY === null) return
+        const y = e.touches[0]?.clientY
+        if (y === undefined || Math.abs(y - startY) < 10) return
+        touchStartYRef.current = null
+        const active = document.activeElement
+        if (
+          active instanceof HTMLElement &&
+          (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT') &&
+          !scrollRef.current?.contains(active)
+        ) {
+          active.blur()
+        }
+      }, [])
 
       // 触摸结束/取消后恢复贴底判定。手指未移动（userScrolled 仍为 false）时，
       // 下一次内容增长会自动贴回底部；若已上移越过死区则保持用户位置。
       const onTouchEnd = useCallback(() => {
         touchingRef.current = false
+        touchStartYRef.current = null
       }, [])
 
       // ── Effects（parent key remount 后，这里只处理本实例生命周期） ──
@@ -1410,6 +1441,12 @@ export const ChatArea = memo(
             </div>
           )}
 
+          {/* 顶部柔和渐隐层：无缝标题栏下滚动消息自然淡出，避免文字在顶栏底缘被腰斩 */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 inset-x-0 z-10 h-5 bg-gradient-to-b from-bg-100 to-transparent"
+          />
+
           <div
             ref={setScrollRoot}
             data-chat-scroll-root="true"
@@ -1422,6 +1459,7 @@ export const ChatArea = memo(
             }}
             onWheel={onWheel}
             onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
             onTouchCancel={onTouchEnd}
             onScroll={onScroll}

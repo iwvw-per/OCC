@@ -480,14 +480,14 @@ export const ToolPartView = memo(function ToolPartView({
                   </span>
                 )}
                 <span
-                  className={`text-ui-xs font-medium transition-all duration-300 ${
+                  className={`text-ui-xs font-medium transition-colors duration-200 ${
                     isActive ? 'opacity-100 text-text-400' : 'opacity-0 w-0 overflow-hidden'
                   }`}
                 >
                   {t('toolPart.running')}
                 </span>
                 <span
-                  className={`text-ui-xs font-medium transition-all duration-300 ${
+                  className={`text-ui-xs font-medium transition-colors duration-200 ${
                     isError ? 'opacity-100 text-danger-100' : 'opacity-0 w-0 overflow-hidden'
                   }`}
                 >
@@ -558,14 +558,14 @@ export const ToolPartView = memo(function ToolPartView({
                 </span>
               )}
               <span
-                className={`text-ui-xs font-medium transition-all duration-300 ${
+                className={`text-ui-xs font-medium transition-colors duration-200 ${
                   isActive ? 'opacity-100 text-text-400' : 'opacity-0 w-0 overflow-hidden'
                 }`}
               >
                 {t('toolPart.running')}
               </span>
               <span
-                className={`text-ui-xs font-medium transition-all duration-300 ${
+                className={`text-ui-xs font-medium transition-colors duration-200 ${
                   isError ? 'opacity-100 text-danger-100' : 'opacity-0 w-0 overflow-hidden'
                 }`}
               >

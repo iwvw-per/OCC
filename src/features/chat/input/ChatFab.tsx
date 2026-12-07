@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownIcon, SendIcon, StopIcon } from '../../../components/Icons'
+import { ArrowDownIcon, ArrowUpIcon, StopIcon } from '../../../components/Icons'
 import { Spinner } from '../../../components/ui/Spinner'
 
 // ============================================
@@ -53,7 +53,7 @@ export const ChatFab = memo(function ChatFab({ collapsed, mode, sending, disable
         <ArrowDownIcon size={16} />
       </span>
       <span className="chat-fab-icon icon-send">
-        {sending ? <Spinner size="xs" tone="current" variant="ring" /> : <SendIcon size={15} />}
+        {sending ? <Spinner size="xs" tone="current" variant="ring" /> : <ArrowUpIcon size={16} className="stroke-[2.2]" />}
       </span>
       <span className="chat-fab-icon icon-stop">
         <StopIcon size={13} />

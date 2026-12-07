@@ -18,6 +18,7 @@ import { memo, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DESKTOP_FULLSCREEN_LAYER_Z_INDEX, DESKTOP_TITLEBAR_HEIGHT } from '../constants'
 import { usesCustomDesktopTitlebar } from '../utils/tauri'
+import { useIsMobile } from '../hooks'
 import { CloseIcon } from './Icons'
 import { ModalShell } from './ui/ModalShell'
 import { NativeTooltip } from './ui/Tooltip'
@@ -62,6 +63,8 @@ export const FullscreenViewer = memo(function FullscreenViewer({
 }: FullscreenViewerProps) {
   const { t } = useTranslation('common')
   const isDesktopChrome = usesCustomDesktopTitlebar()
+  const isMobile = useIsMobile()
+  const isInset = !isMobile
 
   return (
     <ModalShell
@@ -70,47 +73,61 @@ export const FullscreenViewer = memo(function FullscreenViewer({
       zIndex={zIndex ?? DESKTOP_FULLSCREEN_LAYER_Z_INDEX}
       style={isDesktopChrome ? { top: `calc(var(--safe-area-inset-top) + ${DESKTOP_TITLEBAR_HEIGHT}px)` } : undefined}
     >
-      <div className="w-full h-full flex flex-col bg-bg-100">
-        {showHeader && (
-          <div
-            data-testid="fullscreen-viewer-header"
-            className="flex items-center h-11 px-4 border-b border-edge-muted shrink-0 gap-3"
-          >
-            {/* Left: title area */}
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              {title &&
-                (typeof title === 'string' ? (
-                  <span className="text-text-100 font-mono text-ui-base font-medium truncate min-w-0 flex-1">
-                    {title}
-                  </span>
-                ) : (
-                  title
-                ))}
-              {titleExtra}
-            </div>
+      <div
+        className={
+          isInset
+            ? isDesktopChrome
+              ? 'w-full h-full bg-sidebar px-2 pb-2'
+              : 'w-full h-full bg-sidebar p-2'
+            : 'w-full h-full'
+        }
+      >
+        <div
+          className={`w-full h-full flex flex-col bg-bg-100 overflow-hidden ${
+            isInset ? 'rounded-xl border border-edge-muted shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]' : ''
+          }`}
+        >
+          {showHeader && (
+            <div
+              data-testid="fullscreen-viewer-header"
+              className="flex items-center p-1.5 pl-3.5 border-b border-edge-muted shrink-0 gap-3"
+            >
+              {/* Left: title area */}
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                {title &&
+                  (typeof title === 'string' ? (
+                    <span className="text-text-100 font-mono text-ui-caption font-medium truncate min-w-0 flex-1">
+                      {title}
+                    </span>
+                  ) : (
+                    title
+                  ))}
+                {titleExtra}
+              </div>
 
-            {/* Right: custom actions + close */}
-            <div className="flex items-center gap-2 shrink-0">
-              {headerRight}
-              {headerRight && <div className="w-px h-4 bg-border-200/30" />}
-              <NativeTooltip>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label={t('closeEsc')}
-                  className="p-1.5 text-text-400 hover:text-text-100 hover:bg-hover rounded-lg transition-colors"
-                  title={t('closeEsc')}
-                >
-                  <CloseIcon size={16} />
-                </button>
-              </NativeTooltip>
+              {/* Right: custom actions + close */}
+              <div className="flex items-center gap-1 shrink-0">
+                {headerRight}
+                {headerRight && <div className="w-px h-3.5 bg-edge-muted mx-1" />}
+                <NativeTooltip>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label={t('closeEsc')}
+                    className="inline-flex h-7 w-7 items-center justify-center text-text-400 hover:text-text-100 hover:bg-hover rounded-md transition-colors"
+                    title={t('closeEsc')}
+                  >
+                    <CloseIcon size={15} />
+                  </button>
+                </NativeTooltip>
+              </div>
             </div>
+          )}
+
+          {/* Content: 填满剩余空间 */}
+          <div className="flex-1 min-h-0">
+            {deferContent ? isOpen && <DeferredFullscreenContent>{children}</DeferredFullscreenContent> : children}
           </div>
-        )}
-
-        {/* Content: 填满剩余空间 */}
-        <div className="flex-1 min-h-0">
-          {deferContent ? isOpen && <DeferredFullscreenContent>{children}</DeferredFullscreenContent> : children}
         </div>
       </div>
     </ModalShell>

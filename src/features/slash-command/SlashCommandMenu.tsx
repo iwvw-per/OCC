@@ -9,6 +9,8 @@ import { getCommands, type Command } from '../../api/command'
 import { apiErrorHandler } from '../../utils'
 import { scrollItemIntoView } from '../../utils/scrollUtils'
 import { NativeTooltip } from '../../components/ui/Tooltip'
+import { useDelayedRender } from '../../hooks/useDelayedRender'
+import { useIsMobile } from '../../hooks/useIsMobile'
 
 // ============================================
 // Types
@@ -39,6 +41,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
   ref,
 ) {
   const { t } = useTranslation(['commands', 'common'])
+  const isMobile = useIsMobile()
   const [commands, setCommands] = useState<Command[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -46,7 +49,21 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
   const menuRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [dynamicMaxHeight, setDynamicMaxHeight] = useState<number | undefined>(undefined)
+  const [isVisible, setIsVisible] = useState(false)
+  const shouldRender = useDelayedRender(isOpen, 140)
   const requestIdRef = useRef(0)
+
+  useEffect(() => {
+    let frameId: number | null = null
+    if (shouldRender && isOpen) {
+      frameId = requestAnimationFrame(() => setIsVisible(true))
+    } else {
+      frameId = requestAnimationFrame(() => setIsVisible(false))
+    }
+    return () => {
+      if (frameId !== null) cancelAnimationFrame(frameId)
+    }
+  }, [shouldRender, isOpen])
   const filteredCommands = useMemo(() => {
     if (!isOpen) return []
 
@@ -102,7 +119,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
       // 阴影底边 = 菜单顶部不可越过的线（header + 渐变阴影）。
       // 直接测量阴影元素，不硬编码高度，兼容 --app-safe-top 与未来调整。
       const ceiling = shadowEl ? shadowEl.getBoundingClientRect().bottom : 0
-      // 可用空间 = 父容器顶部 - 阴影底边 - marginBottom(8px)
+      // 可用空间 = 父容器顶部 - 阴影底边 - 顶部留白(8px)
       const available = parentRect.top - ceiling - 8
       /**
        * 只有真的「放不下」时才压高度。
@@ -226,33 +243,31 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     }
   }, [isOpen, onClose])
 
-  if (!isOpen) return null
+  if (!shouldRender) return null
 
   return (
     <div
       ref={menuRef}
-      data-dropdown-open
+      data-dropdown-open={isOpen || undefined}
       /**
-       * 宽度跟随输入框容器（父级是 `relative` + chat-content-width）。
-       *
-       * 这里**不能**再写 `md:max-w-[360px]`：那会让命令面板在桌面上比输入框窄一截，
-       * 视觉上像一张浮在旁边的卡片而不是输入框的延伸。`w-full` 即对齐。
+       * 桌面端与移动端统一依附在双层托盘输入框顶部向上无缝展开（共享 bg-sidebar 外壳与 rounded-[26px]）。
+       * 移动端内部列表项保持上下双行排布，避免窄屏把描述挤短。
        */
-      className="absolute z-50 w-full flex flex-col glass border border-edge rounded-xl shadow-lg overflow-hidden"
+      className="absolute z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] rounded-b-none p-1 pb-0.5 overflow-hidden origin-bottom"
       style={{
         bottom: '100%',
-        left: 0,
-        marginBottom: '8px',
-        /**
-         * 默认高度上限。
-         *
-         * 旧值 320px 只放得下 7 行左右，命令一多就要滚动；命令列表本身信息密度
-         * 很低（一行命令 + 一行描述），给到 520px 更接近「一眼看完」。
-         * `calc(100dvh - 10rem)` 仍然兜住矮屏（移动端键盘弹起时不会顶出视口）。
-         */
-        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : 'min(520px, calc(100dvh - 10rem))',
+        left: -1,
+        right: -1,
+        opacity: isVisible ? 1 : 0,
+        transform: isVisible ? 'translateY(0) scaleY(1)' : 'translateY(6px) scaleY(0.98)',
+        pointerEvents: isOpen ? 'auto' : 'none',
+        transition: isVisible
+          ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
+        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
+      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-[22px] overflow-hidden">
       {/* Items List */}
       <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 p-1.5">
         {loading && <div className="px-2 py-4 text-center text-ui-base text-text-400">{t('common:loading')}</div>}
@@ -264,33 +279,33 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         )}
 
         {filteredCommands.map((cmd, index) => (
-          <NativeTooltip>
+          <NativeTooltip key={cmd.name}>
             <button
-              key={cmd.name}
               title={cmd.description}
-              className={`w-full px-3 py-2 md:py-1.5 flex items-center gap-3 text-left rounded-md transition-colors ${
-                index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-200 hover:bg-hover'
-              }`}
+              className={
+                isMobile
+                  ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
+                      index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
+                    }`
+                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-[16px] transition-colors ${
+                      index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 hover:bg-hover'
+                    }`
+              }
               onClick={() => onSelect(cmd)}
               onPointerEnter={() => setSelectedIndex(index)}
             >
               <span
-                className={`font-mono text-ui-base flex-shrink-0 leading-5 whitespace-nowrap ${
-                  index === activeIndex ? 'text-accent-main-100' : 'text-text-300'
-                }`}
-                /**
-                 * 统一列宽（不是 minWidth）：所有描述从同一列开始，视觉整齐。
-                 * 宽度由「本次过滤结果里最长的命令名」算出，因此 /open-code-review
-                 * 这种长名不会再被截成 `/open-code-revie...`。
-                 */
-                style={{ width: commandColumnWidth }}
+                className={`text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap truncate ${
+                  isMobile ? 'max-w-full' : ''
+                } ${index === activeIndex ? 'text-accent-main-000' : 'text-text-100'}`}
+                style={isMobile ? undefined : { width: commandColumnWidth }}
               >
                 /{cmd.name}
               </span>
-              <div className="flex-1 min-w-0">
+              <div className={isMobile ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
                 {cmd.description && <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>}
               </div>
-              {cmd.keybind && (
+              {!isMobile && cmd.keybind && (
                 <span className="text-ui-caption text-text-500 font-mono flex-shrink-0">{cmd.keybind}</span>
               )}
             </button>
@@ -299,10 +314,11 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
       </div>
 
       {/* Footer Hints - 只在桌面端显示 */}
-      <div className="hidden md:flex px-3 py-1.5 text-ui-sm text-text-500/70 gap-3">
+      <div className="hidden md:flex px-3 py-1.5 text-ui-sm text-text-500/70 gap-3 border-t border-edge-muted/60">
         <span>{t('common:upDownSelect')}</span>
         <span>{t('common:enterRun')}</span>
         <span>{t('common:escCancel')}</span>
+      </div>
       </div>
     </div>
   )

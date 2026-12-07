@@ -25,39 +25,47 @@ export function CircularProgress({
   progressClassName = 'text-accent-main-100',
   className = '',
 }: CircularProgressProps) {
-  const r = (size - strokeWidth) / 2
+  // 2× 坐标空间 + 四周留 1 单位（0.5px）抗锯齿余量 + geometricPrecision，
+  // 避免 16px 小圆环的上下左右切点被 viewBox 裁平产生锯齿。
+  const vb = size * 2
+  const sw = strokeWidth * 2
+  const r = (vb - sw) / 2 - 1
   const c = 2 * Math.PI * r
-  const offset = c * (1 - Math.min(Math.max(progress, 0), 1))
+  const clamped = Math.min(Math.max(progress, 0), 1)
+  const offset = c * (1 - clamped)
 
   return (
     <svg
       width={size}
       height={size}
-      viewBox={`0 0 ${size} ${size}`}
+      viewBox={`0 0 ${vb} ${vb}`}
+      shapeRendering="geometricPrecision"
       className={`-rotate-90 ${className}`}
       aria-hidden="true"
     >
       <circle
-        cx={size / 2}
-        cy={size / 2}
+        cx={vb / 2}
+        cy={vb / 2}
         r={r}
         fill="none"
         stroke="currentColor"
-        strokeWidth={strokeWidth}
+        strokeWidth={sw}
         className={trackClassName}
       />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={offset}
-        className={`transition-all duration-500 ease-out ${progressClassName}`}
-      />
+      {clamped > 0 && (
+        <circle
+          cx={vb / 2}
+          cy={vb / 2}
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={sw}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          className={`transition-all duration-500 ease-out ${progressClassName}`}
+        />
+      )}
     </svg>
   )
 }

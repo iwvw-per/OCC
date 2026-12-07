@@ -250,14 +250,14 @@ export const CodeBlock = memo(function CodeBlock({
   return (
     <div
       ref={ref}
-      className={`group/code relative rounded-md overflow-hidden border border-edge bg-bg-200/40 w-full max-w-full flex flex-col contain-content ${requireTapToRevealCopy ? 'focus:outline-none' : ''} ${className}`}
+      className={`group/code relative rounded-xl overflow-hidden border border-edge-muted/90 bg-card/75 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] w-full max-w-full flex flex-col ${requireTapToRevealCopy ? 'focus:outline-none' : ''} ${className}`}
       style={style}
       tabIndex={requireTapToRevealCopy ? 0 : undefined}
       onTouchStartCapture={requireTapToRevealCopy ? handleTouchStartCapture : undefined}
     >
       {showLabel ? (
         <div className="flex min-h-10 items-start justify-between pl-3.5 pr-0 pt-2 pb-0">
-          <div className="flex h-8 min-w-0 items-center text-ui-sm font-medium leading-none tracking-wide text-text-500 select-none">
+          <div className="flex h-8 min-w-0 items-center text-ui-sm font-medium leading-none tracking-wide text-text-400 select-none">
             <span className="truncate">{language}</span>
           </div>
           <div className="inline-flex h-8 shrink-0 items-center gap-0.5 pr-2 opacity-0 group-hover/code:opacity-100 group-focus-within/code:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">

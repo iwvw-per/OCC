@@ -135,11 +135,13 @@ function computeChatViewport(input: ComputedViewportInput): Omit<ChatViewportVal
 
   // 触摸优先设备(手机)横屏时宽度会超过竖屏断点(如 844x390),若只看宽度会退化成
   // 「docked 侧栏 + 桌面布局」。用短边再兜一层:短边仍小于断点即视为手机,保持 overlay。
-  // 非触摸设备(桌面窄窗)不受影响,仍按宽度判定,避免桌面小窗被改成抽屉。
+  // 必须用 `preferTouchUi` 而非 `touchCapable`：带触摸屏的 Windows 笔记本/外接触控屏
+  // 虽然 hasTouch=true，但主交互是鼠标（canHover=true），窗口高度小于 768px 时
+  // 绝不能被误判成手机全屏抽屉。
   const shortEdge = Math.min(viewportWidth, viewportHeight)
   const overlayPanels =
     viewportWidth < CHAT_VIEWPORT_MOBILE_BREAKPOINT ||
-    (touchCapable && shortEdge < CHAT_VIEWPORT_MOBILE_BREAKPOINT)
+    (preferTouchUi && shortEdge < CHAT_VIEWPORT_MOBILE_BREAKPOINT)
   const interactionMode: ChatInteractionMode = overlayPanels ? 'touch' : 'pointer'
   const sidebarMinWidth = sidebarHardMinWidth ?? SIDEBAR_HARD_MIN_WIDTH
 
@@ -231,11 +233,11 @@ function computeChatViewport(input: ComputedViewportInput): Omit<ChatViewportVal
         openWidth: dockedSidebarOpenWidth,
         dockedWidth: overlayPanels ? 0 : sidebarExpanded ? dockedSidebarOpenWidth : closedSidebarWidth,
         overlayWidth: overlayPanels
-          ? viewportWidth
+          ? clamp(viewportWidth - 56, 260, 320)
           : clamp(
               requestedSidebarOpenWidth,
               SIDEBAR_PREFERRED_MIN_WIDTH,
-              Math.max(SIDEBAR_PREFERRED_MIN_WIDTH, viewportWidth - 48),
+              Math.max(SIDEBAR_PREFERRED_MIN_WIDTH, Math.min(340, viewportWidth - 48)),
             ),
         hardMinWidth: sidebarMinWidth,
         preferredMinWidth: SIDEBAR_PREFERRED_MIN_WIDTH,

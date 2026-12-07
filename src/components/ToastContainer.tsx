@@ -72,12 +72,14 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       style={{
-        transition: 'all 250ms cubic-bezier(0.34, 1.15, 0.64, 1)',
+        transition: show
+          ? 'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'opacity 140ms cubic-bezier(0.4, 0, 1, 1), transform 140ms cubic-bezier(0.4, 0, 1, 1)',
         opacity: show ? 1 : 0,
-        transform: show ? 'translateY(0) translateX(0)' : 'translateY(-8px) translateX(8px)',
+        transform: show ? 'translateY(0) translateX(0) scale(1)' : 'translateY(-4px) translateX(12px) scale(0.98)',
         pointerEvents: show ? 'auto' : 'none',
       }}
-      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-menu border border-popover-border rounded-xl shadow-floating cursor-pointer hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={onClick}
       role="alert"
       data-haptic="light"
@@ -125,9 +127,9 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
   return (
     <div
       style={{
-        animation: 'toast-update-enter 250ms cubic-bezier(0.34, 1.15, 0.64, 1)',
+        animation: 'toast-update-enter 200ms cubic-bezier(0.16, 1, 0.3, 1)',
       }}
-      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-menu border border-popover-border rounded-xl shadow-floating cursor-pointer hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={() => {
         updateStore.hideToastForCurrentVersion()
         onOpenAbout()
@@ -191,7 +193,7 @@ export function ToastContainer({ onOpenAbout }: { onOpenAbout: () => void }) {
 
   return (
     <>
-      <style>{`@keyframes toast-update-enter { from { opacity: 0; transform: translateY(-8px) translateX(8px); } to { opacity: 1; transform: translateY(0) translateX(0); } }`}</style>
+      <style>{`@keyframes toast-update-enter { from { opacity: 0; transform: translateY(-4px) translateX(12px) scale(0.98); } to { opacity: 1; transform: translateY(0) translateX(0) scale(1); } }`}</style>
       <div
         className="toast-safe-top absolute right-3 left-3 md:left-auto md:w-80 flex flex-col gap-2 pointer-events-none"
         style={{ zIndex: LAYER_TOAST }}
@@ -211,7 +213,8 @@ export function ToastContainer({ onOpenAbout }: { onOpenAbout: () => void }) {
       {toasts.length >= 2 && (
         <div className="flex justify-end pointer-events-auto">
           <button
-            className="text-ui-sm text-text-300 px-2 py-1 rounded-md hover:bg-hover active:bg-selected transition-colors duration-150"
+            type="button"
+            className="text-ui-xs font-medium text-text-300 bg-menu border border-popover-border shadow-floating px-2.5 py-1 rounded-md hover:text-text-100 hover:border-edge-strong active:bg-selected transition-colors duration-150"
             onClick={() => notificationStore.dismissAllToasts()}
           >
             {t('toast.clearAll')}

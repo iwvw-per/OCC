@@ -181,7 +181,7 @@ export function SessionList({
         <div className="px-3 pb-2 flex-shrink-0">
           <div className="flex items-center gap-2">
             <div className="relative group flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-accent-main-100 transition-colors" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-text-200 transition-colors" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -191,7 +191,7 @@ export function SessionList({
                 placeholder={t('sessions.searchChats')}
                 aria-label={t('sessions.searchChats')}
                 autoComplete="off"
-                className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-lg py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 transition-all duration-200"
+                className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-md py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 transition-all duration-200"
               />
             </div>
             <IconButton
@@ -722,7 +722,7 @@ function SessionListItemComponent({
           onClick={e => e.stopPropagation()}
           disabled={isSaving}
           aria-busy={isSaving}
-          className={`w-full bg-bg-000 border border-accent-main-100/50 rounded px-2 text-text-100 focus:outline-none focus:ring-1 focus:ring-accent-main-100/30 disabled:opacity-60 ${
+          className={`w-full bg-bg-000 border border-edge-strong rounded-md px-2 text-text-100 outline-none disabled:opacity-60 ${
             isMinimal ? 'py-0.5 text-ui-caption leading-normal' : 'py-1.5 text-ui-base leading-relaxed'
           }`}
         />
@@ -763,19 +763,17 @@ function SessionListItemComponent({
           onContextMenu={handleContextMenu}
           onClick={handleClick}
           className={cn(
-            // 与父级会话行（ActiveSessionItem）保持同一套几何：
-            // pl-[6px] pr-3 py-2 rounded-lg。子行此前用 px-2 py-1.5，
-            // 悬停高亮的圆角与左右边界都和父行对不齐。
-            'group relative flex items-center gap-1 pl-[6px] pr-3 py-1.5 rounded-lg border border-transparent select-none',
-            getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'md'),
+            // 与项目行保持同一套紧凑行高（h-9 md:h-8）与圆角（rounded-lg）
+            'group relative flex h-9 md:h-8 items-center gap-2 pl-2 pr-2.5 rounded-lg select-none',
+            getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'lg'),
             interactive.rowPress,
             isEditMode
               ? isChecked
-                ? cn(interactive.rowSelected, 'border-edge')
+                ? interactive.rowSelected
                 : 'text-text-300'
               : isSelected
-                ? cn(interactive.rowSelected, 'border-edge')
-                : 'text-text-300',
+                ? interactive.rowSelected
+                : 'text-text-300 hover:text-text-100',
             showActions && !isEditMode && 'bg-selected',
           )}
         >
@@ -822,6 +820,7 @@ function SessionListItemComponent({
 
           <button
             type="button"
+            data-compact
             onPointerDown={isDraggable ? handleSessionPointerDown : undefined}
             onMouseDown={handleSelectionMouseDown}
             onClick={e => {
@@ -829,19 +828,22 @@ function SessionListItemComponent({
               handleClick(e)
             }}
             data-row-main
-            className={`peer flex min-w-0 flex-1 items-center gap-1.5 bg-transparent border-none p-0 text-left select-none ${
+            className={`peer flex h-full min-w-0 flex-1 items-center gap-1.5 bg-transparent border-none p-0 text-left select-none ${
               !isEditMode && onArchive
                 ? isArchiving || actionsVisible
-                  ? 'pr-11 md:pr-7'
-                  : 'group-hover:pr-11 md:group-hover:pr-7 group-focus-within:pr-11 md:group-focus-within:pr-7'
+                  ? 'pr-8 md:pr-7'
+                  : 'group-hover:pr-8 md:group-hover:pr-7 group-focus-within:pr-8 md:group-focus-within:pr-7'
                 : ''
             }`}
           >
-            <AutoScrollTitle text={session.title || t('sessions.untitledChat')} className="text-ui-sm" />
+            <AutoScrollTitle
+              text={session.title || t('sessions.untitledChat')}
+              className={cn('text-ui-sm', isSelected && !isEditMode && 'font-medium text-text-100')}
+            />
 
             {((hasSummaryStats && session.summary) || session.time?.updated) && (
               <span
-                className={`shrink-0 flex items-center gap-1.5 text-ui-xs text-text-500 transition-opacity duration-150 ${
+                className={`shrink-0 flex items-center gap-1.5 text-ui-xs text-text-400/80 transition-opacity duration-150 ${
                   !isEditMode && onArchive
                     ? isArchiving || actionsVisible
                       ? 'hidden'
@@ -862,9 +864,7 @@ function SessionListItemComponent({
                 )}
 
                 {session.time?.updated && (
-                  <span className="shrink-0 -mr-1.5 text-accent-main-100">
-                    {formatRelativeTime(session.time.updated)}
-                  </span>
+                  <span className="shrink-0 tabular-nums">{formatRelativeTime(session.time.updated)}</span>
                 )}
               </span>
             )}
@@ -878,19 +878,19 @@ function SessionListItemComponent({
                 data-compact
                 onClick={handleArchive}
                 className={cn(
-                  'absolute right-1 inset-y-0 z-10 flex items-center justify-center min-w-9 md:min-w-0 md:right-1.5 p-0.5 rounded transition-opacity duration-150 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset',
+                  'absolute right-1.5 top-1/2 -translate-y-1/2 z-10 flex size-7 md:size-6 items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150',
                   actionsVisible || isArchiving
                     ? 'opacity-100 pointer-events-auto'
                     : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
-                  'text-text-500 hover:text-text-200',
-                  isArchiving ? 'pointer-events-none text-accent-main-100' : interactive.subtle,
+                  'text-text-400 hover:text-text-100',
+                  isArchiving ? 'pointer-events-none text-accent-brand' : interactive.subtle,
                 )}
                 title={t('chat:sidebar.archiveConversation', { defaultValue: 'Archive' })}
                 aria-label={t('chat:sidebar.archiveConversation', { defaultValue: 'Archive' })}
                 disabled={isArchiving}
               >
                 {isArchiving ? (
-                  <Spinner size="lg" tone="accent" variant="pixel" />
+                  <Spinner size="xs" tone="accent" variant="pixel" />
                 ) : (
                   <ArchiveIcon className="w-3.5 h-3.5" />
                 )}
@@ -924,15 +924,15 @@ function SessionListItemComponent({
       className={cn(
         'group relative flex items-start',
         itemPaddingClass,
-        'cursor-default transition-all duration-200 border border-transparent select-none',
-        getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'lg'),
+        'cursor-default transition-colors duration-150 select-none',
+        getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'md'),
         interactive.rowPress,
         isEditMode
           ? isChecked
-            ? cn(interactive.rowSelected, 'border-edge')
+            ? interactive.rowSelected
             : ''
           : isSelected
-            ? cn(interactive.rowSelected, 'border-edge')
+            ? interactive.rowSelected
             : '',
         showActions && !isEditMode && 'bg-selected',
       )}
@@ -997,7 +997,7 @@ function SessionListItemComponent({
               </>
             ) : null}
             {session.time?.updated && (
-              <span className="shrink-0 opacity-60">{formatRelativeTime(session.time.updated)}</span>
+              <span className="shrink-0 opacity-60 tabular-nums">{formatRelativeTime(session.time.updated)}</span>
             )}
             {showStats && session.summary && (
               <>
@@ -1038,7 +1038,7 @@ function SessionListItemComponent({
             e.stopPropagation()
             setShowActions(true)
           }}
-          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover"
+          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover"
         >
           <MenuDotsIcon size={16} />
         </button>
@@ -1047,7 +1047,7 @@ function SessionListItemComponent({
       {/* Actions: hover on desktop, long-press on mobile — 管理模式下隐藏 */}
       {!isEditMode && (
         <div
-          className={`absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 transition-all duration-200 z-10 ${
+          className={`absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 transition-opacity duration-150 z-10 ${
             actionsVisible
               ? 'opacity-100 pointer-events-auto'
               : 'opacity-0 group-hover:opacity-100 peer-focus-visible:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto peer-focus-visible:pointer-events-auto focus-within:pointer-events-auto'

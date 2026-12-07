@@ -12,6 +12,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { LAYER_CONTEXT_MENU } from '../../constants/layers'
+import { useIsMobile } from '../../hooks/useIsMobile'
+import { BottomSheet } from './BottomSheet'
 
 export interface ContextMenuPosition {
   x: number
@@ -43,9 +45,11 @@ export function ContextMenu({
   children,
   'aria-label': ariaLabel,
 }: ContextMenuProps) {
+  const isMobile = useIsMobile()
   const menuRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
+    if (isMobile) return
     const el = menuRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -68,9 +72,10 @@ export function ContextMenu({
     )}px`
     if (rect.height > maxHeight) el.style.maxHeight = `${maxHeight}px`
     el.style.visibility = 'visible'
-  }, [position, margin])
+  }, [position, margin, isMobile])
 
   useLayoutEffect(() => {
+    if (isMobile) return
     const handlePointerDown = (event: MouseEvent | TouchEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return
       onClose()
@@ -95,7 +100,17 @@ export function ContextMenu({
       window.removeEventListener('resize', onClose)
       window.removeEventListener('scroll', handleScroll, true)
     }
-  }, [onClose])
+  }, [onClose, isMobile])
+
+  if (isMobile) {
+    return (
+      <BottomSheet isOpen onClose={onClose} zIndex={zIndex} ariaLabel={ariaLabel}>
+        <div role="menu" aria-label={ariaLabel} className="flex flex-col gap-0.5 px-2 pb-1">
+          {children}
+        </div>
+      </BottomSheet>
+    )
+  }
 
   return createPortal(
     <div

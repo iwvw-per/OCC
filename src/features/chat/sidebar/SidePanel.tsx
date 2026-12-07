@@ -4,6 +4,9 @@ import { DESKTOP_TITLEBAR_HEIGHT } from '../../../constants/desktopWindow'
 import { FolderRecentList, type FolderRecentProject } from './FolderRecentList'
 import { HostQuickSwitcher } from './HostQuickSwitcher'
 import { HostMetricsBar } from './HostMetricsBar'
+import { SyncStatusIcon } from './SyncStatusRow'
+import { syncNow } from '../../../api/preferencesSyncEngine'
+import { hapticTap } from '../../../utils/haptics'
 import { SessionSortMenu } from './SessionSortMenu'
 import { useServerStore } from '../../../hooks/useServerStore'
 import { useHostSlideState } from './hostSwitchDirection'
@@ -28,7 +31,7 @@ import {
 import { useDirectory, useKeybindingLabel } from '../../../hooks'
 import { Spinner } from '../../../components/ui/Spinner'
 import { useSessionContext } from '../../../contexts/useSessionContext'
-import { useLayoutStore, childSessionStore } from '../../../store'
+import { useLayoutSelector, childSessionStore } from '../../../store'
 import { useBusySessions } from '../../../store/activeSessionStore'
 import { notificationStore, useNotifications } from '../../../store/notificationStore'
 import { pinnedSessionsStore } from '../../../store/pinnedSessionsStore'
@@ -167,7 +170,7 @@ export function SidebarSearchInput({
         aria-label={placeholder}
         autoComplete="off"
         spellCheck={false}
-        className="h-8 w-full appearance-none rounded-lg border-0 bg-transparent pl-[34px] pr-[26px] text-ui-base text-text-100 shadow-none outline-none ring-0 placeholder:text-text-300 transition-shadow focus-visible:ring-1 focus-visible:ring-accent-main-100/30"
+        className="h-full w-full appearance-none rounded-lg border-0 bg-transparent pl-[33px] pr-[26px] text-ui-sm text-text-100 shadow-none outline-none ring-0 placeholder:text-text-400"
       />
       {draft && isLoading ? (
         <span
@@ -219,7 +222,7 @@ export function SidePanel({
     useMemo(() => servers.map(server => server.id), [servers]),
     activeServerId,
   ).className
-  const { sidebarChildSessions } = useLayoutStore()
+  const sidebarChildSessions = useLayoutSelector(s => s.sidebarChildSessions)
   // all = 始终列出全部子会话；active = 只列活跃/正在查看；off = 不额外列出
   const showAllChildSessions = sidebarChildSessions === 'all'
   const showActiveChildSessions = sidebarChildSessions !== 'off'
@@ -502,6 +505,101 @@ export function SidePanel({
     clearSessionSelection,
   ])
 
+  const topFadeRef = useRef<HTMLDivElement>(null)
+  const bottomFadeRef = useRef<HTMLDivElement>(null)
+  const [pullDistance, setPullDistance] = useState(0)
+  const [isPulling, setIsPulling] = useState(false)
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false)
+  const pullStartYRef = useRef<number | null>(null)
+  const pullArmedRef = useRef(false)
+  const pullDistRef = useRef(0)
+
+  const handleListTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      if (!isMobile || isPullRefreshing || e.touches.length !== 1) return
+      const root = selectionRootRef.current
+      const scroller = root?.querySelector<HTMLElement>('.overflow-y-auto') ?? (root?.firstElementChild as HTMLElement | null)
+      if (!scroller || scroller.scrollTop > 0) return
+      pullStartYRef.current = e.touches[0].clientY
+      pullArmedRef.current = false
+      pullDistRef.current = 0
+      setIsPulling(true)
+    },
+    [isMobile, isPullRefreshing, selectionRootRef],
+  )
+
+  const handleListTouchMove = useCallback((e: React.TouchEvent) => {
+    if (pullStartYRef.current === null || e.touches.length !== 1) return
+    const raw = e.touches[0].clientY - pullStartYRef.current
+    if (raw <= 0) {
+      if (pullDistRef.current > 0) {
+        pullDistRef.current = 0
+        setPullDistance(0)
+      }
+      return
+    }
+    const damped = Math.min(60, raw * 0.42)
+    pullDistRef.current = damped
+    setPullDistance(damped)
+    if (damped >= 44 && !pullArmedRef.current) {
+      pullArmedRef.current = true
+      hapticTap('light')
+    } else if (damped < 44 && pullArmedRef.current) {
+      pullArmedRef.current = false
+    }
+  }, [])
+
+  const handleListTouchEnd = useCallback(() => {
+    if (pullStartYRef.current === null) return
+    const shouldRefresh = pullDistRef.current >= 44
+    pullStartYRef.current = null
+    pullArmedRef.current = false
+    pullDistRef.current = 0
+    setIsPulling(false)
+    if (!shouldRefresh) {
+      setPullDistance(0)
+      return
+    }
+    setIsPullRefreshing(true)
+    setPullDistance(36)
+    hapticTap('medium')
+    const minDelay = new Promise(resolve => setTimeout(resolve, 380))
+    void Promise.allSettled([Promise.resolve(refresh()), syncNow(), minDelay]).finally(() => {
+      setIsPullRefreshing(false)
+      setPullDistance(0)
+    })
+  }, [refresh])
+
+  // 顶部/底部渐隐只在对应方向仍有可滚动内容时显现，避免列表在顶部/底部静止时把首尾条目压暗
+  useEffect(() => {
+    const root = selectionRootRef.current
+    if (!root) return
+    const scroller = root.querySelector<HTMLElement>('.overflow-y-auto') ?? (root.firstElementChild as HTMLElement | null)
+    if (!scroller) return
+
+    const syncFade = () => {
+      const { scrollTop, scrollHeight, clientHeight } = scroller
+      const hasTop = scrollTop > 2
+      const hasBottom = scrollHeight - clientHeight - scrollTop > 2
+      if (topFadeRef.current) topFadeRef.current.style.opacity = hasTop ? '1' : '0'
+      if (bottomFadeRef.current) bottomFadeRef.current.style.opacity = hasBottom ? '1' : '0'
+    }
+
+    syncFade()
+    scroller.addEventListener('scroll', syncFade, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncFade) : null
+    ro?.observe(scroller)
+    if (scroller.firstElementChild) ro?.observe(scroller.firstElementChild)
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(syncFade) : null
+    mo?.observe(scroller, { childList: true, subtree: true })
+
+    return () => {
+      scroller.removeEventListener('scroll', syncFade)
+      ro?.disconnect()
+      mo?.disconnect()
+    }
+  }, [activeServerId, selectionRootRef, showLabels, sortedFolderProjects.length])
+
   // ---- 批量移除项目 ----
   const handleBatchRemoveProjects = useCallback(() => {
     if (selectedProjectIds.size === 0) return
@@ -594,35 +692,29 @@ export function SidePanel({
   // 统一的结构，通过 CSS 控制显示/隐藏
   return (
     <div data-sidebar className="flex flex-col h-full overflow-hidden">
-      {/* ===== Header ===== */}
-      {hideHeader ? null : headerContent ? (
+      {/* ===== Header（移动端抽屉已支持点击遮罩与左滑关闭，省去顶部 OCC + 关闭行） ===== */}
+      {hideHeader || isMobile ? null : headerContent ? (
         <div
-          className="shrink-0 flex items-center border-b border-edge pl-2 pr-2 gap-1"
+          className="shrink-0 flex items-center pl-2 pr-2 gap-1"
           style={{ height: DESKTOP_TITLEBAR_HEIGHT }}
         >
           {headerContent}
         </div>
       ) : (
-        <div
-          className={`shrink-0 flex items-center border-b border-edge px-2 gap-1 ${
-            isMobile ? 'chat-topbar' : 'h-11'
-          }`}
-        >
+        <div className="shrink-0 flex items-center gap-1 h-11 px-2">
           {/* 折叠按钮 - 最左侧，与下方各项目图标对齐（mx-2 + paddingLeft 6） */}
-          {!isMobile && (
-            <button
-              onClick={onToggleSidebar}
-              aria-label={isExpanded ? t('sidebar.collapseSidebar') : t('sidebar.expandSidebar')}
-              className={cn(
-                'h-8 w-8 flex items-center justify-center rounded-lg text-text-300 hover:text-text-100 shrink-0',
-                interactive.row,
-                'transition-all duration-200',
-              )}
-              style={{ paddingLeft: 6, paddingRight: 6 }}
-            >
-              <SidebarIcon size={16} />
-            </button>
-          )}
+          <button
+            onClick={onToggleSidebar}
+            aria-label={isExpanded ? t('sidebar.collapseSidebar') : t('sidebar.expandSidebar')}
+            className={cn(
+              'h-8 w-8 flex items-center justify-center rounded-md text-text-300 hover:text-text-100 shrink-0',
+              interactive.row,
+              'transition-[width,background-color,color] duration-200',
+            )}
+            style={{ paddingLeft: 6, paddingRight: 6 }}
+          >
+            <SidebarIcon size={16} />
+          </button>
 
           {/* Logo 区域 - 折叠按钮右侧，占满剩余宽度，展开时显示 */}
           <div
@@ -635,133 +727,57 @@ export function SidePanel({
               <span className="text-ui-base font-semibold text-text-100 tracking-tight">{t('header.openCode')}</span>
             </a>
           </div>
-
-          {/* 移动端可见关闭：全屏抽屉会盖住背景遮罩，若只有手势/返回键，
-              不熟悉操作的用户会被困住。给一个显式出口。 */}
-          {isMobile && onCloseMobile ? (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label={t('common:close')}
-              title={t('common:close')}
-              className="h-8 w-8 -mr-1 flex items-center justify-center rounded-lg text-text-300 hover:text-text-100 shrink-0"
-            >
-              <CloseIcon size={18} />
-            </button>
-          ) : null}
         </div>
       )}
 
-      {/* ===== Navigation - 图标位置固定；间距与 Header 面板按钮对齐 ===== */}
-      <div className={`flex flex-col gap-1 mx-2 ${hideHeader ? 'mt-2' : 'mt-1'}`}>
-        {/* New Chat - 图标始终在 padding-left: 6px 位置，收起时刚好居中 */}
-        <NativeTooltip>
+      {/* ===== Navigation ===== */}
+      {isMobile ? (
+        <div className="flex flex-col gap-2 mx-3 mt-3 mb-2">
+          {/* 移动端主操作按钮：高辨识度微光卡片按钮，与下方项目列表拉开层级 */}
           <button
             type="button"
+            data-compact
             onClick={() => onNewSession()}
             aria-label={t('sidebar.newChat')}
-            className={cn(
-              'h-8 flex items-center rounded-lg text-text-300 group overflow-hidden',
-              interactive.row,
-              'transition-all duration-300',
-            )}
-            style={{
-              width: showLabels ? '100%' : 32,
-              paddingLeft: 6,
-              paddingRight: 6,
-            }}
-            title={t('sidebar.newChat')}
+            className="h-10 w-full flex items-center justify-center gap-2 rounded-xl bg-bg-000 border border-edge-muted/90 text-text-100 text-ui-sm font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_1px_2px_hsl(var(--always-black)/0.14)] hover:border-edge active:bg-selected active:shadow-none transition-[background-color,border-color,box-shadow] duration-150"
           >
-            <span className="size-5 flex items-center justify-center shrink-0">
-              <NewChatIcon size={16} />
-            </span>
-            <span
-              className="ml-2 text-ui-base whitespace-nowrap transition-opacity duration-300"
-              style={{ opacity: showLabels ? 1 : 0 }}
-            >
-              {t('sidebar.newChat')}
-            </span>
-            <span
-              className="ml-auto text-ui-xs text-text-500 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap"
-              style={{ opacity: showLabels ? undefined : 0 }}
-            >
-              {newChatShortcut}
-            </span>
+            <NewChatIcon size={15} />
+            <span>{t('sidebar.newChat')}</span>
           </button>
-        </NativeTooltip>
 
-        {/* 新建项目 - 收起时仅图标 */}
-        <NativeTooltip>
-          <button
-            type="button"
-            onClick={onAddProject}
-            aria-label={t('sidebar.newProject')}
-            className={cn(
-              'h-8 flex items-center rounded-lg text-text-300 group overflow-hidden',
-              interactive.row,
-              'transition-all duration-300',
-            )}
-            style={{
-              width: showLabels ? '100%' : 32,
-              paddingLeft: 6,
-              paddingRight: 6,
-            }}
-            title={t('sidebar.newProject')}
-          >
-            <span className="size-5 flex items-center justify-center shrink-0">
-              <PlusIcon size={16} />
-            </span>
-            <span
-              className="ml-2 text-ui-base whitespace-nowrap transition-opacity duration-300"
-              style={{ opacity: showLabels ? 1 : 0 }}
-            >
-              {t('sidebar.newProject')}
-            </span>
-          </button>
-        </NativeTooltip>
-
-        {/* 工作台 - 新建项目下方 */}
-        {onOpenAutomations ? (
-          <NativeTooltip>
+          {/* 快捷次级操作按钮：并排双列，浅透表面 + 细描边微光 */}
+          <div className={cn('grid gap-1.5', onOpenAutomations ? 'grid-cols-2' : 'grid-cols-1')}>
             <button
               type="button"
-              onClick={() => {
-                // 承载页(SurfacePage) z-20 低于抽屉 z-40；移动端若先不关抽屉，
-                // 用户点「工作台」会以为没反应。先收起抽屉再打开承载页。
-                if (isMobile && onCloseMobile) onCloseMobile()
-                onOpenAutomations?.()
-              }}
-              aria-label={t('sidebar.automations')}
-              className={cn(
-                'h-8 flex items-center rounded-lg text-text-300 group overflow-hidden',
-                interactive.row,
-                'transition-all duration-300',
-              )}
-              style={{
-                width: showLabels ? '100%' : 32,
-                paddingLeft: 6,
-                paddingRight: 6,
-              }}
-              title={t('sidebar.automations')}
+              data-compact
+              onClick={onAddProject}
+              aria-label={t('sidebar.newProject')}
+              className="h-9 flex items-center justify-center gap-1.5 rounded-lg border border-edge-muted/70 bg-text-100/[0.045] text-text-200 text-ui-xs font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] hover:bg-text-100/[0.08] hover:border-edge-muted active:bg-selected transition-colors duration-150"
             >
-              <span className="size-5 flex items-center justify-center shrink-0">
-                <AppWindowIcon size={16} />
-              </span>
-              <span
-                className="ml-2 text-ui-base whitespace-nowrap transition-opacity duration-300"
-                style={{ opacity: showLabels ? 1 : 0 }}
-              >
-                {t('sidebar.automations')}
-              </span>
+              <PlusIcon size={14} className="text-text-300" />
+              <span className="truncate">{t('sidebar.newProject')}</span>
             </button>
-          </NativeTooltip>
-        ) : null}
+            {onOpenAutomations ? (
+              <button
+                type="button"
+                data-compact
+                onClick={() => {
+                  onCloseMobile?.()
+                  onOpenAutomations()
+                }}
+                aria-label={t('sidebar.automations')}
+                className="h-9 flex items-center justify-center gap-1.5 rounded-lg border border-edge-muted/70 bg-text-100/[0.045] text-text-200 text-ui-xs font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] hover:bg-text-100/[0.08] hover:border-edge-muted active:bg-selected transition-colors duration-150"
+              >
+                <AppWindowIcon size={14} className="text-text-300" />
+                <span className="truncate">{t('sidebar.automations')}</span>
+              </button>
+            ) : null}
+          </div>
 
-        {/* Search — 与上方导航同列 gap-0.5；收起时图标，展开时输入框 */}
-        {showLabels ? (
-          <div className="relative w-full mb-1.5">
-            <span className="pointer-events-none absolute left-[6px] top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-text-300">
-              <SearchIcon size={16} />
+          {/* 移动端搜索框 */}
+          <div className="group relative h-9 w-full rounded-lg border border-edge-muted/80 bg-bg-000/55 hover:border-edge hover:bg-bg-000/85 focus-within:border-edge-strong focus-within:bg-bg-000 focus-within:hover:border-edge-strong focus-within:hover:bg-bg-000 transition-[background-color,border-color] duration-150">
+            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-text-400 group-focus-within:text-text-200 transition-colors">
+              <SearchIcon size={15} />
             </span>
             <SidebarSearchInput
               value={search}
@@ -773,30 +789,152 @@ export function SidePanel({
               clearLabel={t('sidebar.clearSearch')}
             />
           </div>
-        ) : (
+        </div>
+      ) : (
+        <div className={`flex flex-col gap-1 mx-2 ${hideHeader ? 'mt-2' : 'mt-1'}`}>
+          {/* New Chat - 展开态用微光轻卡片按钮突出主入口，收起态平滑退回 32px 图标 */}
           <NativeTooltip>
             <button
               type="button"
-              onClick={() => {
-                pendingFocusSearchRef.current = true
-                onToggleSidebar()
-              }}
-              aria-label={t('sidebar.searchChats')}
+              onClick={() => onNewSession()}
+              aria-label={t('sidebar.newChat')}
               className={cn(
-                'h-8 mb-1.5 flex items-center rounded-lg text-text-300 hover:text-text-100 overflow-hidden',
-                interactive.row,
-                'transition-all duration-300',
+                'h-8 rounded-lg flex items-center group overflow-hidden cursor-pointer select-none',
+                showLabels
+                  ? 'bg-bg-000/85 border border-edge-muted/85 text-text-100 font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_2px_hsl(var(--always-black)/0.12)] hover:bg-bg-000 hover:border-edge active:bg-selected active:shadow-none'
+                  : cn('text-text-300', interactive.row),
+                'transition-[width,background-color,border-color,box-shadow] duration-200',
               )}
-              style={{ width: 32, paddingLeft: 6, paddingRight: 6 }}
-              title={t('sidebar.searchChats')}
+              style={{
+                width: showLabels ? '100%' : 32,
+                paddingLeft: 6,
+                paddingRight: 8,
+              }}
+              title={t('sidebar.newChat')}
             >
               <span className="size-5 flex items-center justify-center shrink-0">
-                <SearchIcon size={16} />
+                <NewChatIcon size={15} />
+              </span>
+              <span
+                className="ml-2 text-ui-sm whitespace-nowrap transition-opacity duration-200"
+                style={{ opacity: showLabels ? 1 : 0 }}
+              >
+                {t('sidebar.newChat')}
+              </span>
+              <span
+                className="ml-auto text-ui-xs text-text-400 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap font-normal"
+                style={{ opacity: showLabels ? undefined : 0 }}
+              >
+                {newChatShortcut}
               </span>
             </button>
           </NativeTooltip>
-        )}
-      </div>
+
+          {/* 新建项目 - 收起时仅图标 */}
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={onAddProject}
+              aria-label={t('sidebar.newProject')}
+              className={cn(
+                'h-8 rounded-lg flex items-center text-text-300 hover:text-text-100 group overflow-hidden',
+                interactive.row,
+                'transition-[width,background-color,color] duration-200',
+              )}
+              style={{
+                width: showLabels ? '100%' : 32,
+                paddingLeft: 6,
+                paddingRight: 6,
+              }}
+              title={t('sidebar.newProject')}
+            >
+              <span className="size-5 flex items-center justify-center shrink-0 text-text-400 group-hover:text-text-200 transition-colors">
+                <PlusIcon size={15} />
+              </span>
+              <span
+                className="ml-2 text-ui-sm whitespace-nowrap transition-opacity duration-200"
+                style={{ opacity: showLabels ? 1 : 0 }}
+              >
+                {t('sidebar.newProject')}
+              </span>
+            </button>
+          </NativeTooltip>
+
+          {/* 工作台 - 新建项目下方 */}
+          {onOpenAutomations ? (
+            <NativeTooltip>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenAutomations?.()
+                }}
+                aria-label={t('sidebar.automations')}
+                className={cn(
+                  'h-8 rounded-lg flex items-center text-text-300 hover:text-text-100 group overflow-hidden',
+                  interactive.row,
+                  'transition-[width,background-color,color] duration-200',
+                )}
+                style={{
+                  width: showLabels ? '100%' : 32,
+                  paddingLeft: 6,
+                  paddingRight: 6,
+                }}
+                title={t('sidebar.automations')}
+              >
+                <span className="size-5 flex items-center justify-center shrink-0 text-text-400 group-hover:text-text-200 transition-colors">
+                  <AppWindowIcon size={15} />
+                </span>
+                <span
+                  className="ml-2 text-ui-sm whitespace-nowrap transition-opacity duration-200"
+                  style={{ opacity: showLabels ? 1 : 0 }}
+                >
+                  {t('sidebar.automations')}
+                </span>
+              </button>
+            </NativeTooltip>
+          ) : null}
+
+          {/* Search — 与上方导航同列；展开/收起图标像素级零偏移对齐 */}
+          {showLabels ? (
+            <div className="group relative h-8 w-full mb-1.5 rounded-lg border border-edge-muted/80 bg-bg-000/55 hover:border-edge hover:bg-bg-000/85 focus-within:border-edge-strong focus-within:bg-bg-000 focus-within:hover:border-edge-strong focus-within:hover:bg-bg-000 transition-[background-color,border-color] duration-150">
+              <span className="pointer-events-none absolute left-[5px] top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-text-400 group-focus-within:text-text-200 transition-colors">
+                <SearchIcon size={15} />
+              </span>
+              <SidebarSearchInput
+                value={search}
+                onCommit={setSearch}
+                isLoading={isLoading}
+                inputRef={searchInputRef}
+                placeholder={t('sidebar.searchChats')}
+                searchingLabel={t('sidebar.searchingChats', { defaultValue: 'Searching' })}
+                clearLabel={t('sidebar.clearSearch')}
+              />
+            </div>
+          ) : (
+            <NativeTooltip>
+              <button
+                type="button"
+                onClick={() => {
+                  pendingFocusSearchRef.current = true
+                  onToggleSidebar()
+                }}
+                aria-label={t('sidebar.searchChats')}
+                className={cn(
+                  'group h-8 mb-1.5 flex items-center rounded-lg text-text-300 hover:text-text-100 overflow-hidden',
+                  interactive.row,
+                  'transition-[width,background-color,color] duration-200',
+                )}
+                style={{ width: 32, paddingLeft: 6, paddingRight: 6 }}
+                title={t('sidebar.searchChats')}
+              >
+                <span className="size-5 flex items-center justify-center shrink-0 text-text-400 group-hover:text-text-200 transition-colors">
+                  <SearchIcon size={15} />
+                </span>
+              </button>
+            </NativeTooltip>
+          )}
+        </div>
+      )}
 
       {/* 搜索/导航与下方列表之间不再画通栏分割线：侧栏已下沉为独立平面,
           导航、主机行、项目列表靠间距归组即可;多一条同权重横线只会把侧栏
@@ -883,26 +1021,31 @@ export function SidePanel({
               </>
             ) : (
               <>
-                {/* 最左：当前主机名（只读标识）；右侧按钮组仍靠右 */}
-                <NativeTooltip>
-                  <span
-                    className="min-w-0 flex-1 truncate pl-[6px] text-ui-caption font-medium text-text-400"
-                    title={activeServer?.name}
-                  >
-                    {activeServer?.name}
-                  </span>
-                </NativeTooltip>
+                {/* 最左：同步状态图标（点击立即同步）+ 当前主机名；右侧按钮组仍靠右 */}
+                <div className="flex min-w-0 flex-1 items-center gap-1 pl-[4px]">
+                  <SyncStatusIcon />
+                  <NativeTooltip>
+                    <span
+                      className="min-w-0 flex-1 truncate pl-[2px] text-ui-caption font-medium text-text-400"
+                      title={activeServer?.name}
+                    >
+                      {activeServer?.name}
+                    </span>
+                  </NativeTooltip>
+                </div>
                 {/* 收起优先：默认先收起全部；全部收起后点击才展开全部。
                     判定与作用必须用同一批项目：此前判定只看非派生项目，展开却
                     用 folderProjects（含派生项目），于是「全部收起」后仍有一个
                     派生项目是展开的，按钮图标与实际状态对不上。 */}
-                <div className="ml-auto shrink-0 flex items-center gap-1.5 md:gap-0.5">
+                <div className="ml-auto shrink-0 flex items-center gap-0.5 max-md:rounded-lg max-md:border max-md:border-edge-muted/65 max-md:bg-text-100/[0.035] max-md:p-0.5">
                   <IconButton
                     size="sm"
+                    data-compact
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => {
                       setExpandedRecentProjectIds(allProjectsCollapsed ? expandableProjectIds : [])
                     }}
+                    className="max-md:size-7 max-md:rounded-md max-md:text-text-300"
                     aria-label={
                       allProjectsCollapsed ? t('sidebar.expandAllProjects') : t('sidebar.collapseAllProjects')
                     }
@@ -910,11 +1053,13 @@ export function SidePanel({
                   >
                     {allProjectsCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
                   </IconButton>
-                  <SessionSortMenu />
+                  <SessionSortMenu compact />
                   <IconButton
                     size="sm"
+                    data-compact
                     onMouseDown={e => e.preventDefault()}
                     onClick={enterEditMode}
+                    className="max-md:size-7 max-md:rounded-md max-md:text-text-300"
                     aria-label={t('sidebar.manageSessions')}
                     title={t('sidebar.manageSessions')}
                   >
@@ -935,8 +1080,31 @@ export function SidePanel({
           <div
             ref={selectionRootRef}
             key={activeServerId}
+            onTouchStart={isMobile ? handleListTouchStart : undefined}
+            onTouchMove={isMobile ? handleListTouchMove : undefined}
+            onTouchEnd={isMobile ? handleListTouchEnd : undefined}
+            onTouchCancel={isMobile ? handleListTouchEnd : undefined}
             className={`relative flex-1 overflow-hidden ${hostSlide || 'animate-in fade-in duration-150'} ${isEditMode ? 'select-none' : ''}`}
           >
+            {/* 移动端下拉刷新指示器：拉动过阈值触发轻震动并同步刷新 */}
+            {isMobile && (pullDistance > 0 || isPullRefreshing) && (
+              <div
+                aria-hidden={!isPullRefreshing}
+                className="pointer-events-none absolute inset-x-0 top-1 z-20 flex justify-center"
+                style={{
+                  opacity: Math.min(1, pullDistance / 32),
+                  transform: `translateY(${Math.max(0, pullDistance - 32)}px)`,
+                  transition: isPulling ? 'none' : 'opacity 200ms ease, transform 240ms cubic-bezier(0.32, 0.72, 0, 1)',
+                }}
+              >
+                <div className="flex items-center gap-1.5 rounded-full border border-popover-border bg-menu/95 px-2.5 py-1 shadow-sm backdrop-blur-md">
+                  <Spinner size="xs" tone={isPullRefreshing || pullDistance >= 44 ? 'accent' : 'muted'} variant="pixel" />
+                  <span className="text-ui-xs font-medium text-text-300">
+                    {isPullRefreshing ? '正在刷新…' : pullDistance >= 44 ? '松开刷新' : '下拉刷新'}
+                  </span>
+                </div>
+              </div>
+            )}
             <FolderRecentList
               projects={sortedFolderProjects}
               {...commonFolderRecentListProps}
@@ -945,11 +1113,18 @@ export function SidePanel({
               pinnedSessions={resolvedPinnedSessions}
               unavailablePinnedEntries={unavailablePinnedEntries}
             />
-            {/* 底部渐隐：与输入框上方那层同一手法（from-<底> to-transparent），
-                会话列表在「主机状态」上方柔和淡出，而不是滚动到监控条时硬切一刀。 */}
+            {/* 顶部与底部渐隐：仅在对应方向存在滚动溢出时淡入，首尾静止项保持清晰不压暗。 */}
             <div
+              ref={topFadeRef}
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-sidebar to-transparent"
+              style={{ opacity: 0 }}
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-sidebar to-transparent transition-opacity duration-150"
+            />
+            <div
+              ref={bottomFadeRef}
+              aria-hidden
+              style={{ opacity: 0 }}
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-sidebar to-transparent transition-opacity duration-150"
             />
           </div>
         </div>

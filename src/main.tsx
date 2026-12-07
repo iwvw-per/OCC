@@ -115,8 +115,20 @@ interface StartOpencodeServiceResult {
 function configureNativeShell() {
   if (!isNativeTauri) return
 
-  // 添加 CSS class 用于 safe-area 适配
+  // 添加 CSS class 用于 safe-area 适配与桌面原生外壳样式
   document.documentElement.classList.add('tauri-app')
+
+  // 桌面端禁用 WebView 默认浏览器右键菜单（保留自定义右键菜单、输入框和已有文字选区）
+  if (!isNativeTauriMobile) {
+    document.addEventListener('contextmenu', event => {
+      if (event.defaultPrevented) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, [contenteditable="true"], [data-allow-native-contextmenu]')) return
+      const selection = window.getSelection()
+      if (selection && !selection.isCollapsed && selection.toString().trim().length > 0) return
+      event.preventDefault()
+    })
+  }
 
   // 确保 viewport meta 包含 viewport-fit=cover（用于状态栏沉浸式）
   const viewportMeta = document.querySelector('meta[name="viewport"]')

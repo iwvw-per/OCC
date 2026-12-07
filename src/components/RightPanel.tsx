@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLayoutStore, layoutStore, type PanelTab } from '../store/layoutStore'
+import { useLayoutSelector, layoutStore, type PanelTab } from '../store/layoutStore'
 import { PanelContainer } from './PanelContainer'
 import { createPtySession, removePtySession } from '../api/pty'
 import type { TerminalTab } from '../store/layoutStore'
@@ -93,13 +93,13 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
 
   return (
     <div className="flex h-full flex-col items-center justify-center px-6">
-      <div className="flex w-full max-w-sm flex-col gap-1.5">
+      <div className="flex w-full max-w-xs flex-col gap-0.5 rounded-xl border border-edge-muted bg-card/40 p-1.5">
         {actions.map(action => (
           <button
             key={action.key}
             type="button"
             onClick={action.onClick}
-            className="flex h-10 w-full items-center gap-2 rounded-lg border border-edge bg-bg-200/40 px-3 text-left text-ui-caption text-text-200 transition-colors hover:bg-hover hover:text-text-100"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-ui-caption text-text-200 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
           >
             <span className="shrink-0 text-text-400">{action.icon}</span>
             <span className="min-w-0 flex-1 truncate">{action.label}</span>
@@ -118,6 +118,8 @@ interface RightPanelProps {
   serverId?: string
   inline?: boolean
   renderPanelContent?: boolean
+  /** 桌面端伴随圆角嵌板模式 */
+  inset?: boolean
 }
 
 export const RightPanel = memo(function RightPanel({
@@ -126,9 +128,11 @@ export const RightPanel = memo(function RightPanel({
   serverId,
   inline = false,
   renderPanelContent = true,
+  inset = false,
 }: RightPanelProps) {
   const { t } = useTranslation(['components', 'common'])
-  const { rightPanelOpen, rightPanelWidth } = useLayoutStore()
+  const rightPanelOpen = useLayoutSelector(s => s.rightPanelOpen)
+  const rightPanelWidth = useLayoutSelector(s => s.rightPanelWidth)
   const { interaction, layout } = useChatViewport()
   const normalizedDirectory = directory ? normalizeToForwardSlash(directory) : undefined
 
@@ -273,6 +277,7 @@ export const RightPanel = memo(function RightPanel({
       position="right"
       isOpen={rightPanelOpen}
       overlay={interaction.rightPanelBehavior === 'overlay'}
+      inset={inset}
       size={layout.rightPanel.dockedWidth || rightPanelWidth}
       minSize={layout.rightPanel.hardMinWidth}
       maxSize={layout.rightPanel.resizeMaxWidth}
@@ -302,7 +307,7 @@ interface TerminalContentProps {
 }
 
 const TerminalContent = memo(function TerminalContent({ activeTab, directory, serverId }: TerminalContentProps) {
-  const { panelTabs } = useLayoutStore()
+  const panelTabs = useLayoutSelector(s => s.panelTabs)
 
   // 获取所有 right 位置的 terminal tabs
   const terminalTabs = panelTabs.filter(t => t.position === 'right' && t.type === 'terminal')
@@ -337,7 +342,7 @@ const FilesContent = memo(function FilesContent({
   sessionId,
   serverId,
 }: FilesContentProps) {
-  const { panelTabs } = useLayoutStore()
+  const panelTabs = useLayoutSelector(s => s.panelTabs)
   const fileTabs = panelTabs.filter(t => t.position === 'right' && t.type === 'files')
 
   return (
@@ -375,7 +380,7 @@ const ChangesContent = memo(function ChangesContent({
   isPanelResizing = false,
   serverId,
 }: ChangesContentProps) {
-  const { panelTabs } = useLayoutStore()
+  const panelTabs = useLayoutSelector(s => s.panelTabs)
   const changeTabs = panelTabs.filter(t => t.position === 'right' && t.type === 'changes')
 
   return (

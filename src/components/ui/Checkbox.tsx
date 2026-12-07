@@ -13,12 +13,12 @@ export const Checkbox = forwardRef<React.ElementRef<typeof CheckboxPrimitive.Roo
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        'inline-flex size-4 shrink-0 items-center justify-center rounded border border-edge transition-colors',
-        'hover:border-edge-strong',
-        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-main-100/40',
+        'inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border border-edge bg-text-100/[0.025] transition-[background-color,border-color,box-shadow] duration-150',
+        'hover:border-edge-strong hover:bg-hover',
+        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-brand/40',
         'disabled:opacity-50 disabled:cursor-not-allowed',
-        'data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground',
-        'data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:text-primary-foreground',
+        'data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground data-[state=checked]:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.16),0_1px_2px_hsl(var(--always-black)/0.16)]',
+        'data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:text-primary-foreground data-[state=indeterminate]:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.16),0_1px_2px_hsl(var(--always-black)/0.16)]',
         className,
       )}
       {...props}

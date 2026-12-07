@@ -120,6 +120,24 @@ describe('mobile overlay layout', () => {
     const { result } = renderAt(1024, { touch: true, height: 768 })
     expect(result.current.value.interaction.sidebarBehavior).toBe('docked')
   })
+
+  it('keeps a touchscreen laptop (canHover + maxTouchPoints > 0) docked when window height < 768', () => {
+    // 带触摸屏的 Windows 笔记本：有 hover 精细指针（preferTouchUi=false），
+    // 只是 maxTouchPoints > 0。窗口拉矮（如 1200x640）时绝不能误切成手机全屏抽屉。
+    const origMaxTouchPoints = navigator.maxTouchPoints
+    Object.defineProperty(navigator, 'maxTouchPoints', { writable: true, configurable: true, value: 10 })
+    try {
+      const { result } = renderAt(1200, { touch: false, height: 640 })
+      expect(result.current.value.interaction.touchCapable).toBe(true)
+      expect(result.current.value.interaction.sidebarBehavior).toBe('docked')
+    } finally {
+      Object.defineProperty(navigator, 'maxTouchPoints', {
+        writable: true,
+        configurable: true,
+        value: origMaxTouchPoints,
+      })
+    }
+  })
 })
 
 describe('collapsed input dock follows the shared setting', () => {

@@ -61,12 +61,16 @@ export function PaneInputDock({
 }: PaneInputDockProps) {
   return (
     <>
-      {/* 欢迎语：独立的一整层居中悬浮。
-          输入框已改为贴底（见下），问候语脱离输入框、留在原来的居中位置。 */}
+      {/* 欢迎语：在输入框上方的画布区域垂直水平居中，保持在底层（z-[1]），绝不盖过设置页、侧栏抽屉或输入框浮层。 */}
       {!showCompactShell && (
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-center"
-          style={{ height: chatContentHeight > 0 ? chatContentHeight : '100%' }}
+          className="pointer-events-none absolute inset-x-0 top-0 z-[1] flex items-center justify-center"
+          style={{
+            height:
+              chatContentHeight > 0
+                ? Math.max(chatContentHeight - inputBoxHeight, 120)
+                : 'calc(100% - 140px)',
+          }}
         >
           <div className="w-full" style={chatContentMaxWidthStyle}>
             <WelcomeHero active={welcomeHeroActive} disableTransition={hostSlideSwitching} />
@@ -76,19 +80,7 @@ export function PaneInputDock({
 
       <div
         ref={inputBoxWrapperRef}
-        className={`absolute left-0 right-0 z-10 pointer-events-none ${
-          hostSlideSwitching
-            ? 'transition-none'
-            : 'transition-[top] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none'
-        }`}
-        style={{
-          // 输入框贴底。旧实现是欢迎态垂直居中：
-          //   top = (chatContentHeight - inputBoxHeight) / 2
-          // 现在去掉居中，输入框始终停在内容区底部，与有会话时一致。
-          // 仍用整数像素 top 定位（避免 bottom:50% + translateY 的半像素发虚）。
-          top: showWelcome && chatContentHeight > 0 ? `${chatContentHeight - inputBoxHeight}px` : undefined,
-          bottom: !showWelcome || chatContentHeight === 0 ? '0' : undefined,
-        }}
+        className="absolute left-0 right-0 bottom-0 z-10 pointer-events-none"
       >
       {(showCancelHint || (fullAutoHint && !showCancelHint)) && (
         <div className="absolute bottom-full inset-x-0 flex justify-center pb-2 pointer-events-none z-20">
@@ -113,9 +105,10 @@ export function PaneInputDock({
           {...inputBoxProps}
           hideFooter={showWelcome}
           topAccessory={
-            // 会话内的上层附件(如「排队中」消息条)优先于欢迎态项目胶囊。
+            // 会话内的上层附件(如「排队中」消息条)优先于欢迎态项目胶囊；
+            // 仅在欢迎态激活时挂载，避免非欢迎态留下空槽位撑高外层托盘顶部。
             topAccessory ??
-            (!showCompactShell ? (
+            (!showCompactShell && welcomeHeroActive ? (
               <WelcomeProjectPill
                 active={welcomeHeroActive}
                 directory={welcomeDirectory}

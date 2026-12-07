@@ -94,14 +94,15 @@ describe('MarkdownRenderer', () => {
     expect(codeEl.tagName).toBe('CODE')
   })
 
-  it('renders inline code with accent text styling (no border/bg)', () => {
+  it('renders inline code with high-contrast neutral pill styling', () => {
     render(<MarkdownRenderer content={'Use `code` here'} />)
 
     const codeEl = screen.getByText('code')
     expect(codeEl.className).not.toMatch(/border/)
     expect(codeEl.className).not.toMatch(/bg-accent-main/)
+    expect(codeEl.className).toMatch(/bg-text-100\/\[0\.07\]/)
     expect(codeEl.className).toMatch(/font-mono/)
-    expect(codeEl.className).toMatch(/text-accent-main-100/)
+    expect(codeEl.className).toMatch(/text-text-100/)
   })
 
   it('renders inline code inside list items as code elements', () => {
@@ -111,7 +112,7 @@ describe('MarkdownRenderer', () => {
     expect(codeEl).toBeInTheDocument()
     expect(codeEl).toHaveTextContent('单行代码')
     expect(codeEl).toHaveClass('font-mono')
-    expect(codeEl).toHaveClass('text-accent-main-100')
+    expect(codeEl).toHaveClass('text-text-100')
   })
 
   it('keeps inline emphasis styles on the markdown path', () => {

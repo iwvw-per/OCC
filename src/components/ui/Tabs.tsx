@@ -15,9 +15,9 @@ export type TabsVariant = 'segmented' | 'slider' | 'underline'
 export type TabsSize = 'sm' | 'md' | 'lg'
 
 const listBase: Record<TabsVariant, string> = {
-  segmented: 'inline-flex items-center gap-0.5 border border-edge bg-bg-200/40 p-0.5',
-  slider: 'relative isolate inline-flex items-center gap-0 border border-edge bg-bg-200/60 p-1',
-  underline: 'flex items-center gap-1 border-b border-edge',
+  segmented: 'inline-flex items-center gap-0.5 border border-edge-muted/80 bg-text-100/[0.035] p-0.5',
+  slider: 'relative isolate inline-flex items-center gap-0 border border-edge-muted/80 bg-text-100/[0.035] p-1',
+  underline: 'flex items-center gap-1 border-b border-edge-muted',
 }
 
 /**
@@ -49,10 +49,9 @@ const triggerVariant: Record<TabsVariant, { base: string; active: string; inacti
   segmented: {
     // 圆角按尺寸取值，见 triggerRadius
     base: 'font-semibold uppercase tracking-wider border border-transparent',
-    // 浅底 + 主文字色：与 TaskRenderer / ProjectSelector 的既有写法一致，
-    // 全主题下激活态对比度 >= 9.9:1（原 bg-accent-main-100 + 白字仅 2.1~6.2:1）。
-    active: 'bg-card text-text-100 border-edge shadow-sm',
-    inactive: 'text-text-500 hover:text-text-100',
+    active:
+      'bg-bg-100 text-text-100 border-edge-muted/80 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_2px_hsl(var(--always-black)/0.14)]',
+    inactive: 'text-text-400 hover:text-text-100',
   },
   slider: {
     // 激活态由 TabsList 的滑动指示层呈现，trigger 自身只负责文字色。
@@ -63,8 +62,8 @@ const triggerVariant: Record<TabsVariant, { base: string; active: string; inacti
   },
   underline: {
     base: 'rounded-none border-b-2 -mb-px font-medium',
-    active: 'border-accent-main-100 text-text-100',
-    inactive: 'border-transparent text-text-500 hover:text-text-100',
+    active: 'border-accent-brand text-text-100',
+    inactive: 'border-transparent text-text-400 hover:text-text-100',
   },
 }
 

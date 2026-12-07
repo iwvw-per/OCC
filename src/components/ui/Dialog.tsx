@@ -55,9 +55,12 @@ export function Dialog({
   // 拖拽条区域 ref —— 下滑关闭只从这个区域开始
   const dragHandleRef = useRef<HTMLDivElement>(null)
 
-  // 触摸下滑关闭手势（只从拖拽条开始）
+  // 触摸下滑关闭手势（支持速度甩关 + 向上轻拉阻尼）
   const touchStartY = useRef<number | null>(null)
   const touchStartX = useRef<number | null>(null)
+  const lastTouchY = useRef(0)
+  const lastTouchTime = useRef(0)
+  const velocityY = useRef(0)
   const dragOffsetY = useRef(0)
   const [dragY, setDragY] = useState(0)
   const isDragging = useRef(false)
@@ -130,8 +133,12 @@ export function Dialog({
     const handle = dragHandleRef.current
     if (!handle || !handle.contains(e.target as Node)) return
 
-    touchStartY.current = e.touches[0].clientY
+    const y = e.touches[0].clientY
+    touchStartY.current = y
     touchStartX.current = e.touches[0].clientX
+    lastTouchY.current = y
+    lastTouchTime.current = performance.now()
+    velocityY.current = 0
     dragOffsetY.current = 0
     isDragging.current = false
     setIsDraggingActive(false)
@@ -140,26 +147,36 @@ export function Dialog({
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     if (touchStartY.current === null || touchStartX.current === null) return
 
-    const deltaY = e.touches[0].clientY - touchStartY.current
+    const y = e.touches[0].clientY
+    const deltaY = y - touchStartY.current
     const deltaX = Math.abs(e.touches[0].clientX - touchStartX.current)
 
-    // 只在向下拖且垂直方向为主时触发
-    if (deltaY > 10 && deltaY > deltaX) {
+    const now = performance.now()
+    const dt = now - lastTouchTime.current
+    if (dt > 0) velocityY.current = (y - lastTouchY.current) / dt
+    lastTouchY.current = y
+    lastTouchTime.current = now
+
+    if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > deltaX) {
       isDragging.current = true
       setIsDraggingActive(true)
-      dragOffsetY.current = deltaY
-      setDragY(deltaY)
+      const damped = deltaY >= 0 ? deltaY : Math.max(-18, deltaY * 0.14)
+      dragOffsetY.current = damped
+      setDragY(damped)
     }
   }, [])
 
   const handleTouchEnd = useCallback(() => {
-    if (isDragging.current && dragOffsetY.current > 100) {
-      // 下滑超过 100px，关闭
+    if (
+      isDragging.current &&
+      (dragOffsetY.current >= 88 || (dragOffsetY.current >= 24 && velocityY.current >= 0.45))
+    ) {
       requestClose()
     }
     touchStartY.current = null
     touchStartX.current = null
     dragOffsetY.current = 0
+    velocityY.current = 0
     isDragging.current = false
     setIsDraggingActive(false)
     setDragY(0)
@@ -315,15 +332,22 @@ export function Dialog({
       className="fixed inset-0"
       style={{
         zIndex: LAYER_DIALOG,
-        backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.2)' : 'hsl(var(--always-black) / 0)',
-        transition: 'background-color 150ms ease-out',
+        backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.24)' : 'hsl(var(--always-black) / 0)',
+        backdropFilter: isVisible ? 'blur(2px)' : 'blur(0px)',
+        transition: isVisible
+          ? 'background-color 190ms cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 190ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1), backdrop-filter 120ms cubic-bezier(0.4, 0, 1, 1)',
       }}
       onPointerDown={handleBackdropPointerDown}
       onClick={handleBackdropClick}
     >
       <div
-        className={`absolute inset-x-0 bottom-0 flex items-center justify-center ${
-          isFullscreen ? 'dialog-safe-region-fullscreen' : 'dialog-safe-region p-4'
+        className={`absolute inset-x-0 bottom-0 flex justify-center ${
+          isFullscreen
+            ? 'dialog-safe-region-fullscreen items-center'
+            : isMobile
+              ? 'dialog-safe-region-sheet items-end'
+              : 'dialog-safe-region items-center p-4'
         }`}
         onPointerDown={e => {
           handleBackdropPointerDown(e)
@@ -334,25 +358,43 @@ export function Dialog({
           e.stopPropagation()
         }}
       >
-        {/* Dialog Panel */}
+        {/* Dialog Panel：移动端非全屏弹窗统一采用原生感底部弹出 Bottom Sheet */}
         <div
           ref={dialogRef}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           className={`
-            relative bg-popover border border-popover-border rounded-xl shadow-floating 
+            relative bg-menu border border-popover-border shadow-floating
             flex flex-col overflow-hidden
-            ${isFullscreen ? '!rounded-none border-0' : ''}
-            ${isDraggingActive ? '' : 'transition-all duration-200 ease-out'}
+            ${
+              isFullscreen
+                ? '!rounded-none border-0'
+                : isMobile
+                  ? '!w-full rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[85dvh] pb-[env(safe-area-inset-bottom)]'
+                  : 'rounded-xl'
+            }
             ${className}
           `}
           style={{
-            width: isFullscreen ? '100%' : typeof width === 'number' ? `${width}px` : width,
+            width: isFullscreen || isMobile ? '100%' : typeof width === 'number' ? `${width}px` : width,
             maxWidth: '100%',
-            maxHeight: '100%',
-            opacity: isVisible ? (dragY > 0 ? Math.max(0.3, 1 - dragY / 300) : 1) : 0,
-            transform: isVisible ? `scale(1) translateY(${dragY}px)` : 'scale(0.95) translateY(8px)',
+            maxHeight: isMobile && !isFullscreen ? '85dvh' : '100%',
+            opacity: isVisible ? (dragY > 0 ? Math.max(0.3, 1 - dragY / 300) : 1) : isMobile ? 1 : 0,
+            transform: isVisible
+              ? `scale(1) translateY(${dragY}px)`
+              : isMobile && !isFullscreen
+                ? 'translateY(100%)'
+                : 'scale(0.97) translateY(6px)',
+            transition: isDraggingActive
+              ? 'none'
+              : isVisible
+                ? isMobile && !isFullscreen
+                  ? 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1)'
+                  : 'opacity 190ms cubic-bezier(0.16, 1, 0.3, 1), transform 190ms cubic-bezier(0.16, 1, 0.3, 1)'
+                : isMobile && !isFullscreen
+                  ? 'transform 200ms cubic-bezier(0.32, 0.72, 0, 1)'
+                  : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
           }}
           role="dialog"
           aria-modal="true"
@@ -363,12 +405,14 @@ export function Dialog({
           onClick={e => e.stopPropagation()}
         >
           {/* Drag Handle (mobile) - 触摸下滑关闭的唯一触发区域 */}
-          <div
-            ref={dragHandleRef}
-            className="md:hidden flex justify-center pt-3 pb-2 shrink-0 cursor-grab active:cursor-grabbing"
-          >
-            <div className="w-10 h-1 rounded-full bg-bg-300" />
-          </div>
+          {!isFullscreen && (
+            <div
+              ref={dragHandleRef}
+              className="md:hidden flex justify-center pt-2.5 pb-1.5 shrink-0 cursor-grab active:cursor-grabbing touch-none"
+            >
+              <div className="w-9 h-1 rounded-full bg-text-400/35" />
+            </div>
+          )}
 
           {rawContent ? (
             /* rawContent 模式：children 控制内部布局，wrapper 只提供可滚动高度边界 */

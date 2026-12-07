@@ -14,7 +14,7 @@ import { interactive } from '../../../utils/interaction'
 import { useLayoutSelector, layoutStore } from '../../../store'
 import type { SessionSortField } from '../../../utils'
 
-export function SessionSortMenu() {
+export function SessionSortMenu({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useTranslation('chat')
   const sidebarProjectSortField = useLayoutSelector(s => s.sidebarProjectSortField)
   const sidebarProjectSortDesc = useLayoutSelector(s => s.sidebarProjectSortDesc)
@@ -64,12 +64,21 @@ export function SessionSortMenu() {
       <IconButton
         ref={triggerRef}
         size="sm"
+        data-compact={compact ? '' : undefined}
         onMouseDown={e => e.preventDefault()}
         onClick={() => setIsOpen(open => !open)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={t('sidebar.sortSessions', { defaultValue: '排序' })}
-        className={isOpen ? interactive.toggleActiveNeutral : 'border border-transparent'}
+        className={
+          compact
+            ? isOpen
+              ? `max-md:size-7 max-md:rounded-md ${interactive.toggleActiveNeutral}`
+              : 'max-md:size-7 max-md:rounded-md max-md:text-text-300'
+            : isOpen
+              ? interactive.toggleActiveNeutral
+              : undefined
+        }
         title={t('sidebar.sortSessions', { defaultValue: '排序' })}
       >
         {sidebarProjectSortDesc ? <SortDescIcon size={14} /> : <SortIcon size={14} />}
@@ -83,12 +92,11 @@ export function SessionSortMenu() {
         minWidth="180px"
         maxWidth="min(240px, calc(100vw - 24px))"
       >
-        <div ref={menuRef} role="menu" aria-label={t('sidebar.sortSessions', { defaultValue: '排序' })} className="p-1">
-          <div className="px-2 pt-1 pb-1.5 text-ui-xs font-semibold uppercase tracking-wider text-text-400/60 select-none">
+        <div ref={menuRef} role="menu" aria-label={t('sidebar.sortSessions', { defaultValue: '排序' })}>
+          <div className="px-2 pt-1 pb-1.5 text-ui-xs font-semibold uppercase tracking-wider text-text-400 select-none">
             {t('sidebar.sortBy', { defaultValue: '排序方式' })}
           </div>
-          {/* 条目之间留 2px：item 是 rounded-lg + hover 底色，紧贴时相邻圆角会拼成一条凹槽。
-             不用容器 gap，避免把分组标题和分隔线的间距也一起撑开。 */}
+          {/* 条目之间留 2px：item 是 rounded-md（与外层 rounded-xl + p-1.5 同心），避免紧贴成凹槽。 */}
           <div className="flex flex-col gap-0.5">
             {fields.map(({ field, label, icon }) => (
               <button
@@ -97,7 +105,7 @@ export function SessionSortMenu() {
                 role="menuitemradio"
                 aria-checked={sidebarProjectSortField === field}
                 onClick={() => apply(field, sidebarProjectSortDesc)}
-                className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
+                className={`w-full px-2 py-1.5 rounded-md flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
                   sidebarProjectSortField === field ? 'text-text-100' : 'text-text-300'
                 }`}
               >
@@ -114,51 +122,53 @@ export function SessionSortMenu() {
 
           <div className="mx-1 my-1 h-px bg-border-200/50" />
 
-          <div className="px-2 pt-1 pb-1.5 text-ui-xs font-semibold uppercase tracking-wider text-text-400/60 select-none">
+          <div className="px-2 pt-1 pb-1.5 text-ui-xs font-semibold uppercase tracking-wider text-text-400 select-none">
             {t('sidebar.sortDirection', { defaultValue: '方向' })}
           </div>
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={sidebarProjectSortDesc}
-            onClick={() => apply(sidebarProjectSortField, true)}
-            className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
-              sidebarProjectSortDesc ? 'text-text-100' : 'text-text-300'
-            }`}
-          >
-            <span className="w-4 h-4 flex items-center justify-center shrink-0 text-text-400">
-              <SortDescIcon size={14} />
-            </span>
-            <span className="flex-1 min-w-0 truncate text-ui-caption">
-              {t('sidebar.sortDesc', { defaultValue: '倒序（新 → 旧）' })}
-            </span>
-            {sidebarProjectSortDesc && (
-              <span className="w-4 flex items-center justify-center shrink-0 text-accent-main-100">
-                <CheckIcon size={14} />
+          <div className="flex flex-col gap-0.5">
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={sidebarProjectSortDesc}
+              onClick={() => apply(sidebarProjectSortField, true)}
+              className={`w-full px-2 py-1.5 rounded-md flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
+                sidebarProjectSortDesc ? 'text-text-100' : 'text-text-300'
+              }`}
+            >
+              <span className="w-4 h-4 flex items-center justify-center shrink-0 text-text-400">
+                <SortDescIcon size={14} />
               </span>
-            )}
-          </button>
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={!sidebarProjectSortDesc}
-            onClick={() => apply(sidebarProjectSortField, false)}
-            className={`w-full px-2 py-2 rounded-lg flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
-              !sidebarProjectSortDesc ? 'text-text-100' : 'text-text-300'
-            }`}
-          >
-            <span className="w-4 h-4 flex items-center justify-center shrink-0 text-text-400">
-              <SortIcon size={14} />
-            </span>
-            <span className="flex-1 min-w-0 truncate text-ui-caption">
-              {t('sidebar.sortAsc', { defaultValue: '正序（旧 → 新）' })}
-            </span>
-            {!sidebarProjectSortDesc && (
-              <span className="w-4 flex items-center justify-center shrink-0 text-accent-main-100">
-                <CheckIcon size={14} />
+              <span className="flex-1 min-w-0 truncate text-ui-caption">
+                {t('sidebar.sortDesc', { defaultValue: '倒序（新 → 旧）' })}
               </span>
-            )}
-          </button>
+              {sidebarProjectSortDesc && (
+                <span className="w-4 flex items-center justify-center shrink-0 text-accent-main-100">
+                  <CheckIcon size={14} />
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={!sidebarProjectSortDesc}
+              onClick={() => apply(sidebarProjectSortField, false)}
+              className={`w-full px-2 py-1.5 rounded-md flex items-center gap-2 text-left bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-hover ${
+                !sidebarProjectSortDesc ? 'text-text-100' : 'text-text-300'
+              }`}
+            >
+              <span className="w-4 h-4 flex items-center justify-center shrink-0 text-text-400">
+                <SortIcon size={14} />
+              </span>
+              <span className="flex-1 min-w-0 truncate text-ui-caption">
+                {t('sidebar.sortAsc', { defaultValue: '正序（旧 → 新）' })}
+              </span>
+              {!sidebarProjectSortDesc && (
+                <span className="w-4 flex items-center justify-center shrink-0 text-accent-main-100">
+                  <CheckIcon size={14} />
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </DropdownMenu>
     </>

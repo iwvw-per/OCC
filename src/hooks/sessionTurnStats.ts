@@ -22,7 +22,11 @@
 
 import type { Message, Part } from '../types/message'
 import { messageCompletedAt } from '../store/messagePartMerge'
-import { mergeIntervalMs as mergeIntervals, stepGenerationWindow } from './stepThroughput'
+import {
+  isSyntheticAssistantMessage,
+  mergeIntervalMs as mergeIntervals,
+  stepGenerationWindow,
+} from './stepThroughput'
 import { MAX_TOOL_DURATION_MS, toolTimeWindow } from '../utils/toolTiming'
 
 export interface SessionTurnStats {
@@ -64,18 +68,20 @@ export const EMPTY_SESSION_TURN_STATS: SessionTurnStats = {
   hasData: false,
 }
 
-/** 取一个 part 的可用时间窗口（text / reasoning 都带 time） */
-function partTimeWindow(part: Part): { start: number; end: number } | null {
+/** 读取 text / reasoning part 的有效起始时间（不强制要求已有 end，供 TTFT 计算） */
+function validPartStart(part: Part): number | null {
   if (part.type !== 'text' && part.type !== 'reasoning') return null
-  const time = part.time
-  if (!time) return null
-  const start = time.start
-  const end = time.end
-  if (typeof start !== 'number' || typeof end !== 'number' || end <= start) return null
-  // 实时 `text.ended` / `reasoning.ended` 不知道起点，会落成 0。用它算「首 token
-  // 等待」会得到负数或把窗口撑成整个 epoch，因此超过合理上限的窗口一律丢弃。
-  if (end - start > MAX_TOOL_DURATION_MS) return null
-  return { start, end }
+  const start = part.time?.start
+  if (typeof start !== 'number' || !Number.isFinite(start) || start <= 0) return null
+  return start
+}
+
+/** 校验候选首 token 时刻是否落在该消息的合理等待窗口内 */
+function validFirstTokenDelta(candidate: number | null | undefined, created: number): number | null {
+  if (typeof candidate !== 'number' || !Number.isFinite(candidate)) return null
+  const delta = candidate - created
+  if (delta < 0 || delta > MAX_TOOL_DURATION_MS) return null
+  return delta
 }
 
 /** 合并重叠区间，返回总时长（ms）。生成被工具调用打断时会产生多段窗口 */
@@ -109,14 +115,17 @@ export function computeSessionTurnStats(messages: Message[]): SessionTurnStats {
       continue
     }
 
+    // 后台任务完成通知等 synthetic 消息不是模型步，跳过以免污染步数与耗时
+    if (isSyntheticAssistantMessage(message)) continue
+
     const created = info.time?.created
     // v2 轻量消息可能没有 time 字段：安全读取，避免整段统计崩溃
     const completed = messageCompletedAt(message)
 
     // 工具时长逐次累加：不依赖消息是否结算，流式中的工具调用也能计入
     let messageToolMs = 0
-    let firstPartStart: number | null = null
-    const textIntervals: { start: number; end: number }[] = []
+    let firstContentStart: number | null = null
+    let firstToolStart: number | null = null
     /** 同一消息内多个工具可能并行执行，用于把重叠区间去重后再从模型用时里扣 */
     const toolIntervals: { start: number; end: number }[] = []
 
@@ -129,15 +138,22 @@ export function computeSessionTurnStats(messages: Message[]): SessionTurnStats {
           messageToolMs += window.end - window.start
           toolIntervals.push(window)
         }
+        const toolStart = 'time' in part.state ? part.state.time?.start : undefined
+        if (
+          typeof toolStart === 'number' &&
+          Number.isFinite(toolStart) &&
+          toolStart > 0 &&
+          (firstToolStart === null || toolStart < firstToolStart)
+        ) {
+          firstToolStart = toolStart
+        }
         continue
       }
 
-      const window = partTimeWindow(part)
-      if (!window) continue
-      if (firstPartStart === null || window.start < firstPartStart) {
-        firstPartStart = window.start
+      const start = validPartStart(part)
+      if (start !== null && (firstContentStart === null || start < firstContentStart)) {
+        firstContentStart = start
       }
-      if (part.type === 'text') textIntervals.push(window)
     }
 
     toolMs += messageToolMs
@@ -167,9 +183,13 @@ export function computeSessionTurnStats(messages: Message[]): SessionTurnStats {
     const mergedToolMs = mergeIntervals(toolIntervals)
     modelMs += Math.max(0, messageMs - mergedToolMs)
 
-    // TTFT：消息起始到首个 part 产出之间的等待
-    if (firstPartStart !== null && firstPartStart >= created) {
-      ttftSum += firstPartStart - created
+    // TTFT：优先官方 firstToken 时刻，其次首个 text/reasoning part 起点，最后兜底纯工具步的 tool 起点
+    const ttftDelta =
+      validFirstTokenDelta(info.time?.firstToken, created) ??
+      validFirstTokenDelta(firstContentStart, created) ??
+      validFirstTokenDelta(firstToolStart, created)
+    if (ttftDelta !== null) {
+      ttftSum += ttftDelta
       ttftSamples += 1
     }
 
@@ -182,12 +202,14 @@ export function computeSessionTurnStats(messages: Message[]): SessionTurnStats {
     outputTokens += tokens?.output ?? 0
 
     // 输出速度分母：按官方口径取「生成窗口」
-    // （streamed−created 优先，其次 text part 窗口，最后才是整条消息时长）。
+    // （streamed−created 优先，其次 text part 窗口，最后是扣除工具耗时后的消息时长）。
     // 分子用 output+reasoning，与官方 turnTokensPerSecond 一致。
+    // 未回填 tokens 的骨架占位 / 非权威 0-token 步不计入分母，避免摊薄全会话平均 TPS。
+    const stepTokens = (tokens?.output ?? 0) + (tokens?.reasoning ?? 0)
     const window = stepGenerationWindow(message)
-    if (window.durationMs > 0) {
+    if (window.durationMs > 0 && (stepTokens > 0 || (window.authoritative && !message.isCompressed))) {
       decodeMs += window.durationMs
-      throughputTokens += (tokens?.output ?? 0) + (tokens?.reasoning ?? 0)
+      throughputTokens += stepTokens
     }
   }
 

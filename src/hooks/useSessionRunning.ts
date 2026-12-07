@@ -16,7 +16,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { messageStore } from '../store/messageStore'
-import { activeSessionStore, useSessionStatus } from '../store/activeSessionStore'
+import { activeSessionStore, useSessionActiveEntry } from '../store/activeSessionStore'
 import { messageCompletedAt } from '../store/messagePartMerge'
 
 /**
@@ -29,13 +29,15 @@ import { messageCompletedAt } from '../store/messagePartMerge'
 export function isSessionRunning(input: {
   serverRunning?: boolean
   localStreaming?: boolean
+  /** 末条消息是否为 user（新一轮已发出、但本轮 assistant 尚未落盘，此时 lastAssistant 属于上一轮） */
+  hasPendingUserTurn?: boolean
   lastAssistant?: {
     isStreaming?: boolean
     info?: { time?: { created?: number; completed?: number } | null } | null
     content?: ReadonlyArray<{ type?: string; state?: { status?: string } }>
   } | null
 }): boolean {
-  const { serverRunning, localStreaming, lastAssistant } = input
+  const { serverRunning, localStreaming, hasPendingUserTurn, lastAssistant } = input
   /**
    * 服务端说在跑 → 在跑（快照可能比本地旧，优先级最高）。
    *
@@ -48,14 +50,18 @@ export function isSessionRunning(input: {
    * 所以：**服务端说在跑，但本地末条 assistant 已经定稿**时，说明那条 running
    * 是残留，以消息为准。真正的生成中不可能出现「末条已 completed 且没有在跑的
    * 工具」这种形态 —— 那正是这一轮写完的标志。
+   *
+   * 但若末条消息是新一轮的 `user`（`hasPendingUserTurn`），说明 `lastAssistant`
+   * 属于上一轮，绝不能拿上一轮的定稿去否定新一轮的 `serverRunning` / `localStreaming`。
    */
   const hasSettledAssistant =
+    !hasPendingUserTurn &&
     !!lastAssistant &&
     !lastAssistant.isStreaming &&
     lastAssistant.info?.time?.completed != null &&
     !lastAssistantHasLiveTool(lastAssistant)
   if (serverRunning) return !hasSettledAssistant
-  if (!lastAssistant) return Boolean(localStreaming)
+  if (!lastAssistant || hasPendingUserTurn) return Boolean(localStreaming)
   /**
    * 有 assistant 时以**消息本身是否定稿**为准。
    *
@@ -78,19 +84,36 @@ function lastAssistantHasLiveTool(message: {
   )
 }
 
+/** 反向扫描取末条 assistant，并判断是否已有新一轮 user 消息挂在后面 */
+function extractTurnTail(messages: ReadonlyArray<{ info: { role: string } }>) {
+  const lastMsg = messages.at(-1)
+  const hasPendingUserTurn = lastMsg?.info.role === 'user'
+  let lastAssistant: (typeof messages)[number] | undefined
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].info.role === 'assistant') {
+      lastAssistant = messages[i]
+      break
+    }
+  }
+  return { lastAssistant, hasPendingUserTurn }
+}
+
 /** 从 store 现算（非 hook 场景，如事件回调、发送链路） */
 export function readSessionRunning(sessionKey: string | null | undefined): boolean {
   if (!sessionKey) return false
-  const status = activeSessionStore.getSessionStatus(sessionKey)
-  const serverRunning = status?.type === 'busy' || status?.type === 'retry'
-  if (serverRunning) return true
+  const entry = activeSessionStore.getBusySessionEntry(sessionKey)
+  // source === 'pending' 表示服务端已 idle，只是在等用户回复权限/问答，不算运行中
+  const serverRunning = Boolean(
+    entry && entry.source !== 'pending' && (entry.status.type === 'busy' || entry.status.type === 'retry'),
+  )
   const state = messageStore.getSessionState(sessionKey)
-  if (!state) return false
-  const lastAssistant = state.messages.filter(m => m.info.role === 'assistant').at(-1)
+  if (!state) return serverRunning
+  const { lastAssistant, hasPendingUserTurn } = extractTurnTail(state.messages)
   return isSessionRunning({
     serverRunning,
     localStreaming: state.isStreaming,
-    lastAssistant,
+    hasPendingUserTurn,
+    lastAssistant: lastAssistant as Parameters<typeof isSessionRunning>[0]['lastAssistant'],
   })
 }
 
@@ -101,30 +124,27 @@ export function readSessionRunning(sessionKey: string | null | undefined): boole
  * 避免每帧都遍历 messages 找末条 assistant。
  */
 export function useSessionRunning(sessionId: string | null | undefined): boolean {
-  const status = useSessionStatus(sessionId ?? null)
-  const serverRunning = status?.type === 'busy' || status?.type === 'retry'
+  const entry = useSessionActiveEntry(sessionId ?? '')
+  const serverRunning = Boolean(
+    sessionId && entry && entry.source !== 'pending' && (entry.status.type === 'busy' || entry.status.type === 'retry'),
+  )
 
   const subscribe = useCallback((cb: () => void) => messageStore.subscribeSession(sessionId ?? '', cb), [sessionId])
   const getSnapshot = useCallback(() => {
     if (!sessionId) return ''
     const version = messageStore.getSessionChangeVersion(sessionId)
     const state = messageStore.getSessionState(sessionId)
-    if (!state) return `${version}:0`
-    const last = (() => {
-      // 反向扫描取末条 assistant:避免 filter 全量分配数组(流式期间每帧调用)
-      for (let i = state.messages.length - 1; i >= 0; i--) {
-        const m = state.messages[i]
-        if (m.info.role === 'assistant') return m
-      }
-      return undefined
-    })()
+    if (!state) return `${version}:${serverRunning ? 1 : 0}`
+    const { lastAssistant, hasPendingUserTurn } = extractTurnTail(state.messages)
     const running = isSessionRunning({
+      serverRunning,
       localStreaming: state.isStreaming,
-      lastAssistant: last,
+      hasPendingUserTurn,
+      lastAssistant: lastAssistant as Parameters<typeof isSessionRunning>[0]['lastAssistant'],
     })
     return `${version}:${running ? 1 : 0}`
-  }, [sessionId])
+  }, [sessionId, serverRunning])
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  return serverRunning || snapshot.endsWith(':1')
+  return snapshot.endsWith(':1')
 }

@@ -473,7 +473,7 @@ function PinnedFolderSection({
   const [isExpanded, setIsExpanded] = useState(true)
 
   return (
-    <div className="relative transition-all duration-150 group/folder mb-1.5 pb-1.5">
+    <div className="relative transition-colors duration-150 group/folder mb-1.5 pb-1.5">
       <div className={cn('relative flex w-full items-center rounded-md select-none', interactive.row)}>
         <NativeTooltip>
           <button
@@ -752,6 +752,7 @@ function FolderRecentSection({
     <ProjectContextMenu
       position={contextMenu}
       onClose={() => setContextMenu(null)}
+      projectName={project.name}
       directory={project.worktree}
       onNewSession={
         onNewSessionInDirectory && project.worktree ? () => onNewSessionInDirectory(project.worktree) : undefined
@@ -939,7 +940,7 @@ function FolderRecentSection({
       <div
         ref={registerRef}
         onTouchStart={canDrag ? onTouchDragStart : undefined}
-        className={`relative transition-all duration-150 ${
+        className={`relative transition-colors duration-150 ${
           isDragged
             ? 'z-10 shadow-lg shadow-black/20 ring-1 ring-inset ring-accent-main-100/30 rounded-md bg-bg-100'
             : ''
@@ -956,9 +957,6 @@ function FolderRecentSection({
           data-project-row
           className={cn(
             'group/folder relative flex w-full items-center transition-colors duration-150 select-none',
-            // 触屏端行尾有绝对定位的 ⋯ 按钮(right-1.5 + size-7 ≈ 34px)。
-            // 时间/状态点是按钮的兄弟节点,给整行右侧让出等宽留白,否则会压在 ⋯ 上。
-            preferTouchUi && project.worktree && !isEditMode && 'pr-9',
             getSelectionRoundClass(isEditMode && isProjectChecked, projectCheckedPrev, folderCheckedNext, 'md'),
             interactive.rowPress,
             isEditMode && isProjectChecked && interactive.rowSelected,
@@ -975,6 +973,7 @@ function FolderRecentSection({
             <button
               type="button"
               data-row-main
+              data-compact
               onMouseDown={e => {
                 if (!isEditMode) return
                 e.preventDefault()
@@ -996,28 +995,19 @@ function FolderRecentSection({
                 onToggle()
               }}
               className={cn(
-                // 触摸端加大上下内边距，行高从约 32px 提到约 44px，满足手指触控热区；
-                // 桌面保持 py-1.5 的紧凑排布。
-                'flex flex-1 min-w-0 items-center gap-1 pl-2 pr-2 text-left cursor-default select-none rounded-md',
-                preferTouchUi ? 'py-3' : 'py-1.5',
-                // 点击/展开反馈走 transition-colors，与 interactive 词汇表一致；
-                // 再叠一个 150ms 的箭头旋转（见下方 ChevronDownIcon），
-                // 让"点了一下"有明确反馈而不是瞬变。
+                // 统一紧凑行高：移动端 36px（h-9）兼顾易点与密度，桌面端 32px（h-8）
+                'flex h-9 md:h-8 flex-1 min-w-0 items-center gap-2 pl-2 pr-1.5 text-left cursor-default select-none rounded-lg',
                 'transition-colors duration-150',
               )}
             >
-              {/* hover 时图标淡出、展开/收起箭头淡入（两者叠放做交叉淡入淡出）。
-                箭头常态不可见但仍占位，避免 hover 瞬间撑开会引起文字位移。
-                图标类型（地球/分支/文件夹）不丢失，鼠标移开即恢复。 */}
+              {/* hover 时图标淡出、展开/收起箭头淡入（两者叠放做交叉淡入淡出）。 */}
               <span className="relative size-5 shrink-0 flex items-center justify-center">
                 <FolderDisplayIcon
-                  size={17}
+                  size={15}
                   className={`transition-opacity duration-150 group-hover/folder:opacity-0 ${
-                    isProjectActive ? 'text-accent-main-100' : 'text-text-400'
+                    isProjectActive ? 'text-accent-brand' : 'text-text-400'
                   }`}
-                  // 激活项目：主色描边 + 主色填充（fill 跟随 currentColor），
-                  // 与列内其他线性图标区分开；非激活保持原来的灰线框。
-                  {...(isProjectActive ? { fill: 'currentColor', fillOpacity: 0.22 } : {})}
+                  {...(isProjectActive ? { fill: 'currentColor', fillOpacity: 0.16 } : {})}
                 />
                 <ChevronDownIcon
                   size={13}
@@ -1028,20 +1018,7 @@ function FolderRecentSection({
               </span>
               <ProjectNameTitle
                 text={projectName}
-                // 颜色承担层级：项目名用最强文字色，比下属会话（text-300）明显更亮。
-                // 字重上 medium 与 semibold 都解析到 600（字体只有 400/600 两档），
-                // 无法再靠加粗区分，所以层级只能由颜色表达。
-                className="text-text-100"
-                /**
-                 * hover 时为右侧操作按钮让位。
-                 *
-                 * 那三个按钮（新建会话 / 打开目录 / 移除）是**绝对定位**叠在行尾的，
-                 * 而项目名是 flex-1 占满整行 —— 名字一长就必然被按钮压住（实测
-                 * `rtx4060-laptop-tensor-uni…` 与按钮重叠）。
-                 *
-                 * 这里在 hover 时给标题加右内边距：按钮数量决定宽度，
-                 * 文字随之收缩并正常截断，视觉上不跳动（按钮本来就只在 hover 出现）。
-                 */
+                className={isProjectActive || isExpanded ? 'text-text-100' : 'text-text-200'}
                 reserveRightPx={projectActionsWidth}
               />
             </button>
@@ -1049,19 +1026,21 @@ function FolderRecentSection({
           {/* 项目行 hover 的 + 按钮：在该项目目录下新建会话（全局/无目录项目不显示）；hover 才显示，与移除按钮一致。
               hover 揭示按钮不参与 flex 布局动画：固定 24px 占位、绝对定位到行尾右侧，只做 opacity 淡入。
               这样展开时不会挤压 title / 推动右侧状态点与时间，避免"划过一行时文字轻微位移"。 */}
-          {!isEditMode && onNewSessionInDirectory && project.worktree && (
+          {/* 桌面端 hover 快捷按钮：移动端/触屏不渲染（改走右侧流式 ⋯ 按钮弹出 BottomSheet，避免与时间文字重叠或误触）。 */}
+          {!preferTouchUi && !isEditMode && onNewSessionInDirectory && project.worktree && (
             <NativeTooltip>
               <button
                 type="button"
+                data-compact
                 onPointerDown={e => e.stopPropagation()}
                 onClick={e => {
                   e.stopPropagation()
                   onNewSessionInDirectory(project.worktree)
                 }}
                 className={cn(
-                  'absolute right-[34px] z-10 flex items-center justify-center size-6 rounded-full overflow-hidden text-accent-main-100 hover:text-accent-main-200',
+                  'hidden md:flex absolute right-[34px] z-10 items-center justify-center size-6 rounded-md overflow-hidden text-text-300 hover:text-text-100',
                   'opacity-0 transition-opacity duration-150 group-hover/folder:opacity-100 pointer-events-none group-hover/folder:pointer-events-auto',
-                  interactive.accent,
+                  interactive.subtle,
                 )}
                 title={t('sidebar.newTaskInDirectory', { defaultValue: 'New conversation here' })}
                 aria-label={t('sidebar.newTaskInDirectory', { defaultValue: 'New conversation here' })}
@@ -1071,17 +1050,18 @@ function FolderRecentSection({
             </NativeTooltip>
           )}
           {/* 打开项目目录：仅桌面端显示；hover 才显示，与 + / 移除按钮同一套几何 */}
-          {!isEditMode && canOpenDirectory && (
+          {!preferTouchUi && !isEditMode && canOpenDirectory && (
             <NativeTooltip>
               <button
                 type="button"
+                data-compact
                 onPointerDown={e => e.stopPropagation()}
                 onClick={e => {
                   e.stopPropagation()
                   void handleOpenDirectory()
                 }}
                 className={cn(
-                  'absolute right-[62px] z-10 flex items-center justify-center size-6 rounded-full overflow-hidden text-text-400 hover:text-text-100',
+                  'hidden md:flex absolute right-[62px] z-10 items-center justify-center size-6 rounded-md overflow-hidden text-text-400 hover:text-text-100',
                   'opacity-0 transition-opacity duration-150 group-hover/folder:opacity-100 pointer-events-none group-hover/folder:pointer-events-auto',
                   interactive.subtle,
                 )}
@@ -1092,12 +1072,12 @@ function FolderRecentSection({
               </button>
             </NativeTooltip>
           )}
-          {/* 移除项目：hover 显示；二次点击防误触（已保存=移除，服务器发现=隐藏；全局项不显示）。
-              与 + 按钮同一套几何：固定占位 + opacity 淡入，不改变布局。 */}
-          {!isEditMode && onRemoveProject && project.worktree && (
+          {/* 移除项目：仅桌面端 hover 显示；二次点击防误触 */}
+          {!preferTouchUi && !isEditMode && onRemoveProject && project.worktree && (
             <NativeTooltip>
               <button
                 type="button"
+                data-compact
                 onPointerDown={e => e.stopPropagation()}
                 onClick={e => {
                   e.stopPropagation()
@@ -1105,7 +1085,7 @@ function FolderRecentSection({
                 }}
                 onMouseLeave={disarmRemove}
                 className={cn(
-                  'absolute right-1.5 z-10 flex items-center justify-center size-6 rounded-full overflow-hidden',
+                  'hidden md:flex absolute right-1.5 z-10 items-center justify-center size-6 rounded-md overflow-hidden',
                   removeArmed
                     ? 'bg-danger-100/15 text-danger-100 opacity-100 pointer-events-auto'
                     : 'text-text-400 opacity-0 transition-opacity duration-150 group-hover/folder:opacity-100 pointer-events-none group-hover/folder:pointer-events-auto hover:text-danger-100',
@@ -1125,23 +1105,6 @@ function FolderRecentSection({
                 {removeArmed ? <CheckIcon size={12} /> : <TrashIcon size={12} />}
               </button>
             </NativeTooltip>
-          )}
-          {/* 触摸端「更多」：hover 的 +/打开/移除 在触屏够不到，长按又不可发现；
-              给一个显式入口打开同一个项目菜单，长按保留为快捷方式。 */}
-          {preferTouchUi && !isEditMode && project.worktree && !removeArmed && (
-            <button
-              type="button"
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => {
-                e.stopPropagation()
-                setContextMenu({ x: e.clientX, y: e.clientY })
-              }}
-              className="absolute right-1.5 z-10 flex items-center justify-center size-7 rounded-full text-text-400 hover:text-text-100"
-              title={t('common:more')}
-              aria-label={t('common:more')}
-            >
-              <MenuDotsIcon size={14} />
-            </button>
           )}
           {/* 管理模式下保留展开/收起，否则选不了内部会话 */}
           {isEditMode && (
@@ -1173,11 +1136,11 @@ function FolderRecentSection({
           )}
           {/* 行尾:运行状态优先占用时间的位置并右对齐;无状态时才显示最后使用时间。
               running spinner 不再和时间并排把标题挤窄,也不会压住时间文字。
-              hover 时统一隐藏,给 + / 移除按钮让位。 */}
+              仅桌面端 hover 时隐藏给快捷按钮让位，移动端常驻显示不抖动。 */}
           {folderStatus ? (
             <NativeTooltip>
               <span
-                className="shrink-0 flex items-center justify-center w-4 h-4 group-hover/folder:hidden"
+                className="shrink-0 flex items-center justify-center w-4 h-4 md:group-hover/folder:hidden"
                 title={folderStatus.count ? `${folderStatus.label} (${folderStatus.count})` : folderStatus.label}
               >
                 {folderStatus.kind === 'working' ? (
@@ -1190,30 +1153,56 @@ function FolderRecentSection({
           ) : lastUsedAt ? (
             <NativeTooltip>
               <span
-                className="shrink-0 pl-1 pr-1.5 text-ui-xs text-text-500 group-hover/folder:hidden"
+                className="shrink-0 pl-1 pr-1 text-ui-xs text-text-400/80 tabular-nums md:group-hover/folder:hidden"
                 title={new Date(lastUsedAt).toLocaleString()}
               >
                 {formatRelativeDay(lastUsedAt)}
               </span>
             </NativeTooltip>
           ) : null}
+          {/* 移动端/触屏端「更多」：位于行尾（时间/状态之后），流式占位永不重叠；
+              加 data-compact 固定 28×28，避免被全局 40px 触屏规则拉变形。 */}
+          {!isEditMode && project.worktree && (
+            <button
+              type="button"
+              data-compact
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => {
+                e.stopPropagation()
+                setContextMenu({ x: e.clientX, y: e.clientY })
+              }}
+              className={cn(
+                'shrink-0 items-center justify-center size-7 mr-0.5 rounded-md text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors',
+                preferTouchUi ? 'flex' : 'flex md:hidden',
+              )}
+              title={t('common:more')}
+              aria-label={t('common:more')}
+            >
+              <MenuDotsIcon size={14} />
+            </button>
+          )}
         </div>
         {contextMenuNode}
 
-        {/* Session 列表 — mt-1 与项目行拉开：项目行自身 py-1.5(6px) + 这里 4px，
-            合计约 10px，比会话之间的 4px 明显，层级更清楚。
-            mb-2 让最后一条会话到下一个项目之间留 8px（外层项目间距只有 4px，
-            与会话间距相同就分不出项目边界）。折叠时被 !m-0 清零 */}
-        <ExpandableSection show={isExpanded} className="mt-1 mb-2">
+        <ExpandableSection show={isExpanded} className="mt-0.5 mb-1.5">
           {shouldRenderBody && (
             <div onTouchStart={e => e.stopPropagation()}>
               {!hasActivated || isLoading ? (
-                // 与 minimal SessionListItem 对齐：状态点占位 + 像素格子 spinner + 扫光文案
-                <div className="flex items-center gap-1.5 px-2 py-1" aria-busy="true">
-                  <span className="size-5 shrink-0 flex items-center justify-center" aria-hidden="true">
-                    <Spinner size="xs" tone="accent" variant="pixel" />
-                  </span>
-                  <span className="reasoning-shimmer-text text-ui-sm">{t('sidebar.loadingChats')}</span>
+                // 与 minimal SessionListItem 等高（h-9 md:h-8）的骨架行，避免展开时内容跳动
+                <div className="flex flex-col gap-0.5" aria-busy="true" aria-label={t('sidebar.loadingChats')}>
+                  {['w-[64%]', 'w-[48%]', 'w-[56%]'].map((barWidth, idx) => (
+                    <div key={idx} className="flex h-9 md:h-8 items-center gap-2 pl-2 pr-2.5">
+                      <span className="size-5 shrink-0" aria-hidden="true" />
+                      <span
+                        className={`h-3 ${barWidth} rounded-md bg-text-100/[0.06] animate-pulse`}
+                        style={{ animationDelay: `${idx * 90}ms` }}
+                      />
+                      <span
+                        className="ml-auto h-2.5 w-7 shrink-0 rounded bg-text-100/[0.045] animate-pulse"
+                        style={{ animationDelay: `${idx * 90 + 45}ms` }}
+                      />
+                    </div>
+                  ))}
                 </div>
               ) : error && filteredSessions.length === 0 ? (
                 <div className="flex items-center gap-2 px-2 py-1" role="alert">

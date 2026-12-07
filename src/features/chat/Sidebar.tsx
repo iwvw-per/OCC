@@ -7,7 +7,7 @@ import { notificationStore } from '../../store/notificationStore'
 import { useDirectory, useOverlayDialogA11y } from '../../hooks'
 import { isAbsoluteDirectory, isSameDirectory, normalizeToForwardSlash } from '../../utils'
 import { canUseNativeDirectoryPicker } from '../../utils/nativeFileIntegration'
-import { getDesktopPlatform } from '../../utils/tauri'
+import { getDesktopPlatform, usesCustomDesktopTitlebar } from '../../utils/tauri'
 import { DESKTOP_TITLEBAR_HEIGHT } from '../../constants/desktopWindow'
 import { DesktopNavControls } from '../../components/DesktopNavControls'
 import { type ApiSession } from '../../api'
@@ -279,6 +279,9 @@ export const Sidebar = memo(function Sidebar({
   const touchStartX = useRef(0)
   const touchStartY = useRef(0)
   const touchDeltaX = useRef(0)
+  const lastTouchX = useRef(0)
+  const lastTouchTime = useRef(0)
+  const touchVelocityX = useRef(0)
   const touchSwipeAxis = useRef<SidebarSwipeAxis>('pending')
   const [swipeX, setSwipeX] = useState(0)
   const isSwiping = useRef(false)
@@ -286,8 +289,12 @@ export const Sidebar = memo(function Sidebar({
 
   const handleSidebarTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length !== 1) return
-    touchStartX.current = e.touches[0].clientX
+    const x = e.touches[0].clientX
+    touchStartX.current = x
     touchStartY.current = e.touches[0].clientY
+    lastTouchX.current = x
+    lastTouchTime.current = performance.now()
+    touchVelocityX.current = 0
     touchDeltaX.current = 0
     touchSwipeAxis.current = 'pending'
     isSwiping.current = false
@@ -297,10 +304,17 @@ export const Sidebar = memo(function Sidebar({
   const handleSidebarTouchMove = useCallback((e: React.TouchEvent) => {
     if (e.touches.length !== 1) return
 
-    const deltaX = e.touches[0].clientX - touchStartX.current
+    const x = e.touches[0].clientX
+    const deltaX = x - touchStartX.current
     const deltaY = e.touches[0].clientY - touchStartY.current
     const absX = Math.abs(deltaX)
     const absY = Math.abs(deltaY)
+
+    const now = performance.now()
+    const dt = now - lastTouchTime.current
+    if (dt > 0) touchVelocityX.current = (x - lastTouchX.current) / dt
+    lastTouchX.current = x
+    lastTouchTime.current = now
 
     if (touchSwipeAxis.current === 'pending') {
       if (Math.max(absX, absY) < SIDEBAR_SWIPE_LOCK_PX) return
@@ -326,26 +340,36 @@ export const Sidebar = memo(function Sidebar({
   }, [])
 
   const handleSidebarTouchEnd = useCallback(() => {
-    if (touchSwipeAxis.current === 'horizontal' && isSwiping.current && touchDeltaX.current < -SIDEBAR_SWIPE_CLOSE_PX) {
+    if (
+      touchSwipeAxis.current === 'horizontal' &&
+      isSwiping.current &&
+      (touchDeltaX.current < -SIDEBAR_SWIPE_CLOSE_PX ||
+        (touchDeltaX.current < -24 && touchVelocityX.current < -0.45))
+    ) {
       onClose()
     }
     touchSwipeAxis.current = 'pending'
     isSwiping.current = false
     setIsSwipingActive(false)
     touchDeltaX.current = 0
+    touchVelocityX.current = 0
     setSwipeX(0)
   }, [onClose])
 
   if (isOverlay) {
+    const backdropProgress = isOpen
+      ? Math.max(0, Math.min(1, 1 + Math.min(0, swipeX) / Math.max(1, layout.sidebar.overlayWidth)))
+      : 0
     return (
       <>
         <div
           className={`
-            fixed left-0 right-0 bg-[hsl(var(--always-black)/0.4)] z-30
-            transition-opacity duration-300
-            ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
+            fixed left-0 right-0 bg-[hsl(var(--always-black)/0.38)] backdrop-blur-[2px] z-30
+            ${isSwipingActive ? '' : 'transition-opacity duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)]'}
+            ${isOpen ? 'pointer-events-auto' : 'pointer-events-none'}
           `}
           style={{
+            opacity: backdropProgress,
             top: 'calc(var(--overlay-safe-top, 0px) + var(--desktop-titlebar-height, 0px))',
             height: 'calc(100% - var(--overlay-safe-top, 0px) - var(--desktop-titlebar-height, 0px))',
           }}
@@ -362,8 +386,8 @@ export const Sidebar = memo(function Sidebar({
           onTouchCancel={handleSidebarTouchEnd}
           className={`
             fixed left-0 z-40
-            flex flex-col bg-sidebar shadow-lg
-            ${isSwipingActive ? '' : 'transition-transform duration-300 ease-out'}
+            flex flex-col bg-sidebar rounded-r-2xl border-r border-edge-muted shadow-floating overflow-hidden
+            ${isSwipingActive ? '' : 'transition-transform duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)]'}
             ${isOpen ? 'translate-x-0' : '-translate-x-full'}
           `}
           style={{
@@ -385,6 +409,7 @@ export const Sidebar = memo(function Sidebar({
             onToggleSidebar={onClose}
             contextLimit={contextLimit}
             onOpenSettings={onOpenSettings}
+            hideHeader={usesCustomDesktopTitlebar()}
           />
         </div>
 
@@ -407,26 +432,22 @@ export const Sidebar = memo(function Sidebar({
         style={{ width: `${layout.sidebar.dockedWidth}px` }}
         className={`
           relative flex flex-col h-full bg-sidebar overflow-hidden shrink-0 min-w-0
-          border-r border-edge
           ${isResizing ? 'transition-none' : 'transition-[width] duration-300 ease-out'}
         `}
       >
-        {/* Windows 桌面：侧边栏顶部工具栏 —— 承载侧栏开关 + 导航控件，与下方内容用分隔线分开。
-            开关图标与下方各项图标（mx-2 + paddingLeft:6，图标中心 24px）水平对齐；
-            展开/收起时位置固定，其余导航按钮仅在展开时依次排列（gap-1）。
-            左右各留 pl-2 / pr-2：拉到最小宽度时按钮行与左右边界、竖线都留出间距。 */}
-        {getDesktopPlatform() === 'windows' && (
+        {/* Windows 桌面与 Web 宽屏：侧边栏顶部 36px 工具栏 —— 承载侧栏开关 + 导航控件，
+            与右侧顶托栏同高无缝衔接（无硬横线）。 */}
+        {(getDesktopPlatform() === 'windows' || !usesCustomDesktopTitlebar()) && (
           <div
-            className="flex items-center shrink-0 border-b border-edge pl-2 pr-2 gap-1"
+            data-sidebar-topbar
+            className="flex items-center shrink-0 pl-2 pr-2 gap-1 select-none"
             style={{ height: DESKTOP_TITLEBAR_HEIGHT }}
           >
             <DesktopNavControls sidebarOpen={isOpen} onToggleSidebar={handleToggle} showExtra={isOpen} />
+            <div data-tauri-drag-region={usesCustomDesktopTitlebar() || undefined} className="h-full min-w-0 flex-1" />
           </div>
         )}
 
-        {/* 网页端顶栏与桌面端共用同一排导航控件（DesktopNavControls）：
-            两端若各写一套按钮，尺寸/间距/hover 必然逐渐分叉。桌面端 Windows
-            用全高侧栏，控件放在上面那条独立工具栏里（见上方分支）。 */}
         <SidePanel
           onNewSession={onNewSession}
           onSelectSession={onSelectSession}
@@ -439,23 +460,31 @@ export const Sidebar = memo(function Sidebar({
           onToggleSidebar={handleToggle}
           contextLimit={contextLimit}
           onOpenSettings={onOpenSettings}
-          hideHeader={getDesktopPlatform() === 'windows'}
+          hideHeader={getDesktopPlatform() === 'windows' || !usesCustomDesktopTitlebar()}
           headerContent={<DesktopNavControls sidebarOpen={isOpen} onToggleSidebar={handleToggle} showExtra={isOpen} />}
         />
 
         {isOpen && (
           <div
             className={`
-              absolute top-0 right-0 h-full cursor-col-resize z-50 touch-none bg-transparent
-              ${touchCapable ? 'w-4' : 'w-1'}
+              group/resize absolute right-0 cursor-col-resize z-50 touch-none bg-transparent
+              ${touchCapable ? 'w-4' : 'w-2'}
             `}
+            style={{
+              top: DESKTOP_TITLEBAR_HEIGHT + 12,
+              bottom: 20,
+            }}
             onMouseDown={startResizing}
             onTouchStart={startTouchResizing}
           >
             <div
               aria-hidden="true"
-              className={`absolute top-0 bottom-0 right-0 transition-colors ${touchCapable ? 'w-1 rounded-full' : 'w-full'} ${
-                isResizing ? 'bg-accent-main-100' : 'bg-transparent hover:bg-accent-main-100/50'
+              className={`absolute top-0 bottom-0 right-0 rounded-full transition-colors duration-150 ${
+                touchCapable ? 'w-1' : 'w-[2px]'
+              } ${
+                isResizing
+                  ? 'bg-accent-main-100'
+                  : 'bg-transparent group-hover/resize:bg-text-100/25'
               }`}
             />
           </div>

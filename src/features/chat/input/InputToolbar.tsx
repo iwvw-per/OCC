@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { PaperclipIcon } from '../../../components/Icons'
 import { IconButton, AnimatedPresence } from '../../../components/ui'
 import { ModelSelector, type ModelSelectorHandle } from '../ModelSelector'
+import { ContextUsageRing } from '../ContextUsageRing'
 import { useChatViewport } from '../chatViewport'
 import { isTauri, isTauriMobile, extToMime } from '../../../utils/tauri'
 import type { ModelInfo, FileCapabilities } from '../../../api'
@@ -31,6 +32,14 @@ interface InputToolbarProps {
   onModelMenuOpenChange?: (open: boolean) => void
   /** 菜单打开且无可用模型时补拉一次 */
   onRequestModels?: () => void
+  /** 是否显示上下文占用圆环（会话态显示，欢迎页隐藏） */
+  showContextRing?: boolean
+  /** 当前模型上下文窗口上限 */
+  contextLimit?: number
+  /** 触发会话上下文压缩（/compact） */
+  onCompact?: () => void
+  /** 压缩按钮禁用态（流式生成/禁用输入时） */
+  compactDisabled?: boolean
 }
 
 export function InputToolbar({
@@ -48,6 +57,10 @@ export function InputToolbar({
   modelSelectorRef,
   onModelMenuOpenChange,
   onRequestModels,
+  showContextRing = false,
+  contextLimit = 0,
+  onCompact,
+  compactDisabled = false,
 }: InputToolbarProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { presentation } = useChatViewport()
@@ -171,7 +184,7 @@ export function InputToolbar({
   return (
     // 右侧留出 ChatFab 的位置（FAB 绝对定位在输入框右下角）。用 .input-toolbar
     // 计算留白：right + FAB 尺寸 + 8px 间隙，触屏下 FAB 放大也自动跟随。
-    <div className="input-toolbar flex items-center justify-between pl-3 pb-3 relative">
+    <div className="input-toolbar flex items-center justify-between pl-2 pb-2 relative">
       {/* Left side: model + thinking level (merged into one menu) */}
       <div className={`flex items-center min-w-0 ${isCompact ? 'gap-1' : 'gap-2'}`}>
         {/* Model Selector — 工具栏第一个入口（桌面 + 移动端）
@@ -199,8 +212,11 @@ export function InputToolbar({
       </div>
 
       {/* Action Buttons — 发送 / 停止已移出，由右下角的 ChatFab 承担（同一图标形变）。
-          这里只保留附件、上传等左侧动作。 */}
+          这里放置上下文圆环与附件按钮，三者同为 28px 圆形控件。 */}
       <div className="flex items-center gap-1 shrink-0">
+        {showContextRing && (
+          <ContextUsageRing contextLimit={contextLimit} onCompact={onCompact} compactDisabled={compactDisabled} />
+        )}
         <AnimatedPresence show={supportsAnyFile}>
           <>
             {/* 浏览器模式下的隐藏文件输入 */}
@@ -217,8 +233,13 @@ export function InputToolbar({
                 }}
               />
             )}
-            <IconButton aria-label={t('inputToolbar.attachFile')} disabled={controlsDisabled} onClick={handleFileClick}>
-              <PaperclipIcon />
+            <IconButton
+              aria-label={t('inputToolbar.attachFile')}
+              disabled={controlsDisabled}
+              onClick={handleFileClick}
+              className="h-7 w-7 rounded-full text-text-400 hover:text-text-100"
+            >
+              <PaperclipIcon size={15} />
             </IconButton>
           </>
         </AnimatedPresence>

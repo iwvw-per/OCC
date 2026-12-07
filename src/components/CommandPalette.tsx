@@ -206,8 +206,11 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
       className="command-palette-safe-top fixed inset-0 flex items-start justify-center px-3"
       style={{
         zIndex: LAYER_DIALOG,
-        backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.2)' : 'hsl(var(--always-black) / 0)',
-        transition: 'background-color 150ms ease-out',
+        backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.22)' : 'hsl(var(--always-black) / 0)',
+        backdropFilter: isVisible ? 'blur(2px)' : 'blur(0px)',
+        transition: isVisible
+          ? 'background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1), backdrop-filter 120ms cubic-bezier(0.4, 0, 1, 1)',
       }}
       onPointerDown={(e: React.PointerEvent) => {
         // 触摸设备不走背景关闭
@@ -224,12 +227,14 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
       }}
     >
       <div
-        className="w-full max-w-[min(760px,calc(100vw-24px))] sm:max-w-[min(720px,calc(100vw-32px))] lg:max-w-[760px] glass-alt border border-edge rounded-lg shadow-lg overflow-hidden flex flex-col"
+        className="w-full max-w-[min(760px,calc(100vw-24px))] sm:max-w-[min(720px,calc(100vw-32px))] lg:max-w-[760px] bg-menu border border-popover-border rounded-xl shadow-floating overflow-hidden flex flex-col"
         style={{
           maxHeight: '60vh',
           opacity: isVisible ? 1 : 0,
-          transform: isVisible ? 'scale(1) translateY(0)' : 'scale(0.98) translateY(-8px)',
-          transition: 'all 150ms ease-out',
+          transform: isVisible ? 'scale(1) translateY(0)' : 'scale(0.97) translateY(-6px)',
+          transition: isVisible
+            ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+            : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
         }}
         onClick={e => e.stopPropagation()}
       >
@@ -252,40 +257,48 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
           />
           {query && (
             <button
+              type="button"
+              data-compact
               onClick={() => {
                 setQuery('')
                 setSelectedIndex(0)
               }}
-              className="text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 text-ui-caption"
+              className="text-text-400 hover:bg-hover hover:text-text-100 rounded-md px-2 py-0.5 text-ui-xs transition-colors cursor-pointer"
             >
               {t('common:clear')}
             </button>
           )}
-          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted/80" />
         </div>
 
         {/* Command List */}
-        <div ref={listRef} className="overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-0.5 p-1">
+        <div ref={listRef} className="overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-0.5 p-1.5">
           {filteredCommands.length === 0 ? (
             <div className="px-4 py-8 text-center text-text-400 text-ui-base">{t('commandPalette.noCommandsFound')}</div>
           ) : (
             filteredCommands.map((cmd, index) => (
               <button
                 key={cmd.id}
+                type="button"
+                data-compact
                 data-index={index}
                 onClick={() => executeCommand(cmd)}
                 onMouseEnter={() => setSelectedIndex(index)}
                 className={`
-                  w-full flex items-center justify-between rounded-md px-2 py-2 text-left
-                  transition-colors duration-100
-                  ${index === activeIndex ? 'bg-bg-200 text-text-100' : 'text-text-300 hover:bg-hover'}
+                  w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left cursor-pointer
+                  transition-[background-color,color,box-shadow] duration-150
+                  ${
+                    index === activeIndex
+                      ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.06)]'
+                      : 'text-text-300 hover:bg-hover hover:text-text-100'
+                  }
                 `}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {cmd.icon && <span className="text-text-400 shrink-0">{cmd.icon}</span>}
+                  {cmd.icon && <span className={index === activeIndex ? 'text-accent-brand shrink-0' : 'text-text-400 shrink-0'}>{cmd.icon}</span>}
                   <div className="min-w-0">
-                    <div className="text-ui-base truncate">{cmd.label}</div>
-                    {cmd.description && <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>}
+                    <div className="text-ui-sm font-medium truncate">{cmd.label}</div>
+                    {cmd.description && <div className="text-ui-xs text-text-400 truncate">{cmd.description}</div>}
                   </div>
                 </div>
                 {cmd.shortcut && (
@@ -298,9 +311,9 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
           )}
         </div>
 
-        {/* Footer */}
-        <div className="relative flex items-center gap-4 px-4 py-2 text-ui-sm text-text-400">
-          <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-border-200/30" />
+        {/* Footer（仅桌面端显示键盘操作提示） */}
+        <div className="relative hidden sm:flex items-center gap-4 px-4 py-2 text-ui-xs text-text-400">
+          <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-edge-muted/80" />
           <span className="flex items-center gap-1">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> {t('common:navigate')}

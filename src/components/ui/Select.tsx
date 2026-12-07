@@ -22,9 +22,10 @@ export const SelectTrigger = forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-md border border-edge bg-transparent px-3',
-      'text-ui-caption text-text-100 transition-colors',
-      'hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 focus-visible:outline-none',
+      'inline-flex h-8 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-edge-muted/90 bg-text-100/[0.03] px-3',
+      'text-ui-caption text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] transition-[background-color,border-color,box-shadow] duration-150',
+      'hover:border-edge hover:bg-hover active:bg-selected',
+      'focus-visible:border-edge-strong focus-visible:outline-none',
       'disabled:opacity-40 disabled:cursor-not-allowed',
       '[&>span]:truncate',
       className,
@@ -90,12 +91,10 @@ export const SelectItem = forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 pr-7',
-      'text-ui-caption text-text-200 outline-none transition-colors',
-      // highlighted 是「鼠标/键盘高亮项」，语义为 hover，取统一悬停底色；
-      // 选中态由 data-[state=checked] 的文字色 + CheckIcon 表达，不靠底色深浅区分。
-      'data-[highlighted]:bg-menu-hover data-[highlighted]:text-text-100',
-      'data-[state=checked]:text-text-100',
+      'relative flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-1.5 pr-7',
+      'text-ui-caption text-text-200 outline-none transition-colors duration-150',
+      'data-[highlighted]:bg-hover data-[highlighted]:text-text-100',
+      'data-[state=checked]:font-medium data-[state=checked]:text-text-100',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
       className,
     )}

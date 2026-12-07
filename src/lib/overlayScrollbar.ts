@@ -83,22 +83,18 @@ function isScrollable(el: HTMLElement): boolean {
 
 interface AxisThumb {
   thumb: HTMLDivElement
-  /**
-   * 必须用函数而不是布尔快照。
-   *
-   * 之前这里返回的是 `dragging` 的值拷贝，恒为 `false`；调用方（fadeEntry）
-   * 用 `!e.v.dragging` 判断，于是**拖拽中照样把 thumb 淡出**
-   * （`os-visible` 被摘掉 → opacity:0 + pointer-events:none），
-   * 用户看到的正是「抓住了滑块，然后它自己没了」。
-   */
   isDragging: () => boolean
-  fadeTimer: ReturnType<typeof setTimeout> | null
+  isHovered: () => boolean
   onThumbDown: (e: PointerEvent) => void
   onThumbEnter: () => void
   onThumbLeave: () => void
   update: () => void
-  reveal: () => void
-  scheduleFade: () => void
+  /** 显示滑块；autoFade 为 true 时在 FADE_MS 后自动淡出（滚轮滚动），为 false 时保持常显（悬停） */
+  show: (autoFade?: boolean) => void
+  /** 取消所有挂起的淡出定时器 */
+  cancelFade: () => void
+  /** 按指定延迟计划淡出（默认 FADE_MS） */
+  scheduleFade: (delayMs?: number) => void
   destroy: () => void
 }
 
@@ -121,28 +117,43 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
   let fadeTimer: ReturnType<typeof setTimeout> | null = null
   /** 当前拖拽会话；null 表示没在拖 */
   let drag: DragSession | null = null
+  /** 指针是否正悬停在滑块自身上 */
+  let hovered = false
   /** 拖拽期间挂在 document/window 上的监听清理器 */
   let dragCleanup: (() => void) | null = null
 
   const isDragging = () => drag !== null
+  const isHovered = () => hovered
 
-  const scheduleFade = () => {
-    if (fadeTimer) clearTimeout(fadeTimer)
-    fadeTimer = setTimeout(() => {
+  const cancelFade = () => {
+    if (fadeTimer) {
+      clearTimeout(fadeTimer)
       fadeTimer = null
-      // 拖拽中绝不能淡出：一旦 os-visible 被摘掉，thumb 立刻 opacity:0 +
-      // pointer-events:none，手感就是「抓住滑块，然后它自己消失了」。
-      if (isDragging()) return
-      thumb.classList.remove('os-visible')
-    }, FADE_MS)
+    }
   }
 
-  const reveal = () => {
+  const scheduleFade = (delayMs = FADE_MS) => {
+    cancelFade()
+    fadeTimer = setTimeout(() => {
+      fadeTimer = null
+      // 拖拽中或指针正悬停在滑块上时绝不能淡出
+      if (isDragging() || isHovered()) return
+      thumb.classList.remove('os-visible')
+    }, delayMs)
+  }
+
+  const show = (autoFade = true) => {
     if (isSuppressed(vp)) return
     const overflow = axis === 'v' ? vp.scrollHeight > vp.clientHeight + 1 : vp.scrollWidth > vp.clientWidth + 1
-    if (overflow) {
-      thumb.classList.add('os-visible')
-      scheduleFade()
+    if (!overflow) {
+      thumb.classList.remove('os-visible')
+      return
+    }
+    thumb.classList.add('os-visible')
+    if (autoFade && !isDragging() && !isHovered()) {
+      scheduleFade(FADE_MS)
+    } else {
+      cancelFade()
     }
   }
 
@@ -157,6 +168,11 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
   let updateRaf: number | null = null
   const updateNow = () => {
     const vpRect = vp.getBoundingClientRect()
+    // 隐藏或尚未布局的容器直接隐藏滑块，避免残留在 (0, 0)
+    if (vpRect.height <= 0 || vpRect.width <= 0) {
+      thumb.classList.remove('os-visible')
+      return
+    }
     const parentRect = parent.getBoundingClientRect()
 
     if (axis === 'v') {
@@ -173,14 +189,22 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
       h = Math.min(Math.max(h, MIN_THUMB), Math.max(track, 0))
 
       const maxScroll = scrollHeight - clientHeight
-      const maxTop = track - h
-      const isReverse = scrollTop < 0 || getComputedStyle(vp).flexDirection === 'column-reverse'
-      const ratio = isReverse ? (maxScroll + scrollTop) / maxScroll : scrollTop / maxScroll
-      const thumbY = TRACK_PAD + (maxScroll > 0 ? ratio * maxTop : 0)
+      const maxTop = Math.max(0, track - h)
+      const isReverse = scrollTop < 0 || getOverflow(vp).flexDirection === 'column-reverse'
+      const rawRatio = maxScroll > 0 ? (isReverse ? (maxScroll + scrollTop) / maxScroll : scrollTop / maxScroll) : 0
+      // 钳位到 [0, 1]：防止 macOS/触控板弹性回弹（overscroll）把滑块顶出容器
+      const ratio = Math.min(1, Math.max(0, rawRatio))
+      const thumbY = TRACK_PAD + ratio * maxTop
+
+      // 绝对定位参照的是 parent 的 padding box（需扣掉 border 并补回 parent 自身滚动偏移）
+      const borderRight =
+        parent.offsetWidth > 0 ? Math.max(0, parent.offsetWidth - parent.clientLeft - parent.clientWidth) : 0
+      const topPx = vpRect.top - parentRect.top - parent.clientTop + parent.scrollTop + thumbY
+      const rightPx = parentRect.right - borderRight - vpRect.right - parent.scrollLeft
 
       thumb.style.height = `${h}px`
-      thumb.style.top = `${vpRect.top - parentRect.top + thumbY}px`
-      thumb.style.right = `${parentRect.right - vpRect.right}px`
+      thumb.style.top = `${topPx}px`
+      thumb.style.right = `${rightPx}px`
     } else {
       const { scrollLeft, scrollWidth, clientWidth } = vp
       if (scrollWidth <= clientWidth + 1) {
@@ -193,14 +217,20 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
       w = Math.min(Math.max(w, MIN_THUMB), Math.max(track, 0))
 
       const maxScroll = scrollWidth - clientWidth
-      const maxLeft = track - w
-      const isRTL = getComputedStyle(vp).direction === 'rtl'
-      const ratio = isRTL ? (maxScroll + scrollLeft) / maxScroll : scrollLeft / maxScroll
-      const thumbX = TRACK_PAD + (maxScroll > 0 ? ratio * maxLeft : 0)
+      const maxLeft = Math.max(0, track - w)
+      const isRTL = getOverflow(vp).direction === 'rtl'
+      const rawRatio = maxScroll > 0 ? (isRTL ? (maxScroll + scrollLeft) / maxScroll : scrollLeft / maxScroll) : 0
+      const ratio = Math.min(1, Math.max(0, rawRatio))
+      const thumbX = TRACK_PAD + ratio * maxLeft
+
+      const borderBottom =
+        parent.offsetHeight > 0 ? Math.max(0, parent.offsetHeight - parent.clientTop - parent.clientHeight) : 0
+      const leftPx = vpRect.left - parentRect.left - parent.clientLeft + parent.scrollLeft + thumbX
+      const bottomPx = parentRect.bottom - borderBottom - vpRect.bottom - parent.scrollTop
 
       thumb.style.width = `${w}px`
-      thumb.style.left = `${vpRect.left - parentRect.left + thumbX}px`
-      thumb.style.bottom = `${parentRect.bottom - vpRect.bottom}px`
+      thumb.style.left = `${leftPx}px`
+      thumb.style.bottom = `${bottomPx}px`
     }
   }
   // 同帧多次 scroll/resize 合并为一次布局读，避免流式贴底时连环 getBoundingClientRect
@@ -280,10 +310,7 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
     }
     thumb.classList.add('os-dragging')
     thumb.classList.add('os-visible')
-    if (fadeTimer) {
-      clearTimeout(fadeTimer)
-      fadeTimer = null
-    }
+    cancelFade()
 
     try {
       thumb.setPointerCapture?.(e.pointerId)
@@ -330,13 +357,12 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
 
   // thumb 自身 hover：防止从容器移向 thumb 时消失
   const onThumbEnter = () => {
-    if (fadeTimer) {
-      clearTimeout(fadeTimer)
-      fadeTimer = null
-    }
+    hovered = true
+    cancelFade()
   }
   const onThumbLeave = () => {
-    if (!isDragging()) scheduleFade()
+    hovered = false
+    if (!isDragging()) scheduleFade(400)
   }
 
   thumb.addEventListener('pointerdown', onThumbDown)
@@ -346,28 +372,27 @@ function createAxisThumb(axis: 'v' | 'h', vp: HTMLElement, parent: HTMLElement):
   const destroy = () => {
     // 拖拽中被销毁（reconcile 换方向 / 容器被摘除）：先把会话结束掉，
     // 否则 document 上的监听器会永久残留。
+    hovered = false
     endDrag()
     thumb.removeEventListener('pointerdown', onThumbDown)
     thumb.removeEventListener('pointerenter', onThumbEnter)
     thumb.removeEventListener('pointerleave', onThumbLeave)
     if (updateRaf !== null) cancelAnimationFrame(updateRaf)
     updateRaf = null
-    if (fadeTimer) {
-      clearTimeout(fadeTimer)
-      fadeTimer = null
-    }
+    cancelFade()
     thumb.remove()
   }
 
   return {
     thumb,
     isDragging,
-    fadeTimer,
+    isHovered,
     onThumbDown,
     onThumbEnter,
     onThumbLeave,
     update,
-    reveal,
+    show,
+    cancelFade,
     scheduleFade,
     destroy,
   }
@@ -427,43 +452,47 @@ function attach(vp: HTMLElement) {
   vp.setAttribute(ATTR, '')
 
   const update = () => {
-    v?.update()
-    h?.update()
+    const current = entries.get(vp)
+    current?.v?.update()
+    current?.h?.update()
   }
 
   const onScroll = () => {
-    update()
-    v?.reveal()
-    h?.reveal()
+    const current = entries.get(vp)
+    if (!current) return
+    // 若容器刚从不可滚变为可滚（尚未等到 200ms mutation debounce），立即补建对应轴滑块
+    if ((!current.v && isScrollableY(vp)) || (!current.h && isScrollableX(vp))) {
+      reconcile(vp, current)
+    }
+    current.v?.update()
+    current.h?.update()
+    current.v?.show(true)
+    current.h?.show(true)
   }
 
-  /** 显示自身 + 内部后代 entry 的所有 thumb */
+  /** 显示自身 + 内部后代 entry 的所有 thumb（悬停时取消所有淡出定时器） */
   const revealEntry = (e: Entry) => {
     if (isSuppressed(e.vp)) return
+    if (e.dirty) {
+      e.dirty = false
+      reconcile(e.vp, e)
+    }
     if (e.v && e.vp.scrollHeight > e.vp.clientHeight + 1) {
       e.v.update()
-      e.v.thumb.classList.add('os-visible')
-      if (e.v.fadeTimer) clearTimeout(e.v.fadeTimer)
+      e.v.show(false)
     }
     if (e.h && e.vp.scrollWidth > e.vp.clientWidth + 1) {
       e.h.update()
-      e.h.thumb.classList.add('os-visible')
-      if (e.h.fadeTimer) clearTimeout(e.h.fadeTimer)
+      e.h.show(false)
     }
   }
 
   const fadeEntry = (e: Entry) => {
-    if (e.v && !e.v.isDragging()) {
-      if (e.v.fadeTimer) clearTimeout(e.v.fadeTimer)
-      e.v.fadeTimer = setTimeout(() => {
-        if (!e.v?.isDragging()) e.v?.thumb.classList.remove('os-visible')
-      }, 400)
+    if (e.v && !e.v.isDragging() && !e.v.isHovered()) {
+      e.v.scheduleFade(400)
     }
-    if (e.h && !e.h.isDragging()) {
-      if (e.h.fadeTimer) clearTimeout(e.h.fadeTimer)
-      e.h.fadeTimer = setTimeout(() => {
-        if (!e.h?.isDragging()) e.h?.thumb.classList.remove('os-visible')
-      }, 400)
+    if (e.h && !e.h.isDragging() && !e.h.isHovered()) {
+      e.h.scheduleFade(400)
     }
   }
 
@@ -490,10 +519,11 @@ function attach(vp: HTMLElement) {
     update()
   })
   ro.observe(vp)
-  update()
+  ro.observe(parent)
 
   const entry: Entry = { vp, parent, v, h, ro, onScroll, onEnter, onLeave, dirty: false }
   entries.set(vp, entry)
+  update()
 }
 
 // ── 卸载 ────────────────────────────────────────────────
@@ -681,8 +711,14 @@ export function initOverlayScrollbars() {
     attributeFilter: ['style', 'class'],
   })
 
-  // resize 时布局全变，走全量 scan
-  const onResize = () => debounceScan()
+  // resize 时立即刷新所有已有滑块的坐标与尺寸，再走增量/全量 scan
+  const onResize = () => {
+    for (const entry of entries.values()) {
+      entry.v?.update()
+      entry.h?.update()
+    }
+    debounceScan()
+  }
   window.addEventListener('resize', onResize, { passive: true })
 
   const disposableEntries = entries

@@ -23,8 +23,9 @@ interface SessionStatsPopoverProps {
 export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: SessionStatsPopoverProps) {
   const { t } = useTranslation(['chat', 'common'])
 
-  // 最后一轮瞬时速率（空闲时为 0 tok/s）；面板内为会话平均速率
-  const rateLabel = formatTokenRate(tokensPerSec)
+  // 最后一轮瞬时速率（无最新轮样本时回退会话平均速率，避免浮层有值但底栏显示 0 tok/s）
+  const effectiveBottomRate = tokensPerSec > 0 ? tokensPerSec : (stats.tokensPerSec ?? 0)
+  const rateLabel = formatTokenRate(effectiveBottomRate)
   const averageRate = stats.tokensPerSec !== null ? formatTokenRate(stats.tokensPerSec) : '—'
 
   // 全量详情行（浮层展示）
@@ -105,7 +106,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="shrink-0 max-w-full flex items-center gap-1.5 tabular-nums border border-transparent px-1.5 py-0.5 rounded-md hover:bg-hover hover:border-edge transition-colors data-[state=open]:text-text-100 overflow-hidden"
+          className="shrink-0 max-w-full inline-flex h-6 items-center gap-1.5 tabular-nums px-2.5 rounded-full text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors data-[state=open]:bg-selected data-[state=open]:text-text-100 overflow-hidden"
         >
           <StatsIcon size={11} className="shrink-0 text-text-400" />
           {hasBottomItems ? (
@@ -114,7 +115,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
                 <span key={item.key} className="flex items-center gap-1 shrink-0">
                   {index > 0 && <span className="text-text-400/50">·</span>}
                   <span className="text-text-400 text-ui-xs">{item.label}</span>
-                  <span className="text-text-200 font-medium">{item.value}</span>
+                  <span className="text-text-200 text-ui-xs font-medium">{item.value}</span>
                 </span>
               ))}
             </span>
@@ -123,22 +124,27 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" sideOffset={8} className="w-72 p-0">
-        <div className="flex items-center gap-2 border-b border-edge px-4 py-2.5 text-ui-caption font-medium text-text-200">
+      <PopoverContent
+        align="center"
+        side="top"
+        sideOffset={10}
+        className="w-64 p-0 rounded-xl border border-popover-border bg-menu shadow-floating overflow-hidden"
+      >
+        <div className="flex items-center gap-2 border-b border-edge-muted px-3.5 py-2.5 text-ui-caption font-medium text-text-100">
           <StatsIcon size={13} className="shrink-0 text-text-400" />
           <span>{t('sessionStats.title')}</span>
         </div>
 
-        <dl className="flex flex-col gap-2.5 px-4 py-3.5">
+        <dl className="flex flex-col gap-2 px-3.5 py-3">
           {detailRows.map(row => (
             <div key={row.label} className="flex items-center justify-between gap-4">
               <dt className="text-ui-caption text-text-400">{row.label}</dt>
-              <dd className="text-ui-caption tabular-nums text-text-200">{row.value}</dd>
+              <dd className="text-ui-caption font-mono tabular-nums text-text-200">{row.value}</dd>
             </div>
           ))}
         </dl>
 
-        <div className="flex items-center justify-between gap-3 border-t border-edge px-4 py-2.5 text-ui-xs text-text-500">
+        <div className="flex items-center justify-between gap-3 border-t border-edge-muted px-3.5 py-2 text-ui-xs text-text-400">
           <span className="flex items-center gap-1.5">
             <GaugeIcon size={11} className="shrink-0" />
             <span className="tabular-nums">{t('sessionStats.counts', { turns: stats.turns, steps: stats.steps })}</span>

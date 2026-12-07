@@ -809,7 +809,7 @@ const MarkdownTable = memo(function MarkdownTable({
   }
 
   return (
-    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-md border border-edge-muted w-full">
+    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-xl overflow-hidden border border-edge-muted w-full">
       <div className="overflow-x-auto">
         <table className="w-full text-ui-base border-collapse">{children}</table>
       </div>
@@ -960,8 +960,8 @@ function renderInlineTokensToReact(tokens: unknown[], _isReasoning: boolean): Re
           key={index}
           className={
             _isReasoning
-              ? 'font-mono text-accent-main-100 text-ui-sm align-baseline break-words'
-              : 'text-accent-main-100 text-ui-sm font-mono align-baseline break-words'
+              ? 'rounded-sm bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-accent-main-000/85 align-baseline break-words'
+              : 'rounded-sm bg-text-100/[0.08] px-1.5 py-0.5 font-mono text-ui-sm font-medium text-accent-main-000 align-baseline break-words'
           }
         >
           {String(item.text ?? '')}
@@ -1858,7 +1858,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 
   return (
     <div
-      className={`markdown-content ${isReasoning ? 'text-ui-caption leading-5 text-text-500' : 'text-ui-base leading-relaxed text-text-100'} break-words min-w-0 overflow-hidden ${className}`}
+      className={`markdown-content ${isReasoning ? 'text-ui-caption leading-5 text-text-500' : 'text-ui-base leading-relaxed text-text-100'} break-words min-w-0 ${className}`}
     >
       {streamBlocks.map(block => (
         <MarkdownStreamBlock

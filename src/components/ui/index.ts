@@ -55,6 +55,7 @@ export { ResizablePanel } from './ResizablePanel'
 // 浮层
 export { Dialog } from './Dialog'
 export { ConfirmDialog } from './ConfirmDialog'
+export { BottomSheet } from './BottomSheet'
 export { DropdownMenu } from './DropdownMenu'
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor, PopoverClose } from './Popover'
 export {

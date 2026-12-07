@@ -840,7 +840,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                 title={activeChangeModeMeta.label}
                 className={`
                 inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors
-                ${changeMenuOpen ? interactive.toggleActiveNeutral : 'text-text-400 hover:text-text-100 hover:bg-hover border border-transparent'}
+                ${changeMenuOpen ? interactive.toggleActiveNeutral : 'text-text-400 hover:text-text-100 hover:bg-hover'}
               `}
               >
                 <span className="shrink-0">{activeChangeModeMeta.icon}</span>
@@ -1015,7 +1015,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
         createPortal(
           <div
             ref={fileContextMenuRef}
-            className="fixed z-[9999] bg-bg-100 border border-edge rounded-xl shadow-lg p-1.5 min-w-[160px]"
+            className="fixed z-[9999] bg-menu border border-popover-border rounded-xl shadow-floating p-1.5 min-w-[160px]"
             style={{ left: fileContextMenu.x, top: fileContextMenu.y }}
           >
             <button
@@ -1029,18 +1029,20 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
           document.body,
         )}
 
-      {/* Resize Handle - 与标签栏同色 */}
+      {/* Resize Handle：隐形热区依托 PreviewTabsBar 顶边，仅悬停/拖拽浮现 2px 细指示条 */}
       {showPreview && (
         <div
-          className={`
-            h-1.5 cursor-row-resize shrink-0 relative
-            after:absolute after:inset-x-0 after:-top-2 after:-bottom-2 after:content-['']
-            hover:bg-accent-main-100/50 active:bg-accent-main-100 transition-colors
-            ${isResizing ? 'bg-accent-main-100' : 'bg-bg-200/60'}
-          `}
+          className="group/resize relative z-20 h-0 shrink-0 cursor-row-resize after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5 after:content-['']"
           onMouseDown={handleResizeStart}
           onTouchStart={handleTouchResizeStart}
-        />
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-3 -top-px h-[2px] rounded-full transition-colors duration-150 ${
+              isResizing ? 'bg-accent-main-100' : 'bg-transparent group-hover/resize:bg-text-100/25'
+            }`}
+          />
+        </div>
       )}
 
       {/* Diff 预览区 */}
@@ -1166,15 +1168,16 @@ const DiffPreviewPanel = memo(function DiffPreviewPanel({
         tabWidthClassName="w-auto max-w-none min-w-max"
         rightActions={
           <IconButton
-            size="xs"
+            size="sm"
             onClick={() => {
               setFullscreenViewMode(viewMode)
               openFullscreen()
             }}
             title={t('contentBlock.fullscreen')}
             aria-label={t('contentBlock.fullscreen')}
+            className="h-7 w-7 rounded-md text-text-400 hover:text-text-100"
           >
-            <MaximizeIcon size={12} />
+            <MaximizeIcon size={14} />
           </IconButton>
         }
       />

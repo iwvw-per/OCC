@@ -21,7 +21,7 @@ import { usePaletteCommands, type PaletteCommandActions } from './hooks/usePalet
 import {
   layoutStore,
   paneLayoutStore,
-  useLayoutStore,
+  useLayoutSelector,
   usePaneController,
   usePaneControllers,
   usePaneLayout,
@@ -99,7 +99,9 @@ function App() {
   }, [routeSessionId])
   const { currentDirectory, savedDirectories, sidebarExpanded, setSidebarExpanded, setCurrentDirectory } =
     useDirectory()
-  const { rightPanelOpen, rightPanelWidth, wakeLock } = useLayoutStore()
+  const rightPanelOpen = useLayoutSelector(s => s.rightPanelOpen)
+  const rightPanelWidth = useLayoutSelector(s => s.rightPanelWidth)
+  const wakeLock = useLayoutSelector(s => s.wakeLock)
   const { surfaceRef, value: chatViewport } = useChatViewportController({
     sidebarExpanded,
     rightPanelOpen,
@@ -632,12 +634,18 @@ function App() {
   // 为避免盖住工作状态面板（会话信息卡片）与对话内容，把主区内容让出面板宽度，
   // 通过 --right-drawer-width 下发给对话区与底部面板；Windows/macOS 桌面走 docked，
   // 移动端右栏是覆盖式 overlay（不挤压主区），二者都恒为 0。
+  // 宽屏内嵌画布模式（桌面客户端 + Web 宽屏同步）：侧栏与 36px 顶托栏组成连续 bg-sidebar 底托，
+  // 主对话区与右侧面板以独立 rounded-xl 圆角大卡片并排浮在底托内（移动端保持全屏铺满）。
+  const isDesktopInsetShell = !isMobileLayout
+
   const desktopMainArea = (
     <div
-      className="flex-1 flex min-w-0 h-full overflow-hidden bg-background relative"
+      className={`flex-1 flex min-w-0 h-full overflow-hidden relative ${
+        isDesktopInsetShell ? 'bg-sidebar pr-2 pb-2' : 'bg-background'
+      }`}
       style={{ '--right-drawer-width': `${rightPanelDrawerWidth}px` } as React.CSSProperties}
     >
-      {!desktopFullHeightSidebar && (
+      {!desktopFullHeightSidebar && !isDesktopInsetShell && (
         <div
           className="absolute top-0 left-0 right-0 z-10 pointer-events-none bg-header border-b border-edge"
           style={{ height: 'var(--chat-header-height, 2.75rem)' }}
@@ -645,7 +653,11 @@ function App() {
       )}
       <div
         ref={surfaceRef}
-        className={`relative flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''}`}
+        className={`relative flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''} ${
+          isDesktopInsetShell
+            ? 'rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
+            : ''
+        }`}
         style={{ minWidth: `${CHAT_SURFACE_MIN_WIDTH}px` }}
       >
         <div className="flex-1 min-h-0">
@@ -689,7 +701,12 @@ function App() {
       </div>
 
       {desktopFullHeightSidebar ? (
-        <RightPanel directory={focusedDirectory} sessionId={paneLayout.focusedSessionId} serverId={focusedServerId} />
+        <RightPanel
+          directory={focusedDirectory}
+          sessionId={paneLayout.focusedSessionId}
+          serverId={focusedServerId}
+          inset={isDesktopInsetShell}
+        />
       ) : usesCustomDesktopTitlebar() ? (
         // Windows/macOS 桌面：标题栏已横跨面板上方且固定，面板 docked 在其下方
         <div className="flex flex-col min-w-0 h-full" style={{ paddingTop: 'var(--chat-header-height, 2.75rem)' }}>
@@ -698,6 +715,7 @@ function App() {
               directory={focusedDirectory}
               sessionId={paneLayout.focusedSessionId}
               serverId={focusedServerId}
+              inset={isDesktopInsetShell}
             />
           </div>
         </div>
@@ -705,14 +723,21 @@ function App() {
         // 网页/Linux：没有固定的全宽顶栏，右侧面板作为浮层从右边滑入顶栏下方，
         // 顶栏（对话区 Header）保持全宽不动，主区宽度也不被面板挤压。
         <div
-          className="absolute top-0 bottom-0 right-0 z-30 flex flex-col pointer-events-none"
-          style={{ paddingTop: 'var(--chat-header-height, 2.75rem)' }}
+          className={`absolute top-0 bottom-0 right-0 z-30 flex flex-col pointer-events-none ${
+            isDesktopInsetShell ? 'pr-2 pb-2' : ''
+          }`}
+          style={{
+            paddingTop: isDesktopInsetShell
+              ? 'calc(var(--chat-header-height, 2.75rem) + 0.5rem)'
+              : 'var(--chat-header-height, 2.75rem)',
+          }}
         >
           <div className="flex-1 min-h-0 min-w-0 pointer-events-auto">
             <RightPanel
               directory={focusedDirectory}
               sessionId={paneLayout.focusedSessionId}
               serverId={focusedServerId}
+              inset={isDesktopInsetShell}
             />
           </div>
         </div>
@@ -721,7 +746,7 @@ function App() {
   )
 
   return (
-    <div className="relative flex h-full flex-col bg-bg-100 overflow-hidden">
+    <div className={`relative flex h-full flex-col overflow-hidden ${isDesktopInsetShell ? 'bg-sidebar' : 'bg-bg-100'}`}>
       <InternalDragLayer />
       <ChatViewportProvider value={chatViewport}>
         {desktopFullHeightSidebar ? (
@@ -741,7 +766,7 @@ function App() {
               onOpenAutomations={toggleAutomations}
             />
             <div className="flex flex-col min-w-0 flex-1 h-full overflow-hidden">
-              <DesktopTitlebar headerProps={desktopTitlebarHeaderProps} showNav={false} />
+              <DesktopTitlebar headerProps={desktopTitlebarHeaderProps} showNav={false} renderInWeb />
               {desktopMainArea}
             </div>
           </div>
@@ -780,9 +805,9 @@ function App() {
                 desktopMainArea
               )}
             </div>
-            <ToastContainer onOpenAbout={openAboutSettings} />
           </>
         )}
+        <ToastContainer onOpenAbout={openAboutSettings} />
 
         <Suspense fallback={null}>
           {settingsMounted && isMobileLayout ? (

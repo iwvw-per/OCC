@@ -63,7 +63,11 @@ export const ProcessShellNode = memo(function ProcessShellNode({
            * 用真实标记判断,而不是「children 是否为空」:
            * 骨架轮的子消息是存在的(提问 + 最终回复),children 非空。
            */
-          needsHydrate={item.children.some(child => child.message.isCompressed)}
+          needsHydrate={
+            item.children.some(child => child.message.isCompressed) ||
+            Boolean(item.finalMessage?.isCompressed) ||
+            Boolean(item.finalMessages?.some(m => m.isCompressed))
+          }
         >
           {item.children.map(child => (
             <MessageBody

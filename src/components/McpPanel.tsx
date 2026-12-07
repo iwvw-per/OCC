@@ -381,7 +381,7 @@ const AddServerForm = memo(function AddServerForm({ onSubmit, onCancel, isLoadin
   }
 
   return (
-    <form onSubmit={handleSubmit} className="m-3 rounded-lg border border-edge bg-bg-100/50 p-3">
+    <form onSubmit={handleSubmit} className="m-3 rounded-xl border border-edge-muted bg-card/50 p-3">
       <div className="flex items-center justify-between mb-3">
         <span className="text-ui-base font-medium text-text-100">{t('mcpPanel.addMcpServer')}</span>
         <IconButton size="sm" onClick={onCancel} aria-label={t('common:close')} title={t('common:close')}>

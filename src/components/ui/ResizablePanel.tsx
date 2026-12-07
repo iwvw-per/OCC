@@ -22,6 +22,8 @@ interface ResizablePanelProps {
   maxSize?: number
   onSizeChange: (size: number) => void
   onClose: () => void
+  /** 桌面端内嵌工作台卡片模式：作为独立圆角嵌板浮在 bg-sidebar 底托里 */
+  inset?: boolean
   children: React.ReactNode
   className?: string
 }
@@ -36,6 +38,7 @@ export const ResizablePanel = memo(function ResizablePanel({
   maxSize = 800,
   onSizeChange,
   onClose,
+  inset = false,
   children,
   className = '',
 }: ResizablePanelProps) {
@@ -274,7 +277,7 @@ export const ResizablePanel = memo(function ResizablePanel({
     const mobileBaseClass =
       position === 'right'
         ? 'fixed left-0 right-0 w-full bg-bg-100'
-        : 'fixed bottom-0 left-0 right-0 shadow-lg rounded-t-xl border-t border-edge bg-bg-100'
+        : 'fixed bottom-0 left-0 right-0 rounded-t-2xl border-t border-popover-border bg-bg-100 shadow-floating overflow-hidden'
 
     const mobilePanelStyle =
       position === 'right'
@@ -296,8 +299,8 @@ export const ResizablePanel = memo(function ResizablePanel({
         {overlayBackdrop && (
           <div
             className={`
-              fixed left-0 right-0 bg-[hsl(var(--always-black)/0.5)] z-[99]
-              transition-opacity ${ANIMATION_DURATION} ease-out
+              fixed left-0 right-0 bg-[hsl(var(--always-black)/0.4)] backdrop-blur-[2px] z-[99]
+              transition-opacity duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)]
               ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
             `}
             style={{
@@ -316,7 +319,7 @@ export const ResizablePanel = memo(function ResizablePanel({
           aria-modal="true"
           className={`
             ${containerClass} ${mobileBaseClass}
-            transition-transform ${ANIMATION_DURATION} ${ANIMATION_EASE}
+            transition-transform duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)]
             ${transformClass}
           `}
           style={mobilePanelStyle}
@@ -346,8 +349,14 @@ export const ResizablePanel = memo(function ResizablePanel({
   const transitionClass = isResizing ? 'transition-none' : `${transitionProp} ${ANIMATION_DURATION} ${ANIMATION_EASE}`
   const desktopLayoutClass =
     position === 'right'
-      ? `relative h-full min-w-0 ${isOpen ? 'border-l border-edge' : ''}`
-      : `relative w-full ${isOpen ? 'border-t border-edge' : ''}`
+      ? `relative h-full min-w-0 ${
+          isOpen
+            ? inset
+              ? 'ml-2 rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)] overflow-hidden'
+              : 'border-l border-edge-muted'
+            : ''
+        }`
+      : `relative w-full ${isOpen ? 'border-t border-edge-muted' : ''}`
   const activeSizeStyle =
     position === 'right' ? { width: isOpen ? `${effectiveSize}px` : 0 } : { height: isOpen ? `${effectiveSize}px` : 0 }
 
@@ -359,25 +368,37 @@ export const ResizablePanel = memo(function ResizablePanel({
     >
       {position === 'right' ? (
         <div
-          className={`absolute top-0 left-0 bottom-0 ${touchCapable ? 'w-4 touch-none' : 'w-1'} cursor-col-resize z-50 bg-transparent`}
+          className={`group/resize absolute left-0 ${inset ? 'top-3 bottom-3' : 'top-0 bottom-0'} ${
+            touchCapable ? 'w-4 touch-none' : 'w-2'
+          } cursor-col-resize z-50 bg-transparent`}
           onPointerDown={startResizing}
         >
           <div
             aria-hidden="true"
-            className={`absolute top-0 bottom-0 left-0 transition-colors ${touchCapable ? 'w-1 rounded-full' : 'w-full'} ${
-              isResizing ? 'bg-accent-main-100' : 'bg-transparent hover:bg-accent-main-100/50'
+            className={`absolute top-0 bottom-0 left-0 rounded-full transition-colors duration-150 ${
+              touchCapable ? 'w-1' : 'w-[2px]'
+            } ${
+              isResizing
+                ? 'bg-accent-main-100'
+                : 'bg-transparent group-hover/resize:bg-text-100/25'
             }`}
           />
         </div>
       ) : (
         <div
-          className={`absolute top-0 left-0 right-0 ${touchCapable ? 'h-4 touch-none' : 'h-1'} cursor-row-resize z-50 bg-transparent`}
+          className={`group/resize absolute top-0 left-3 right-3 ${
+            touchCapable ? 'h-4 touch-none' : 'h-2'
+          } cursor-row-resize z-50 bg-transparent`}
           onPointerDown={startResizing}
         >
           <div
             aria-hidden="true"
-            className={`absolute top-0 left-0 right-0 transition-colors ${touchCapable ? 'h-1 rounded-full' : 'h-full'} ${
-              isResizing ? 'bg-accent-main-100' : 'bg-transparent hover:bg-accent-main-100/50'
+            className={`absolute left-0 right-0 top-0 rounded-full transition-colors duration-150 ${
+              touchCapable ? 'h-1' : 'h-[2px]'
+            } ${
+              isResizing
+                ? 'bg-accent-main-100'
+                : 'bg-transparent group-hover/resize:bg-text-100/25'
             }`}
           />
         </div>

@@ -711,7 +711,7 @@ const CollapsibleUserText = memo(function CollapsibleUserText({
   return (
     <div
       ref={rootRef}
-      className={`px-4 py-2.5 bg-bg-300 rounded-2xl max-w-full ${hasHtmlArtifact ? 'w-full max-w-2xl' : ''}`}
+      className={`px-4 py-2.5 bg-card border border-edge-muted/85 rounded-2xl shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045),0_1px_2px_hsl(var(--always-black)/0.1)] max-w-full ${hasHtmlArtifact ? 'w-full max-w-2xl' : ''}`}
     >
       <div className="relative">
         <div
@@ -735,7 +735,7 @@ const CollapsibleUserText = memo(function CollapsibleUserText({
         </div>
         {/* 底部渐变遮罩 */}
         {showCollapse && isCollapsed && (
-          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-bg-300 to-transparent pointer-events-none" />
+          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-card to-transparent pointer-events-none" />
         )}
       </div>
       {showCollapse && (
@@ -1260,13 +1260,10 @@ const AssistantMessageView = memo(function AssistantMessageView({
         <MessageErrorView error={messageError} stateKey={`message:${info.id}:error`} />
       )}
 
-      {/* 回合改动文件汇总：最终回复里也展示（工具步骤区已有各自概览） */}
+      {/* 回合改动文件汇总：最终回复里以可折叠卡片形式展示，对齐原生 Agent 客户端样式 */}
       {turnFiles && turnFiles.length > 0 && (
         <div className={MSG_SPACING.finish}>
-          <span className="mb-1.5 block text-ui-xs font-medium uppercase tracking-wider text-text-500">
-            {t('system.filesChanged', { count: turnFiles.length })}
-          </span>
-          <DiffChips files={turnFiles} />
+          <DiffChips files={turnFiles} variant="card" />
         </div>
       )}
 

@@ -10,13 +10,17 @@
 // 避免误触。移除仍保留二次确认（见 FolderRecentList 的 removeArmed 逻辑）。
 
 import { useTranslation } from 'react-i18next'
-import { ContextMenu, ContextMenuItem } from '../../../components/ui'
-import { PlusIcon, ExternalLinkIcon, CopyIcon, TrashIcon } from '../../../components/Icons'
+import { BottomSheet, ContextMenu, ContextMenuItem } from '../../../components/ui'
+import { PlusIcon, ExternalLinkIcon, CopyIcon, TrashIcon, FolderIcon } from '../../../components/Icons'
 import { copyTextToClipboard } from '../../../utils/clipboard'
+import { useIsMobile } from '../../../hooks/useIsMobile'
+import { getDirectoryName } from '../../../utils/directoryUtils'
 
 interface ProjectContextMenuProps {
   position: { x: number; y: number }
   onClose: () => void
+  /** 项目展示名（移动端 BottomSheet 标题） */
+  projectName?: string
   /** 项目目录；缺省（无目录的项目）时不显示依赖路径的项 */
   directory?: string
   /** 在该项目目录下新建会话 */
@@ -30,12 +34,14 @@ interface ProjectContextMenuProps {
 export function ProjectContextMenu({
   position,
   onClose,
+  projectName,
   directory,
   onNewSession,
   onOpenDirectory,
   onRemove,
 }: ProjectContextMenuProps) {
   const { t } = useTranslation(['chat', 'common'])
+  const isMobile = useIsMobile()
 
   const handleNewSession = () => {
     onClose()
@@ -58,6 +64,53 @@ export function ProjectContextMenu({
   }
 
   const hasDirectory = !!directory
+  const title = projectName || (directory ? getDirectoryName(directory) : t('common:more', { defaultValue: 'More' }))
+
+  if (isMobile) {
+    return (
+      <BottomSheet isOpen onClose={onClose} ariaLabel={title}>
+        <div className="px-4 pt-1 pb-2.5 border-b border-edge-muted">
+          <div className="flex items-center gap-2 text-ui-base font-medium text-text-100 truncate">
+            <FolderIcon size={15} className="shrink-0 text-text-400" />
+            <span className="truncate">{title}</span>
+          </div>
+          {directory && <div className="mt-0.5 text-ui-xs text-text-400 truncate">{directory}</div>}
+        </div>
+        <div className="flex flex-col gap-0.5 p-2">
+          {onNewSession && hasDirectory && (
+            <button
+              type="button"
+              onClick={handleNewSession}
+              className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-base text-text-100 active:bg-selected transition-colors"
+            >
+              <PlusIcon size={16} className="shrink-0 text-accent-main-100" />
+              <span>{t('sidebar.newTaskInDirectory', { defaultValue: '在此新建对话' })}</span>
+            </button>
+          )}
+          {hasDirectory && (
+            <button
+              type="button"
+              onClick={handleCopyPath}
+              className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-base text-text-200 active:bg-selected transition-colors"
+            >
+              <CopyIcon size={16} className="shrink-0 text-text-400" />
+              <span>{t('sidebar.copyProjectPath', { defaultValue: '复制路径' })}</span>
+            </button>
+          )}
+          {onRemove && hasDirectory && (
+            <button
+              type="button"
+              onClick={handleRemove}
+              className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-ui-base text-danger-100 active:bg-danger-bg transition-colors"
+            >
+              <TrashIcon size={16} className="shrink-0" />
+              <span>{t('sidebar.removeProject', { defaultValue: '移除项目' })}</span>
+            </button>
+          )}
+        </div>
+      </BottomSheet>
+    )
+  }
 
   return (
     <ContextMenu position={position} onClose={onClose} aria-label={t('common:more', { defaultValue: 'More' })}>

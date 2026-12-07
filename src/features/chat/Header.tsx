@@ -15,17 +15,14 @@ import { Dialog, IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 import { OpenDirectoryButton } from './OpenDirectoryButton'
-import { messageStore, useHeaderSessionMeta, usePaneLayout, usePaneController } from '../../store'
+import { messageStore, useHeaderSessionMeta } from '../../store'
 import { useLayoutSelector, layoutStore } from '../../store/layoutStore'
-import { useWorkStatusPanelVisible } from '../workStatus/workStatusVisibilityStore'
-import { ContextUsageRing } from './ContextUsageRing'
-import { ContextDetailsDialog } from './sidebar/ContextDetailsDialog'
 import { serverStore } from '../../store/serverStore'
 import { workStatusStore, useWorkStatus } from '../../store/workStatusStore'
 import { useSessionContext } from '../../contexts/useSessionContext'
 import { updateSession } from '../../api'
 import { useDirectory } from '../../contexts/useDirectory'
-import { uiErrorHandler } from '../../utils'
+import { getDirectoryName, uiErrorHandler } from '../../utils'
 import { sessionKeyToServerId } from '../../utils/sessionKey'
 import { useChatViewport } from './chatViewport'
 import { isTauri, isTauriMobile } from '../../utils/tauri'
@@ -83,23 +80,23 @@ function SessionTitleControl({
   }, [isEditingTitle, editTitle, compact])
 
   const inputClass = cn(
-    'py-1.5 text-ui-base font-medium text-text-100 bg-transparent border-none outline-none h-full',
-    compact ? 'px-2' : 'px-3',
+    'font-medium text-text-100 bg-transparent border-none outline-none h-full',
+    compact ? 'py-1 px-1.5 text-ui-caption' : 'py-1.5 px-3 text-ui-base',
   )
   const buttonClass = cn(
-    'py-1.5 text-ui-base font-medium text-text-200 transition-colors truncate max-w-full text-left cursor-text select-none',
-    compact ? 'px-2' : 'px-3',
+    'font-medium text-text-200 transition-colors truncate max-w-full text-left cursor-text select-none',
+    compact ? 'py-1 px-1.5 text-ui-caption' : 'py-1.5 px-3 text-ui-base',
   )
 
   return (
     <div
       className={cn(
-        'relative flex items-center rounded-lg transition-all duration-200 p-0.5 min-w-0 max-w-full',
+        'relative flex items-center rounded-lg transition-colors duration-150 p-0.5 min-w-0 max-w-full',
         // w-fit：宽度贴合标题内容（短标题不占满整行，避免大片空白热区）。
         // 编辑态同样不撑满，由量测出的 inputWidth 决定。
         'w-fit',
         // hover 只用底色，不用 border：border 占盒模型空间，悬停加边框会撑大 1~2px 推动相邻元素。
-        isEditingTitle ? 'bg-bg-200 ring-1 ring-accent-main-100' : cn('bg-transparent', interactive.subtle),
+        isEditingTitle ? 'bg-bg-000 shadow-[inset_0_0_0_1px_hsl(var(--border-200)/0.65)]' : cn('bg-transparent', interactive.subtle),
       )}
     >
       {isEditingTitle ? (
@@ -167,20 +164,7 @@ export function Header({
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [editTitle, setEditTitle] = useState('')
-  const [contextDialogOpen, setContextDialogOpen] = useState(false)
   const titleInputRef = useRef<HTMLInputElement>(null)
-
-  // 顶栏上下文圆环：仅单视图（聚焦 pane）渲染。桌面端工作状态面板可见时隐藏
-  // （面板内已有上下文信息）；移动端面板永不占位，圆环始终显示。
-  const paneLayout = usePaneLayout()
-  const focusedController = usePaneController(paneLayout.focusedPaneId)
-  const workStatusPanelVisible = useWorkStatusPanelVisible(paneLayout.focusedPaneId)
-  const showContextRing = !!sessionId && !workStatusPanelVisible
-  /**
-   * 圆环用的窗口大小：**不兜底**。拿不到模型声明时传 0，圆环会显示「窗口未知」
-   * 而不是按一个猜来的 200000 算百分比（实测真实值可能差 5 倍）。
-   */
-  const contextRingLimit = focusedController?.contextLimit ?? 0
 
   const sessionTitle = currentSessionTitle || t('header.newChat')
   const isCompact = presentation.isCompact
@@ -256,21 +240,32 @@ export function Header({
   // 桌面端标题栏内嵌：不占独立行高，去掉背景/边框，与 DesktopTitlebar 同排。
   // data-chat-header-shadow 锚点由 ChatPane 在 pane 内保留占位（斜杠/提及菜单按 pane root 查找）。
   if (embedded) {
+    const projectBreadcrumb = targetDirectory ? getDirectoryName(targetDirectory) : null
+    const embeddedBtnClass = cn('h-7 w-7 text-text-400 hover:text-text-100', interactive.subtle)
+
     return (
       <div className="flex h-full w-full items-center min-w-0">
-        {/* 会话标题在顶部左侧；标题与右侧按钮之间为拖拽区。
+        {/* 会话标题在顶部左侧（带项目面包屑前缀）；标题与右侧按钮之间为拖拽区。
             空间分配：标题组按内容宽度自适应（max-w 限制不超过可用空间），
             拖拽区 flex-1 占满剩余 —— 拖拽区必须尽可能大，否则窗口无法拖动。
             注意：标题容器不能用 flex-1 撑满，那会吃掉拖拽区（曾导致拖拽失效）。 */}
-        <div className="flex items-center gap-2 min-w-0 max-w-full z-20">
+        <div className="flex items-center gap-1 min-w-0 max-w-full z-20 pl-1">
           {interaction.sidebarBehavior === 'overlay' && onOpenSidebar && (
             <IconButton
               aria-label={t('header.openSidebar')}
               onClick={onOpenSidebar}
-              className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
+              className={embeddedBtnClass}
             >
-              <SidebarIcon size={16} />
+              <SidebarIcon size={15} />
             </IconButton>
+          )}
+          {projectBreadcrumb && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 pl-1.5 text-ui-caption font-medium text-text-400 shrink-0 max-w-[160px] select-none">
+              <span className="truncate">{projectBreadcrumb}</span>
+              <span className="text-text-500 font-normal" aria-hidden="true">
+                /
+              </span>
+            </span>
           )}
           {/* min-w-0 允许收缩；宽度贴合标题内容，不撑满容器。 */}
           <div className="min-w-0 shrink">{titleControl}</div>
@@ -278,11 +273,7 @@ export function Header({
 
         <div data-tauri-drag-region className="h-full min-w-0 flex-1" />
 
-        <div className="flex items-center gap-1 pointer-events-auto shrink-0 z-20">
-          {showContextRing && (
-            <ContextUsageRing contextLimit={contextRingLimit} onOpenDetails={() => setContextDialogOpen(true)} />
-          )}
-
+        <div className="flex items-center gap-0.5 pointer-events-auto shrink-0 z-20 pr-1">
           {canOpenDirectory && (
             <OpenDirectoryButton
               directory={targetDirectory}
@@ -296,13 +287,12 @@ export function Header({
               aria-label={isPaneFullscreen ? t('header.exitFullscreenPane') : t('header.enterFullscreenPane')}
               onClick={onTogglePaneFullscreen}
               className={cn(
-                isPaneFullscreen
-                  ? interactive.toggleActive
-                  : 'text-text-300 hover:text-text-100 border border-transparent',
+                'h-7 w-7',
+                isPaneFullscreen ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
                 interactive.subtle,
               )}
             >
-              {isPaneFullscreen ? <MinimizeIcon size={16} /> : <MaximizeIcon size={16} />}
+              {isPaneFullscreen ? <MinimizeIcon size={15} /> : <MaximizeIcon size={15} />}
             </IconButton>
           )}
 
@@ -310,9 +300,9 @@ export function Header({
             <IconButton
               aria-label={t('header.splitPane')}
               onClick={onSplitPane}
-              className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
+              className={embeddedBtnClass}
             >
-              <SplitHorizontalIcon size={16} />
+              <SplitHorizontalIcon size={15} />
             </IconButton>
           )}
 
@@ -320,24 +310,24 @@ export function Header({
             aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
             onClick={handleToggleBottomPanel}
             className={cn(
-              bottomPanelOpen
-                ? interactive.toggleActive
-                : 'text-text-300 hover:text-text-100 border border-transparent',
+              'h-7 w-7',
+              bottomPanelOpen ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
               interactive.subtle,
             )}
           >
-            <PanelBottomIcon size={16} />
+            <PanelBottomIcon size={15} />
           </IconButton>
 
           <IconButton
             aria-label={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
             onClick={onToggleRightPanel ?? (() => layoutStore.toggleRightPanel())}
             className={cn(
-              rightPanelOpen ? interactive.toggleActive : 'text-text-300 hover:text-text-100 border border-transparent',
+              'h-7 w-7',
+              rightPanelOpen ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
               interactive.subtle,
             )}
           >
-            <PanelRightIcon size={16} />
+            <PanelRightIcon size={15} />
           </IconButton>
 
           <IconButton
@@ -346,31 +336,25 @@ export function Header({
             aria-pressed={workStatus.enabled}
             onClick={() => workStatusStore.toggleEnabled()}
             className={cn(
-              workStatus.enabled
-                ? interactive.toggleActive
-                : 'text-text-300 hover:text-text-100 border border-transparent',
+              'h-7 w-7',
+              workStatus.enabled ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
               interactive.subtle,
             )}
           >
-            <GaugeIcon size={16} />
+            <GaugeIcon size={15} />
           </IconButton>
 
           <IconButton
             aria-label={t('header.mcpStatus')}
             title={t('header.mcpStatus')}
             onClick={() => setMcpDialogOpen(true)}
-            className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
+            className={embeddedBtnClass}
           >
-            <McpIcon size={16} />
+            <McpIcon size={15} />
           </IconButton>
 
+          <span className="h-3.5 w-px bg-edge-muted ml-1" aria-hidden="true" />
         </div>
-
-        <ContextDetailsDialog
-          isOpen={contextDialogOpen}
-          onClose={() => setContextDialogOpen(false)}
-          contextLimit={contextRingLimit}
-        />
 
         <Dialog
           isOpen={mcpDialogOpen}
@@ -398,29 +382,35 @@ export function Header({
 
   return (
     <div
-      className={`chat-topbar flex justify-between items-center z-20 bg-header transition-colors duration-200 relative border-b border-edge ${isCompact ? 'px-2' : 'px-4'}`}
+      className={cn(
+        'chat-topbar flex justify-between items-center z-20 transition-colors duration-200 relative border-b',
+        isMobileLayout
+          ? 'bg-bg-100/82 backdrop-blur-md border-edge-muted/70'
+          : 'bg-header border-edge-muted',
+        isCompact ? 'px-2' : 'px-4',
+      )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2 z-20">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 z-20">
         {interaction.sidebarBehavior === 'overlay' && onOpenSidebar && (
           <IconButton
             aria-label={t('header.openSidebar')}
             onClick={onOpenSidebar}
-            className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
+            className={cn(
+              isMobileLayout ? 'h-10 w-10' : '',
+              'text-text-300 hover:text-text-100',
+              interactive.subtle,
+            )}
           >
-            <SidebarIcon size={16} />
+            <SidebarIcon size={17} />
           </IconButton>
         )}
 
-        <div className="min-w-0 flex-1 max-w-[min(720px,72%)]">{titleControl}</div>
+        <div className={cn('min-w-0 flex-1', isMobileLayout ? '' : 'max-w-[min(720px,72%)]')}>{titleControl}</div>
       </div>
 
       <div className="flex items-center gap-1 pointer-events-auto shrink-0 z-20">
         <div className="flex items-center gap-0.5">
-          {showContextRing && (
-            <ContextUsageRing contextLimit={contextRingLimit} onOpenDetails={() => setContextDialogOpen(true)} />
-          )}
-
-          {canOpenDirectory && (
+          {!isMobileLayout && canOpenDirectory && (
             <OpenDirectoryButton
               directory={targetDirectory}
               serverId={targetServerId}
@@ -428,7 +418,7 @@ export function Header({
             />
           )}
 
-          {onTogglePaneFullscreen && (
+          {!isMobileLayout && onTogglePaneFullscreen && (
             <IconButton
               aria-label={isPaneFullscreen ? t('header.exitFullscreenPane') : t('header.enterFullscreenPane')}
               onClick={onTogglePaneFullscreen}
@@ -443,7 +433,7 @@ export function Header({
             </IconButton>
           )}
 
-          {onSplitPane && (
+          {!isMobileLayout && onSplitPane && (
             <IconButton
               aria-label={t('header.splitPane')}
               onClick={onSplitPane}
@@ -453,28 +443,32 @@ export function Header({
             </IconButton>
           )}
 
-          <IconButton
-            aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
-            onClick={handleToggleBottomPanel}
-            className={cn(
-              bottomPanelOpen
-                ? interactive.toggleActive
-                : 'text-text-300 hover:text-text-100 border border-transparent',
-              interactive.subtle,
-            )}
-          >
-            <PanelBottomIcon size={16} />
-          </IconButton>
+          {/* 移动端合并工作区入口：RightPanel 已集成改动/文件/终端，隐藏冗余的底部面板开关 */}
+          {!isMobileLayout && (
+            <IconButton
+              aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
+              onClick={handleToggleBottomPanel}
+              className={cn(
+                bottomPanelOpen
+                  ? interactive.toggleActive
+                  : 'text-text-300 hover:text-text-100 border border-transparent',
+                interactive.subtle,
+              )}
+            >
+              <PanelBottomIcon size={16} />
+            </IconButton>
+          )}
 
           <IconButton
             aria-label={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
             onClick={onToggleRightPanel ?? (() => layoutStore.toggleRightPanel())}
             className={cn(
-              rightPanelOpen ? interactive.toggleActive : 'text-text-300 hover:text-text-100 border border-transparent',
+              isMobileLayout ? 'h-10 w-10' : '',
+              rightPanelOpen ? interactive.toggleActive : 'text-text-300 hover:text-text-100',
               interactive.subtle,
             )}
           >
-            <PanelRightIcon size={16} />
+            <PanelRightIcon size={17} />
           </IconButton>
 
           {!isMobileLayout && (
@@ -508,12 +502,6 @@ export function Header({
 
         </div>
       </div>
-
-      <ContextDetailsDialog
-        isOpen={contextDialogOpen}
-        onClose={() => setContextDialogOpen(false)}
-        contextLimit={contextRingLimit}
-      />
 
       {/* MCP 服务器状态与开关。
           高度：McpPanel 根节点是 h-full，弹窗必须给出确定高度，否则内部列表的 overflow-auto 不生效；

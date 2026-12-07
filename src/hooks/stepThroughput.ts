@@ -29,7 +29,59 @@
 
 import type { Message } from '../types/message'
 import { messageCompletedAt } from '../store/messagePartMerge'
-import { MAX_TOOL_DURATION_MS } from '../utils/toolTiming'
+import { MAX_TOOL_DURATION_MS, toolTimeWindow } from '../utils/toolTiming'
+
+/**
+ * 判断是否为后台任务完成通知等 synthetic 合成消息。
+ *
+ * `v2/message.ts` 会把 `type: 'synthetic'` 映射为 `role: 'assistant'`、
+ * `created === completed` 且所有 part 均为 `synthetic: true` 的消息。
+ * 它不是模型生成步，不该计入步数、模型用时，也不该让 `turnThroughput` 误判整轮未结算。
+ */
+export function isSyntheticAssistantMessage(message: Message): boolean {
+  if (message.info.role !== 'assistant') return false
+  if (message.content.length === 0) return false
+  return message.content.every(part => part.type === 'text' && part.synthetic === true)
+}
+
+/**
+ * 判断一条消息是否属于「非模型生成步」（不参与轮次吞吐判定）：
+ *   - 非 assistant 消息
+ *   - synthetic 后台完成通知
+ *   - 纯中断/错误占位消息（无正文、无 token、且没有有效生成窗口）
+ */
+export function isNonModelStep(message: Message): boolean {
+  if (message.info.role !== 'assistant') return true
+  if (isSyntheticAssistantMessage(message)) return true
+  const info = message.info
+  const tokens = (info.tokens?.output ?? 0) + (info.tokens?.reasoning ?? 0)
+  const created = info.time?.created
+  const completed = messageCompletedAt(message)
+  if (
+    message.content.length === 0 &&
+    info.finish === 'error' &&
+    tokens === 0 &&
+    typeof created === 'number' &&
+    typeof completed === 'number' &&
+    completed <= created
+  ) {
+    return true
+  }
+  return false
+}
+
+/**
+ * 判断一条模型 step 是否仍在流式 / 尚未结算。
+ *
+ * 与「已结算但缺少有效生成窗口（如未回填骨架 `created === completed`）」区分开：
+ * 只有仍在流式的步才应该阻断整轮 TPS 计算、让 UI 保持上一轮的稳定读数。
+ */
+export function isStepUnsettled(message: Message): boolean {
+  if (message.isStreaming) return true
+  const streamed = message.info.time?.streamed
+  if (typeof streamed === 'number' && streamed > 0) return false
+  return messageCompletedAt(message) == null
+}
 
 /** 单条 assistant 消息的「模型活跃时长」与 token 计数 */
 export interface StepThroughput {
@@ -98,10 +150,18 @@ export function stepGenerationWindow(message: Message): { durationMs: number; au
     return { durationMs: mergeIntervalMs(intervals), authoritative: false }
   }
 
-  // ③ 整条消息时长兜底
+  // ③ 整条消息时长兜底（扣除合并后的工具执行时长，避免把工具等待算进模型生成时间）
   const completed = messageCompletedAt(message)
   if (typeof created === 'number' && typeof completed === 'number' && completed > created) {
-    return { durationMs: completed - created, authoritative: false }
+    const toolIntervals: { start: number; end: number }[] = []
+    for (const part of message.content) {
+      if (part.type !== 'tool') continue
+      const window = toolTimeWindow(part.state.time)
+      if (window) toolIntervals.push(window)
+    }
+    const mergedToolMs = mergeIntervalMs(toolIntervals)
+    const modelOnlyMs = Math.max(0, completed - created - mergedToolMs)
+    return { durationMs: modelOnlyMs, authoritative: false }
   }
 
   return { durationMs: 0, authoritative: false }
@@ -127,21 +187,27 @@ export function stepThroughput(message: Message): StepThroughput | null {
  * 不能因为它把整轮丢掉；官方同样只按 `streamed === undefined` 过滤。
  */
 export function turnThroughput(messages: Message[]): number | null {
-  const steps = messages.filter(message => message.info.role === 'assistant')
+  const steps = messages.filter(message => !isNonModelStep(message))
   if (steps.length === 0) return null
 
-  const windows = steps.map(stepGenerationWindow)
-  if (windows.some(window => window.durationMs <= 0)) return null
+  // 只要轮内仍有正在流式/未结算的真实模型步，整轮返回 null，
+  // 调用方据此保持上一轮的稳定值 —— 避免拿残缺样本算出虚高速度。
+  if (steps.some(isStepUnsettled)) return null
 
   let tokens = 0
   let durationMs = 0
-  steps.forEach((step, index) => {
+  for (const step of steps) {
+    const window = stepGenerationWindow(step)
+    if (window.durationMs <= 0) continue
     const info = step.info as { tokens?: { output?: number; reasoning?: number } }
-    tokens += (info.tokens?.output ?? 0) + (info.tokens?.reasoning ?? 0)
-    durationMs += windows[index].durationMs
-  })
+    const stepTokens = (info.tokens?.output ?? 0) + (info.tokens?.reasoning ?? 0)
+    // 未回填的骨架占位消息没有 tokens，不参与分母以免摊薄速度
+    if (stepTokens === 0 && step.isCompressed && !window.authoritative) continue
+    tokens += stepTokens
+    durationMs += window.durationMs
+  }
 
-  if (durationMs <= 0) return null
+  if (tokens <= 0 || durationMs <= 0) return null
   return tokens / (durationMs / 1000)
 }
 

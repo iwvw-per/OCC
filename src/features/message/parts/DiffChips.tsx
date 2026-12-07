@@ -2,16 +2,19 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverAnchor, PopoverContent } from '../../../components/ui/Popover'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { ChevronDownIcon, GitDiffIcon } from '../../../components/Icons'
 import { getMaterialIconUrl } from '../../../utils/materialIcons'
 import { cn } from '../../../utils/cn'
 import { layoutStore } from '../../../store/layoutStore'
 import { useInputCapabilities } from '../../../hooks/useInputCapabilities'
 import { hapticTap } from '../../../utils/haptics'
-import { buildDiffPreview, type ChangedFile } from './changedFiles'
+import { buildDiffPreview, sumChangedFiles, type ChangedFile } from './changedFiles'
 
 const MAX_VISIBLE = 6
 /** 指针离开到关闭的宽限，够用户把指针移进浮层 */
 const CLOSE_DELAY_MS = 120
+/** 卡片行悬停到弹出预览的防误触延迟（ms） */
+const OPEN_DELAY_MS = 180
 /** 触摸端长按判定（ms）：按住超过该时长进入右侧面板 */
 const LONG_PRESS_MS = 450
 /** 长按期间手指移动超过该距离（px）视为「想滚动」，取消长按 */
@@ -19,6 +22,8 @@ const LONG_PRESS_MOVE_TOLERANCE = 8
 
 interface DiffChipsProps {
   files: ChangedFile[]
+  /** chips: 工具步骤内联紧凑胶囊；card: 回合结尾的独立可折叠变更列表卡片 */
+  variant?: 'chips' | 'card'
   className?: string
 }
 
@@ -38,11 +43,13 @@ interface DiffChipsProps {
  *    视觉上是「旧的关、新的开」两次跳动；共用一份后切换只改锚点位置，
  *    浮层本身做平滑位移。
  */
-export const DiffChips = memo(function DiffChips({ files, className }: DiffChipsProps) {
+export const DiffChips = memo(function DiffChips({ files, variant = 'chips', className }: DiffChipsProps) {
   const { t } = useTranslation('message')
   const { preferTouchUi } = useInputCapabilities()
   const [activePath, setActivePath] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const closeTimerRef = useRef<number | null>(null)
+  const openTimerRef = useRef<number | null>(null)
   const anchorRef = useRef<HTMLElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   // 触摸端长按手势：定时器 + 起点，用于区分「长按进面板」与「点击看预览」。
@@ -73,21 +80,47 @@ export const DiffChips = memo(function DiffChips({ files, className }: DiffChips
     }
   }, [])
 
+  const cancelOpen = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+  }, [])
+
   const open = useCallback(
     (path: string) => {
+      cancelOpen()
       cancelClose()
       setActivePath(path)
     },
-    [cancelClose],
+    [cancelOpen, cancelClose],
+  )
+
+  const scheduleOpen = useCallback(
+    (path: string, delayMs = OPEN_DELAY_MS) => {
+      cancelOpen()
+      cancelClose()
+      // 浮层已打开时切到另一个文件名直接跟随，不再额外等待
+      if (activePath !== null) {
+        setActivePath(path)
+        return
+      }
+      openTimerRef.current = window.setTimeout(() => {
+        openTimerRef.current = null
+        setActivePath(path)
+      }, delayMs)
+    },
+    [activePath, cancelOpen, cancelClose],
   )
 
   const scheduleClose = useCallback(() => {
+    cancelOpen()
     cancelClose()
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null
       setActivePath(null)
     }, CLOSE_DELAY_MS)
-  }, [cancelClose])
+  }, [cancelOpen, cancelClose])
 
   const clearLongPress = useCallback(() => {
     if (longPressTimerRef.current !== null) {
@@ -98,10 +131,11 @@ export const DiffChips = memo(function DiffChips({ files, className }: DiffChips
 
   useEffect(
     () => () => {
+      cancelOpen()
       cancelClose()
       clearLongPress()
     },
-    [cancelClose, clearLongPress],
+    [cancelOpen, cancelClose, clearLongPress],
   )
 
   const handlePointerDown = useCallback(
@@ -167,8 +201,183 @@ export const DiffChips = memo(function DiffChips({ files, className }: DiffChips
     () => (activePath ? (files.find(file => file.path === activePath) ?? null) : null),
     [activePath, files],
   )
+  const totals = useMemo(() => sumChangedFiles(files), [files])
+
+  const handleReviewClick = useCallback(() => {
+    scheduleClose()
+    if (files.length > 0) {
+      layoutStore.revealChangesFile(files[0].path, 'right')
+    } else {
+      layoutStore.openRightPanel('changes')
+    }
+  }, [files, scheduleClose])
 
   if (files.length === 0) return null
+
+  const popover = (
+    <Popover open={!!activeFile} onOpenChange={next => !next && setActivePath(null)}>
+      {/* 虚拟锚点：位置由 activePath 对应的行/chip 决定，浮层只有这一份 */}
+      <PopoverAnchor virtualRef={anchorRef} />
+      <PopoverContent
+        ref={setContentRef}
+        align="start"
+        sideOffset={6}
+        className="w-[min(34rem,80vw)] p-0 text-ui-xs"
+        onOpenAutoFocus={event => event.preventDefault()}
+        // 触摸端点 chip 时，Radix 会把这次 pointerdown 当作「点浮层外部」而关闭。
+        // 那是我们自己在处理的手势，阻止它，关闭/切换全由点击逻辑决定；
+        // 点在 chip 之外则照常关闭。
+        onInteractOutside={event => {
+          if (preferTouchUi && event.target instanceof Node && containerRef.current?.contains(event.target)) {
+            event.preventDefault()
+          }
+        }}
+        onMouseEnter={preferTouchUi ? undefined : cancelClose}
+        onMouseLeave={preferTouchUi ? undefined : scheduleClose}
+      >
+        {activeFile && <DiffPanel file={activeFile} />}
+      </PopoverContent>
+    </Popover>
+  )
+
+  if (variant === 'card') {
+    return (
+      <div
+        ref={containerRef}
+        className={cn(
+          'rounded-xl border border-edge-muted/90 bg-card/75 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] overflow-hidden',
+          className,
+        )}
+        onMouseLeave={preferTouchUi ? undefined : scheduleClose}
+      >
+        {/* 头部汇总行：p-1.5(6px) 与外层 rounded-xl(12px) + 内部 rounded-md(6px) 严格同心，
+            右侧 Review 按钮距上/右/下边框均为精确 6px；左侧按钮 flex-1 铺满整条可点区。 */}
+        <div className="relative flex items-center justify-between gap-1.5 p-1.5 select-none transition-colors hover:bg-hover/60">
+          <button
+            type="button"
+            onClick={() => {
+              setExpanded(prev => {
+                if (prev) {
+                  cancelOpen()
+                  cancelClose()
+                  setActivePath(null)
+                }
+                return !prev
+              })
+            }}
+            aria-expanded={expanded}
+            className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left"
+          >
+            <span className="text-ui-caption font-medium text-text-200">
+              {t('system.filesChanged', { count: files.length })}
+            </span>
+            {totals && (totals.additions > 0 || totals.deletions > 0) && (
+              <span className="inline-flex items-center gap-1.5 font-mono text-ui-sm tabular-nums">
+                {totals.additions > 0 && <span className="text-success-100">+{totals.additions}</span>}
+                {totals.deletions > 0 && <span className="text-danger-100">-{totals.deletions}</span>}
+              </span>
+            )}
+            <ChevronDownIcon
+              size={14}
+              className={cn(
+                'shrink-0 text-text-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                !expanded && '-rotate-90',
+              )}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={event => {
+              event.stopPropagation()
+              handleReviewClick()
+            }}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-edge-muted bg-bg-100/70 px-2.5 text-ui-sm font-medium text-text-200 transition-colors hover:bg-hover hover:text-text-100"
+          >
+            <GitDiffIcon size={13} className="text-text-300" />
+            <span>{t('diffChips.review', { defaultValue: 'Review' })}</span>
+          </button>
+        </div>
+
+        {/* 展开的文件变更列表：grid-rows 0fr ↔ 1fr 平滑折叠动画 */}
+        <div
+          aria-hidden={!expanded}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+            expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none',
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="border-t border-edge-muted max-h-72 overflow-y-auto custom-scrollbar p-1.5 flex flex-col gap-0.5">
+              {files.map(file => {
+                const dir = dirname(file.path)
+                return (
+                  <button
+                    key={file.path}
+                    type="button"
+                    tabIndex={expanded ? 0 : -1}
+                    onClick={handleChipClick(file)}
+                    onPointerDown={handlePointerDown(file)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerEnd}
+                    onPointerCancel={handlePointerEnd}
+                    className={cn(
+                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-100',
+                      activePath === file.path ? 'bg-hover text-text-100' : 'text-text-200 hover:bg-hover',
+                    )}
+                    title={
+                      preferTouchUi
+                        ? t('diffChips.tapToPreview', { path: file.path })
+                        : t('diffChips.openInPanel', { path: file.path })
+                    }
+                    aria-label={
+                      preferTouchUi
+                        ? t('diffChips.tapToPreview', { path: file.path })
+                        : t('diffChips.openInPanel', { path: file.path })
+                    }
+                  >
+                    <FileGlyph path={file.path} size={15} />
+                    {/* 仅悬停文件名本身才弹出 diff 预览，防止鼠标划过整行空白区误触 */}
+                    <span
+                      onMouseEnter={
+                        preferTouchUi
+                          ? undefined
+                          : event => {
+                              anchorRef.current = event.currentTarget
+                              scheduleOpen(file.path)
+                            }
+                      }
+                      onMouseLeave={preferTouchUi ? undefined : scheduleClose}
+                      className="shrink-0 text-ui-caption font-medium text-text-100 hover:underline decoration-text-400/60 underline-offset-2"
+                    >
+                      {basename(file.path)}
+                    </span>
+                    {dir && <span className="min-w-0 flex-1 truncate text-ui-sm text-text-400">{dir}</span>}
+                    {!dir && <span className="flex-1" />}
+                    <span className="shrink-0 inline-flex items-center gap-1.5 font-mono text-ui-sm tabular-nums">
+                      {file.additions > 0 && <span className="text-success-100">+{file.additions}</span>}
+                      {file.deletions > 0 && <span className="text-danger-100">-{file.deletions}</span>}
+                      {file.editCount > 1 && (
+                        <span
+                          className="text-ui-xs text-text-400"
+                          title={t('diffChips.editCount', { count: file.editCount })}
+                        >
+                          ×{file.editCount}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {popover}
+      </div>
+    )
+  }
+
   const visible = files.slice(0, MAX_VISIBLE)
   const overflow = files.length - visible.length
 
@@ -244,29 +453,7 @@ export const DiffChips = memo(function DiffChips({ files, className }: DiffChips
         <span className="font-mono text-ui-xs text-text-500">{t('diffChips.more', { count: overflow })}</span>
       )}
 
-      <Popover open={!!activeFile} onOpenChange={next => !next && setActivePath(null)}>
-        {/* 虚拟锚点：位置由 activePath 对应的 chip 决定，浮层只有这一份 */}
-        <PopoverAnchor virtualRef={anchorRef} />
-        <PopoverContent
-          ref={setContentRef}
-          align="start"
-          sideOffset={6}
-          className="w-[min(34rem,80vw)] p-0 text-ui-xs"
-          onOpenAutoFocus={event => event.preventDefault()}
-          // 触摸端点 chip 时，Radix 会把这次 pointerdown 当作「点浮层外部」而关闭。
-          // 那是我们自己在处理的手势，阻止它，关闭/切换全由点击逻辑决定；
-          // 点在 chip 之外则照常关闭。
-          onInteractOutside={event => {
-            if (preferTouchUi && event.target instanceof Node && containerRef.current?.contains(event.target)) {
-              event.preventDefault()
-            }
-          }}
-          onMouseEnter={preferTouchUi ? undefined : cancelClose}
-          onMouseLeave={preferTouchUi ? undefined : scheduleClose}
-        >
-          {activeFile && <DiffPanel file={activeFile} />}
-        </PopoverContent>
-      </Popover>
+      {popover}
     </div>
   )
 })
@@ -339,14 +526,15 @@ function DiffPanel({ file }: { file: ChangedFile }) {
   )
 }
 
-function FileGlyph({ path }: { path: string }) {
+function FileGlyph({ path, size = 12 }: { path: string; size?: number }) {
   return (
     <img
       src={getMaterialIconUrl(path, 'file')}
       alt=""
-      width={12}
-      height={12}
-      className="block size-3 shrink-0"
+      width={size}
+      height={size}
+      className="block shrink-0"
+      style={{ width: size, height: size }}
       loading="lazy"
       decoding="async"
       onError={event => {
@@ -358,4 +546,10 @@ function FileGlyph({ path }: { path: string }) {
 
 function basename(path: string): string {
   return path.split(/[/\\]/).pop() || path
+}
+
+function dirname(path: string): string {
+  const normalized = path.replace(/\\/g, '/')
+  const idx = normalized.lastIndexOf('/')
+  return idx > 0 ? normalized.slice(0, idx) : ''
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { isSessionRunning } from './useSessionRunning'
+import { isSessionRunning, readSessionRunning } from './useSessionRunning'
+import { activeSessionStore } from '../store/activeSessionStore'
 import { messageStore } from '../store/messageStore'
 import type { ApiMessage } from '../api/types'
 
@@ -107,6 +108,46 @@ describe('isSessionRunning：统一判据', () => {
   it('falls back to the session flag when there is no assistant yet', () => {
     expect(isSessionRunning({ serverRunning: false, localStreaming: true, lastAssistant: null })).toBe(true)
     expect(isSessionRunning({ serverRunning: false, localStreaming: false, lastAssistant: null })).toBe(false)
+  })
+
+  it('stays running when a new user turn follows a settled previous assistant', () => {
+    expect(
+      isSessionRunning({
+        serverRunning: true,
+        localStreaming: false,
+        hasPendingUserTurn: true,
+        lastAssistant: { isStreaming: false, info: { time: { created: 5, completed: 9 } }, content: [] },
+      }),
+    ).toBe(true)
+  })
+})
+
+describe('readSessionRunning：与 isSessionRunning 一致', () => {
+  beforeEach(() => {
+    messageStore.clearAll()
+    activeSessionStore.initialize({})
+    activeSessionStore.initializePendingRequests([], [])
+  })
+
+  it('ignores stale server busy when last assistant is already settled', () => {
+    activeSessionStore.initialize({ 'session-1': { type: 'busy' } })
+    messageStore.setMessages('session-1', [user('u1', 1), assistant('a1', { created: 2, completed: 3 })] as never, {})
+    expect(readSessionRunning('session-1')).toBe(false)
+  })
+
+  it('stays true when a new user turn is pending after a settled turn', () => {
+    activeSessionStore.initialize({ 'session-1': { type: 'busy' } })
+    messageStore.setMessages(
+      'session-1',
+      [user('u1', 1), assistant('a1', { created: 2, completed: 3 }), user('u2', 4)] as never,
+      {},
+    )
+    expect(readSessionRunning('session-1')).toBe(true)
+  })
+
+  it('does not treat pending-only permission session as running', () => {
+    activeSessionStore.addPendingRequest('req-1', 'session-1', 'permission', 'Approve')
+    expect(readSessionRunning('session-1')).toBe(false)
   })
 })
 

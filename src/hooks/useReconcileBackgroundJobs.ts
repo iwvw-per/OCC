@@ -17,7 +17,7 @@
 // 触发时机与 shell 校正一致：挂载 / 会话切换 / 页面重新可见 / 任务表变化。
 // 不轮询 —— 启停都有 `experimental.job.updated` 实时事件。
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { listBackgroundJobs, type BackgroundJob } from '../api/opencodeFeatures'
 import { backgroundJobStore, useLiveBackgroundJobs } from '../store/backgroundJobStore'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
@@ -42,13 +42,22 @@ function jobTitle(job: BackgroundJob): string | undefined {
 export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: string): void {
   const live = useLiveBackgroundJobs(sessionId)
 
-  /** 任务表状态签名：骨架写入发生在首屏之后，必须等它变化后再校正一次。 */
-  const liveSignature = (() => {
+  /**
+   * 仅追踪「非权威来源（骨架/历史推导）」的任务签名：
+   * 骨架写入发生在首屏之后，出现新的非权威条目时需要再校正一次；
+   * 而本 hook 自己通过 `applyAuthoritativeJob` 写入权威状态后，签名会清空为 ''，
+   * 不应反过来再触发一次多余的 `listBackgroundJobs` 请求。
+   */
+  const unverifiedSignature = (() => {
     if (live.size === 0) return ''
     const parts: string[] = []
-    for (const [id, job] of live) parts.push(`${id}:${job.status}`)
+    for (const [id, job] of live) {
+      if (!job.authoritative) parts.push(`${id}:${job.status}`)
+    }
     return parts.join(',')
   })()
+
+  const reconciledKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!sessionId) return
@@ -87,7 +96,13 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       }
     }
 
-    void run()
+    const sessionScope = `${serverId ?? ''}\0${sessionId}`
+    const isNewSession = reconciledKeyRef.current !== sessionScope
+    // 首次进入会话或出现新的非权威条目时触发校正；权威回写把 unverifiedSignature 清空时不重复请求
+    if (isNewSession || unverifiedSignature !== '') {
+      reconciledKeyRef.current = sessionScope
+      void run()
+    }
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void run()
@@ -97,6 +112,5 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       cancelled = true
       document.removeEventListener('visibilitychange', onVisibility)
     }
-    // 用签名而非 Map 引用，避免集合内容抖动导致重复请求
-  }, [sessionId, serverId, liveSignature])
+  }, [sessionId, serverId, unverifiedSignature])
 }

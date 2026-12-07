@@ -43,8 +43,13 @@ describe('SessionStatsPopover', () => {
     expect(screen.getByText('TPS')).toBeInTheDocument()
   })
 
-  it('shows 0 tok/s on the trigger when there is no completed turn', () => {
+  it('falls back to session average rate when last turn rate is 0', () => {
     render(<SessionStatsPopover stats={baseStats} tokensPerSec={0} />)
+    expect(screen.getByText('285 tok/s')).toBeInTheDocument()
+  })
+
+  it('shows 0 tok/s on the trigger when neither last turn nor session has rate data', () => {
+    render(<SessionStatsPopover stats={{ ...baseStats, tokensPerSec: null }} tokensPerSec={0} />)
     expect(screen.getByText('0 tok/s')).toBeInTheDocument()
   })
 

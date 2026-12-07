@@ -105,7 +105,7 @@ export function NotificationItem({ entry, resolvedSession, onSelect }: Notificat
           setHasFocusWithin(false)
         }
       }}
-      className={`group relative flex items-start pl-[6px] pr-3 py-2 rounded-lg cursor-default select-none transition-all duration-200 border border-transparent hover:bg-hover active:bg-selected ${showActions ? 'bg-hover' : ''} ${entry.read ? 'opacity-50' : ''}`}
+      className={`group relative flex items-start pl-[6px] pr-3 py-2 rounded-lg cursor-default select-none transition-[background-color,border-color,opacity] duration-150 border border-transparent hover:bg-hover active:bg-selected ${showActions ? 'bg-hover' : ''} ${entry.read ? 'opacity-50' : ''}`}
     >
       <button
         type="button"
@@ -159,7 +159,7 @@ export function NotificationItem({ entry, resolvedSession, onSelect }: Notificat
 
       {/* Dismiss action */}
       <div
-        className={`absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 transition-all duration-200 ${
+        className={`absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 transition-opacity duration-150 ${
           actionsVisible
             ? 'opacity-100 pointer-events-auto'
             : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto'

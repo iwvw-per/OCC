@@ -104,13 +104,13 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
   }, [])
 
   return (
-    <div className="relative flex items-center justify-between shrink-0 bg-bg-200/60 h-[30px]">
+    <div className="relative flex items-center justify-between gap-1.5 shrink-0 border-t border-b border-edge-muted bg-bg-100 p-1.5">
       <div
         ref={tabsScrollRef}
         onWheel={handleTabsWheel}
-        className="min-w-0 flex-1 h-full overflow-x-auto overflow-y-hidden no-scrollbar"
+        className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden no-scrollbar"
       >
-        <div className="flex min-w-max items-center h-full gap-0">
+        <div className="flex min-w-max items-center gap-1">
           {items.map(item => {
             const isActive = item.id === activeId
             const isDragOver = dragOverId === item.id && draggedId !== item.id
@@ -131,15 +131,14 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                   onClose(item.id)
                 }}
                 className={cn(
-                  'relative mx-px flex shrink-0 select-none items-center gap-1',
+                  'relative flex h-7 shrink-0 select-none items-center gap-1 rounded-md text-ui-caption transition-colors duration-150',
                   tabWidthClassName,
                   isActive
-                    ? // 激活标签：实底 + 主文字色，与浏览器标签一致（肩部弧线由 .tab-active 提供）
-                      'tab-active z-10 h-full bg-bg-100 text-text-100'
+                    ? 'bg-selected text-text-100 font-medium'
                     : cn(
-                        'h-[24px] overflow-hidden rounded-md border-x-[5px] border-transparent bg-transparent text-text-400',
+                        'bg-transparent text-text-300',
                         // 拖拽落点用浅 accent 底提示，与 hover 底色可区分
-                        isDragOver ? 'bg-accent-main-100/8' : interactive.row,
+                        isDragOver ? 'bg-accent-main-100/8' : 'hover:bg-hover hover:text-text-100 active:bg-selected',
                       ),
                 )}
                 title={item.title}
@@ -147,7 +146,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                 <button
                   type="button"
                   onClick={() => onActivate(item.id)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden pl-2.5 pr-1 text-left"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden pl-2 pr-1 text-left"
                 >
                   {item.iconPath && (
                     <img
@@ -172,7 +171,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                       onClose(item.id)
                     }}
                     className={cn(
-                      'mr-1.5 shrink-0 rounded-sm p-1 text-text-500 hover:text-text-100',
+                      'mr-1 shrink-0 rounded-sm p-1 text-text-400 hover:text-text-100',
                       interactive.subtle,
                     )}
                     title={item.closeTitle}
@@ -187,16 +186,20 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
         </div>
       </div>
 
-      <div className="flex items-center gap-0.5 shrink-0 px-1.5 h-full">
+      <div className="flex items-center gap-0.5 shrink-0">
         {rightActions}
         <NativeTooltip>
           <button
+            type="button"
             onClick={onCloseAll}
-            className={cn('shrink-0 rounded-sm p-1 text-text-400 hover:text-text-100', interactive.subtle)}
+            className={cn(
+              'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-400 hover:text-text-100',
+              interactive.subtle,
+            )}
             title={closeAllTitle}
             aria-label={closeAllTitle}
           >
-            <CloseIcon size={12} />
+            <CloseIcon size={13} />
           </button>
         </NativeTooltip>
       </div>

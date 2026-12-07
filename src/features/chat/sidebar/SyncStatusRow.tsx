@@ -11,12 +11,13 @@
 // 因此每次同步开始/结束都会立即重渲染，不需要轮询。
 // ============================================
 
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { AlertCircleIcon } from '../../../components/Icons'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
 import { PixelGrid, Spinner } from '../../../components/ui/Spinner'
-import { getSyncState, subscribeSyncState, type SyncState } from '../../../api/preferencesSyncEngine'
+import { getSyncState, subscribeSyncState, syncNow, type SyncState } from '../../../api/preferencesSyncEngine'
 import { cn } from '../../../utils/cn'
+import { interactive } from '../../../utils/interaction'
 import { syncStatusView, useSyncIndicatorAvailable, type SyncIndicatorKind } from './syncStatus'
 
 /** 订阅同步引擎状态（useSyncExternalStore 保证并发渲染下一致）。 */
@@ -31,7 +32,7 @@ function useSyncState(): SyncState {
  * 两个阶段：格子从逐个点亮变为全部点亮，表示同步走完。
  */
 function SyncStatusIconGlyph({ kind }: { kind: SyncIndicatorKind }) {
-  if (kind === 'syncing') return <Spinner size="sm" tone="accent" variant="pixel" />
+  if (kind === 'syncing') return <Spinner size="xs" tone="accent" variant="pixel" />
   if (kind === 'error') {
     return (
       <span className="flex size-4 items-center justify-center rounded-full bg-danger-100/15 text-danger-100">
@@ -40,37 +41,54 @@ function SyncStatusIconGlyph({ kind }: { kind: SyncIndicatorKind }) {
     )
   }
   return (
-    <span className="flex size-4 items-center justify-center text-accent-main-100" aria-hidden="true">
-      <PixelGrid cell={4} animated={false} />
+    <span
+      className="flex size-4 items-center justify-center text-accent-main-100/80 transition-colors group-hover/sync:text-accent-main-100"
+      aria-hidden="true"
+    >
+      <PixelGrid cell={3} animated={false} />
     </span>
   )
 }
 
 /**
- * 同步状态图标（仅图标，悬停显示详情）。
+ * 同步状态图标按钮（仅图标，悬停显示详情，点击立即同步）。
  *
- * 挂在主机快速切换行右侧：同步是「多端之间」的状态，与主机选择同属一行更自然，
- * 也避免单独占一行。未登录或未启用同步时不渲染。
+ * 挂在项目列表顶部当前主机名称前：未登录或未启用同步时不渲染。
  */
 export function SyncStatusIcon() {
   const state = useSyncState()
   const available = useSyncIndicatorAvailable()
+  const view = syncStatusView(state)
+
+  const handleClick = useCallback(() => {
+    if (view.kind === 'syncing') return
+    void syncNow()
+  }, [view.kind])
+
   if (!available) return null
 
-  const view = syncStatusView(state)
+  const tooltip = view.kind === 'syncing' ? view.title : `${view.title} · 点击立即同步`
+
   return (
     <NativeTooltip>
-      <span
+      <button
+        type="button"
+        data-compact
+        onMouseDown={e => e.preventDefault()}
+        onClick={handleClick}
+        aria-busy={view.kind === 'syncing'}
+        aria-label={tooltip}
+        title={tooltip}
         className={cn(
-          'flex size-5 items-center justify-center rounded-full',
-          view.kind === 'syncing' ? 'text-accent-main-100' : undefined,
+          'group/sync flex size-5 shrink-0 items-center justify-center rounded-md transition-colors',
+          view.kind === 'syncing' ? 'cursor-default text-accent-main-100' : 'cursor-pointer hover:bg-hover',
+          interactive.focusRingCompact,
         )}
-        title={view.title}
-        aria-label={view.label}
-        role="status"
       >
-        <SyncStatusIconGlyph kind={view.kind} />
-      </span>
+        <span className="flex items-center justify-center" role="status" aria-label={view.label}>
+          <SyncStatusIconGlyph kind={view.kind} />
+        </span>
+      </button>
     </NativeTooltip>
   )
 }

@@ -28,10 +28,10 @@ function useDraftReporter(context: React.Context<(id: string, invalid: boolean) 
  * - focus 只抬边框 + 轻 ring
  */
 export const fieldClass =
-  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30'
+  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-edge-strong focus-visible:bg-bg-000'
 
 export const fieldAreaClass =
-  'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 resize-y leading-relaxed custom-scrollbar'
+  'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-edge-strong focus-visible:bg-bg-000 resize-y leading-relaxed custom-scrollbar'
 
 function enumChoices(values: string[]): Choice[] {
   return values.map(value => ({ value, label: value }))

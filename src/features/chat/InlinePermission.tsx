@@ -88,7 +88,7 @@ export const InlinePermission = memo(function InlinePermission({
         onClick={() => onReply(request.id, 'once')}
         disabled={isReplying}
         data-haptic="strong"
-        className="px-2.5 h-7 rounded-md text-ui-caption font-medium bg-text-100 text-bg-000 hover:bg-text-200 transition-colors disabled:opacity-50"
+        className="px-3.5 md:px-2.5 h-9 md:h-7 rounded-md text-ui-caption font-medium bg-text-100 text-bg-000 hover:bg-text-200 transition-colors disabled:opacity-50"
       >
         {t('permissionDialog.allowOnce')}
       </button>
@@ -96,7 +96,7 @@ export const InlinePermission = memo(function InlinePermission({
         onClick={handleAlways}
         disabled={isReplying}
         data-haptic="strong"
-        className="px-2.5 h-7 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors disabled:opacity-50"
+        className="px-3.5 md:px-2.5 h-9 md:h-7 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors disabled:opacity-50"
       >
         {t('permissionDialog.alwaysAllow')}
       </button>
@@ -104,7 +104,7 @@ export const InlinePermission = memo(function InlinePermission({
         onClick={() => onReply(request.id, 'reject')}
         disabled={isReplying}
         data-haptic="strong"
-        className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-danger-100/10 transition-colors disabled:opacity-50"
+        className="px-3.5 md:px-2.5 h-9 md:h-7 rounded-md text-ui-caption text-text-400 hover:bg-danger-100/10 transition-colors disabled:opacity-50"
       >
         {t('common:reject')}
       </button>

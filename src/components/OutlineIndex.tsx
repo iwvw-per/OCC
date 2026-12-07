@@ -1,19 +1,22 @@
 // ============================================
-// OutlineIndex — 鱼眼索引条
+// OutlineIndex — 按条吸附索引条
 // ============================================
 //
 // 信息流右侧 absolute 浮动索引条。
 //
 // 视觉样式与交互模式独立：
 //   presentation.isCompact → DESKTOP_VISUAL / COMPACT_VISUAL
-//   interaction.outlineInteraction → PointerFisheye / TouchFisheye
+//   interaction.outlineInteraction → PointerRail / TouchRail
+//
+// 无鱼眼缩放与纵向位移：所有刻度保持固定位置，光标/手指在轨道上移动时
+// 按最近刻度离散吸附到单条，只展开并高亮当前吸附条及其标题胶囊。
 //
 // Pointer 版本两层 DOM：
 //   外层 zone — 覆盖 label 弹出范围，初始 pointer-events:none
 //   内层 tick 列 — 初始只用可见 tick 区域触发，mouseEnter 时激活外层
 //   效果：必须从 tick 触发，激活后 zone 内自由滑动不中断
 //
-// Touch 版本：触摸 tick 列激活鱼眼，激活后全局跟踪滑动 + 震动 + overlay 居中标题
+// Touch 版本：触摸 tick 列激活吸附，全局跟踪滑动 + 震动 + overlay 居中标题
 // ============================================
 
 import { memo, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
@@ -70,22 +73,22 @@ interface FisheyeProps {
   ownerVisibleIndex: number
 }
 
-// ─── Fisheye Presets ────────────────────────
+// ─── Rail Presets (无鱼眼位移，按条吸附) ────
 
 const DESKTOP_FISHEYE: FisheyeConfig = {
   tickWidth: { min: 8, max: 22 },
   tickHeight: 2.5,
-  margin: { min: 4, max: 14 },
-  labelThreshold: 0.65,
-  css: { strengthRadius: 30, shiftAmp: 28.5, shiftRadius: 30, ease: 0.3 },
+  margin: { min: 4, max: 4 },
+  labelThreshold: 1,
+  css: { strengthRadius: 16, shiftAmp: 0, shiftRadius: 16, ease: 0.14 },
 }
 
 const COMPACT_FISHEYE: FisheyeConfig = {
-  tickWidth: { min: 6, max: 20 },
+  tickWidth: { min: 6, max: 18 },
   tickHeight: 2.5,
-  margin: { min: 3, max: 16 },
-  labelThreshold: 0.6,
-  css: { strengthRadius: 18, shiftAmp: 27.5, shiftRadius: 18, ease: 0.3 },
+  margin: { min: 3, max: 3 },
+  labelThreshold: 1,
+  css: { strengthRadius: 14, shiftAmp: 0, shiftRadius: 14, ease: 0.14 },
 }
 
 // ─── Visual Presets ─────────────────────────
@@ -93,17 +96,13 @@ const COMPACT_FISHEYE: FisheyeConfig = {
 const DESKTOP_VISUAL: VisualConfig = {
   rightOffset: 13,
   /**
-   * 命中区向左额外扩出的宽度。
-   *
-   * 原先只有 `pointerHitWidth = 8`，也就是整条轨道只在这 8px 内响应 hover ——
-   * 鼠标稍微偏一点就脱离，鱼眼瞬间收起、选中丢失。用户描述的「缺少鼠标吸附、
-   * 无法精准选中」主要就是这块命中区太窄。向左加宽不改变视觉位置（tick 仍是
-   * 右对齐），只是让靠近轨道左侧的移动也能持续被接管。
+   * 命中区向左额外扩出的宽度：不改变 tick 右对齐位置，让靠近轨道左侧的移动也能稳定吸附。
    */
   hitPadLeft: 14,
   pointerHitWidth: 8,
   zonePadLeft: 200,
-  labelClassName: 'text-ui-base leading-none text-text-200',
+  labelClassName:
+    'rounded-md border border-popover-border bg-menu/95 px-2 py-1 text-ui-xs font-medium leading-none text-text-100 shadow-sm backdrop-blur-sm',
   overlayClassName: 'text-ui-lg font-semibold text-text-100',
   fisheye: DESKTOP_FISHEYE,
   railLabelMax: 24,
@@ -117,7 +116,8 @@ const COMPACT_VISUAL: VisualConfig = {
   hitPadLeft: 12,
   pointerHitWidth: 6,
   zonePadLeft: 140,
-  labelClassName: 'text-ui-sm leading-none text-text-300',
+  labelClassName:
+    'rounded-md border border-popover-border bg-menu/95 px-2 py-0.5 text-ui-xs font-medium leading-none text-text-100 shadow-sm backdrop-blur-sm',
   overlayClassName: 'text-ui-base font-semibold text-text-100',
   fisheye: COMPACT_FISHEYE,
   railLabelMax: 14,
@@ -125,35 +125,12 @@ const COMPACT_VISUAL: VisualConfig = {
   maxEntries: 30,
 }
 
-// ─── Fisheye Engine (CSS-variable driven) ───────────────────────────
-//
-// 鱼眼视觉（tick 放大 scaleX + 纵向撑开 translateY + label 弹出）全部由 CSS 声明式计算：
-// 交互时主线程每帧只在 rail 容器上写一个 --oi-cursor-y 变量（和 --oi-active 0/1），
-// 每个 item 用自身静止中心 --oi-cy 与之做 calc 推导出 transform。CSS transform/opacity
-// 跑在合成线程，主线程被流式渲染占用时动画依旧丝滑（不再是每帧 JS 遍历写 style）。
-//
-// 数学与原 JS-per-frame 稳态等价（数值拟合，误差<2%）：
-//   cy       = viewportCenterY + (index - (count-1)/2) * (tickHeight + 2*marginMin)
-//   dist     = |cursorY - cy|
-//   strength = cos(clamp(dist/strengthRadius, 0, 1) * 90deg)^2 → 驱动 tick scaleX、label
-//   shift    = -shiftAmp * sin(clamp((cursorY-cy)/shiftRadius, -1, 1) * 90deg) → item translateY
-// strength/shift 各乘 --oi-active，保证静止（未交互）时基线为 0，撑开关于光标上下对称。
+// ─── Rail Geometry Helpers ──────────────────────────────────────────
 
 function syncRailCenter(rail: HTMLElement | null): number {
   if (!rail) return 0
   const rect = rail.getBoundingClientRect()
-  const center = rect.top + rect.height / 2
-  rail.style.setProperty('--oi-rail-center-y', String(center))
-  return center
-}
-
-function activateRail(rail: HTMLElement, cursorY: number) {
-  rail.style.setProperty('--oi-cursor-y', String(cursorY))
-  rail.style.setProperty('--oi-active', '1')
-}
-
-function deactivateRail(rail: HTMLElement | null) {
-  rail?.style.setProperty('--oi-active', '0')
+  return rect.top + rect.height / 2
 }
 
 /** 鱼眼几何与命中判定：纯函数，见 outlineFisheye（与 CSS `--oi-shift` 同一条公式） */
@@ -225,54 +202,49 @@ interface TickRailProps {
 }
 
 const TICK_COLORS = {
-  focused: { bg: 'hsl(var(--accent-brand))', shadow: '0 0 4px hsl(var(--accent-brand) / 0.5)' },
-  visible: { bg: 'hsl(var(--text-100))', shadow: '0 0 3px hsl(var(--text-100) / 0.3)' },
+  focused: { bg: 'hsl(var(--accent-brand))', shadow: 'none' },
+  visible: { bg: 'hsl(var(--text-100))', shadow: 'none' },
   default: { bg: 'hsl(var(--border-300))', shadow: 'none' },
 } as const
 
-/** 给单个 tick 上色（focused/visible/default）。仅在 focusIndex/visibleIndex 变化时调用，
- *  颜色变化只触发 paint、不触发 layout，且非每帧执行。 */
-function paintTick(tick: HTMLElement | null, state: keyof typeof TICK_COLORS) {
-  if (!tick) return
-  tick.style.backgroundColor = TICK_COLORS[state].bg
-  tick.style.boxShadow = TICK_COLORS[state].shadow
-}
-
-/** 重新着色所有 tick：focus 优先 > visible > default。仅在 focus/visible 下标变化时调用。 */
-function repaintTicks(ticks: HTMLElement[], focusIndex: number, visibleIndex: number) {
+/** 按条吸附更新所有 tick 与 label：仅在 focusIndex/visibleIndex 变化时执行，
+ *  不触发 React 重渲染，所有刻度保持原位无鱼眼变形。 */
+function repaintRail(
+  ticks: HTMLElement[],
+  labels: HTMLElement[],
+  focusIndex: number,
+  visibleIndex: number,
+  fisheye: FisheyeConfig,
+) {
+  const { min, max } = fisheye.tickWidth
+  const defaultScale = min / max
+  const visibleScale = Math.min(1, (min + 4) / max)
   for (let i = 0; i < ticks.length; i++) {
-    const state = i === focusIndex ? 'focused' : i === visibleIndex ? 'visible' : 'default'
-    paintTick(ticks[i], state)
+    const tick = ticks[i]
+    const label = labels[i]
+    const isFocused = i === focusIndex
+    const isVisible = i === visibleIndex
+    const state = isFocused ? 'focused' : isVisible ? 'visible' : 'default'
+    if (tick) {
+      tick.style.backgroundColor = TICK_COLORS[state].bg
+      tick.style.boxShadow = TICK_COLORS[state].shadow
+      tick.style.transform = `scaleX(${isFocused ? 1 : isVisible ? visibleScale : defaultScale})`
+    }
+    if (label) {
+      label.style.opacity = isFocused ? '1' : '0'
+      label.style.transform = isFocused ? 'translateX(0px)' : 'translateX(6px)'
+    }
   }
 }
 
-/** 构建 item 的 CSS 变量声明式样式：纵向撑开 translateY 由 --oi-cursor-y/--oi-cy/--oi-active 推导，
- *  全部交给合成线程，交互时主线程每帧只需更新容器的 --oi-cursor-y。 */
-function buildItemStyle(css: FisheyeConfig['css'], marginMin: number): CSSProperties {
+function buildItemStyle(marginMin: number): CSSProperties {
   return {
     marginTop: `${marginMin}px`,
     marginBottom: `${marginMin}px`,
-    // 静止中心（viewport 像素数，unitless）：rail 垂直居中，item 以固定 step 排列。
-    // 不读 DOM，CSS 与 nearestIndexFromY 使用同一套几何公式。
-    '--oi-cy': 'calc(var(--oi-rail-center-y, 0) + (var(--oi-index, 0) - var(--oi-mid, 0)) * var(--oi-step, 1))',
-    // 距离（相对静止中心）；adist 取绝对值
-    '--oi-dy': 'calc(var(--oi-cursor-y, 0) - var(--oi-cy, 0))',
-    '--oi-adist': 'max(var(--oi-dy), calc(-1 * var(--oi-dy)))',
-    '--oi-t': `clamp(0, calc(var(--oi-adist) / ${css.strengthRadius}), 1)`,
-    // strength = cos(t*90deg)^pow（pow=2 → 平方），乘 --oi-active 保证静止基线为 0
-    '--oi-c1': 'cos(calc(var(--oi-t) * 90deg))',
-    '--oi-s': 'calc(var(--oi-active, 0) * var(--oi-c1) * var(--oi-c1))',
-    // 纵向位移闭式解：-active * amp * sin(clamp(dy/shiftRadius, -1, 1) * 90deg)
-    '--oi-u': `clamp(-1, calc(var(--oi-dy) / ${css.shiftRadius}), 1)`,
-    '--oi-shift': `calc(-1 * var(--oi-active, 0) * ${css.shiftAmp} * sin(calc(var(--oi-u) * 90deg)))`,
-    transform: 'translateY(calc(var(--oi-shift) * 1px))',
-    transition: `transform ${css.ease}s cubic-bezier(0, 0, 0.2, 1)`,
-    willChange: 'transform',
-  } as CSSProperties
+  }
 }
 
-/** tick 样式：base width 设为 tickWidth.max，scaleX 按 strength 缩到 (min/max .. 1)。
- *  transform-origin 右对齐 → 与原 width 模型左向生长一致。 */
+/** tick 样式：base width 设为 tickWidth.max，scaleX 右对齐收缩，无鱼眼波浪。 */
 function buildTickStyle(fisheye: FisheyeConfig): CSSProperties {
   const { tickWidth, tickHeight, css } = fisheye
   return {
@@ -280,52 +252,30 @@ function buildTickStyle(fisheye: FisheyeConfig): CSSProperties {
     height: `${tickHeight}px`,
     backgroundColor: TICK_COLORS.default.bg,
     transformOrigin: 'right center',
-    transform: `scaleX(calc((${tickWidth.min} + var(--oi-s, 0) * ${tickWidth.max - tickWidth.min}) / ${tickWidth.max}))`,
-    transition: `transform ${css.ease}s cubic-bezier(0, 0, 0.2, 1)`,
+    transform: `scaleX(${tickWidth.min / tickWidth.max})`,
+    transition: `transform ${css.ease}s cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms ease-out`,
     willChange: 'transform',
-  } as CSSProperties
+  }
 }
 
-/** label 样式：opacity/translateX 由 strength 推导（声明式）。scaleX 不改变布局盒，
- *  故无需补偿 tick 宽度位移。 */
+/** label 样式：默认隐藏，仅当前吸附条平滑滑出。 */
 function buildLabelStyle(fisheye: FisheyeConfig): CSSProperties {
-  const { labelThreshold, css } = fisheye
+  const { css } = fisheye
   return {
-    // lt = clamp(0, (s - threshold)/(1-threshold), 1)
-    '--oi-lt': `clamp(0, calc((var(--oi-s, 0) - ${labelThreshold}) / ${1 - labelThreshold}), 1)`,
-    opacity: 'var(--oi-lt)',
-    transform: 'translateX(calc((1 - var(--oi-lt)) * 10px))',
-    transition: `opacity ${css.ease}s cubic-bezier(0, 0, 0.2, 1), transform ${css.ease}s cubic-bezier(0, 0, 0.2, 1)`,
+    opacity: 0,
+    transform: 'translateX(6px)',
+    transition: `opacity 120ms ease-out, transform ${css.ease}s cubic-bezier(0.16, 1, 0.3, 1)`,
     willChange: 'opacity, transform',
-  } as CSSProperties
-}
-
-function buildRailVars(entriesLength: number, fisheye: FisheyeConfig): CSSProperties {
-  return {
-    '--oi-mid': String((entriesLength - 1) / 2),
-    '--oi-step': String(fisheye.tickHeight + fisheye.margin.min * 2),
-  } as CSSProperties
+  }
 }
 
 function TickRail({ entries, visual }: TickRailProps) {
-  const itemStyle = buildItemStyle(visual.fisheye.css, visual.fisheye.margin.min)
+  const itemStyle = buildItemStyle(visual.fisheye.margin.min)
   const tickStyle = buildTickStyle(visual.fisheye)
   const labelStyle = buildLabelStyle(visual.fisheye)
   return (
     <>
-      {entries.map((entry, index) => {
-        /**
-         * 未加载轮次的视觉区分。
-         *
-         * 轴上现在含**全部**轮次（含尚未拉进内存的），点已加载的直接跳，
-         * 点未加载的会先补拉再跳（多一次往返，经网关约 1 秒）。
-         * 用户需要提前知道这一点，所以要能一眼看出差别。
-         *
-         * 用「缩窄 + 降透明」而不是改高度：轨道的鱼眼几何（--oi-step、
-         * 相邻间隔）是按 tickHeight 固定推导的，改高度会让整条轴的间距错位。
-         * scaleX 已在 tick 上用掉，所以这里改用 opacity 与 boxShadow 组合，
-         * 前者不参与布局、后者只影响绘制。
-         */
+      {entries.map(entry => {
         const isLoaded = entry.loaded !== false
         return (
           <NativeTooltip>
@@ -334,7 +284,7 @@ function TickRail({ entries, visual }: TickRailProps) {
               data-oi-item
               data-oi-loaded={isLoaded ? '1' : '0'}
               className="relative flex items-center justify-end cursor-pointer"
-              style={{ ...itemStyle, '--oi-index': String(index) } as CSSProperties}
+              style={itemStyle}
               title={entry.fullTitle}
             >
               <div
@@ -436,8 +386,9 @@ const PointerFisheye = memo(function PointerFisheye({ entries, onSelect, visual,
   const railRef = useRef<HTMLDivElement>(null)
   const hoveringRef = useRef(false)
   const focusIdxRef = useRef(-1)
-  // tick 元素缓存（只用于低频颜色重绘；entries 变化时清空）
+  // tick 与 label 元素缓存（仅用于焦点/可见态切换时原地更新样式；entries 变化时清空）
   const ticksRef = useRef<HTMLElement[]>([])
+  const labelsRef = useRef<HTMLElement[]>([])
   const railCenterRef = useRef(0)
   const entriesRef = useRef(entries)
   const onSelectRef = useRef(onSelect)
@@ -452,6 +403,7 @@ const PointerFisheye = memo(function PointerFisheye({ entries, onSelect, visual,
 
   useEffect(() => {
     ticksRef.current = []
+    labelsRef.current = []
     focusIdxRef.current = -1
   }, [entries])
 
@@ -467,19 +419,21 @@ const PointerFisheye = memo(function PointerFisheye({ entries, onSelect, visual,
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  /** 缓存 tick 元素列表（不读 layout，entries 变化时清空）。 */
-  const getTicks = useCallback(() => {
+  /** 缓存 tick/label 元素列表（不读 layout，entries 变化时清空）。 */
+  const getRailElements = useCallback(() => {
     if (ticksRef.current.length === 0 && railRef.current) {
       ticksRef.current = Array.from(railRef.current.querySelectorAll<HTMLElement>('[data-oi-tick]'))
+      labelsRef.current = Array.from(railRef.current.querySelectorAll<HTMLElement>('[data-oi-label]'))
     }
-    return ticksRef.current
+    return { ticks: ticksRef.current, labels: labelsRef.current }
   }, [])
 
-  // visible 高亮：仅在 ownerVisibleIndex 变化且未交互时更新 tick 颜色（低频、非热路径）
+  // visible 高亮：仅在 ownerVisibleIndex 变化且未交互时更新 tick（低频、非热路径）
   useEffect(() => {
     if (hoveringRef.current) return
-    repaintTicks(getTicks(), -1, ownerVisibleIndex)
-  }, [ownerVisibleIndex, entries, getTicks])
+    const { ticks, labels } = getRailElements()
+    repaintRail(ticks, labels, -1, ownerVisibleIndex, fisheyeRef.current)
+  }, [ownerVisibleIndex, entries, getRailElements])
 
   const setZoneActive = useCallback((active: boolean) => {
     const z = zoneRef.current
@@ -490,11 +444,10 @@ const PointerFisheye = memo(function PointerFisheye({ entries, onSelect, visual,
     hoveringRef.current = false
     focusIdxRef.current = -1
     setZoneActive(false)
-    const rail = railRef.current
-    if (rail) rail.style.setProperty('--oi-active', '0')
     // 恢复 visible 高亮
-    repaintTicks(getTicks(), -1, ownerVisibleIndexRef.current)
-  }, [setZoneActive, getTicks])
+    const { ticks, labels } = getRailElements()
+    repaintRail(ticks, labels, -1, ownerVisibleIndexRef.current, fisheyeRef.current)
+  }, [setZoneActive, getRailElements])
 
   const onTickEnter = useCallback(
     (e: React.MouseEvent) => {
@@ -502,30 +455,27 @@ const PointerFisheye = memo(function PointerFisheye({ entries, onSelect, visual,
       setZoneActive(true)
       const rail = railRef.current
       if (!rail) return
-      ticksRef.current = getTicks()
-      activateRail(rail, e.clientY)
+      railCenterRef.current = syncRailCenter(rail)
+      const { ticks, labels } = getRailElements()
       const next = nearestIndexFromY(entriesRef.current.length, e.clientY, railCenterRef.current, fisheyeRef.current)
       focusIdxRef.current = next
-      repaintTicks(ticksRef.current, next, ownerVisibleIndexRef.current)
+      repaintRail(ticks, labels, next, ownerVisibleIndexRef.current, fisheyeRef.current)
     },
-    [setZoneActive, getTicks],
+    [setZoneActive, getRailElements],
   )
 
   const onZoneMove = useCallback(
     (e: React.MouseEvent) => {
-      const rail = railRef.current
-      if (!rail) return
-      // 主线程每帧唯一的工作：写一个变量。其余 transform 交给合成线程。
-      rail.style.setProperty('--oi-cursor-y', String(e.clientY))
-      // 算最近焦点（纯数值），仅在变化时重新着色（paint-only，非每帧）
+      if (!railRef.current) return
+      // 按条离散吸附：只在吸附下标变化时更新样式
       const next = nearestIndexFromY(entriesRef.current.length, e.clientY, railCenterRef.current, fisheyeRef.current)
       if (next !== focusIdxRef.current) {
-        if (ticksRef.current.length === 0) ticksRef.current = getTicks()
+        const { ticks, labels } = getRailElements()
         focusIdxRef.current = next
-        repaintTicks(ticksRef.current, next, ownerVisibleIndexRef.current)
+        repaintRail(ticks, labels, next, ownerVisibleIndexRef.current, fisheyeRef.current)
       }
     },
-    [getTicks],
+    [getRailElements],
   )
   const onZoneLeave = useCallback(() => deactivate(), [deactivate])
 
@@ -571,11 +521,7 @@ const PointerFisheye = memo(function PointerFisheye({ entries, onSelect, visual,
         }}
         onMouseEnter={onTickEnter}
       >
-        <div
-          ref={railRef}
-          className="pointer-events-none flex flex-col items-end"
-          style={buildRailVars(entries.length, visual.fisheye)}
-        >
+        <div ref={railRef} className="pointer-events-none flex flex-col items-end">
           <TickRail entries={entries} visual={visual} />
         </div>
       </div>
@@ -591,8 +537,9 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
   const backdropRef = useRef<HTMLDivElement>(null)
   const touchingRef = useRef(false)
   const prevFocusRef = useRef(-1)
-  // tick 元素缓存（只用于低频颜色重绘；entries 变化时清空）
+  // tick 与 label 元素缓存（仅用于低频焦点切换；entries 变化时清空）
   const ticksRef = useRef<HTMLElement[]>([])
+  const labelsRef = useRef<HTMLElement[]>([])
   const railCenterRef = useRef(0)
 
   const entriesRef = useRef(entries)
@@ -608,6 +555,7 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
 
   useEffect(() => {
     ticksRef.current = []
+    labelsRef.current = []
     prevFocusRef.current = -1
   }, [entries])
 
@@ -623,18 +571,20 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  const getTicks = useCallback(() => {
+  const getRailElements = useCallback(() => {
     if (ticksRef.current.length === 0 && railRef.current) {
       ticksRef.current = Array.from(railRef.current.querySelectorAll<HTMLElement>('[data-oi-tick]'))
+      labelsRef.current = Array.from(railRef.current.querySelectorAll<HTMLElement>('[data-oi-label]'))
     }
-    return ticksRef.current
+    return { ticks: ticksRef.current, labels: labelsRef.current }
   }, [])
 
   // visible 高亮：仅在 ownerVisibleIndex 变化且未交互时更新（低频、非热路径）
   useEffect(() => {
     if (touchingRef.current) return
-    repaintTicks(getTicks(), -1, ownerVisibleIndex)
-  }, [ownerVisibleIndex, entries, getTicks])
+    const { ticks, labels } = getRailElements()
+    repaintRail(ticks, labels, -1, ownerVisibleIndex, fisheyeRef.current)
+  }, [ownerVisibleIndex, entries, getRailElements])
 
   const vibrate = useCallback(() => {
     hapticTap('light')
@@ -650,9 +600,9 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
       e.preventDefault()
       touchingRef.current = true
       prevFocusRef.current = -1
+      railCenterRef.current = syncRailCenter(el)
       const y = touch.clientY
-      ticksRef.current = getTicks()
-      activateRail(el, y)
+      getRailElements()
       // 直接用 ref 显示遮罩，不触发 React 重渲染
       if (backdropRef.current) backdropRef.current.style.display = 'flex'
       updateFocus(y)
@@ -662,18 +612,15 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
       const touch = e.touches[0]
       if (!touch) return
       e.preventDefault()
-      const y = touch.clientY
-      // 主线程每帧唯一的工作：写一个变量
-      el.style.setProperty('--oi-cursor-y', String(y))
-      updateFocus(y)
+      updateFocus(touch.clientY)
     }
-    // 算焦点 + 触觉 + overlay 标题（仅在焦点变化时，paint-only）
+    // 算焦点 + 触觉 + overlay 标题（仅在焦点变化时更新）
     const updateFocus = (y: number) => {
       const next = nearestIndexFromY(entriesRef.current.length, y, railCenterRef.current, fisheyeRef.current)
       if (next === prevFocusRef.current) return
       prevFocusRef.current = next
-      if (ticksRef.current.length === 0) ticksRef.current = getTicks()
-      repaintTicks(ticksRef.current, next, ownerVisibleIndexRef.current)
+      const { ticks, labels } = getRailElements()
+      repaintRail(ticks, labels, next, ownerVisibleIndexRef.current, fisheyeRef.current)
       const ov = overlayRef.current
       if (next >= 0) {
         vibrate()
@@ -695,14 +642,14 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
 
       touchingRef.current = false
       prevFocusRef.current = -1
-      deactivateRail(el)
       const title = overlayRef.current
       if (title) {
         title.style.opacity = '0'
         title.style.transform = 'translateY(4px)'
       }
       if (backdropRef.current) backdropRef.current.style.display = 'none'
-      repaintTicks(getTicks(), -1, ownerVisibleIndexRef.current)
+      const { ticks, labels } = getRailElements()
+      repaintRail(ticks, labels, -1, ownerVisibleIndexRef.current, fisheyeRef.current)
     }
 
     el.addEventListener('touchstart', onStart, { passive: false })
@@ -715,7 +662,7 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
       document.removeEventListener('touchend', onEnd)
       document.removeEventListener('touchcancel', onEnd)
     }
-  }, [getTicks, vibrate])
+  }, [getRailElements, vibrate])
 
   return (
     <div>
@@ -738,7 +685,7 @@ const TouchFisheye = memo(function TouchFisheye({ entries, onSelect, visual, own
       <div
         ref={railRef}
         className="absolute top-1/2 -translate-y-1/2 z-[15] flex flex-col items-end select-none"
-        style={{ right: `${visual.rightOffset}px`, ...buildRailVars(entries.length, visual.fisheye) }}
+        style={{ right: `${visual.rightOffset}px` }}
       >
         <TickRail entries={entries} visual={visual} />
       </div>

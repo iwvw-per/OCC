@@ -78,7 +78,8 @@ export const interactive = {
    * 一眼可辨。若选中改用 accent 浅底,会与 hover 形成两种色相,在侧边栏这类
    * 大色块区域显得杂乱;同色系、只加重量 + 提亮文字最干净。
    */
-  rowSelected: 'bg-selected text-text-100',
+  rowSelected:
+    'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.06)]',
 
   /**
    * 面板行 / 工具栏按钮：与 row 同强度。保留独立档位是因为语义不同
@@ -143,7 +144,7 @@ export const interactive = {
    */
   card: [
     'cursor-pointer',
-    'transition-[background-color,border-color] duration-150',
+    'transition-[background-color,border-color,box-shadow] duration-150',
     'hover:bg-hover',
     'active:bg-selected',
   ].join(' '),
@@ -167,17 +168,17 @@ export const interactive = {
   disabled: 'disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none',
 
   /**
-   * 工具栏切换按钮的「开」态：底色 + 主色文字，再叠加一圈淡边框，
-   * 让已激活的开关按钮一眼可辨。需与关闭态基类 `border border-transparent`
-   * 组合使用，保证两种状态边框宽度一致、内容不位移。
+   * 工具栏切换按钮的「开」态：纯无框底色 + 主色文字（不加边框，避免切换时
+   * `border-color: currentColor → border-200` 闪出黑框或推动布局）。
    */
-  toggleActive: 'bg-hover text-accent-main-100 border border-border-200',
+  toggleActive:
+    'bg-selected text-accent-brand shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--accent-brand)/0.2)]',
 
   /**
-   * 中性激活态（菜单打开 / 开关开启）：与 `toggleActive` 同边框约定，
-   * 但文字保持中性主色而非强调色，用于菜单触发器等不需要强调色的场景。
+   * 中性激活态（菜单打开 / 开关开启）：微光内描边底色 + 中性主文字色。
    */
-  toggleActiveNeutral: 'bg-hover text-text-100 border border-border-200',
+  toggleActiveNeutral:
+    'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]',
 } as const
 
 /**

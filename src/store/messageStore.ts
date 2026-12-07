@@ -1066,6 +1066,8 @@ class MessageStore {
       state.compactionUsage = { tokens: options.tokens, cost: options.cost, at }
     }
     if (state.compactedAt === undefined || at > state.compactedAt) state.compactedAt = at
+    // 压缩成功定稿，丢弃 started 阶段保存的回滚快照
+    this.prevCompactionBoundary.delete(sessionId)
     this.notify([sessionId])
   }
 
@@ -1102,6 +1104,9 @@ class MessageStore {
     this.notify([sessionId])
   }
 
+  /** 记录 started 暂落边界前的旧边界，压缩失败时恢复，避免二次压缩失败清掉历史边界 */
+  private prevCompactionBoundary = new Map<string, string | undefined>()
+
   /**
    * 只落「压缩边界 id」,不动 compactedAt(分隔条必须等压缩完成才出现)。
    *
@@ -1115,6 +1120,9 @@ class MessageStore {
     const state = this.sessions.get(sessionId)
     if (!state) return
     const prev = state.compactionMarker
+    if (!this.prevCompactionBoundary.has(sessionId)) {
+      this.prevCompactionBoundary.set(sessionId, prev?.id)
+    }
     if (prev?.id === id) return
     state.compactionMarker = {
       at: prev?.at ?? 0,
@@ -1128,7 +1136,7 @@ class MessageStore {
   }
 
   /**
-   * 压缩失败时撤掉边界。
+   * 压缩失败时撤掉本次 started 暂落的边界（若有历史边界则恢复）。
    *
    * 否则 `started` 落下的边界会残留:压缩其实没执行,压缩前的实测值仍然有效,
    * 却被判成「压缩之前」而清成未知 —— 这时显示旧值才是对的。
@@ -1137,8 +1145,11 @@ class MessageStore {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     const prev = state?.compactionMarker
-    if (!state || !prev?.id) return
-    state.compactionMarker = { ...prev, id: undefined }
+    const restoredId = this.prevCompactionBoundary.get(sessionId)
+    this.prevCompactionBoundary.delete(sessionId)
+    if (!state || !prev) return
+    if (prev.id === restoredId) return
+    state.compactionMarker = { ...prev, id: restoredId }
     this.notify([sessionId])
   }
 
@@ -1248,7 +1259,10 @@ class MessageStore {
    */
   applyUsageBackfill(
     sessionId: string,
-    snapshots: Map<string, { tokens: TokenUsage; cost: number; created?: number; streamed?: number; completed?: number }>,
+    snapshots: Map<
+      string,
+      { tokens: TokenUsage; cost: number; created?: number; firstToken?: number; streamed?: number; completed?: number }
+    >,
   ) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
@@ -1287,11 +1301,13 @@ class MessageStore {
       const nextTime = isSyntheticTime
         ? {
             created: snapshot.created ?? time.created,
+            ...(snapshot.firstToken != null ? { firstToken: snapshot.firstToken } : {}),
             ...(snapshot.streamed != null ? { streamed: snapshot.streamed } : {}),
             ...(snapshot.completed != null ? { completed: snapshot.completed } : {}),
           }
         : {
             ...time,
+            ...(time.firstToken == null && snapshot.firstToken != null ? { firstToken: snapshot.firstToken } : {}),
             ...(time.streamed == null && snapshot.streamed != null ? { streamed: snapshot.streamed } : {}),
             ...(time.completed == null && snapshot.completed != null ? { completed: snapshot.completed } : {}),
           }
@@ -1602,18 +1618,19 @@ class MessageStore {
     this.notify([sessionId])
   }
 
-  /** 收敛最近一条 running 压缩行(完成 / 失败);没有 running 行时忽略。 */
+  /** 收敛最近一条 running 压缩行(完成 / 失败);返回是否命中 running 行。 */
   finishCompactionRow(
     sessionId: string,
     patch: { status: 'completed' | 'failed'; error?: string; summaryChars?: number },
-  ) {
+  ): boolean {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
-    if (!state) return
+    if (!state) return false
     const next = finishCompactionRow(state.compactions, patch)
-    if (!next) return
+    if (!next) return false
     state.compactions = next
     this.notify([sessionId])
+    return true
   }
 
   prependMessages(
@@ -1793,6 +1810,7 @@ class MessageStore {
     this.dirtyPartsBySession.clear()
     this.pendingDeltas.clear()
     this.idleGeneration.clear()
+    this.prevCompactionBoundary.clear()
     clearMessageIndices()
     this.rawSessionToKey.clear()
     this.rawSessionServers.clear()
@@ -1977,7 +1995,25 @@ class MessageStore {
       newContent.push(incoming)
     }
 
-    const newMessage = { ...oldMessage, content: newContent }
+    // 若尚未记录首 token 时刻，从首个带有效起点的 reasoning/tool part 顺手兜底补记
+    // （不改动 part 本身的 time，避免影响 isLastTurnComplete）
+    let nextInfo = oldMessage.info
+    if (nextInfo.role === 'assistant' && nextInfo.time?.firstToken == null) {
+      const created = nextInfo.time?.created
+      if (typeof created === 'number' && created > 0) {
+        const partStart =
+          incoming.type === 'reasoning'
+            ? incoming.time?.start
+            : incoming.type === 'tool' && 'time' in incoming.state
+              ? incoming.state.time?.start
+              : undefined
+        if (typeof partStart === 'number' && Number.isFinite(partStart) && partStart >= created) {
+          nextInfo = { ...nextInfo, time: { ...nextInfo.time, firstToken: partStart } }
+        }
+      }
+    }
+
+    const newMessage = { ...oldMessage, info: nextInfo, content: newContent }
     state.messages = [...state.messages.slice(0, msgIndex), newMessage, ...state.messages.slice(msgIndex + 1)]
     this.notify([sessionKey])
     // D5：part 建立后，回放此前因乱序而暂存的 delta
@@ -2019,6 +2055,18 @@ class MessageStore {
     const partTime = (part as { time?: { end?: number } }).time
     if (partTime && typeof partTime.end === 'number') return
     ;(part as { text: string }).text += data.delta
+
+    // 实时流兜底首 token 时刻：若服务端未发 session.step.first-token，首个非空
+    // text/reasoning delta 到达时记一次 firstToken，供 TTFT 统计使用。
+    if (data.delta.length > 0 && msg.info.role === 'assistant' && msg.info.time?.firstToken == null) {
+      const created = msg.info.time?.created
+      if (typeof created === 'number' && created > 0) {
+        const now = Date.now()
+        if (now >= created) {
+          msg.info.time = { ...msg.info.time, firstToken: now }
+        }
+      }
+    }
 
     let dirtyPartsByMessage = this.dirtyPartsBySession.get(sessionKey)
     if (!dirtyPartsByMessage) {

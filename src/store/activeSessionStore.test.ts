@@ -206,5 +206,67 @@ describe('activeSessionStore scoped refresh handling', () => {
         .sort()
       expect(ids).toEqual(['srv-a::a', 'srv-b::b'])
     })
+
+    it('clears pending-only session after replaceServerStatus once pending is resolved', () => {
+      activeSessionStore.initialize({ 'srv-a::s1': { type: 'busy' } }, 'srv-a')
+      activeSessionStore.addPendingRequest('req-1', 'srv-a::s1', 'permission', 'Approve')
+      // 服务端快照不再包含 s1（服务端已 idle），但 pending 仍在
+      activeSessionStore.replaceServerStatus('srv-a', {})
+      expect(activeSessionStore.getBusySessionEntry('srv-a::s1')?.source).toBe('pending')
+
+      // 用户回复 pending 后，必须从 busy 中移出而不是永久残留
+      activeSessionStore.resolvePendingRequest('req-1')
+      expect(activeSessionStore.getSessionStatus('srv-a::s1')).toBeUndefined()
+      expect(activeSessionStore.getBusySessionEntry('srv-a::s1')).toBeUndefined()
+    })
+
+    it('updates retry fields during replaceServerStatus when attempt/next/message change', () => {
+      activeSessionStore.initialize(
+        { 'srv-a::s1': { type: 'retry', attempt: 1, message: 'rate limit', next: 1000 } },
+        'srv-a',
+      )
+      activeSessionStore.replaceServerStatus('srv-a', {
+        'srv-a::s1': { type: 'retry', attempt: 2, message: 'rate limit again', next: 2500 },
+      })
+
+      expect(activeSessionStore.getSessionStatus('srv-a::s1')).toEqual({
+        type: 'retry',
+        attempt: 2,
+        message: 'rate limit again',
+        next: 2500,
+      })
+    })
+
+    it('does not clear active turn when resolving an old pending after applyOptimisticBusy or touchSession', () => {
+      activeSessionStore.initialize({ 'srv-a::s1': { type: 'busy' } }, 'srv-a')
+      activeSessionStore.addPendingRequest('req-1', 'srv-a::s1', 'permission', 'Approve')
+      activeSessionStore.updateStatus('srv-a::s1', { type: 'idle' })
+      // 新一轮开始（乐观置忙 + 收到事件佐证）
+      activeSessionStore.applyOptimisticBusy('srv-a::s1')
+      activeSessionStore.touchSession('srv-a::s1')
+
+      activeSessionStore.resolvePendingRequest('req-1')
+      expect(activeSessionStore.getSessionStatus('srv-a::s1')).toEqual({ type: 'busy' })
+      expect(activeSessionStore.getBusySessionEntry('srv-a::s1')?.source).toBe('server')
+    })
+
+    it('preserves pending sessions and drops stale serverBusySessions on scoped re-initialize', () => {
+      activeSessionStore.initialize({ 'srv-a::old': { type: 'busy' } }, 'srv-a')
+      activeSessionStore.initializePendingRequests(
+        [{ id: 'p-1', sessionID: 'srv-a::pending', permission: 'edit' }],
+        [],
+        'srv-a',
+      )
+      activeSessionStore.initialize({}, 'srv-a')
+
+      // pending 会话仍保留且回复后可清理
+      expect(activeSessionStore.getBusySessionEntry('srv-a::pending')?.source).toBe('pending')
+      activeSessionStore.resolvePendingRequest('p-1')
+      expect(activeSessionStore.getSessionStatus('srv-a::pending')).toBeUndefined()
+
+      // 旧的 srv-a::old 不应保留 serverBusySessions 残留
+      activeSessionStore.applyOptimisticBusy('srv-a::old')
+      expect(activeSessionStore.getBusySessionEntry('srv-a::old')?.source).toBe('local')
+    })
   })
 })

@@ -14,8 +14,6 @@ import { useServerStore } from '../../../hooks/useServerStore'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
-import { SyncStatusIcon } from './SyncStatusRow'
-import { useSyncIndicatorAvailable } from './syncStatus'
 import { statusDotClass, useServerConnectionState } from './hostStatus'
 import {
   getHostMetricsCollapsed,
@@ -55,28 +53,25 @@ export function HostQuickSwitcher() {
 
   // 当前主机按钮同时承担资源监控的折叠开关，因此只要有一台主机就显示这一行
   // （此前是「多于一台才显示」，只有单机时按钮不出现，就没法折叠了）。
-  const showHosts = visibleServers.length > 0
-  const syncAvailable = useSyncIndicatorAvailable()
-  if (!showHosts && !syncAvailable) return null
+  if (visibleServers.length === 0) return null
 
   return (
-    <div className="shrink-0 px-2 py-1.5">
-      <div className="flex flex-wrap items-center gap-1">
-        {showHosts &&
-          visibleServers.map(server => (
-            <HostQuickHostRow
-              key={server.id}
-              serverId={server.id}
-              name={server.name}
-              isActive={server.id === activeId}
-              metricsExpanded={!collapsed}
-              onSelect={handleSelect}
-            />
-          ))}
-        {/* 同步状态：贴在该行右侧，只保留图标（悬停显示详情） */}
-        <span className="ml-auto flex items-center">
-          <SyncStatusIcon />
-        </span>
+    <div className="shrink-0 px-2.5 py-1.5">
+      <div
+        role="group"
+        aria-label="主机切换"
+        className="flex min-w-0 flex-wrap items-center gap-0.5 rounded-lg border border-edge-muted/60 bg-text-100/[0.035] p-0.5"
+      >
+        {visibleServers.map(server => (
+          <HostQuickHostRow
+            key={server.id}
+            serverId={server.id}
+            name={server.name}
+            isActive={server.id === activeId}
+            metricsExpanded={!collapsed}
+            onSelect={handleSelect}
+          />
+        ))}
       </div>
     </div>
   )
@@ -103,18 +98,21 @@ function HostQuickHostRow({
     <NativeTooltip>
       <button
         type="button"
+        data-compact
         onClick={() => onSelect(serverId)}
         // 当前主机的按钮兼作「资源监控」折叠开关，用 aria-expanded 把这一语义暴露出来
         {...(isActive ? { 'aria-expanded': metricsExpanded, 'aria-controls': 'host-metrics-panel' } : {})}
         title={isActive ? `${name} · ${metricsExpanded ? '点击收起资源监控' : '点击展开资源监控'}` : name}
         className={cn(
-          'flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-xs transition-colors',
-          isActive ? 'bg-accent-main-100/15 text-text-100' : 'text-text-400 hover:bg-hover',
+          'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-ui-xs leading-none transition-colors duration-150',
+          isActive
+            ? 'bg-bg-100 text-text-100 font-medium shadow-[0_1px_2px_hsl(var(--always-black)/0.16)] ring-1 ring-text-100/[0.08]'
+            : 'text-text-400 hover:bg-text-100/[0.04] hover:text-text-200',
           interactive.focusRingCompact,
         )}
       >
-        <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass(health, state)}`} />
-        <span className="max-w-[12ch] truncate">{name}</span>
+        <span className={`size-1.5 shrink-0 rounded-full ${statusDotClass(health, state)}`} />
+        <span className="truncate">{name}</span>
       </button>
     </NativeTooltip>
   )

@@ -196,9 +196,9 @@ function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
         <SplitContainer node={split.first} renderLeaf={renderLeaf} />
       </div>
 
-      {/* Divider — invisible hit area overlapping the grid gap, with a 1px visible line */}
+      {/* Divider — invisible hit area overlapping the grid gap, with a 1px hairline + 2px hover indicator */}
       <div
-        className={`relative z-10 ${isHorizontal ? 'cursor-col-resize' : 'cursor-row-resize'}`}
+        className={`group/split relative z-10 ${isHorizontal ? 'cursor-col-resize' : 'cursor-row-resize'}`}
         style={{
           [isHorizontal ? 'width' : 'height']: hitSize,
           [isHorizontal ? 'marginLeft' : 'marginTop']: negMargin,
@@ -206,12 +206,17 @@ function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
         }}
         onPointerDown={handleDrag}
       >
-        {/* 细线：1px 分割线，视觉上是 pane 之间的线条而非空白带 */}
         <div
           className="absolute inset-0 flex items-center justify-center"
           style={{ pointerEvents: 'none' }}
         >
-          <div className={isHorizontal ? 'w-px h-full bg-border-200/60' : 'h-px w-full bg-border-200/60'} />
+          <div
+            className={
+              isHorizontal
+                ? 'w-px h-full bg-edge-muted transition-all duration-150 group-hover/split:w-[2px] group-hover/split:bg-text-100/25'
+                : 'h-px w-full bg-edge-muted transition-all duration-150 group-hover/split:h-[2px] group-hover/split:bg-text-100/25'
+            }
+          />
         </div>
       </div>
 

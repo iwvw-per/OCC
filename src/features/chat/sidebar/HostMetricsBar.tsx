@@ -75,8 +75,8 @@ function MetricRow({ label, percent, detail }: { label: string; percent: number;
       {/* 百分比交给进度条本身表达；右列只显示绝对值（负载 / 已用总量），
           侧栏宽度有限，再堆一个百分号会把两行挤乱 */}
       <div className="flex items-baseline justify-between gap-2 text-ui-xs leading-none">
-        <span className="text-text-400">{label}</span>
-        {detail && <span className="text-text-500 tabular-nums">{detail}</span>}
+        <span className="text-text-300 font-medium">{label}</span>
+        {detail && <span className="text-text-400 tabular-nums">{detail}</span>}
       </div>
       {/* 轨道用「与平面无关的半透明浮层」而不是固定的 bg-bg-300:
           侧栏已下沉到 bg-300,固定灰阶会和侧栏同色而彻底看不见。

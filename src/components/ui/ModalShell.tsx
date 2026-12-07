@@ -32,10 +32,14 @@ export const ModalShell = memo(function ModalShell({ isOpen, onClose, children, 
 
   return createPortal(
     <div
-      className="fixed inset-0 flex flex-col bg-bg-100 transition-opacity duration-200 ease-out"
+      className="fixed inset-0 flex flex-col bg-bg-100"
       style={{
         zIndex,
         opacity: isVisible ? 1 : 0,
+        transform: isVisible ? 'scale(1)' : 'scale(0.985)',
+        transition: isVisible
+          ? 'opacity 190ms cubic-bezier(0.16, 1, 0.3, 1), transform 190ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
         ...style,
       }}
       role="dialog"

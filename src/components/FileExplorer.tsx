@@ -485,7 +485,7 @@ export const FileExplorer = memo(function FileExplorer({
         {/* Tree Header */}
         <div className="relative flex h-10 items-center gap-2 px-3 shrink-0">
           <div className="relative group min-w-0 flex-1">
-            <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-accent-main-100 transition-colors" />
+            <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-accent-brand transition-colors" />
             <input
               type="text"
               name="file-explorer-text-search"
@@ -494,7 +494,7 @@ export const FileExplorer = memo(function FileExplorer({
               placeholder={t('fileExplorer.searchFiles')}
               aria-label={t('fileExplorer.searchFiles')}
               autoComplete="off"
-              className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-lg py-1 pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400/70 transition-all"
+              className="w-full h-7 bg-bg-000/55 hover:bg-bg-000/85 hover:border-edge focus:bg-bg-000 focus:hover:bg-bg-000 border border-edge-muted/80 focus:border-edge-strong focus:hover:border-edge-strong outline-none rounded-lg pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400 transition-[background-color,border-color] duration-150"
             />
             {searchQuery && (
               <IconButton
@@ -575,18 +575,20 @@ export const FileExplorer = memo(function FileExplorer({
 
       {fileContextMenuNode}
 
-      {/* Resize Handle - 与标签栏同色 */}
+      {/* Resize Handle：隐形热区依托 PreviewTabsBar 顶边，仅悬停/拖拽浮现 2px 细指示条 */}
       {showPreview && (
         <div
-          className={`
-            h-1.5 cursor-row-resize shrink-0 relative
-            after:absolute after:inset-x-0 after:-top-2 after:-bottom-2 after:content-['']
-            hover:bg-accent-main-100/50 active:bg-accent-main-100 transition-colors
-            ${isResizing ? 'bg-accent-main-100' : 'bg-bg-200/60'}
-          `}
+          className="group/resize relative z-20 h-0 shrink-0 cursor-row-resize after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5 after:content-['']"
           onMouseDown={handleResizeStart}
           onTouchStart={handleTouchResizeStart}
-        />
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-3 -top-px h-[2px] rounded-full transition-colors duration-150 ${
+              isResizing ? 'bg-accent-main-100' : 'bg-transparent group-hover/resize:bg-text-100/25'
+            }`}
+          />
+        </div>
       )}
 
       {/* Preview Area */}
@@ -1217,20 +1219,22 @@ function FilePreview({
           content ? (
             <>
               <IconButton
-                size="xs"
+                size="sm"
                 onClick={openFullscreen}
                 title={t('contentBlock.fullscreen')}
                 aria-label={t('contentBlock.fullscreen')}
+                className="h-7 w-7 rounded-md text-text-400 hover:text-text-100"
               >
-                <MaximizeIcon size={12} />
+                <MaximizeIcon size={14} />
               </IconButton>
               <IconButton
-                size="xs"
+                size="sm"
                 onClick={handleDownload}
                 title={`${t('common:save')} ${fileName}`}
                 aria-label={`${t('common:save')} ${fileName}`}
+                className="h-7 w-7 rounded-md text-text-400 hover:text-text-100"
               >
-                <DownloadIcon size={12} />
+                <DownloadIcon size={14} />
               </IconButton>
             </>
           ) : null
@@ -1536,13 +1540,13 @@ function ImagePreview({ dataUrl, fileName }: ImagePreviewProps) {
         <span className="w-px h-3 bg-border-200 mx-1" />
         <button
           onClick={zoomFit}
-          className={`px-1.5 py-0.5 rounded transition-colors border ${isFit ? 'bg-bg-200 text-text-100 border-edge' : 'text-text-400 hover:bg-hover border-transparent'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${isFit ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('fileExplorer.fit')}
         </button>
         <button
           onClick={zoomActual}
-          className={`px-1.5 py-0.5 rounded transition-colors border ${isActual ? 'bg-bg-200 text-text-100 border-edge' : 'text-text-400 hover:bg-hover border-transparent'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${isActual ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('fileExplorer.oneToOne')}
         </button>
@@ -1606,13 +1610,13 @@ function TextMediaPreview({
       <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
         <button
           onClick={() => setMode('preview')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('common:preview')}
         </button>
         <button
           onClick={() => setMode('code')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('common:code')}
         </button>
@@ -1666,14 +1670,14 @@ function HtmlFilePreview({
         <button
           type="button"
           onClick={() => setMode('preview')}
-          className={`rounded px-2 py-0.5 transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
+          className={`rounded-sm px-2 py-0.5 transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('common:preview')}
         </button>
         <button
           type="button"
           onClick={() => setMode('code')}
-          className={`rounded px-2 py-0.5 transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
+          className={`rounded-sm px-2 py-0.5 transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('common:code')}
         </button>
@@ -1727,13 +1731,13 @@ function MarkdownFilePreview({
       <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
         <button
           onClick={() => setMode('preview')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'preview' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('common:preview')}
         </button>
         <button
           onClick={() => setMode('code')}
-          className={`px-2 py-0.5 rounded transition-colors ${mode === 'code' ? 'bg-bg-200 text-text-100 border border-edge' : 'text-text-400 hover:bg-hover border border-transparent'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
         >
           {t('common:code')}
         </button>

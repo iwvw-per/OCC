@@ -21,6 +21,12 @@ export interface MessageTime {
    */
   created?: number
   /**
+   * 首 token 到达时刻（`session.step.first-token` 或实时流首段到达兜底）。
+   *
+   * 语义：该步模型产出第一个 token 的时刻，用于计算 TTFT（`firstToken - created`）。
+   */
+  firstToken?: number
+  /**
    * 流式输出结束时刻（`session.step.streamed`）。
    *
    * 语义：**该步模型把内容吐完的时刻**，不是首 token 时刻。

@@ -9,7 +9,7 @@ import type { SavedDirectory } from '../../../contexts/DirectoryContext.shared'
 import { getDirectoryName, isSameDirectory } from '../../../utils/directoryUtils'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
-import { greetingSlotForHour } from './welcomeGreetings'
+import { greetingSlotForHour, pickGreeting } from './welcomeGreetings'
 
 interface WelcomeHeroProps {
   active: boolean
@@ -37,6 +37,10 @@ export function WelcomeHero({ active, disableTransition = false }: WelcomeHeroPr
     // t 的标识随语言切换而变化，足以驱动问候语池重建
   }, [t, slot])
 
+  // 每次进入欢迎页随机挑一句，避免永远固定显示第一句
+  const [seed] = useState(() => Math.random())
+  const greeting = useMemo(() => pickGreeting(pool, () => seed), [pool, seed])
+
   if (!shouldRender) return null
 
   return (
@@ -52,7 +56,7 @@ export function WelcomeHero({ active, disableTransition = false }: WelcomeHeroPr
       aria-hidden={!active}
     >
       <h1 className="px-4 text-center text-ui-xl font-medium leading-snug text-balance text-text-100 sm:text-ui-settings-title">
-        {pool[0]}
+        {greeting}
       </h1>
     </div>
   )
@@ -120,8 +124,8 @@ export function WelcomeProjectPill({
           aria-expanded={effectiveOpen}
           aria-label={`${t('emptyState.switchProject')}: ${displayName}`}
           className={cn(
-            // 标签式：骑在输入框顶边，底边与之相接（直角）。
-            'pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-t-lg border border-b-0 border-input-border bg-input px-3 py-1 text-ui-sm text-text-300 transition-opacity duration-200 hover:text-text-100',
+            // 嵌在输入框外层托盘顶部的轻触发按钮（rounded-full 同心适配外圈 26px 托盘）
+            'pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-ui-caption font-medium text-text-300 transition-[opacity,background-color,color] duration-150 hover:bg-hover hover:text-text-100',
             interactive.focusRingCompact,
             !active && 'opacity-0 pointer-events-none',
           )}
@@ -135,8 +139,7 @@ export function WelcomeProjectPill({
       <PopoverContent
         align="start"
         side="top"
-        /** 底色与输入框一致(bg-100);默认 .glass 是 bg-000,在浅色主题下会偏白。 */
-        className="w-64 p-0 glass-alt"
+        className="w-64 p-0 rounded-xl border border-popover-border bg-menu shadow-floating"
         /**
          * 触摸端不让 Radix 自动把焦点交给内容里的第一个可聚焦元素。
          *
@@ -148,7 +151,7 @@ export function WelcomeProjectPill({
           if (preferTouchUi) event.preventDefault()
         }}
       >
-        <div className="flex items-center gap-2 border-b border-edge px-2.5 py-1.5">
+        <div className="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
           <SearchIcon className="size-3.5 shrink-0 text-text-400" />
           <input
             /**
@@ -175,7 +178,7 @@ export function WelcomeProjectPill({
           )}
         </div>
 
-        <div className="max-h-52 overflow-y-auto custom-scrollbar p-1">
+        <div className="max-h-52 overflow-y-auto custom-scrollbar p-1.5">
           {filtered.length === 0 ? (
             <div className="px-3 py-5 text-center text-ui-caption text-text-400">
               {t('emptyState.noMatchingProjects')}
@@ -192,7 +195,7 @@ export function WelcomeProjectPill({
                     close()
                   }}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left',
+                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left',
                     interactive.row,
                   )}
                 >
@@ -207,14 +210,14 @@ export function WelcomeProjectPill({
           )}
         </div>
 
-        <div className="border-t border-edge p-1">
+        <div className="border-t border-edge-muted p-1.5">
           <button
             type="button"
             onClick={() => {
               onAddProject()
               close()
             }}
-            className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-text-300', interactive.row)}
+            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-text-300', interactive.row)}
           >
             <PlusIcon className="size-3.5 shrink-0" />
             <span className="text-ui-caption">{t('emptyState.newProject')}</span>
@@ -225,7 +228,7 @@ export function WelcomeProjectPill({
               onClearProject()
               close()
             }}
-            className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-text-300', interactive.row)}
+            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-text-300', interactive.row)}
           >
             <GlobeIcon className="size-3.5 shrink-0" />
             <span className="text-ui-caption">{t('emptyState.workOutsideProject')}</span>

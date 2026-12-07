@@ -25,6 +25,7 @@ import { DropdownMenu } from '../../components/ui'
 import type { ModelInfo } from '../../api'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { getModelKey, groupModelsByProvider, recordModelUsage } from '../../utils/modelUtils'
+import { ModelBrandIcon } from './ModelBrandIcon'
 
 // ============================================
 // Public types
@@ -429,7 +430,11 @@ export const ModelSelector = memo(
           aria-expanded={isOpen}
           className={`group flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected cursor-pointer ${triggerDisabledClasses}`}
         >
-          <PackageIcon size={16} className="shrink-0 text-text-400" />
+          <ModelBrandIcon
+            model={selectedModel?.id ?? selectedModel?.name}
+            providerId={selectedModel?.providerId}
+            size={16}
+          />
           <span className={`min-w-0 max-w-[240px] truncate font-medium ${labelTone}`}>{displayName}</span>
           {variants.length > 0 && <span className="shrink-0 truncate text-ui-base text-text-500">{thoughtLabel}</span>}
           {trailingIndicator}
@@ -449,11 +454,19 @@ export const ModelSelector = memo(
           }}
           disabled={disabled || isLoading}
           aria-expanded={isOpen}
-          className={`flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base transition-colors duration-150 hover:bg-hover active:bg-selected cursor-pointer min-w-0 overflow-hidden w-full ${triggerDisabledClasses}`}
+          className={`flex h-7 items-center gap-1.5 rounded-full border pl-2 pr-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-pointer min-w-0 overflow-hidden w-full ${
+            isOpen
+              ? 'border-edge-muted/80 bg-selected'
+              : 'border-transparent hover:border-edge-muted/65 hover:bg-hover active:bg-selected'
+          } ${triggerDisabledClasses}`}
         >
-          <PackageIcon size={16} className="shrink-0 text-text-400" />
-          <span className={`min-w-0 flex-1 truncate text-ui-base ${labelTone}`}>{displayName}</span>
-          {variants.length > 0 && <span className="shrink-0 truncate text-ui-base text-text-500">{thoughtLabel}</span>}
+          <ModelBrandIcon
+            model={selectedModel?.id ?? selectedModel?.name}
+            providerId={selectedModel?.providerId}
+            size={15}
+          />
+          <span className={`min-w-0 flex-1 truncate text-ui-caption font-medium ${labelTone}`}>{displayName}</span>
+          {variants.length > 0 && <span className="shrink-0 truncate text-ui-sm font-normal text-text-400">{thoughtLabel}</span>}
           {trailingIndicator}
         </button>
       )
@@ -472,14 +485,14 @@ export const ModelSelector = memo(
           role="option"
           aria-selected={isActive}
           onClick={() => handleSelectEndpoint(group.providerId)}
-          className={`flex min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover active:bg-selected ${
-            isActive ? 'text-text-100' : 'text-text-200'
+          className={`flex min-h-10 md:min-h-0 md:h-8 items-center gap-2 rounded-md px-2 text-left text-ui-caption transition-colors duration-100 hover:bg-hover active:bg-selected ${
+            isActive ? 'bg-selected/70 font-medium text-text-100' : 'text-text-200'
           }`}
         >
-          <PackageIcon size={16} className="shrink-0 text-text-400" />
+          <PackageIcon size={14} className={isActive ? 'shrink-0 text-text-200' : 'shrink-0 text-text-400'} />
           <span className="min-w-0 flex-1 truncate">{group.providerName}</span>
-          <span className="shrink-0 text-ui-xs tabular-nums text-text-500">{group.models.length}</span>
-          {isActive && <CheckIcon size={16} className="shrink-0 text-text-400" />}
+          <span className="shrink-0 text-ui-xs tabular-nums text-text-400">{group.models.length}</span>
+          {isActive && <CheckIcon size={14} className="shrink-0 text-accent-main-000" />}
         </button>
       )
     }
@@ -495,14 +508,16 @@ export const ModelSelector = memo(
           onClick={() => setEndpointsOpen(open => !open)}
           onMouseEnter={handleEndpointMouseEnter}
           onMouseLeave={handleEndpointMouseLeave}
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-ui-base text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
+          className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-ui-caption font-medium transition-colors duration-100 hover:bg-hover active:bg-selected ${
+            endpointsOpen ? 'bg-hover text-text-100' : 'text-text-200'
+          }`}
         >
-          <PackageIcon size={16} className="shrink-0 text-text-400" />
+          <PackageIcon size={14} className="shrink-0 text-text-400" />
           <span className="min-w-0 truncate text-text-100">{activeProviderGroup?.providerName ?? '—'}</span>
           <ChevronRightIcon
-            size={14}
+            size={13}
             className={`ml-auto shrink-0 text-text-400 transition-transform duration-150 ${
-              endpointsOpen ? 'rotate-90' : ''
+              endpointsOpen ? 'rotate-90 text-text-200' : ''
             }`}
           />
         </button>
@@ -515,17 +530,17 @@ export const ModelSelector = memo(
         id={listboxId}
         role="list"
         aria-label={modelsLabel}
-        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto custom-scrollbar p-1"
+        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto custom-scrollbar p-1.5"
       >
         {visibleModels.length === 0 ? (
-          <div className="px-4 py-10 text-center" role="status" aria-live="polite">
+          <div className="px-4 py-8 text-center" role="status" aria-live="polite">
             {isLoading ? (
-              <div className="flex items-center justify-center gap-2 text-ui-base text-text-400">
-                <SpinnerIcon size={14} className="animate-spin" />
+              <div className="flex items-center justify-center gap-2 text-ui-caption text-text-400">
+                <SpinnerIcon size={13} className="animate-spin" />
                 {t('modelSelector.loadingModels')}
               </div>
             ) : (
-              <div className="text-ui-base text-text-400">{t('modelSelector.noModelsFound')}</div>
+              <div className="text-ui-caption text-text-400">{t('modelSelector.noModelsFound')}</div>
             )}
           </div>
         ) : (
@@ -544,16 +559,23 @@ export const ModelSelector = memo(
                 onFocus={() => setHighlightedIndex(index)}
                 onMouseMove={() => setHighlightedIndex(index)}
                 onKeyDown={e => handleItemKeyDown(e, index)}
-                className={`flex w-full min-h-7 items-center gap-2 rounded-md px-2 text-left text-ui-base transition-colors duration-100 hover:bg-hover active:bg-selected ${
-                  isSelected || isHL ? 'text-text-100' : 'text-text-200'
+                className={`flex w-full min-h-10 md:min-h-0 md:h-8 items-center gap-2 rounded-md px-2 text-left text-ui-caption transition-colors duration-100 hover:bg-hover active:bg-selected ${
+                  isSelected
+                    ? 'bg-selected/70 font-medium text-text-100'
+                    : isHL
+                      ? 'bg-hover text-text-100'
+                      : 'text-text-200'
                 }`}
               >
-                <span className="min-w-0 truncate">{model.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <ModelBrandIcon model={model.id || model.name} providerId={model.providerId} size={14} />
+                  <span className="min-w-0 truncate">{model.name}</span>
+                </span>
                 <span className="flex shrink-0 items-center gap-1">
                   {model.supportsImages && (
                     <span
                       data-model-capability="vision"
-                      className="rounded-full bg-text-100/10 px-1.5 text-ui-xs leading-normal text-text-400"
+                      className="rounded px-1.5 py-0.5 text-[10px] font-medium leading-none bg-text-100/[0.07] text-text-300"
                     >
                       {t('modelSelector.vision')}
                     </span>
@@ -561,14 +583,14 @@ export const ModelSelector = memo(
                   {model.supportsReasoning && (
                     <span
                       data-model-capability="thinking"
-                      className="rounded-full bg-text-100/10 px-1.5 text-ui-xs leading-normal text-text-400"
+                      className="rounded px-1.5 py-0.5 text-[10px] font-medium leading-none bg-text-100/[0.07] text-text-300"
                     >
                       {t('modelSelector.thinking')}
                     </span>
                   )}
                 </span>
                 <span className="ml-auto flex w-4 shrink-0 items-center justify-center">
-                  {isSelected && <CheckIcon size={16} className="text-text-400" />}
+                  {isSelected && <CheckIcon size={14} className="text-accent-main-000" />}
                 </span>
               </button>
             )
@@ -579,35 +601,39 @@ export const ModelSelector = memo(
 
     const thoughtSection =
       variants.length > 0 ? (
-        <div className="px-2 pb-1.5 pt-1.5">
-          <div className="mb-1.5 flex items-center gap-2">
-            <span className="text-ui-sm text-text-500">{t('modelSelector.effort')}</span>
-            <span className="min-w-0 truncate text-ui-base text-text-100">
+        <div className="px-3 pb-2.5 pt-2">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-ui-xs text-text-400">{t('modelSelector.effort')}</span>
+            <span className="min-w-0 truncate text-ui-xs font-medium text-text-100">
               {thoughtLevels[thoughtIndex]?.label ?? '—'}
             </span>
           </div>
-          <div className={`thought-slider relative h-6 w-full ${thoughtLevels.length < 2 ? 'opacity-50' : ''}`}>
+          <div className={`thought-slider relative h-5 w-full ${thoughtLevels.length < 2 ? 'opacity-50' : ''}`}>
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-text-100/10" />
+              <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-text-100/12" />
               <div
-                className="thought-slider-fill absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-linear-to-r from-accent-main-100 to-info-100"
+                className="thought-slider-fill absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-accent-main-100 transition-[width] duration-150"
                 style={{
-                  width: thoughtFilled ? `calc(7px + (100% - 14px) * ${thoughtProgress / 100})` : 0,
+                  width: thoughtFilled ? `calc(6px + (100% - 12px) * ${thoughtProgress / 100})` : 0,
                 }}
               />
-              <div className="absolute inset-x-[7px] top-1/2 flex -translate-y-1/2 items-center justify-between">
+              <div className="absolute inset-x-[6px] top-1/2 flex -translate-y-1/2 items-center justify-between">
                 {thoughtLevels.map((level, index) => (
                   <span
                     key={level.value ?? '__default'}
-                    className={`size-1 shrink-0 rounded-full transition-transform duration-150 ${
-                      thoughtFilled && index <= thoughtIndex ? 'bg-oncolor-100/60' : 'bg-text-500'
+                    className={`size-1 shrink-0 rounded-full transition-colors duration-150 ${
+                      thoughtFilled && index <= thoughtIndex ? 'bg-oncolor-100/80' : 'bg-text-400/50'
                     }`}
                   />
                 ))}
               </div>
               <div
-                className="thought-slider-thumb absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-edge bg-oncolor-100 shadow-md"
-                style={{ left: `calc((100% - 14px) * ${thoughtProgress / 100})` }}
+                className={`thought-slider-thumb absolute top-1/2 size-3 -translate-y-1/2 rounded-full shadow-sm transition-[left,background-color] duration-150 ${
+                  thoughtFilled
+                    ? 'bg-bg-000 ring-2 ring-accent-main-100'
+                    : 'bg-bg-000 ring-1 ring-text-300'
+                }`}
+                style={{ left: `calc((100% - 12px) * ${thoughtProgress / 100})` }}
               />
             </div>
             <input
@@ -625,9 +651,25 @@ export const ModelSelector = memo(
               onPointerUp={event => {
                 handleVariantSliderChange(thoughtLevels[Number(event.currentTarget.value)]?.value)
               }}
-              className="thought-slider-range absolute inset-0 m-0 h-6 w-full cursor-pointer appearance-none bg-transparent outline-none disabled:cursor-default"
+              className="thought-slider-range absolute inset-0 m-0 h-5 w-full cursor-pointer appearance-none bg-transparent outline-none disabled:cursor-default"
             />
           </div>
+          {thoughtLevels.length >= 2 && thoughtLevels.length <= 5 && (
+            <div className="mt-1 flex items-center justify-between gap-1">
+              {thoughtLevels.map((level, index) => (
+                <button
+                  key={level.value ?? '__default'}
+                  type="button"
+                  onClick={() => handleVariantSliderChange(level.value)}
+                  className={`text-[10px] leading-none transition-colors duration-100 hover:text-text-100 ${
+                    index === thoughtIndex ? 'font-medium text-text-100' : 'text-text-400'
+                  }`}
+                >
+                  {level.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ) : null
 
@@ -644,11 +686,12 @@ export const ModelSelector = memo(
         <DropdownMenu
           triggerRef={triggerRef}
           isOpen={isOpen}
+          onClose={() => closeMenu()}
           position={position}
           align="left"
-          width="320px"
-          minWidth="260px"
-          maxWidth="min(320px, calc(100vw - 24px))"
+          width="288px"
+          minWidth="248px"
+          maxWidth="min(288px, calc(100vw - 24px))"
           mobileFullWidth
           constrainToRef={constrainToRef}
           clampToViewport
@@ -657,28 +700,28 @@ export const ModelSelector = memo(
           <div ref={menuRef} className="relative flex min-h-0 flex-1 flex-col">
             {preferTouchUi && endpointsOpen ? (
               // 触摸端不做向右浮层(会超出屏宽),退回列表内下钻。
-              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1">
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1.5">
                 <button
                   type="button"
                   onClick={() => setEndpointsOpen(false)}
-                  className="flex h-8 items-center gap-1.5 rounded-md px-2 text-ui-base text-text-200 hover:bg-hover"
+                  className="flex h-8 items-center gap-1.5 rounded-md px-2 text-ui-caption text-text-200 hover:bg-hover"
                 >
                   <ChevronLeftIcon size={14} className="text-text-400" />
                   <span>{t('common:back')}</span>
                 </button>
-                <div className="mx-2 my-1 h-px bg-border-200/60" />
+                <div className="mx-1.5 my-1 h-px bg-edge-muted" />
                 <div role="listbox" aria-label={endpointLabel} className="flex flex-col gap-0.5">
                   {allProviderGroups.map(endpointOptionButton)}
                 </div>
               </div>
             ) : (
               <>
-                <div className="p-1 pb-0">{endpointRow}</div>
-                <div className="mx-2 my-1 h-px bg-border-200/60" />
+                <div className="p-1.5 pb-1">{endpointRow}</div>
+                <div className="h-px bg-edge-muted" />
                 {modelList}
                 {thoughtSection && (
                   <>
-                    <div className="mx-2 h-px bg-border-200/60" />
+                    <div className="h-px bg-edge-muted" />
                     {thoughtSection}
                   </>
                 )}
@@ -686,14 +729,16 @@ export const ModelSelector = memo(
             )}
 
             {/* 桌面:端点列表向右展开,顶部与模型菜单对齐,左侧留出空隙;
-                圆角/边框/阴影/内边距与模型菜单一致,背景用实色避免透出背后内容。 */}
+                圆角/边框/阴影/内边距/动效与主菜单一致。 */}
             {endpointsOpen && !preferTouchUi && (
               <div
                 role="listbox"
                 aria-label={endpointLabel}
+                data-side="right"
+                data-overlay-state="open"
                 onMouseEnter={handleEndpointMouseEnter}
                 onMouseLeave={handleEndpointMouseLeave}
-                className="bg-bg-000 absolute -top-px left-full z-20 ml-2 flex w-52 flex-col gap-0.5 rounded-xl border border-edge p-1 shadow-lg"
+                className="overlay-surface bg-menu absolute -top-px left-full z-20 ml-1.5 flex w-48 flex-col gap-0.5 rounded-xl border border-popover-border p-1.5 shadow-floating"
               >
                 {allProviderGroups.map(endpointOptionButton)}
               </div>

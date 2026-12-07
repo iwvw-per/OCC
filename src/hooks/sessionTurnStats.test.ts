@@ -11,6 +11,8 @@ function userMessage(created: number): Message {
 
 interface AssistantOptions {
   created: number
+  /** 首 token 到达时刻（来自 session.step.first-token 或实时兜底） */
+  firstToken?: number
   /**
    * 流式结束时刻（官方 tok/s 的分母来源）。
    * 不填则退回 text part 窗口 / 整条消息时长。
@@ -27,7 +29,7 @@ interface AssistantOptions {
 }
 
 function assistantMessage(options: AssistantOptions): Message {
-  const { created, completed, streamed, textWindows = [], tools = [] } = options
+  const { created, firstToken, completed, streamed, textWindows = [], tools = [] } = options
   const content: Content[] = []
 
   for (const window of textWindows) {
@@ -47,6 +49,7 @@ function assistantMessage(options: AssistantOptions): Message {
       role: 'assistant',
       time: {
         created,
+        ...(firstToken !== undefined ? { firstToken } : {}),
         ...(streamed !== undefined ? { streamed } : {}),
         ...(completed !== undefined ? { completed } : {}),
       },
@@ -270,6 +273,72 @@ describe('computeSessionTurnStats', () => {
     ]
     const stats = computeSessionTurnStats([userMessage(0), message])
     expect(stats.ttftMs).toBe(200)
+  })
+
+  it('prefers info.time.firstToken for TTFT even when v2 text parts have no time', () => {
+    const stats = computeSessionTurnStats([
+      userMessage(0),
+      assistantMessage({ created: 1000, firstToken: 1450, streamed: 3000, completed: 3500, output: 100 }),
+    ])
+    expect(stats.ttftMs).toBe(450)
+  })
+
+  it('computes TTFT from part start without end and falls back to tool start for pure tool steps', () => {
+    const reasoningNoEnd = assistantMessage({ created: 1000, completed: 4000, output: 50 })
+    reasoningNoEnd.content = [{ type: 'reasoning', text: 'thinking', time: { start: 1300 } } as Part]
+
+    const pureToolStep = assistantMessage({
+      created: 5000,
+      completed: 8000,
+      output: 20,
+      tools: [{ start: 5700, end: 7500 }],
+    })
+
+    const stats = computeSessionTurnStats([userMessage(0), reasoningNoEnd, pureToolStep])
+    // (300 + 700) / 2 = 500ms
+    expect(stats.ttftMs).toBe(500)
+  })
+
+  it('skips synthetic assistant messages from steps and timing', () => {
+    const synthetic: Message = {
+      info: {
+        role: 'assistant',
+        time: { created: 2000, completed: 2500 },
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        cost: 0,
+      } as Message['info'],
+      content: [{ type: 'text', text: '<shell state="completed"/>', synthetic: true } as Part],
+    }
+    const stats = computeSessionTurnStats([
+      userMessage(0),
+      assistantMessage({ created: 1000, streamed: 2000, completed: 2000, output: 100 }),
+      synthetic,
+    ])
+    expect(stats.steps).toBe(1)
+    expect(stats.modelMs).toBe(1000)
+    expect(stats.tokensPerSec).toBe(100)
+  })
+
+  it('does not dilute TPS with unbackfilled zero-token compressed skeleton messages', () => {
+    const skeleton: Message = {
+      info: {
+        role: 'assistant',
+        time: { created: 1000, completed: 11_000 },
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        cost: 0,
+      } as Message['info'],
+      content: [{ type: 'text', text: 'summary' } as Part],
+      isCompressed: true,
+      compressedStats: { reasoningCount: 1, stepCount: 5 },
+    }
+    const stats = computeSessionTurnStats([
+      userMessage(0),
+      skeleton,
+      userMessage(12_000),
+      assistantMessage({ created: 12_000, streamed: 14_000, completed: 14_000, output: 200 }),
+    ])
+    // 只有第 2 轮（200 tok / 2s = 100 tok/s）计入速度，不被 10s 的 0-token 骨架稀释
+    expect(stats.tokensPerSec).toBe(100)
   })
 
   it('computes tokens per second from the streamed window (official口径)', () => {

@@ -358,47 +358,51 @@ function SettingsView({
             <h2 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-text-100">{t('title')}</h2>
             <button
               type="button"
+              data-compact
               onClick={onClose}
               aria-label={t('closeSettings')}
               title={t('closeSettings')}
-              className="shrink-0 p-1.5 rounded-lg text-text-400 hover:text-text-100 hover:bg-hover transition-colors"
+              className="shrink-0 flex size-8 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors"
             >
               <CloseIcon size={16} />
             </button>
           </div>
 
           {/* 搜索：移动端此前完全缺失，只能横向滚动 12 个 tab 找设置。 */}
-          <div className="shrink-0 px-4 pb-2">{search}</div>
+          <div className="shrink-0 px-4 pb-2.5">{search}</div>
 
-          {/* Sticky Tabs — 无标题、无线条，与桌面端设计语言一致 */}
-          <div className="shrink-0">
+          {/* Sticky Tabs — 紧凑质感胶囊，底部微描边与内容区清晰分离 */}
+          <div className="shrink-0 border-b border-edge-muted">
             <div
               role="tablist"
               aria-label={t('title')}
               onKeyDown={handleTabKeyDown}
-              className="flex items-center gap-1 px-4 pb-3 overflow-x-auto scrollbar-none"
+              className="flex items-center gap-1.5 px-4 pb-2.5 overflow-x-auto scrollbar-none"
             >
-              {visibleTabs.map(vt => (
-                <button
-                  key={vt.id}
-                  id={`settings-tab-${vt.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={vt.id === tab}
-                  aria-controls={`settings-panel-${vt.id}`}
-                  tabIndex={vt.id === tab ? 0 : -1}
-                  onClick={() => switchTab(vt.id)}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-ui-base font-medium transition-colors whitespace-nowrap shrink-0 border
-                    ${
-                      vt.id === tab
-                        ? 'bg-bg-200 text-text-100 border-edge'
-                        : 'text-text-300 hover:bg-hover border-transparent'
+              {visibleTabs.map(vt => {
+                const active = vt.id === tab
+                return (
+                  <button
+                    key={vt.id}
+                    id={`settings-tab-${vt.id}`}
+                    type="button"
+                    role="tab"
+                    data-compact
+                    aria-selected={active}
+                    aria-controls={`settings-panel-${vt.id}`}
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => switchTab(vt.id)}
+                    className={`flex h-8 items-center gap-1.5 px-3 rounded-lg text-ui-sm font-medium transition-[background-color,color,box-shadow] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                        : 'bg-text-100/[0.03] text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
                     }`}
-                >
-                  {vt.icon}
-                  {vt.label}
-                </button>
-              ))}
+                  >
+                    <span className={active ? 'text-accent-brand' : 'text-text-400'}>{vt.icon}</span>
+                    {vt.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
@@ -408,7 +412,7 @@ function SettingsView({
             role="tabpanel"
             aria-labelledby={`settings-tab-${tab}`}
             ref={scrollRef}
-            className="flex-1 min-h-0 py-3 px-4 pb-[calc(1rem+var(--safe-area-inset-bottom,0px))] overflow-y-auto custom-scrollbar overscroll-contain"
+            className="flex-1 min-h-0 bg-bg-100 py-4 px-4 pb-[calc(1.25rem+var(--safe-area-inset-bottom,0px))] overflow-y-auto custom-scrollbar overscroll-contain"
           >
             <TabContent tab={tab} />
           </div>
@@ -419,25 +423,26 @@ function SettingsView({
   // 桌面端：顶部标题栏(关闭按钮在右上,与承载页一致) + 左侧导航 + 右侧内容
   return (
     <div className={`flex w-full flex-col ${inSurface ? 'h-full' : 'h-[min(90vh,820px)]'}`}>
-      <header className="h-11 shrink-0 flex items-center gap-3 px-4 border-b border-edge">
+      <header className="h-11 shrink-0 flex items-center gap-3 px-4 border-b border-edge-muted bg-sidebar/40">
         <h2 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-text-100">{t('title')}</h2>
         <NativeTooltip>
           <button
             type="button"
+            data-compact
             onClick={onClose}
-            className="shrink-0 p-1.5 rounded-lg text-text-400 hover:text-text-100 hover:bg-hover transition-colors"
+            className="shrink-0 flex size-7 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors cursor-pointer"
             aria-label={t('closeSettings')}
             title={t('closeSettings')}
           >
-            <CloseIcon size={16} />
+            <CloseIcon size={15} />
           </button>
         </NativeTooltip>
       </header>
       <div className="relative flex flex-1 min-h-0">
-        {/* Left Nav — 独立的侧栏表面，与右侧内容用分隔线区分 */}
+        {/* Left Nav — 独立的侧栏表面，与右侧内容用细线区分 */}
         <nav
           aria-label={t('title')}
-          className="w-[204px] xl:w-[228px] shrink-0 p-3 flex flex-col min-h-0 bg-bg-100/70 border-r border-edge"
+          className="w-[208px] xl:w-[232px] shrink-0 p-3 flex flex-col min-h-0 bg-sidebar/65 border-r border-edge-muted"
         >
           <div className="mb-3 shrink-0">
             <div className="min-w-0">{search}</div>
@@ -463,17 +468,18 @@ function SettingsView({
                         id={`settings-tab-${vt.id}`}
                         type="button"
                         role="tab"
+                        data-compact
                         aria-selected={active}
                         aria-controls={`settings-panel-${vt.id}`}
                         onClick={() => switchTab(vt.id)}
                         tabIndex={active ? 0 : -1}
-                        className={`w-full min-h-8 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-ui-base font-medium transition-colors border ${
+                        className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
                           active
-                            ? 'bg-bg-200 text-text-100 border-edge'
-                            : 'text-text-300 hover:bg-hover border-transparent'
+                            ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                            : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
                         }`}
                       >
-                        <span className={active ? 'text-accent-main-100' : 'text-text-400'}>{vt.icon}</span>
+                        <span className={active ? 'text-accent-brand' : 'text-text-400'}>{vt.icon}</span>
                         <span className="truncate">{vt.label}</span>
                       </button>
                     )
@@ -496,15 +502,17 @@ function SettingsView({
           </div>
         </nav>
 
-        {/* Right Content — 独立表面，与左侧导航用分隔线区分 */}
+        {/* Right Content — 独立内容面，限制最佳阅读宽度 */}
         <div
           id={activePanelId}
           role="tabpanel"
           aria-labelledby={`settings-tab-${tab}`}
           ref={scrollRef}
-          className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar p-5 bg-bg-000/40"
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-6 py-5 bg-bg-100"
         >
-          <TabContent tab={tab} />
+          <div className="max-w-[780px]">
+            <TabContent tab={tab} />
+          </div>
         </div>
       </div>
     </div>

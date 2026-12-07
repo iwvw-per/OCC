@@ -6,8 +6,8 @@ export type ChipTone = 'neutral' | 'accent' | 'success' | 'danger' | 'warning' |
 export type ChipSize = 'xs' | 'sm'
 
 const toneStyles: Record<ChipTone, string> = {
-  neutral: 'bg-bg-300 text-text-300',
-  accent: 'bg-accent-main-100/15 text-accent-main-100',
+  neutral: 'bg-text-100/[0.06] text-text-300',
+  accent: 'bg-accent-main-100/15 text-accent-brand',
   success: 'bg-success-100/15 text-success-100',
   danger: 'bg-danger-100/15 text-danger-100',
   warning: 'bg-warning-100/15 text-warning-100',

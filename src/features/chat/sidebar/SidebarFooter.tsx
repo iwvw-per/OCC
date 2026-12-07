@@ -2,27 +2,28 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { BottomSheet } from '../../../components/ui/BottomSheet'
 import { ContextDetailsDialog } from './ContextDetailsDialog'
 import { ArchivedSessionsDialog } from './ArchivedSessionsDialog'
 import { CogIcon, SunIcon, MoonIcon, SystemIcon, MinimizeIcon, ArchiveIcon } from '../../../components/Icons'
 import { CircularProgress } from '../../../components/CircularProgress'
 import { SegmentedControl } from '../../settings/components/SettingsUI'
-import { formatTokens, formatCost, useTheme, useSessionStats } from '../../../hooks'
+import { formatTokens, formatCost, useTheme, useSessionStats, useIsMobile } from '../../../hooks'
 import { interactive } from '../../../utils/interaction'
 
 // 状态指示器 - 上下文占用圆环
 function StatusIndicator({ percent, size = 20 }: { percent: number; size?: number }) {
   const clampedPercent = Math.min(Math.max(percent, 0), 100)
 
-  // 进度颜色
+  // 进度颜色：常态使用中性灰，仅接近高占用时提示语义色
   const progressColor =
     clampedPercent === 0
-      ? 'text-text-500'
+      ? 'text-text-400'
       : clampedPercent >= 90
         ? 'text-danger-100'
         : clampedPercent >= 70
           ? 'text-warning-100'
-          : 'text-accent-main-100'
+          : 'text-text-200'
 
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
@@ -45,6 +46,7 @@ export interface SidebarFooterProps {
 
 export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: SidebarFooterProps) {
   const { t } = useTranslation(['chat', 'common'])
+  const isMobile = useIsMobile()
   const { mode: themeMode, setThemeWithAnimation: onThemeChange, chatContentWidth, resetChatContentWidth } = useTheme()
   // 统计留在 footer：流式时不让整个 SidePanel 跟着 messages 重渲
   const stats = useSessionStats(contextLimit)
@@ -70,12 +72,12 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   /** 占用是否已知:决定百分比与进度条能否画(见 contextPercent 为 null 的约定) */
   const contextKnown = stats.contextPercent !== null
   const statsColor = !contextKnown
-    ? 'bg-text-500/40'
+    ? 'bg-text-400/40'
     : stats.contextPercent! >= 90
       ? 'bg-danger-100'
       : stats.contextPercent! >= 70
         ? 'bg-warning-100'
-        : 'bg-accent-main-100'
+        : 'bg-text-200'
 
   // 打开菜单
   const openMenu = useCallback(() => {
@@ -173,121 +175,133 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
     }
   }, [])
 
-  // 浮动菜单
-  const floatingMenu = isOpen
-    ? createPortal(
-        <div
-          ref={menuRef}
-          className={`
-        fixed z-[9999] rounded-lg border border-edge glass-alt shadow-lg overflow-hidden
-        transition-all duration-150 ease-out
-        ${isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}
-      `}
-          style={{
-            bottom: window.innerHeight - menuPos.top,
-            left: menuPos.left,
-            width: menuPos.width,
-            transformOrigin: showLabels ? 'bottom left' : 'bottom left',
+  const menuContent = (
+    <>
+      {/* Context Stats */}
+      <div className="relative p-3">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <span className="text-ui-caption font-medium text-text-100">{t('sidebar.contextUsage')}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-ui-caption font-mono text-text-400 tabular-nums">
+              {contextKnown ? `${Math.round(stats.contextPercent!)}%` : '--'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                closeMenu()
+                setContextDialogOpen(true)
+              }}
+              className="inline-flex h-6 shrink-0 items-center rounded-md px-2 text-ui-xs font-medium text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+            >
+              {t('sidebar.viewDetails')}
+            </button>
+          </div>
+        </div>
+        <div className="w-full h-1.5 bg-text-100/10 rounded-full overflow-hidden relative mb-2">
+          <div
+            className={`absolute inset-0 ${statsColor} transition-transform duration-500 ease-out origin-left`}
+            style={{ transform: `scaleX(${contextKnown ? Math.min(100, stats.contextPercent!) / 100 : 0})` }}
+          />
+        </div>
+        <div className="flex justify-between text-ui-xs text-text-400 tabular-nums">
+          <span>
+            {stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} /{' '}
+            {windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')}
+          </span>
+          <span>{formatCost(stats.totalCost)}</span>
+        </div>
+        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
+      </div>
+
+      {/* Theme Selector */}
+      <div className="relative p-2.5">
+        <div className="text-ui-xs font-medium text-text-400 uppercase tracking-wider px-1 mb-1.5">
+          {t('sidebar.appearance')}
+        </div>
+        <SegmentedControl
+          value={themeMode}
+          size="lg"
+          fullWidth
+          options={[
+            { value: 'system' as const, label: t('sidebar.themeAuto'), icon: <SystemIcon size={14} /> },
+            { value: 'light' as const, label: t('sidebar.themeLight'), icon: <SunIcon size={14} /> },
+            { value: 'dark' as const, label: t('sidebar.themeDark'), icon: <MoonIcon size={14} /> },
+          ]}
+          onChange={(mode, e) => onThemeChange(mode, e)}
+        />
+        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
+      </div>
+
+      {/* Menu Items */}
+      <div className="flex flex-col gap-0.5 p-1.5">
+        {!isMobile && (
+          <button
+            type="button"
+            onClick={() => {
+              resetChatContentWidth()
+              closeMenu()
+            }}
+            disabled={chatContentWidth === null}
+            className="w-full flex h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors text-left disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <MinimizeIcon size={14} />
+            <span>{t('sidebar.resetWidth')}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            closeMenu()
+            setArchivedDialogOpen(true)
           }}
+          className="w-full flex h-10 md:h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors text-left"
         >
-          {/* Context Stats */}
-          <div className="relative p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-ui-caption font-medium text-text-200">{t('sidebar.contextUsage')}</span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-ui-caption leading-none text-text-400 tabular-nums">
-                  {contextKnown ? `${Math.round(stats.contextPercent!)}%` : '--'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeMenu()
-                    setContextDialogOpen(true)
-                  }}
-                  className="shrink-0 text-ui-caption leading-none text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 transition-colors"
-                >
-                  {t('sidebar.viewDetails')}
-                </button>
-              </div>
-            </div>
-            <div className="w-full h-1.5 bg-text-100/10 rounded-full overflow-hidden relative mb-2">
-              <div
-                className={`absolute inset-0 ${statsColor} transition-transform duration-500 ease-out origin-left`}
-                style={{ transform: `scaleX(${contextKnown ? Math.min(100, stats.contextPercent!) / 100 : 0})` }}
-              />
-            </div>
-            <div className="flex justify-between text-ui-xs text-text-400 tabular-nums">
-              <span>
-                {stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} /{' '}
-                {windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')}
-              </span>
-              <span>{formatCost(stats.totalCost)}</span>
-            </div>
-            <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
-          </div>
+          <ArchiveIcon size={14} />
+          <span>{t('sidebar.archivedChats')}</span>
+        </button>
 
-          {/* Theme Selector */}
-          <div className="relative p-2">
-            <div className="text-ui-xs font-bold text-text-400 uppercase tracking-wider px-1 mb-1.5">
-              {t('sidebar.appearance')}
-            </div>
-            {/* 主题切换：复用设置里的 SegmentedControl（底层是共享 Tabs slider），
-                不再手写容器与指示层。此前手写版在底色/边框/圆角/指示层 ring 上
-                都与侧栏其他 tab 不一致。 */}
-            <SegmentedControl
-              value={themeMode}
-              size="lg"
-              fullWidth
-              options={[
-                { value: 'system' as const, label: t('sidebar.themeAuto'), icon: <SystemIcon size={14} /> },
-                { value: 'light' as const, label: t('sidebar.themeLight'), icon: <SunIcon size={14} /> },
-                { value: 'dark' as const, label: t('sidebar.themeDark'), icon: <MoonIcon size={14} /> },
-              ]}
-              onChange={(mode, e) => onThemeChange(mode, e)}
-            />
-            <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
-          </div>
+        <button
+          type="button"
+          onClick={() => {
+            closeMenu()
+            onOpenSettings?.()
+          }}
+          className="w-full flex h-10 md:h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors text-left"
+        >
+          <CogIcon size={14} />
+          <span>{t('sidebar.settings')}</span>
+        </button>
+      </div>
+    </>
+  )
 
-          {/* Menu Items */}
-          <div className="flex flex-col gap-0.5 p-1">
-            <button
-              onClick={() => {
-                resetChatContentWidth()
-                closeMenu()
-              }}
-              disabled={chatContentWidth === null}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors text-left disabled:opacity-40 disabled:pointer-events-none"
-            >
-              <MinimizeIcon size={14} />
-              <span>{t('sidebar.resetWidth')}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                closeMenu()
-                setArchivedDialogOpen(true)
-              }}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors text-left"
-            >
-              <ArchiveIcon size={14} />
-              <span>{t('sidebar.archivedChats')}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                closeMenu()
-                onOpenSettings?.()
-              }}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-ui-caption text-text-300 hover:bg-hover transition-colors text-left"
-            >
-              <CogIcon size={14} />
-              <span>{t('sidebar.settings')}</span>
-            </button>
-          </div>
-        </div>,
-        document.body,
-      )
-    : null
+  // 浮动菜单：移动端走原生感 BottomSheet，桌面端走锚定浮层
+  const floatingMenu = isMobile ? (
+    <BottomSheet isOpen={isOpen} onClose={closeMenu} zIndex={9999} sheetRef={menuRef}>
+      {menuContent}
+    </BottomSheet>
+  ) : isOpen ? (
+    createPortal(
+      <div
+        ref={menuRef}
+        className={`
+        fixed z-[9999] rounded-xl border border-popover-border bg-menu shadow-floating overflow-hidden
+        transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]
+        ${isVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.97] translate-y-1'}
+      `}
+        style={{
+          bottom: window.innerHeight - menuPos.top,
+          left: menuPos.left,
+          width: menuPos.width,
+          transformOrigin: 'bottom left',
+        }}
+      >
+        {menuContent}
+      </div>,
+      document.body,
+    )
+  ) : null
 
   return (
     <div className="shrink-0 pb-[var(--safe-area-inset-bottom)]">
@@ -298,8 +312,8 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             ref={buttonRef}
             onClick={toggleMenu}
             className={`
-            h-8 flex items-center rounded-lg transition-all duration-300 group overflow-hidden
-            ${isOpen ? interactive.toggleActiveNeutral : 'text-text-300 hover:bg-hover border border-transparent'}
+            h-8 flex items-center rounded-md transition-[width,background-color,color] duration-200 group overflow-hidden
+            ${isOpen ? interactive.toggleActiveNeutral : 'text-text-300 hover:bg-hover'}
           `}
             style={{
               width: showLabels ? '100%' : 32,

@@ -11,7 +11,7 @@ interface UndoStatusProps {
 export function UndoStatus({ revertSteps, onRedo, onRedoAll }: UndoStatusProps) {
   const { t } = useTranslation(['chat', 'common'])
   return (
-    <div className="flex items-center gap-2 px-3 h-[32px] bg-accent-main-100/10 backdrop-blur-md border border-accent-main-100/20 rounded-full">
+    <div className="flex items-center gap-2 px-3 h-[32px] bg-accent-main-100/10 backdrop-blur-md border border-accent-main-100/20 rounded-lg">
       <div className="w-1.5 h-1.5 bg-accent-main-100 rounded-full animate-pulse" />
       <span className="text-ui-sm text-accent-main-000 whitespace-nowrap">
         {t('undoStatus.editing')}

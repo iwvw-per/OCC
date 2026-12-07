@@ -353,7 +353,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
               onClick={() => setShowCreateForm(true)}
               disabled={!canManageWorktrees}
               className={cn(
-                'px-3 py-1.5 text-ui-sm bg-bg-200/50 hover:bg-hover text-text-200 rounded-md transition-colors',
+                'px-3 py-1.5 text-ui-sm bg-text-100/[0.06] hover:bg-hover text-text-200 rounded-md transition-colors',
                 interactive.focusRingCompact,
                 interactive.disabled,
               )}
@@ -438,14 +438,14 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-3 mt-2 p-2.5 rounded-lg bg-bg-100/50 border border-edge">
+    <form onSubmit={handleSubmit} className="mx-3 mt-2 p-2.5 rounded-xl bg-card/50 border border-edge-muted">
       <div className="text-ui-sm text-text-300 font-medium mb-2">{t('worktreePanel.newWorktree')}</div>
       <input
         type="text"
         value={name}
         onChange={e => setName(e.target.value)}
         placeholder={t('worktreePanel.worktreeNamePlaceholder')}
-        className="w-full bg-bg-000 border border-edge rounded-md px-2.5 py-1.5 text-ui-caption text-text-100 placeholder:text-text-400/60 focus:outline-none focus:border-accent-main-100/50 transition-colors"
+        className="w-full bg-input border border-input-border rounded-md px-2.5 py-1.5 text-ui-caption text-text-100 placeholder:text-text-400 focus:outline-none focus:border-input-border-hover transition-colors"
         autoFocus
         disabled={isLoading}
       />
@@ -512,7 +512,7 @@ const WorktreeItem = memo(function WorktreeItem({
   return (
     <div className={cn('group flex items-center gap-2.5 px-2 py-2 rounded-md', interactive.subtle)}>
       {/* Icon */}
-      <div className="w-7 h-7 rounded-md bg-bg-200/60 flex items-center justify-center shrink-0">
+      <div className="w-7 h-7 rounded-md bg-text-100/[0.06] flex items-center justify-center shrink-0">
         <FolderIcon size={14} className="text-text-400" />
       </div>
 

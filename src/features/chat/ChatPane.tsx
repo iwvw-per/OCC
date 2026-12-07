@@ -68,6 +68,7 @@ import { findModelByKey, getModelKey } from '../../utils/modelUtils'
 import { attachTodoBridge, detachTodoBridge } from '../../utils/todoSyncBridge'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkStatus } from '../../store/workStatusStore'
+import { useLayoutSelector } from '../../store/layoutStore'
 import { WorkStatusPanel } from '../workStatus/WorkStatusPanel'
 import { useWorkStatusVisibility } from '../workStatus/useWorkStatusVisibility'
 import { setWorkStatusPanelVisible, clearWorkStatusPanelVisible } from '../workStatus/workStatusVisibilityStore'
@@ -1140,9 +1141,12 @@ export const ChatPane = memo(function ChatPane({
    */
   const [inputPopupOpen, setInputPopupOpen] = useState(false)
 
+  const rightPanelOpen = useLayoutSelector(s => s.rightPanelOpen)
   const workStatus = useWorkStatus()
   const { rowRef: workStatusRowRef, visible: workStatusVisible } = useWorkStatusVisibility({
-    disabled: showCompactShell || showWelcome,
+    // 移动端 / 欢迎页 / 打开右侧栏（文件、变更、终端等）时自动收起工作状态面板，避免多栏夹击；
+    // 关闭右侧栏且对话区宽度足够（>= 864px）时自动平滑恢复。
+    disabled: showCompactShell || showWelcome || rightPanelOpen,
     enabled: workStatus.enabled,
   })
 
@@ -1222,9 +1226,11 @@ export const ChatPane = memo(function ChatPane({
   // ============================================
   // 顶栏横跨整个 pane 宽度（含工作状态卡片上方），与参考布局一致：
   // 卡片在顶栏下方，而不是和顶栏并排。
-  // 桌面端（Windows/macOS）single 模式：Header 已并入窗口标题栏，这里只留锚点占位，
-  // 供斜杠/提及菜单按 pane root 查找 data-chat-header-shadow 计算上边界。
-  const desktopMergedTitlebar = displayMode === 'single' && usesCustomDesktopTitlebar()
+  // 桌面端（Windows/macOS）与 Web 宽屏 single 模式：Header 已并入顶部 36px 托盘栏，
+  // 这里只留锚点占位，供斜杠/提及菜单按 pane root 查找 data-chat-header-shadow 计算上边界。
+  const desktopMergedTitlebar =
+    displayMode === 'single' &&
+    (usesCustomDesktopTitlebar() || (outerViewport?.interaction.sidebarBehavior ?? 'docked') !== 'overlay')
   const header =
     displayMode === 'single' &&
     (desktopMergedTitlebar ? (
@@ -1424,6 +1430,7 @@ export const ChatPane = memo(function ChatPane({
           modelSelectorRef,
           rootPath: effectiveDirectory,
           sessionId: routeSessionId,
+          contextLimit: contextLimit ?? 0,
           revertedText: revertedMessage?.text,
           revertedMessageId: inputRestoreContent?.messageId,
           revertedAttachments: revertedMessage?.attachments,

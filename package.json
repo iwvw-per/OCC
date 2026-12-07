@@ -30,6 +30,7 @@
     "@codemirror/search": "^6.7.0",
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.41.1",
+    "@lobehub/icons": "^6.21.0",
     "@opencode-ai/sdk": "^1.16.0",
     "@opencode/client": "^2.0.28",
     "@opencode/schema": "^2.0.28",

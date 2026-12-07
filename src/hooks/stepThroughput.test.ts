@@ -124,6 +124,18 @@ describe('stepGenerationWindow', () => {
     expect(result.authoritative).toBe(false)
   })
 
+  it('subtracts valid tool execution windows from completed-created fallback', () => {
+    // 5s 总时长含 3s 工具执行 → 兜底生成窗口应只保留 2s 模型时间
+    const result = stepGenerationWindow(
+      makeMessage({
+        created: 0,
+        completed: 5000,
+        toolWindows: [{ start: BASE + 1000, end: BASE + 4000 }],
+      }),
+    )
+    expect(result).toEqual({ durationMs: 2000, authoritative: false })
+  })
+
   it('returns zero duration for an unsettled message', () => {
     expect(stepGenerationWindow(makeMessage({ created: 1000 })).durationMs).toBe(0)
   })
@@ -204,9 +216,57 @@ describe('turnThroughput', () => {
     expect(turnThroughput([makeMessage({ role: 'user', id: 'u1' })])).toBeNull()
   })
 
-  it('returns 0 when every step produced no tokens', () => {
+  it('returns null when every step produced no tokens (so caller falls back to previous turn)', () => {
     const messages = [makeMessage({ id: 'a1', created: 0, streamed: 1000 })]
-    expect(turnThroughput(messages)).toBe(0)
+    expect(turnThroughput(messages)).toBeNull()
+  })
+
+  it('ignores synthetic notifications and empty aborted placeholders inside a turn', () => {
+    const synthetic: Message = {
+      info: {
+        id: 'syn-1',
+        role: 'assistant',
+        time: { created: BASE + 1500, completed: BASE + 1500 },
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+      content: [{ id: 'syn-1-text', type: 'text', text: '<shell state="completed"/>', synthetic: true }],
+    } as unknown as Message
+    const abortedPlaceholder: Message = {
+      info: {
+        id: 'u1-interrupted',
+        role: 'assistant',
+        finish: 'error',
+        time: { created: BASE + 2000, completed: BASE + 2000 },
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+      content: [],
+    } as unknown as Message
+
+    const messages = [
+      makeMessage({ id: 'a1', created: 0, streamed: 1000, output: 100 }),
+      synthetic,
+      abortedPlaceholder,
+    ]
+    expect(turnThroughput(messages)).toBe(100)
+  })
+
+  it('ignores unbackfilled skeleton placeholder with zero duration while keeping settled steps', () => {
+    const skeletonPlaceholder: Message = {
+      info: {
+        id: 'skel-1',
+        role: 'assistant',
+        time: { created: BASE + 500, completed: BASE + 500 },
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+      content: [{ id: 't1', type: 'text', text: 'done' }],
+      isCompressed: true,
+    } as unknown as Message
+
+    const messages = [
+      skeletonPlaceholder,
+      makeMessage({ id: 'a2', created: 1000, streamed: 3000, output: 200 }),
+    ]
+    expect(turnThroughput(messages)).toBe(100)
   })
 })
 

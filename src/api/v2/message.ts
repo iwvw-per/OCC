@@ -241,6 +241,10 @@ export function adaptMessage(raw: unknown): MessageWithParts | null {
         role: 'assistant',
         time: {
           created: num(time.created) ?? 0,
+          // 首 token 到达时刻：用于 TTFT 计算（兼容 camelCase 与 snake_case）
+          ...(num(time.firstToken) != null || num(time.first_token) != null
+            ? { firstToken: num(time.firstToken) ?? num(time.first_token) }
+            : {}),
           // 流式结束时刻：官方 tok/s 的分母来源（见 MessageTime.streamed）
           ...(num(time.streamed) != null ? { streamed: num(time.streamed) } : {}),
           completed: num(time.completed),

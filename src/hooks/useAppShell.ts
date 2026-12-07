@@ -138,9 +138,11 @@ export function useAppShell(options: UseAppShellOptions): AppShell {
         }
       : undefined
 
-  // Windows 桌面：侧栏全高贯穿，标题栏只覆盖主区上方；macOS 保留全宽标题栏
-  // （红绿灯位于窗口左上，需要全宽标题栏承载）。
-  const desktopFullHeightSidebar = getDesktopPlatform() === 'windows' && !isMobilePanelLayout
+  // Windows 桌面与 Web/Linux 宽屏：侧栏全高贯穿，36px 顶托栏只覆盖主区上方，
+  // 主对话区与右侧面板以并排 rounded-xl 卡片嵌于同一 bg-sidebar 底托内；
+  // macOS 保留全宽标题栏（红绿灯位于窗口左上，需要全宽标题栏承载）。
+  const desktopFullHeightSidebar =
+    (getDesktopPlatform() === 'windows' || !usesCustomDesktopTitlebar()) && !isMobilePanelLayout
 
   // 网页/Linux 桌面端没有固定的全宽顶栏：右侧面板以浮层从右侧滑入顶栏下方。
   // 为避免盖住工作状态面板（会话信息卡片）与对话内容，把主区内容让出面板宽度，

@@ -89,6 +89,7 @@ export default defineConfig({
             return 'vendor-i18n'
           if (id.includes('node_modules/zod/')) return 'vendor-zod'
           if (id.includes('node_modules/lucide-react/')) return 'vendor-icons'
+          if (id.includes('node_modules/@lobehub/icons/')) return 'vendor-lobe-icons'
         },
       },
     },

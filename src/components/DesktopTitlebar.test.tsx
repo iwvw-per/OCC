@@ -42,7 +42,9 @@ vi.mock('@tauri-apps/api/window', () => ({
 }))
 
 function installWindowApiMock(
-  overrides: Partial<Record<'minimize' | 'toggleMaximize' | 'close' | 'isMaximized' | 'onResized', unknown>> = {},
+  overrides: Partial<
+    Record<'minimize' | 'toggleMaximize' | 'close' | 'isMaximized' | 'onResized' | 'isFocused' | 'onFocusChanged', unknown>
+  > = {},
 ) {
   const win = {
     minimize: vi.fn(),
@@ -50,6 +52,8 @@ function installWindowApiMock(
     close: vi.fn(),
     isMaximized: vi.fn(async () => false),
     onResized: vi.fn(async () => () => {}),
+    isFocused: vi.fn(async () => true),
+    onFocusChanged: vi.fn(async () => () => {}),
     ...overrides,
   }
   getCurrentWindowMock.mockReturnValue(win)
@@ -73,8 +77,8 @@ describe('DesktopTitlebar', () => {
     // 窄屏(<768)Windows 会把导航控件放回标题栏左侧。固定 size-8 的 IconButton
     // 必须居中:items-stretch 会把它顶到 44px 标题栏上方(实测上 0 / 下 12),
     // 与居中的标题、窗口控制按钮错位。
-    const back = screen.getByRole('button', { name: 'desktopTitlebar.goBack' })
-    const group = back.parentElement as HTMLElement
+    const openProject = screen.getByRole('button', { name: 'desktopTitlebar.openProject' })
+    const group = openProject.parentElement as HTMLElement
     expect(group.className).toContain('items-center')
     expect(group.className).not.toContain('items-stretch')
   })
@@ -97,5 +101,27 @@ describe('DesktopTitlebar', () => {
     render(<DesktopTitlebar />)
 
     expect(await screen.findByRole('button', { name: 'desktopTitlebar.restore' })).toBeInTheDocument()
+  })
+
+  it('syncs window focus state to document root dataset', async () => {
+    let focusHandler: ((event: { payload: boolean }) => void) | undefined
+    installWindowApiMock({
+      isFocused: vi.fn(async () => true),
+      onFocusChanged: vi.fn(async (cb: (event: { payload: boolean }) => void) => {
+        focusHandler = cb
+        return () => {}
+      }),
+    })
+
+    const { unmount } = render(<DesktopTitlebar />)
+    await vi.waitFor(() => {
+      expect(document.documentElement.dataset.windowFocused).toBe('true')
+    })
+
+    focusHandler?.({ payload: false })
+    expect(document.documentElement.dataset.windowFocused).toBe('false')
+
+    unmount()
+    expect(document.documentElement.dataset.windowFocused).toBeUndefined()
   })
 })

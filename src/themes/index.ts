@@ -949,26 +949,26 @@ export const obsidianTheme: ThemePreset = {
 const zaiLight: ThemeColors = {
   background: {
     bg000: '0 0% 100%', // card / popover / input(最亮)
-    bg100: '0 0% 98%', // 页面背景(neutral-50)
-    bg200: '0 0% 96%', // header / panel / sidebar(neutral-100)
+    bg100: '0 0% 99%', // 页面背景(清爽近白)
+    bg200: '0 0% 95%', // header / panel / sidebar(轻盈浅灰)
     bg300: '0 0% 90%', // neutral-200
     bg400: '0 0% 83%', // neutral-300
   },
   text: {
     text000: '0 0% 100%',
-    text100: '0 0% 9%', // neutral-900
-    text200: '0 0% 32%', // neutral-600
-    text300: '0 0% 45%', // neutral-500
-    text400: '0 0% 64%', // neutral-400
-    text500: '0 0% 74%',
-    text600: '0 0% 85%',
+    text100: '0 0% 9%', // neutral-900(主正文清晰墨黑)
+    text200: '0 0% 22%', // neutral-700(次级正文可读)
+    text300: '0 0% 38%', // neutral-600(标签与图标清晰)
+    text400: '0 0% 48%', // neutral-500(时间戳/弱元数据在 95.5% 侧栏上仍可读)
+    text500: '0 0% 64%',
+    text600: '0 0% 82%',
   },
   accent: {
-    brand: '199 89% 48%', // sky-500,稀疏点缀
-    main000: '199 89% 40%',
-    main100: '199 89% 48%',
-    main200: '199 89% 60%', // sky-400
-    secondary100: '199 70% 55%',
+    brand: '212 56% 45%', // 克制钢蓝，稀疏点缀且与图标文字协调
+    main000: '212 58% 38%',
+    main100: '212 56% 45%',
+    main200: '212 54% 52%',
+    secondary100: '212 44% 50%',
   },
   semantic: {
     success100: '142 72% 29%', // green-600
@@ -982,9 +982,9 @@ const zaiLight: ThemeColors = {
     danger200: '0 72% 58%',
     dangerBg: '0 70% 96%',
     danger900: '0 50% 93%',
-    info100: '199 89% 42%',
-    info200: '199 89% 55%',
-    infoBg: '199 80% 95%',
+    info100: '212 56% 44%',
+    info200: '212 52% 52%',
+    infoBg: '212 45% 95%',
   },
   border: {
     border100: '0 0% 90%',
@@ -1001,7 +1001,7 @@ const zaiLight: ThemeColors = {
     foreground: '0 0% 98%',
   },
   surface: {
-    background: '0 0% 98%',
+    background: '0 0% 99%',
     backgroundAlt: '0 0% 96%',
     card: '0 0% 100%',
     cardBorder: '0 0% 90%',
@@ -1013,42 +1013,40 @@ const zaiLight: ThemeColors = {
     menuHover: '0 0% 95%',
     input: '0 0% 100%',
     inputBorder: '0 0% 88%',
-    inputBorderHover: '0 0% 80%',
-    header: '0 0% 90%',
-    panel: '0 0% 90%',
-    sidebar: '0 0% 90%',
+    inputBorderHover: '0 0% 78%',
+    header: '0 0% 95.5%',
+    panel: '0 0% 95.5%',
+    sidebar: '0 0% 95.5%',
     // hover 交给 index.css 的「与平面无关的半透明浮层」(text-100/5%);
-    // selected 是**持久态**,需要一个明显高于 hover 的填充,单独写死:
-    // 比侧栏(90%)再深 5% 的 85%,复现之前"选中明显压深"的观感。
-    // (旧值是 91%,那是配合旧侧栏 96% 的;侧栏现在 90%,91% 会比侧栏更浅而看不见。)
-    selected: '0 0% 85%',
-    secondary: '0 0% 90%',
+    // selected 在 95.5% 浅灰侧栏上取 89% 形成干净清晰的选中胶囊。
+    selected: '0 0% 89%',
+    secondary: '0 0% 92%',
   },
 }
 
 const zaiDark: ThemeColors = {
   background: {
-    bg000: '0 0% 15%', // card / popover / input(neutral-800)
-    bg100: '0 0% 9%', // 页面背景(neutral-900)
-    bg200: '0 0% 6%', // header / panel / sidebar(更深的骨架)
-    bg300: '0 0% 4%', // neutral-950
-    bg400: '0 0% 2%',
+    bg000: '0 0% 13%', // card / popover / input(微抬起)
+    bg100: '0 0% 6.5%', // 主画布(深沉哑光底，对齐 Antigravity 暗色阅读区)
+    bg200: '0 0% 4.5%', // 下沉次级面
+    bg300: '0 0% 3%',
+    bg400: '0 0% 1.5%',
   },
   text: {
     text000: '0 0% 100%',
-    text100: '0 0% 96%', // neutral-100
-    text200: '0 0% 83%', // neutral-300
-    text300: '0 0% 64%', // neutral-400
-    text400: '0 0% 45%', // neutral-500
-    text500: '0 0% 35%',
+    text100: '0 0% 95%', // neutral-100
+    text200: '0 0% 82%', // neutral-300
+    text300: '0 0% 66%', // neutral-400(更清晰的图标与标签)
+    text400: '0 0% 52%', // neutral-500(时间戳与弱元数据清晰可读)
+    text500: '0 0% 38%',
     text600: '0 0% 25%',
   },
   accent: {
-    brand: '199 89% 60%', // sky-400
-    main000: '199 89% 55%',
-    main100: '199 89% 60%',
-    main200: '199 89% 70%',
-    secondary100: '199 70% 62%',
+    brand: '212 52% 58%', // 低饱和钢蓝：暗底清晰不刺眼，不与图标/正文抢焦
+    main000: '212 50% 42%',
+    main100: '212 54% 48%', // 保证白字（oncolor-100）对比度清晰可读
+    main200: '212 54% 55%',
+    secondary100: '212 40% 54%',
   },
   semantic: {
     success100: '142 60% 50%',
@@ -1062,14 +1060,14 @@ const zaiDark: ThemeColors = {
     danger200: '0 70% 68%',
     dangerBg: '0 30% 15%',
     danger900: '0 25% 22%',
-    info100: '199 85% 60%',
-    info200: '199 80% 70%',
-    infoBg: '199 30% 15%',
+    info100: '212 52% 58%',
+    info200: '212 48% 66%',
+    infoBg: '212 24% 15%',
   },
   border: {
-    border100: '0 0% 18%',
-    border200: '0 0% 23%',
-    border300: '0 0% 30%',
+    border100: '0 0% 16%',
+    border200: '0 0% 20%',
+    border300: '0 0% 28%',
   },
   special: {
     alwaysBlack: '0 0% 0%',
@@ -1081,26 +1079,25 @@ const zaiDark: ThemeColors = {
     foreground: '0 0% 9%',
   },
   surface: {
-    background: '0 0% 9%',
-    backgroundAlt: '0 0% 6%',
-    card: '0 0% 15%',
-    cardBorder: '0 0% 22%',
-    raised: '0 0% 13%',
-    raisedBorder: '0 0% 20%',
-    popover: '0 0% 15%',
-    popoverBorder: '0 0% 25%',
-    menu: '0 0% 12%',
-    menuHover: '0 0% 18%',
-    input: '0 0% 15%',
-    inputBorder: '0 0% 25%',
-    inputBorderHover: '0 0% 32%',
-    header: '0 0% 4%',
-    panel: '0 0% 4%',
-    sidebar: '0 0% 4%',
-    // 同 zaiLight:hover 交给浮层;selected 单独写死为 23%(旧值),
-    // 在 4% 的侧栏上复现之前明显的灰色选中填充。
-    selected: '0 0% 23%',
-    secondary: '0 0% 25%',
+    background: '0 0% 6%',
+    backgroundAlt: '0 0% 8%',
+    card: '0 0% 11%',
+    cardBorder: '0 0% 19%',
+    raised: '0 0% 11%',
+    raisedBorder: '0 0% 18%',
+    popover: '0 0% 12%',
+    popoverBorder: '0 0% 22%',
+    menu: '0 0% 11%',
+    menuHover: '0 0% 16%',
+    input: '0 0% 10.5%',
+    inputBorder: '0 0% 20%',
+    inputBorderHover: '0 0% 28%',
+    header: '0 0% 9.5%',
+    panel: '0 0% 9.5%',
+    sidebar: '0 0% 9.5%',
+    // 在 9.5% 炭灰侧栏上取 17% 形成柔和克制的选中胶囊（不再在 4% 死黑上刺眼发亮）
+    selected: '0 0% 17%',
+    secondary: '0 0% 17%',
   },
 }
 

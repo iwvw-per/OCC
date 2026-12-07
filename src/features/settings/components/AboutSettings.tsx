@@ -359,7 +359,7 @@ export function AboutSettings() {
               onKeyDown={event => {
                 if (event.key === 'Enter') handleCustomPrefixCommit((event.target as HTMLInputElement).value)
               }}
-              className="h-8 w-56 min-w-0 rounded-md border border-edge bg-transparent px-2.5 text-ui-caption text-text-100 placeholder:text-text-500 hover:border-edge-strong focus-visible:border-accent-main-100 focus-visible:ring-1 focus-visible:ring-accent-main-100/30 focus-visible:outline-none"
+              className="h-8 w-56 min-w-0 rounded-md border border-edge bg-transparent px-2.5 text-ui-caption text-text-100 placeholder:text-text-500 hover:border-edge-strong focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:outline-none"
             />
           </SettingRow>
         )}

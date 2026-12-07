@@ -183,6 +183,8 @@ export interface InputBoxProps {
   onRefreshModels?: () => void
   rootPath?: string
   sessionId?: string | null
+  /** 当前模型上下文窗口上限（用于输入框底栏上下文圆环） */
+  contextLimit?: number
   // Undo/Redo
   revertedText?: string
   /** 撤销目标消息的稳定 id:用于判断「撤销目标是否换了」,避免同一次撤销被重复填充 */
@@ -254,6 +256,7 @@ function InputBoxComponent({
   onRefreshModels,
   rootPath = '',
   sessionId,
+  contextLimit = 0,
   revertedText,
   revertedMessageId,
   revertedAttachments,
@@ -1748,9 +1751,7 @@ function InputBoxComponent({
           ref={contentWrapRef}
           data-input-surface
           onPointerDown={handleContainerPointerDown}
-          className={`relative flex flex-col gap-2 ${isCollapsed ? '' : 'bg-background'} ${
-            isCollapsed || isMorphing ? 'justify-end' : ''
-          }`}
+          className={`relative flex flex-col gap-2 ${isCollapsed || isMorphing ? 'justify-end' : ''}`}
           style={{
             // 翻转全程（isMorphing）用固定 height 钉住展开高度：composer 在里面变形、
             // FloatingActions 进出文档流都不会改变外层盒子高度 → ChatPane 量到的
@@ -1765,28 +1766,31 @@ function InputBoxComponent({
             maxHeight: composerMaxHeight,
             // 收起态视觉下移；transform 与几何用同一条缓动，展开时平滑归零。
             transform: isCollapsed ? collapsedVisualOffset : 'none',
-            // 不透明底只在展开的圆角矩形上有意义：它挡住输入框四角缺口，以及输入框
-            // 与信息栏之间 8px 缝隙里漏出的消息文字。收起成药丸后（移动端滚动收起 /
-            // 桌面端 collapsedInputDock 的胶囊态），外层盒子仍被 minHeight 钉在
-            // 展开高度，如果继续铺不透明底，药丸上方一整块消息都会被盖住 —— 所以收起态
-            // 必须透明。翻转期间用 background-color 与 transform 同节奏过渡，避免硬切。
-            transition:
-              'transform 480ms cubic-bezier(0.16, 1, 0.3, 1), background-color 480ms cubic-bezier(0.16, 1, 0.3, 1)',
+            transition: 'transform 480ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
-          {/* 输入框上沿的渐隐过渡：消息内容滚到这里的部分淡入不透明底，
-              不再从输入框的圆角缺口/上沿硬切出来。高度刻意压低（24px）。
-              收起成药丸后没有不透明底可衔接，渐隐也失去意义——但不直接卸载，
-              否则翻转那一帧会「啪」地消失；改成随外层底同节奏淡出。 */}
+          {/* 输入框底部不透明遮罩 + 顶部柔和渐隐：
+              不透明底从顶部 26px 圆角切点以下开始铺设，顶部渐隐向下覆盖圆角弧度并向上延伸（共 56px），
+              让滚过的消息在圆角处平滑消融，不再在左右上圆角切线处出现生硬横线。 */}
           {!hideFooter && (
-            <div
-              aria-hidden
-              data-input-fade
-              className={`pointer-events-none absolute inset-x-0 bottom-full h-6 bg-gradient-to-t from-background to-transparent ${
-                isCollapsed ? 'opacity-0' : 'opacity-100'
-              }`}
-              style={{ transition: 'opacity 480ms cubic-bezier(0.16, 1, 0.3, 1)' }}
-            />
+            <>
+              <div
+                aria-hidden
+                data-input-backdrop
+                className={`pointer-events-none absolute inset-x-0 top-[26px] bottom-0 z-0 bg-background ${
+                  isCollapsed ? 'opacity-0' : 'opacity-100'
+                }`}
+                style={{ transition: 'opacity 480ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+              />
+              <div
+                aria-hidden
+                data-input-fade
+                className={`pointer-events-none absolute inset-x-0 -top-[30px] h-[56px] z-0 bg-gradient-to-t from-background via-background/85 to-transparent ${
+                  isCollapsed ? 'opacity-0' : 'opacity-100'
+                }`}
+                style={{ transition: 'opacity 480ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+              />
+            </>
           )}
           {/* FloatingActions —
               展开态：absolute 定位在内容区上方，不占文档流，避免显隐变化影响高度导致滚动抖动
@@ -1830,15 +1834,7 @@ function InputBoxComponent({
               onClose={handleMentionClose}
             />
 
-            {/* / Slash Command Menu */}
-            <SlashCommandMenu
-              ref={slashMenuRef}
-              isOpen={slashOpen}
-              query={slashQuery}
-              rootPath={rootPath}
-              onSelect={handleSlashSelect}
-              onClose={handleSlashClose}
-            />
+            {/* / Slash Command Menu 已移入输入框容器上方无缝依附展开 */}
 
             {/* 大文本粘贴处理选择 */}
             <LargeTextPasteDialog
@@ -1862,45 +1858,71 @@ function InputBoxComponent({
             {/* Input Container + FAB：FAB 锚点宽度跟随输入框（132 ↔ 整列），
                 FAB 是锚点的子节点，因此 right 相对输入框右缘解析——
                 收起时挂在药丸右侧，展开时滑到输入框右下角。 */}
-            <div className="relative">
-              {/* 顶边角标（欢迎页项目选择）：做成骑在输入框顶边的「标签」——
-                  底边与输入框顶边重合、只保留上方圆角，与输入框连成一体。 */}
-              {topAccessory && <div className="absolute left-6 bottom-full z-40 -mb-px">{topAccessory}</div>}
-              <div className="chat-fab-anchor" data-collapsed={isCollapsed}>
-                <ChatFab
-                  collapsed={isCollapsed}
-                  mode={fabMode}
-                  sending={isSubmitting}
-                  disabled={fabDisabled}
-                  onClick={handleFabClick}
-                />
-              </div>
-              <div
-                ref={inputContainerRef}
-                data-input-box
-                data-collapsed={isCollapsed ? '' : undefined}
-                data-pane-id={paneId}
-                onClick={isCollapsed ? handleExpandInput : undefined}
-                data-haptic={isCollapsed ? 'light' : undefined}
-                onPointerDown={handleContainerPointerDown}
-                onDragEnter={handleDragEnter}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                className={`bg-input rounded-2xl relative overflow-hidden focus-within:outline-none shadow-raised ${
-                  isCollapsed ? 'pointer-events-auto active:bg-selected' : ''
-                } ${
-                  isDragging || isInternalFileDragging
-                    ? 'border border-accent-main-100 ring-2 ring-accent-main-100/30'
-                    : isStreaming
-                      ? 'border border-accent-main-100/50'
-                      : 'border border-input-border'
-                }`}
-                style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
-              >
+            {/* 双层嵌套托盘式输入框（桌面端与移动端统一）：
+                外层柔和托盘（rounded-[26px], p-1, bg-sidebar）包裹顶部上下文槽位与内层输入卡片（rounded-composer 22px）。
+                仅收起为药丸态时撤掉外层托盘。 */}
+            <div
+              className={`relative transition-colors duration-150 ${
+                isCollapsed
+                  ? ''
+                  : `p-1 bg-sidebar border border-edge-muted ${
+                      slashOpen ? 'rounded-t-none rounded-b-[26px] border-t-0' : 'rounded-[26px]'
+                    }`
+              }`}
+            >
+              {/* / Slash Command Menu：依附在外层托盘顶部向上无缝展开 */}
+              <SlashCommandMenu
+                ref={slashMenuRef}
+                isOpen={slashOpen}
+                query={slashQuery}
+                rootPath={rootPath}
+                onSelect={handleSlashSelect}
+                onClose={handleSlashClose}
+              />
+
+              {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示）；无内容时自动隐藏，确保四边等距 p-1 */}
+              {topAccessory && !isCollapsed && !slashOpen && (
+                <div className="empty:hidden flex items-center gap-2 px-2.5 pt-0.5 pb-1.5">{topAccessory}</div>
+              )}
+
+              <div className="relative">
+                <div className="chat-fab-anchor" data-collapsed={isCollapsed}>
+                  <ChatFab
+                    collapsed={isCollapsed}
+                    mode={fabMode}
+                    sending={isSubmitting}
+                    disabled={fabDisabled}
+                    onClick={handleFabClick}
+                  />
+                </div>
+                <div
+                  ref={inputContainerRef}
+                  data-input-box
+                  data-collapsed={isCollapsed ? '' : undefined}
+                  data-pane-id={paneId}
+                  onClick={isCollapsed ? handleExpandInput : undefined}
+                  data-haptic={isCollapsed ? 'light' : undefined}
+                  onPointerDown={handleContainerPointerDown}
+                  onDragEnter={handleDragEnter}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  className={`bg-input rounded-composer relative overflow-hidden focus-within:outline-none transition-[border-color,box-shadow,background-color] duration-150 ${
+                    isCollapsed
+                      ? 'pointer-events-auto active:bg-selected shadow-raised'
+                      : 'shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045)]'
+                  } ${
+                    isDragging || isInternalFileDragging
+                      ? 'border border-accent-brand ring-2 ring-accent-brand/25'
+                      : isStreaming
+                        ? 'border border-accent-brand/45 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_0_0_2px_hsl(var(--accent-brand)/0.1)]'
+                        : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-edge-strong focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_0_0_2px_hsl(var(--text-100)/0.05)]'
+                  }`}
+                  style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
+                >
                 {/* Drop overlay */}
                 {(isDragging || isInternalFileDragging) && (
-                  <div className="absolute inset-0 z-50 rounded-2xl bg-accent-main-100/5 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
+                  <div className="absolute inset-0 z-50 rounded-composer bg-accent-main-100/5 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
                     <span className="text-ui-base text-accent-main-100 font-medium">
                       {t('inputBox.dropFilesHere')}
                     </span>
@@ -1946,7 +1968,13 @@ function InputBoxComponent({
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="px-4 pt-3 pb-1">
+                        <div
+                          className={
+                            attachments.length > 0
+                              ? 'px-3.5 pt-3 pb-2.5 border-b border-edge-muted/70'
+                              : 'px-3.5'
+                          }
+                        >
                           <div className="relative">
                             <div
                               ref={attachmentRailRef}
@@ -1976,7 +2004,7 @@ function InputBoxComponent({
                     </div>
 
                     {/* Text Input - 简单的 textarea，直接显示文本 */}
-                    <div className="relative pt-4 pb-2">
+                    <div className="relative pt-3 pb-1.5">
                       <textarea
                         ref={textareaRef}
                         value={text}
@@ -1992,7 +2020,7 @@ function InputBoxComponent({
                         enterKeyHint={enterSends ? 'send' : 'enter'}
                         autoCapitalize="sentences"
                         placeholder={placeholder}
-                        className={`w-full resize-none focus:outline-none focus:ring-0 bg-transparent text-text-100 placeholder:text-text-400 custom-scrollbar ${isCompact ? 'px-3' : 'px-4'}`}
+                        className={`w-full resize-none focus:outline-none focus:ring-0 bg-transparent text-text-100 placeholder:text-text-400 custom-scrollbar ${isCompact ? 'px-3.5' : 'px-4'}`}
                         style={{
                           ...TEXT_STYLE,
                           minHeight: '24px',
@@ -2002,8 +2030,8 @@ function InputBoxComponent({
                       />
                       {showResumeOverlay && (
                         <span
-                          className={`pointer-events-none absolute top-4 flex items-center gap-1 text-text-400 ${
-                            isCompact ? 'right-3' : 'right-4'
+                          className={`pointer-events-none absolute top-3 flex items-center gap-1 text-text-400 ${
+                            isCompact ? 'right-3.5' : 'right-4'
                           }`}
                           style={TEXT_STYLE}
                           role="status"
@@ -2036,10 +2064,15 @@ function InputBoxComponent({
                         onRequestModels={onRefreshModels}
                         inputContainerRef={inputContainerRef}
                         modelSelectorRef={modelSelectorRef}
+                        showContextRing={!!sessionId && !hideFooter}
+                        contextLimit={contextLimit}
+                        onCompact={onCommand ? () => void onCommand('/compact') : undefined}
+                        compactDisabled={inputDisabled || isStreaming}
                       />
                     </div>
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           </div>

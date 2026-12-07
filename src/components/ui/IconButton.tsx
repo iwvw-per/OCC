@@ -24,13 +24,11 @@ const sizeStyles: Record<IconButtonSize, string> = {
 }
 
 const variantStyles: Record<IconButtonVariant, string> = {
-  // hover 只用底色加深，不用 ring：
-  // ring 在本项目里是「键盘焦点」的专用表达（见 focusRing），若 hover 也加 ring，
-  // 鼠标悬停与键盘聚焦将无法区分。原先用 ring 是为了避免 border 撑开尺寸，
-  // 但底色本身不占布局，直接加深即可，无需引入第二种 ring 语义。
+  // hover 只用底色，不用 ring（ring 专供键盘焦点）
   ghost: 'bg-transparent text-text-400 hover:bg-hover hover:text-text-100',
-  solid: 'bg-primary text-primary-foreground hover:bg-primary/85 active:bg-primary/75',
-  danger: 'bg-transparent text-text-400 hover:bg-danger-100/10 hover:text-danger-100',
+  solid:
+    'bg-primary text-primary-foreground shadow-[inset_0_1px_0_hsl(var(--always-white)/0.14),0_1px_2px_hsl(var(--always-black)/0.18)] hover:bg-primary/90 active:bg-primary/80 active:shadow-[inset_0_1px_2px_hsl(var(--always-black)/0.2)]',
+  danger: 'bg-transparent text-text-400 hover:bg-danger-100/12 hover:text-danger-100 active:bg-danger-100/20',
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
@@ -42,7 +40,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         disabled={disabled}
         data-icon-button
         className={cn(
-          'inline-flex shrink-0 items-center justify-center transition-colors duration-150',
+          'inline-flex shrink-0 cursor-pointer items-center justify-center transition-[background-color,color,box-shadow] duration-150',
           // 按下反馈用底色，不用 scale —— 点击不应改变元素边界
           'active:bg-selected disabled:active:bg-transparent',
           interactive.focusRingCompact,

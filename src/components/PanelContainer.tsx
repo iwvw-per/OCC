@@ -317,9 +317,9 @@ export const PanelContainer = memo(function PanelContainer({
 
   return (
     <>
-      {/* Header with Tabs */}
+      {/* Header with Tabs：与外层圆角卡片同底色 bg-bg-100，p-1.5(6px) 与 rounded-xl(12px) + rounded-md(6px) 严格同心 */}
       <div
-        className={`${isMobile && position === 'right' ? 'mobile-safe-topbar-14' : 'h-10'} relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-edge bg-header px-2`}
+        className={`${isMobile && position === 'right' ? 'mobile-safe-topbar-14 px-2' : 'p-1.5'} relative z-20 flex shrink-0 items-center justify-between gap-1.5 border-b border-edge-muted bg-bg-100`}
       >
         {/* Tabs Container - 水平滚动 */}
         <div
@@ -372,21 +372,26 @@ export const PanelContainer = memo(function PanelContainer({
                   })
                 }
               }}
-              className={cn('ml-1', addMenuPos ? 'bg-hover text-text-100' : 'text-text-400 hover:text-text-100')}
+              className={cn(
+                'h-7 w-7',
+                addMenuPos
+                  ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                  : 'text-text-400 hover:text-text-100',
+              )}
             >
-              <PlusIcon size={16} />
+              <PlusIcon size={14} />
             </IconButton>
           )}
         </div>
 
-        {/* Actions — 与 Header 侧栏按钮同尺寸，短分隔线 */}
-        <div className="flex items-center shrink-0 ml-1">
-          <span className="w-px h-4 bg-border-200/30 mx-1.5" aria-hidden="true" />
+        {/* Actions — 与 Tab 行同高（h-7 28px），距上/右/下边框均为精确 6px */}
+        <div className="flex items-center shrink-0">
+          <span className="w-px h-3.5 bg-edge-muted mx-1" aria-hidden="true" />
           <IconButton
             aria-label={t('terminal.hidePanel')}
             title={t('terminal.hidePanel')}
             onClick={handleCollapse}
-            className="hover:bg-hover text-text-400 hover:text-text-100"
+            className="h-7 w-7 hover:bg-hover text-text-400 hover:text-text-100"
           >
             {position === 'bottom' ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
           </IconButton>
@@ -577,13 +582,13 @@ const PanelTabButton = memo(function PanelTabButton({
       onContextMenu={onContextMenu}
       onDoubleClick={canRename ? onDoubleClick : undefined}
       className={cn(
-        'group flex items-center gap-1.5 px-2 py-1 rounded-md text-ui-caption shrink-0',
+        'group flex h-7 items-center gap-1.5 px-2 rounded-md text-ui-caption shrink-0',
         'cursor-pointer select-none transition-colors duration-150',
         isActive
-          ? 'bg-card text-text-100'
-          : 'text-text-400 hover:bg-hover hover:text-text-200 active:bg-selected',
+          ? 'bg-selected text-text-100 font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+          : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected',
         isDragging && 'opacity-40',
-        isDragOver && 'bg-accent-main-100/10',
+        isDragOver && 'bg-accent-brand/12',
       )}
     >
       {/* Status indicator for terminals */}
@@ -631,9 +636,9 @@ const PanelTabButton = memo(function PanelTabButton({
             aria-label={t('common:close')}
             className={`
             touch-target-sm
-            relative p-1 -mr-0.5 rounded shrink-0
+            relative p-1 -mr-0.5 rounded-sm shrink-0
             after:absolute after:-inset-1.5 after:content-['']
-            transition-all duration-150 ease-out
+            transition-[opacity,background-color,color] duration-150 ease-out
             hover:bg-danger-100/20 text-text-400 hover:text-danger-100
             ${isActive ? '' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100'}
           `}

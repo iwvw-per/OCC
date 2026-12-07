@@ -12,14 +12,28 @@
 }
 
 /* ============================================
- * 按钮键盘焦点：不显示描边
+ * 全局焦点描边：去除浏览器默认黑色/蓝色 focus 框
  * ============================================
- * 产品决定：去掉按钮在键盘聚焦时的高亮（浏览器默认 outline）。
- * 用无层规则覆盖 utilities 层里的 focus-visible:outline-*；
- * 共享按钮样式里的 accent ring 已在 utils/interaction.ts 去掉。
+ * 覆盖 :focus 与 :focus-visible（弹窗关闭回焦等场景会触发 :focus），
+ * 避免点击按钮/侧栏底栏/菜单项后出现突兀的浏览器默认黑框。
  */
-button:focus-visible,
-[role='button']:focus-visible {
+:is(
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  [contenteditable],
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  [role='option'],
+  [role='switch'],
+  [role='checkbox'],
+  [tabindex]
+):is(:focus, :focus-visible) {
   outline: none;
 }
 
@@ -91,7 +105,7 @@ button:focus-visible,
   /* ============================================
    * Edges — 三级边缘(参考 OpenChamber)
    * ============================================
-   * 调用点只选「弱 / 标准 / 强」,不再各写 border-*/40 /50 /60 /70。
+   * 调用点只选「弱 / 标准 / 强」,不再各写 border-level/40 /50 /60 /70。
    * 三档在 @theme 里直接由主题 border 派生,7 套主题与明暗模式自动跟随。
    */
 
@@ -100,9 +114,10 @@ button:focus-visible,
    * ============================================
    * 曲线向 ZCode / OpenChamber 的 spring 收敛;退场比进场更短。
    */
-  --motion-popup-duration: 220ms;
+  --motion-popup-duration: 180ms;
   --motion-popup-easing: cubic-bezier(0.16, 1, 0.3, 1);
-  --motion-popup-exit-duration: 110ms;
+  --motion-popup-exit-duration: 120ms;
+  --motion-popup-exit-easing: cubic-bezier(0.4, 0, 1, 1);
   --motion-layout-duration: 260ms;
 
   /* ============================================
@@ -239,6 +254,12 @@ body,
   padding: 0;
 }
 
+/* 移动端底部弹出 Dialog（Bottom Sheet）：左右与底部贴边，内部自行处理 safe-area-inset-bottom */
+.dialog-safe-region-sheet {
+  top: calc(var(--desktop-titlebar-height, 0px) + max(var(--app-safe-top, 0px), var(--safe-area-inset-top, 0px)));
+  padding: 0;
+}
+
 .settings-search-highlight {
   border-radius: 0.5rem;
   animation: settings-search-highlight 1.8s ease-out;
@@ -265,7 +286,7 @@ body,
 }
 
 .toast-safe-top {
-  top: calc(var(--app-safe-top, 0px) + 0.75rem);
+  top: calc(var(--app-safe-top, 0px) + var(--desktop-titlebar-height, 0px) + 0.75rem);
 }
 
 .command-palette-safe-top {
@@ -281,7 +302,41 @@ body,
   -webkit-app-region: no-drag;
 }
 
-.desktop-titlebar [data-tauri-drag-region] {
+.desktop-titlebar > *,
+[data-sidebar-topbar] {
+  transition: opacity 150ms ease;
+}
+
+/* 桌面端窗口失焦态：标题栏与侧栏顶栏柔和降对比度，贴近 Windows/macOS 原生窗口行为 */
+html[data-window-focused='false'] .desktop-titlebar > *,
+html[data-window-focused='false'] [data-sidebar-topbar] {
+  opacity: 0.55;
+}
+
+/* 桌面端壳层防网页感泄露：界面控件不可意外拖蓝/拖出幽灵图，正文与输入框不受影响 */
+.tauri-app {
+  text-rendering: optimizeLegibility;
+}
+
+.tauri-app .desktop-titlebar,
+.tauri-app [data-sidebar],
+.tauri-app button,
+.tauri-app [role='button'],
+.tauri-app [role='tab'],
+.tauri-app [role='menuitem'] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tauri-app .desktop-titlebar img,
+.tauri-app .desktop-titlebar a,
+.tauri-app [data-sidebar] img,
+.tauri-app [data-sidebar] a {
+  -webkit-user-drag: none;
+}
+
+.desktop-titlebar [data-tauri-drag-region],
+[data-sidebar-topbar] [data-tauri-drag-region] {
   app-region: drag;
   -webkit-app-region: drag;
 }
@@ -506,6 +561,8 @@ body,
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-2xl: 16px;
+  --radius-composer: 22px;
+  --radius-3xl: 24px;
   --radius-full: 9999px;
 
   /* ============================================
@@ -736,8 +793,8 @@ body,
    * selected(持久选中态)要比 hover 明显更重,由各主题单独给值
    * (zai: 亮 85% / 暗 23%);这里的兜底值与 hover 同档,仅用于未覆盖的主题。
    */
-  --surface-hover: var(--text-100) / 0.05;
-  --surface-selected: var(--text-100) / 0.05;
+  --surface-hover: var(--text-100) / 0.065;
+  --surface-selected: var(--text-100) / 0.095;
   --surface-secondary: var(--bg-200);
   /* 主操作默认沿用品牌色(保留 7 套主题的个性);Zai 主题会覆盖为中性近黑/近白。 */
   --primary: var(--accent-main-000);
@@ -1046,9 +1103,10 @@ body {
   top: 0;
   width: 12px;
   opacity: 0;
-  transition: opacity 200ms ease;
+  transition: opacity 180ms ease;
   cursor: default;
   user-select: none;
+  touch-action: none;
   pointer-events: none;
   z-index: 50;
 }
@@ -1062,7 +1120,7 @@ body {
   bottom: 0;
   width: 4px;
   border-radius: 9999px;
-  background-color: hsl(var(--border-300) / 0.35);
+  background-color: hsl(var(--text-100) / 0.2);
   transition:
     background-color 150ms ease,
     width 120ms ease;
@@ -1075,7 +1133,7 @@ body {
 
 .os-thumb:hover::after,
 .os-thumb.os-dragging::after {
-  background-color: hsl(var(--border-300) / 0.6);
+  background-color: hsl(var(--text-100) / 0.4);
   width: 6px;
 }
 
@@ -1148,7 +1206,7 @@ body {
    * 侧栏内的图标按钮在小屏上放大到 40×40：原 size-6(24px) 的按钮相邻
    * 只隔 2px，手指很容易点错。只作用于侧栏，避免影响其他密集工具栏。
    */
-  [data-sidebar] [data-icon-button] {
+  [data-sidebar] [data-icon-button]:not([data-compact]) {
     min-width: 2.5rem;
     min-height: 2.5rem;
   }
@@ -1169,6 +1227,21 @@ body {
   summary {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  /* 非正文导航骨架禁用系统长按呼出菜单，消除网页味 */
+  [data-sidebar],
+  .chat-topbar,
+  [data-bottom-sheet] {
+    -webkit-touch-callout: none;
+  }
+}
+
+@media (max-width: 767px) and (hover: none) and (pointer: coarse) {
+  /* 防止 iOS Safari 聚焦输入框时触发视口自动放大 */
+  textarea {
+    font-size: max(16px, 1em);
   }
 }
 
@@ -1349,14 +1422,42 @@ body {
  *   utility，变体前缀对它们无效，会静默不生效。
  * ============================================ */
 
+.overlay-surface {
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: 0px;
+  will-change: opacity, scale, translate;
+}
+
+.overlay-surface[data-side='top'] {
+  --overlay-shift-y: 5px;
+  transform-origin: bottom center;
+}
+
+.overlay-surface[data-side='bottom'] {
+  --overlay-shift-y: -5px;
+  transform-origin: top center;
+}
+
+.overlay-surface[data-side='left'] {
+  --overlay-shift-x: 5px;
+  transform-origin: right center;
+}
+
+.overlay-surface[data-side='right'] {
+  --overlay-shift-x: -5px;
+  transform-origin: left center;
+}
+
 @keyframes overlay-zoom-in {
   from {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.97;
+    translate: var(--overlay-shift-x) var(--overlay-shift-y);
   }
   to {
     opacity: 1;
     scale: 1;
+    translate: 0 0;
   }
 }
 
@@ -1364,10 +1465,12 @@ body {
   from {
     opacity: 1;
     scale: 1;
+    translate: 0 0;
   }
   to {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.98;
+    translate: calc(var(--overlay-shift-x) * 0.6) calc(var(--overlay-shift-y) * 0.6);
   }
 }
 
@@ -1381,7 +1484,7 @@ body {
 }
 
 .overlay-surface[data-state='closed'] {
-  animation: overlay-zoom-out var(--motion-popup-exit-duration) ease-in both;
+  animation: overlay-zoom-out var(--motion-popup-exit-duration) var(--motion-popup-exit-easing) both;
 }
 
 /* 自定义 DropdownMenu：用 data-overlay-state 显式标记，与 Radix 路径共用同一动效 */
@@ -1395,11 +1498,60 @@ body {
 }
 
 .overlay-surface[data-overlay-state='closed'] {
-  animation: overlay-zoom-out var(--motion-popup-exit-duration) ease-in both;
+  animation: overlay-zoom-out var(--motion-popup-exit-duration) var(--motion-popup-exit-easing) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .overlay-surface {
+    animation-duration: 1ms !important;
+  }
+}
+
+/* ============================================
+ * 移动端 Popover 自动降级为底部贴边 Bottom Sheet
+ * 接管 Radix Popper wrapper 的定位，让所有 Popover 在手机上从底部滑出。
+ * ============================================ */
+@keyframes mobile-sheet-in {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes mobile-sheet-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+[data-radix-popper-content-wrapper]:has(.mobile-popover-sheet) {
+  position: fixed !important;
+  inset: auto 0 0 0 !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+}
+
+.mobile-popover-sheet[data-state='open'] {
+  animation: mobile-sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.mobile-popover-sheet[data-state='closed'] {
+  animation: mobile-sheet-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-popover-sheet {
     animation-duration: 1ms !important;
   }
 }
@@ -1861,12 +2013,12 @@ html[data-chat-width-dragging] .glass-alt {
   --chat-morph-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* 收起态 FAB 与药丸等高（36px），视觉上是一组；展开态缩到 30px 贴右下角。 */
   --chat-fab-collapsed-size: 36px;
-  /* 展开态与输入框内其他控件（附件按钮 size-8 = 32px）同高，行内尺寸统一。 */
-  --chat-fab-expanded-size: 32px;
-  --chat-fab-gap: 8px;
-  /* 展开态 FAB 距输入框右缘的距离。工具栏右侧留白 = right + size + gap，
-     这样触屏下 FAB 放大到 40px 时留白跟随，不会和附件按钮重叠。 */
-  --chat-fab-right: 18px;
+  /* 展开态与输入框内其他控件（附件按钮 h-7 = 28px）同高，行内尺寸与底边距严格对齐。 */
+  --chat-fab-expanded-size: 28px;
+  --chat-fab-gap: 6px;
+  /* 展开态 FAB 距输入框右缘、底缘均为 8px：与 28px 圆钮（半径 14px）组成 14 + 8 = 22px，
+     与外框 rounded-composer（22px）精确同心；左侧工具栏 pl-2 pb-2 同样 8px 对称。 */
+  --chat-fab-right: 8px;
 }
 
 /* 收起/展开是同一个元素的几何变形：输入框本体从圆角矩形「长」成药丸，
@@ -1961,11 +2113,14 @@ html[data-chat-width-dragging] .glass-alt {
   place-items: center;
   overflow: hidden;
   border: none;
-  cursor: default;
+  cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-  background-color: hsl(var(--accent-main-000));
+  background-color: hsl(var(--accent-main-100));
   color: hsl(var(--oncolor-100));
+  box-shadow:
+    inset 0 1px 0 hsl(var(--always-white) / 0.18),
+    0 1px 2px hsl(var(--always-black) / 0.2);
   will-change: right, bottom, width, height, border-radius;
   /* 收起态：药丸右侧圆按钮。锚点底边与药丸底边对齐，FAB 与药丸等高 → bottom: 0。 */
   right: calc(-1 * (var(--chat-fab-collapsed-size) + var(--chat-fab-gap)));
@@ -1979,23 +2134,33 @@ html[data-chat-width-dragging] .glass-alt {
     width var(--chat-morph-dur) var(--chat-morph-ease),
     height var(--chat-morph-dur) var(--chat-morph-ease),
     border-radius 0.46s var(--chat-morph-ease),
-    background-color 0.25s ease;
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .chat-fab:hover:not(:disabled) {
   background-color: hsl(var(--accent-main-200));
+  box-shadow:
+    inset 0 1px 0 hsl(var(--always-white) / 0.22),
+    0 1px 4px hsl(var(--always-black) / 0.24);
+}
+
+.chat-fab:active:not(:disabled) {
+  background-color: hsl(var(--accent-main-000));
+  box-shadow: inset 0 1px 2px hsl(var(--always-black) / 0.22);
 }
 
 .chat-fab:disabled {
-  background-color: hsl(var(--bg-300));
-  color: hsl(var(--text-500));
+  background-color: hsl(var(--text-100) / 0.08);
+  color: hsl(var(--text-400));
+  box-shadow: none;
   cursor: default;
 }
 
-/* 展开态：滑到输入框右下角，圆形。 */
+/* 展开态：滑到输入框右下角，圆形；距右缘与底缘等距（8px），与外框 22px 精确同心。 */
 .chat-fab[data-collapsed='false'] {
   right: var(--chat-fab-right);
-  bottom: 14px;
+  bottom: 8px;
   width: var(--chat-fab-expanded-size);
   height: var(--chat-fab-expanded-size);
   border-radius: calc(var(--chat-fab-expanded-size) / 2);
@@ -2015,9 +2180,17 @@ html[data-chat-width-dragging] .glass-alt {
   }
 }
 
-/* 停止态换个同色系深一档的底，与发送区分。 */
+/* 停止态使用高对比中性主色，与发送态一眼区分。 */
 .chat-fab[data-mode='stop']:not(:disabled) {
-  background-color: hsl(var(--accent-main-200));
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow:
+    inset 0 1px 0 hsl(var(--always-white) / 0.14),
+    0 1px 2px hsl(var(--always-black) / 0.2);
+}
+
+.chat-fab[data-mode='stop']:hover:not(:disabled) {
+  background-color: hsl(var(--primary) / 0.88);
 }
 
 .chat-fab-icon {

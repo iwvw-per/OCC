@@ -1,16 +1,17 @@
 // ============================================
-// ContextUsageRing — 顶栏上下文占用圆环
+// ContextUsageRing — 输入框底栏上下文占用圆环
 // ============================================
 //
-// 顶栏右侧的小圆环，显示当前会话的上下文占用百分比，点击弹出上下文详情。
-// 桌面端：工作状态面板可见时隐藏（面板内已有上下文信息，避免重复），面板收起
-// 时显示在顶栏。移动端面板永不占位，圆环始终显示。
+// 位于输入框底栏右侧（附件与发送按钮左侧），显示当前会话的上下文占用百分比。
+// 点击展开轻量 Popover 概览（不再弹出整页详情弹窗），悬停仍可快速查看摘要。
 //
 // 数据源与侧栏底部 / 工作状态面板一致：useSessionStats（订 messageStore）。
 
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircularProgress } from '../../components/CircularProgress'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { MinimizeIcon } from '../../components/Icons'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/Popover'
 import { formatCost, formatTokens, useSessionStats } from '../../hooks'
 import { autoCompactCeiling, compactRatio } from '../../utils/contextWindow'
 import { cn } from '../../utils/cn'
@@ -18,90 +19,155 @@ import { interactive } from '../../utils/interaction'
 
 interface ContextUsageRingProps {
   contextLimit: number
-  onOpenDetails: () => void
+  onCompact?: () => void
+  compactDisabled?: boolean
   className?: string
 }
 
-export function ContextUsageRing({ contextLimit, onOpenDetails, className }: ContextUsageRingProps) {
+export function ContextUsageRing({
+  contextLimit,
+  onCompact,
+  compactDisabled = false,
+  className,
+}: ContextUsageRingProps) {
   const { t } = useTranslation(['chat', 'common'])
+  const [open, setOpen] = useState(false)
   const stats = useSessionStats(contextLimit)
   /**
    * 窗口未知（模型列表还没到手 / 该模型没声明 limit）时不画环、不算百分比。
-   *
-   * 旧实现兜底 200000：实测某模型真实窗口 1000000，分母错 5 倍，圆环虚高。
-   * 画一个错的环比不画更有害 —— 用户会据此判断「快满了」。
    */
   const known = stats.contextPercent !== null
   const percent = known ? Math.min(Math.max(stats.contextPercent ?? 0, 0), 100) : 0
   /**
-   * 上色依据是「相对自动压缩触发线」而不是「相对窗口」。
-   *
-   * 服务端在 `window - max(10%, 16000)` 处就压缩（见 utils/contextWindow.ts），
-   * 所以 80% 窗口往往已经越过触发线。此前用窗口百分比上色会误导：用户看到
-   * 60% 以为还早，实际上服务端随时可能压缩；反过来也可能因为分母偏大而
-   * 一直显示「安全」的绿色，看着像「不涨」。
+   * 常态使用克制中性灰（去掉品牌强调色，融入单色底栏）；
+   * 仅在接近/越过自动压缩触发线时以语义色提示。
    */
   const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit)
   const progressColor =
     percent === 0
-      ? 'text-text-500'
+      ? 'text-text-400'
       : ratio !== null && ratio >= 1
         ? 'text-danger-100'
         : ratio !== null && ratio >= 0.85
           ? 'text-warning-100'
-          : 'text-accent-main-100'
+          : 'text-text-200'
+  const barColor =
+    percent === 0
+      ? 'bg-text-400/40'
+      : ratio !== null && ratio >= 1
+        ? 'bg-danger-100'
+        : ratio !== null && ratio >= 0.85
+          ? 'bg-warning-100'
+          : 'bg-text-200'
   const ceiling = autoCompactCeiling(stats.contextLimit)
 
   const windowKnown = stats.contextLimit > 0
+  const usedLabel = stats.contextUsed === null ? '—' : formatTokens(stats.contextUsed)
+  const limitLabel = windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')
   const title = known
-    ? `${t('sidebar.contextUsage')}: ${formatTokens(stats.contextUsed ?? 0)} / ${formatTokens(stats.contextLimit)} · ${Math.round(percent)}% · ${t('sidebar.contextAutoCompactAt', { value: formatTokens(ceiling) })} · ${formatCost(stats.totalCost)}`
-    : `${t('sidebar.contextUsage')}: ${stats.contextUsed === null ? '—' : formatTokens(stats.contextUsed)} / ${windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')} · ${formatCost(stats.totalCost)}`
+    ? `${t('sidebar.contextUsage')}: ${usedLabel} / ${limitLabel} · ${Math.round(percent)}%`
+    : `${t('sidebar.contextUsage')}: ${usedLabel} / ${limitLabel}`
 
   return (
-    <NativeTooltip>
-      <button
-        type="button"
-        onClick={onOpenDetails}
-        title={title}
-        aria-label={t('sidebar.contextUsage')}
-        className={cn(
-          'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-text-300 hover:text-text-100',
-          interactive.subtle,
-          className,
-        )}
-      >
-        {known ? (
-          <CircularProgress
-            progress={percent / 100}
-            size={18}
-            strokeWidth={2.5}
-            trackClassName="text-text-100/10"
-            progressClassName={progressColor}
-          />
-        ) : (
-          /**
-           * 未知窗口：只画轨道 + 一个居中的短横，明确表示「不知道」。
-           *
-           * 此前这里进度恒为 0、也不加任何标记，视觉上与「占用 0%」完全一样 ——
-           * 用户看到的就是「圆圈在，但怎么都不涨」。原因是模型列表还没到手、
-           * 或该模型没声明 limit，`contextPercent` 为 null（不是 0）。加一条
-           * 虚线状的短横后，两种状态可以一眼区分。
-           */
-          <>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title={title}
+          aria-label={t('sidebar.contextUsage')}
+          className={cn(
+            'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-400 hover:text-text-100',
+            interactive.subtle,
+            className,
+          )}
+        >
+          {known ? (
             <CircularProgress
-              progress={0}
-              size={18}
-              strokeWidth={2.5}
-              trackClassName="text-text-100/10"
-              progressClassName="text-transparent"
+              progress={percent / 100}
+              size={16}
+              strokeWidth={1.75}
+              trackClassName="text-text-100/15"
+              progressClassName={progressColor}
             />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute h-[2px] w-[6px] rounded-full bg-text-500/70"
-            />
-          </>
+          ) : (
+            <>
+              <CircularProgress
+                progress={0}
+                size={16}
+                strokeWidth={1.75}
+                trackClassName="text-text-100/15"
+                progressClassName="text-transparent"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute h-[1.5px] w-[5px] rounded-full bg-text-400/80"
+              />
+            </>
+          )}
+        </button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        className="w-56 p-3 rounded-xl border border-popover-border bg-menu shadow-floating"
+      >
+        <div className="flex items-baseline justify-between gap-2 mb-2">
+          <span className="text-ui-caption font-medium text-text-100">{t('sidebar.contextUsage')}</span>
+          <span className="text-ui-caption font-mono font-medium text-text-200 tabular-nums">
+            {known ? `${Math.round(percent)}%` : '—'}
+          </span>
+        </div>
+
+        <div className="h-1.5 w-full rounded-full bg-text-100/10 overflow-hidden mb-2.5">
+          <div
+            className={cn('h-full rounded-full transition-[width] duration-300 ease-out', barColor)}
+            style={{ width: `${known ? percent : 0}%` }}
+          />
+        </div>
+
+        <div className="space-y-1 text-ui-xs tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-text-400">Tokens</span>
+            <span className="font-mono text-text-200">
+              {usedLabel} / {limitLabel}
+            </span>
+          </div>
+          {known && ceiling > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-text-400">{t('sidebar.contextAutoCompactAt', { value: '' }).replace(/[:：\s]+$/, '')}</span>
+              <span className="font-mono text-text-300">{formatTokens(ceiling)}</span>
+            </div>
+          )}
+          {stats.totalCost > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-text-400">Cost</span>
+              <span className="font-mono text-text-300">{formatCost(stats.totalCost)}</span>
+            </div>
+          )}
+        </div>
+
+        {onCompact && (
+          <div className="mt-2.5 pt-2 border-t border-edge-muted">
+            <button
+              type="button"
+              disabled={compactDisabled}
+              onClick={() => {
+                setOpen(false)
+                onCompact()
+              }}
+              className={cn(
+                'flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-bg-100/60 px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:bg-hover hover:text-text-100',
+                interactive.disabled,
+              )}
+            >
+              <MinimizeIcon size={13} className="text-text-300" />
+              <span>{t('workStatus.compact', { defaultValue: '压缩上下文' })}</span>
+            </button>
+          </div>
         )}
-      </button>
-    </NativeTooltip>
+      </PopoverContent>
+    </Popover>
   )
 }

@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDownIcon, FolderIcon, FileManagerIcon, VscodeIcon, TerminalAppIcon } from '../../components/Icons'
+import { ChevronDownIcon, FolderIcon, FileManagerIcon, VscodeIcon, TerminalAppIcon, TerminalIcon } from '../../components/Icons'
 import { DropdownMenu, IconButton, MenuItem } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
@@ -140,45 +140,47 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
 
   const showDropdown = nativelyOpenable === true
 
+  /** 顶栏单色触发图标（与单色桌面工具栏融为一体，不混入刺眼的彩色系统图标） */
+  const triggerIcon =
+    nativelyOpenable === false ? (
+      <FolderIcon size={15} />
+    ) : target === 'terminal' ? (
+      <TerminalIcon size={15} />
+    ) : (
+      <FolderIcon size={15} />
+    )
+
   return (
-    <div
-      className={cn(
-        'inline-flex h-8 shrink-0 items-center overflow-hidden rounded-md border border-transparent',
-        showDropdown && 'border-edge',
-        className,
-      )}
-    >
+    <div className={cn('inline-flex h-7 shrink-0 items-center rounded-md', className)}>
       <IconButton
-        size="md"
+        size="sm"
         aria-label={t('header.openProjectDirectory')}
         title={t('header.openProjectDirectory')}
         onClick={() => void handlePrimary()}
         className={cn(
-          'rounded-none text-text-300 hover:text-text-100',
-          showDropdown ? 'border-r border-edge' : 'border border-transparent',
+          'h-7 w-7 text-text-400 hover:text-text-100',
+          showDropdown ? 'rounded-r-none' : 'rounded-md',
           interactive.subtle,
         )}
       >
-        {/* 主按钮图标跟随选定的默认打开方式：资源管理器 / VS Code / 终端。
-            本机不可用时退化为应用内文件树，用 FolderIcon。 */}
-        {nativelyOpenable === false ? <FolderIcon size={16} /> : targetIcon(target, 16)}
+        {triggerIcon}
       </IconButton>
 
       {showDropdown && (
         <>
           <IconButton
             ref={triggerRef}
-            size="md"
+            size="sm"
             aria-label={t('header.chooseOpenMethod')}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             title={t('header.chooseOpenMethod')}
             onClick={() => setMenuOpen(openState => !openState)}
-            className={cn('rounded-none text-text-300 hover:text-text-100', interactive.subtle)}
+            className={cn('h-7 w-4 rounded-l-none rounded-r-md text-text-400 hover:text-text-100', interactive.subtle)}
           >
             {/* 箭头随开合旋转 180°，与全站浮层开合动效一致 */}
             <ChevronDownIcon
-              size={14}
+              size={12}
               className={cn('transition-transform duration-200', menuOpen && 'rotate-180')}
             />
           </IconButton>
@@ -190,7 +192,7 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
             align="right"
             minWidth="180px"
           >
-            <div role="menu" aria-label={t('header.openProjectDirectory')} className="p-1">
+            <div role="menu" aria-label={t('header.openProjectDirectory')}>
               {options.map(({ target: optionTarget, label }) => (
                 <MenuItem
                   key={optionTarget}

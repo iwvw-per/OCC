@@ -287,9 +287,33 @@ class ActiveSessionStore {
    */
   initialize(statusMap: SessionStatusMap, serverId?: string) {
     const base = serverId ? this.statusMapExceptServer(serverId) : {}
+    if (serverId) {
+      const prefix = `${serverId}::`
+      for (const sessionId of [...this.serverBusySessions]) {
+        if (sessionId.startsWith(prefix)) this.serverBusySessions.delete(sessionId)
+      }
+      for (const sessionId of [...this.optimisticBusyAt.keys()]) {
+        if (sessionId.startsWith(prefix)) this.optimisticBusyAt.delete(sessionId)
+      }
+    } else {
+      this.serverBusySessions.clear()
+      this.optimisticBusyAt.clear()
+    }
     this.recordServerEvidence(statusMap)
+    const nextMap = this.applyStatusSnapshot(statusMap, base)
+    if (serverId) {
+      const prefix = `${serverId}::`
+      for (const sessionId of this.pendingRequestSessionIds()) {
+        if (!sessionId.startsWith(prefix)) continue
+        if (!nextMap[sessionId]) {
+          nextMap[sessionId] = { type: 'busy' }
+          this.deferredIdleSessions.add(sessionId)
+          this.serverBusySessions.delete(sessionId)
+        }
+      }
+    }
     this.state = {
-      statusMap: this.applyStatusSnapshot(statusMap, base),
+      statusMap: nextMap,
       initialized: true,
     }
     this.notify()
@@ -353,31 +377,48 @@ class ActiveSessionStore {
     }
     for (const [sessionId, status] of Object.entries(statusMap)) {
       if (status.type === 'idle') continue
+      this.deferredIdleSessions.delete(sessionId)
       // 复用已有对象：周期性对账每分钟跑一次，若每次都新建 { type: 'busy' }，
       // useSessionStatus 的引用比较会全部失效 —— 每个会话行都白白重渲染一次。
+      // retry 必须比对 attempt/message/next，字段变化时不能复用旧对象。
       const previous = this.state.statusMap[sessionId]
-      nextMap[sessionId] =
-        previous && previous.type === status.type
-          ? previous
-          : status.type === 'retry'
-            ? { ...status }
-            : { type: 'busy' }
+      const canReuse =
+        previous &&
+        previous.type === status.type &&
+        (status.type !== 'retry' ||
+          (previous.type === 'retry' &&
+            previous.attempt === status.attempt &&
+            previous.message === status.message &&
+            previous.next === status.next))
+      nextMap[sessionId] = canReuse ? previous : status.type === 'retry' ? { ...status } : { type: 'busy' }
     }
-    // 仍有未回复 pending 的会话要保留，否则等待用户操作的条目会被误清
+    // 仍有未回复 pending 的会话要保留，否则等待用户操作的条目会被误清；
+    // 同时登记 deferredIdleSessions，待 pending 全部回复后自动移出 busy。
     for (const sessionId of this.pendingRequestSessionIds()) {
       if (!sessionId.startsWith(prefix)) continue
       if (!nextMap[sessionId]) {
         nextMap[sessionId] = { type: 'busy' }
+        this.deferredIdleSessions.add(sessionId)
         this.serverBusySessions.delete(sessionId)
       }
     }
     // 内容确实变化时才替换 state：否则每轮轮询都会换掉 statusMap 引用，
     // 订阅方（Working 列表、会话行）跟着无谓重渲染。
+    // 注意：即使 statusMap 同为 busy，source 也可能从 'server' 降级为 'pending'，
+    // 因此同时检查 cachedBusySessions 是否变化。
     const statusChanged = !sameStatusMaps(this.state.statusMap, nextMap)
     const initChanged = !this.state.initialized
     if (statusChanged || initChanged) {
       this.state = { statusMap: nextMap, initialized: true }
       this.notify()
+    } else {
+      const prevBusy = this.cachedBusySessions
+      this.recomputeDerived()
+      if (this.cachedBusySessions !== prevBusy) {
+        this.subscribers.forEach(cb => {
+          cb()
+        })
+      }
     }
   }
 
@@ -606,10 +647,10 @@ class ActiveSessionStore {
    * 一直没有任何佐证的条目会被回收，避免项目行永远显示「正在运行」。
    */
   applyOptimisticBusy(sessionId: string) {
-    // 本地发起新一轮:无条件作废上一轮的 idle 结论(见 updateStatus 的说明)。
-    // 放在早退之前:idleAt 只影响「残留 running」的启发式判定,与 busy 状态无关,
-    // 清掉它是幂等的,不该因为「已由服务端确认在跑」就跳过。
+    // 本地发起新一轮:无条件作废上一轮的 idle 结论(见 updateStatus 的说明)，
+    // 并清除 deferredIdleSessions，避免旧 pending 回复时把新一轮误清成 idle。
     this.clearSessionIdleAt(sessionId)
+    this.deferredIdleSessions.delete(sessionId)
     if (this.serverBusySessions.has(sessionId)) return
     this.optimisticBusyAt.set(sessionId, Date.now())
     if (this.state.statusMap[sessionId]?.type === 'busy') {
@@ -641,6 +682,7 @@ class ActiveSessionStore {
      * 「重试早成功了、内容都在输出，『重试中』卡片一直挂着不消失」。
      */
     const current = this.state.statusMap[sessionId]
+    this.deferredIdleSessions.delete(sessionId)
     if (current?.type === 'retry') {
       this.state = {
         ...this.state,

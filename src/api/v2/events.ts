@@ -114,7 +114,7 @@ function normalizeQuestionRequest(request: Record<string, unknown>): Record<stri
  * `session.inbox.delivered/delivery.changed`、`session.step.first-token`、
  * `session.tool.input.delta/ended`、`session.revert.*`、`session.permissions`、
  * `session.agent.selected` / `session.model.selected`、`session.shell.*`。
- * 其中前四项已按需接入(见对应 case),其余靠消息列表标记或整页重拉收敛。
+ * 其中前五项（含 `session.step.first-token`）已按需接入(见对应 case),其余靠消息列表标记或整页重拉收敛。
  */
 
 /**
@@ -359,6 +359,22 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
           path: { cwd: '', root: '' },
           cost: 0,
           tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        },
+      })
+    }
+
+    // 首 token 到达：记下 firstToken 时刻，用于计算真实 TTFT（firstToken - created）。
+    // v2 历史/实时 text part 均不带 time 字段，不接这个事件会导致 TTFT 长期显示「—」。
+    case 'session.step.first-token': {
+      const messageID = str(data.assistantMessageID) ?? ''
+      if (!messageID) return null
+      const firstToken = num(data.at) ?? num(data.time) ?? num(e.created) ?? Date.now()
+      return globalEvent(directory, EventTypes.MESSAGE_UPDATED, {
+        info: {
+          id: messageID,
+          sessionID,
+          role: 'assistant',
+          time: { firstToken },
         },
       })
     }

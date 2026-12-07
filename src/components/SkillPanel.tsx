@@ -67,19 +67,23 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
       <div className="relative flex h-10 items-center justify-between px-3">
           <div className="flex h-6 min-w-0 items-center gap-1.5 text-text-100 text-ui-sm font-medium">
           <span>{t('skillPanel.title')}</span>
-          {!loading && <span className="inline-flex h-4 items-center text-ui-sm leading-none text-text-400">({skills.length})</span>}
+          {!loading && (
+            <span className="inline-flex h-4 items-center text-ui-sm leading-none text-text-400 tabular-nums">
+              ({skills.length})
+            </span>
+          )}
         </div>
         <button
           type="button"
           onClick={loadSkills}
           disabled={loading}
           aria-label={t('common:refresh')}
-          className="inline-flex h-6 w-6 items-center justify-center hover:bg-hover rounded-md text-text-300 hover:text-text-100 transition-colors disabled:opacity-50"
+          className="inline-flex h-7 w-7 items-center justify-center hover:bg-hover rounded-md text-text-400 hover:text-text-100 transition-colors disabled:opacity-50"
           title={t('common:refresh')}
         >
-          <RetryIcon size={12} className={loading ? 'animate-spin' : ''} />
+          <RetryIcon size={13} className={loading ? 'animate-spin' : ''} />
         </button>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Search Bar */}
@@ -93,11 +97,11 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
             placeholder={t('skillPanel.filterPlaceholder')}
             aria-label={t('skillPanel.filterPlaceholder')}
             autoComplete="off"
-            className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400/70 transition-all"
+            className="w-full bg-text-100/[0.04] hover:bg-text-100/[0.06] focus:bg-bg-000 border border-transparent focus:border-edge-muted outline-none rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400 transition-colors"
           />
           <SearchIcon size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 group-focus-within:text-accent-main-100 transition-colors" />
         </div>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Content */}

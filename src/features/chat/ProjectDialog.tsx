@@ -504,8 +504,8 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
       className="h-[min(620px,100%)]"
     >
       {/* Header */}
-      <div className="p-4 pb-2 shrink-0">
-        <div className="relative bg-bg-000/40 rounded-lg border border-edge focus-within:border-accent-main-100/50 transition-colors flex items-center px-3 py-2.5">
+      <div className="px-3.5 pt-1.5 pb-2.5 md:pt-3.5 shrink-0">
+        <div className="relative h-10 md:h-9 rounded-lg border border-edge-muted bg-text-100/[0.04] focus-within:border-edge focus-within:bg-text-100/[0.06] transition-colors flex items-center px-3">
           <FolderIcon className="text-text-400 w-4 h-4 shrink-0 mr-2.5" />
           <input
             ref={inputRef}
@@ -520,16 +520,16 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             }}
             onKeyDown={handleKeyDown}
             placeholder={t('projectDialog.typePath')}
-            className="flex-1 bg-transparent border-none outline-none text-ui-base text-text-100 placeholder:text-text-400 font-mono"
+            className="flex-1 min-w-0 bg-transparent border-none outline-none text-ui-sm text-text-100 placeholder:text-text-400 font-mono"
             autoComplete="off"
             spellCheck={false}
           />
-          {isLoading && <SpinnerIcon className="animate-spin text-text-400 w-4 h-4" size={16} />}
+          {isLoading && <SpinnerIcon className="animate-spin text-text-400 w-4 h-4 shrink-0 ml-2" size={16} />}
         </div>
         {pathError && (
           <div
             role="alert"
-            className="mt-2 rounded-md border border-danger-100/40 bg-danger-100/10 px-3 py-2 text-ui-sm text-danger-100"
+            className="mt-2 rounded-lg border border-danger-100/35 bg-danger-100/10 px-3 py-2 text-ui-xs text-danger-100"
           >
             {pathError}
           </div>
@@ -537,11 +537,11 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
       </div>
 
       {/* List */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-2 py-1 custom-scrollbar">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-2.5 py-1 custom-scrollbar">
         {/* 输入框不是绝对路径：说明后端不会接受，提示改成绝对路径 */}
         {!error && relativeInput ? (
           <div
-            className="rounded-md border border-edge bg-bg-000/40 px-3 py-2 text-ui-sm text-text-400"
+            className="rounded-lg border border-edge-muted bg-text-100/[0.03] px-3 py-2 text-ui-xs text-text-400"
             data-testid="relative-path-hint"
           >
             {t('projectDialog.invalidPath')}
@@ -557,8 +557,9 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             {inputValue.split(PATH_SEP).filter(Boolean).length > 0 && (
               <ListItem
                 id="project-item-up"
-                icon={<ArrowUpIcon className="w-3.5 h-3.5" />}
+                icon={<ArrowUpIcon className="w-4 h-4" />}
                 label={t('projectDialog.parent')}
+                muted
                 isSelected={selectedIndex === -1}
                 onClick={() => {
                   handleGoBack()
@@ -581,7 +582,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
               <ListItem
                 key={item.name}
                 id={`project-item-${index}`}
-                icon={<FolderIcon className="w-3.5 h-3.5" />}
+                icon={<FolderIcon className="w-4 h-4" />}
                 label={item.name}
                 isSelected={index === selectedIndex}
                 onClick={() => handleItemClick(item)}
@@ -591,18 +592,19 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
                   // 桌面端只在「选中行」显示，悬停即选中，视觉更干净。
                   // 触摸设备没有 hover，selectedIndex 基本停在 0，若沿用同一条件，
                   // 除第一行外的条目永远没有「添加」按钮 —— 表现为「条目上的添加无效」。
-                  // 触控下改为常显，并靠 onPointerDown 同步选中项。
+                  // 触控下改为常显，使用克制的中性次级胶囊避免满屏高饱和主色块。
                   (touchOnly || index === selectedIndex) && (
                     <button
                       type="button"
+                      data-compact
                       aria-label={t('common:add')}
                       onClick={e => {
                         e.stopPropagation()
                         handleSelectFolder(item.path)
                       }}
-                      className="flex items-center gap-1 text-ui-xs bg-accent-main-100 hover:bg-accent-main-200 px-2 py-0.5 rounded text-oncolor-100 font-medium transition-colors"
+                      className="flex h-7 md:h-6 shrink-0 items-center gap-1 rounded-md border border-edge-muted/80 bg-text-100/[0.06] px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:border-transparent hover:bg-accent-main-100 hover:text-oncolor-100 active:bg-accent-main-200 active:text-oncolor-100"
                     >
-                      <PlusIcon className="w-2.5 h-2.5" />
+                      <PlusIcon className="w-3 h-3" />
                       {t('common:add')}
                     </button>
                   )
@@ -637,7 +639,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             }}
             placeholder={t('projectDialog.cloneUrlPlaceholder')}
             disabled={cloneRunning}
-            className="w-full rounded-md border border-edge bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-accent-main-100/50 disabled:opacity-60"
+            className="w-full rounded-md border border-edge bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-edge-strong focus:bg-bg-000 disabled:opacity-60"
             autoComplete="off"
             spellCheck={false}
           />
@@ -666,7 +668,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             }}
             placeholder={t('projectDialog.cloneDirNamePlaceholder')}
             disabled={cloneRunning}
-            className="w-full rounded-md border border-edge bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-accent-main-100/50 disabled:opacity-60"
+            className="w-full rounded-md border border-edge bg-bg-000/40 px-3 py-2 font-mono text-ui-caption text-text-100 outline-none placeholder:text-text-400 focus:border-edge-strong focus:bg-bg-000 disabled:opacity-60"
             autoComplete="off"
             spellCheck={false}
           />
@@ -718,25 +720,26 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
       )}
 
       {/* Footer */}
-      <div className="relative p-3 flex items-center gap-3 shrink-0">
-        <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-border-200/30" />
-        <div className="text-ui-xs text-text-400 flex-1 min-w-0 font-mono whitespace-normal break-all leading-4">
-          {inputValue}
-        </div>
+      <div className="shrink-0 border-t border-edge-muted px-3.5 py-2.5 flex items-center gap-2">
+        <NativeTooltip>
+          <div className="text-ui-xs text-text-400 flex-1 min-w-0 font-mono truncate" title={inputValue}>
+            {inputValue}
+          </div>
+        </NativeTooltip>
         {canUseNativePicker && (
           <NativeTooltip>
             <button
               type="button"
+              data-compact
               onClick={handleNativePick}
               title={t('projectDialog.pickInFileManager')}
               aria-label={t('projectDialog.pickInFileManager')}
               className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-edge hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
+                'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-lg border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover hover:text-text-100 shrink-0 whitespace-nowrap transition-colors',
                 interactive.subtle,
               )}
             >
-              <FolderOpenIcon className="w-3 h-3 shrink-0" />
-              {/* 移动端空间紧张：只留图标，文案由 title/aria-label 提供 */}
+              <FolderOpenIcon className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">{t('projectDialog.pickInFileManager')}</span>
             </button>
           </NativeTooltip>
@@ -744,31 +747,33 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
         <NativeTooltip>
           <button
             type="button"
+            data-compact
             onClick={openClone}
             title={t('projectDialog.cloneGit')}
             aria-label={t('projectDialog.cloneGit')}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-edge hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
+              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-lg border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover hover:text-text-100 shrink-0 whitespace-nowrap transition-colors',
               interactive.subtle,
             )}
           >
-            <GitBranchIcon className="w-3 h-3 shrink-0" />
+            <GitBranchIcon className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">{t('projectDialog.cloneGit')}</span>
           </button>
         </NativeTooltip>
         <NativeTooltip>
           <button
             type="button"
+            data-compact
             onClick={handleConfirmCurrent}
             title={t('projectDialog.addCurrent')}
             aria-label={t('projectDialog.addCurrent')}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 bg-bg-000/40 border border-edge hover:border-accent-main-100/30 text-text-200 rounded-md text-ui-caption font-medium shrink-0 whitespace-nowrap max-sm:px-2',
+              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-lg bg-accent-main-100 hover:bg-accent-main-200 px-3 text-ui-xs font-medium text-oncolor-100 shrink-0 whitespace-nowrap transition-colors',
               interactive.accent,
             )}
           >
-            <PlusIcon className="w-3 h-3 shrink-0" />
-            <span className="hidden sm:inline">{t('projectDialog.addCurrent')}</span>
+            <PlusIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('projectDialog.addCurrent')}</span>
           </button>
         </NativeTooltip>
       </div>
@@ -784,6 +789,7 @@ interface ListItemProps {
   id: string
   icon: React.ReactNode
   label: string
+  muted?: boolean
   isSelected: boolean
   onClick: () => void
   onMouseEnter: () => void
@@ -792,7 +798,7 @@ interface ListItemProps {
   action?: React.ReactNode
 }
 
-function ListItem({ id, icon, label, isSelected, onClick, onMouseEnter, onPointerDown, action }: ListItemProps) {
+function ListItem({ id, icon, label, muted, isSelected, onClick, onMouseEnter, onPointerDown, action }: ListItemProps) {
   return (
     <div
       id={id}
@@ -800,14 +806,20 @@ function ListItem({ id, icon, label, isSelected, onClick, onMouseEnter, onPointe
       onMouseEnter={onMouseEnter}
       onPointerDown={onPointerDown}
       data-haptic="light"
-      className={`
-        flex items-center justify-between px-3 py-2 rounded-md cursor-pointer transition-all duration-150
-        ${isSelected ? 'bg-bg-200/60 text-text-100' : 'text-text-300 hover:bg-hover active:bg-selected'}
-      `}
+      className={cn(
+        'flex h-10 md:h-9 items-center justify-between gap-2 px-3 rounded-lg cursor-pointer transition-colors duration-150',
+        isSelected
+          ? 'bg-selected text-text-100'
+          : muted
+            ? 'text-text-400 hover:bg-hover hover:text-text-200 active:bg-selected'
+            : 'text-text-200 hover:bg-hover active:bg-selected',
+      )}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className={isSelected ? 'text-accent-main-100' : 'text-text-400'}>{icon}</span>
-        <span className="text-ui-base truncate">{label}</span>
+        <span className={cn('shrink-0 transition-colors', isSelected ? 'text-text-200' : 'text-text-400')}>
+          {icon}
+        </span>
+        <span className={cn('text-ui-sm truncate', isSelected && !muted && 'font-medium')}>{label}</span>
       </div>
       {action}
     </div>

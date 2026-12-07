@@ -282,12 +282,12 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
     const className = isReasoning
       ? 'text-ui-caption font-semibold text-text-300 mt-2 mb-1 first:mt-0 last:mb-0'
       : depth === 1
-        ? 'text-ui-xl font-bold text-text-100 mt-8 mb-4 first:mt-0 last:mb-0 tracking-tight'
+        ? 'text-ui-xl font-semibold text-text-100 mt-6 mb-3 first:mt-0 last:mb-0 tracking-tight'
         : depth === 2
-          ? 'text-ui-lg font-bold text-text-100 mt-6 mb-3 first:mt-0 last:mb-0 tracking-tight pb-1.5 border-b border-border-100/40'
+          ? 'text-ui-lg font-semibold text-text-100 mt-5 mb-2.5 first:mt-0 last:mb-0 tracking-tight'
           : depth === 3
-            ? 'text-ui-base font-semibold text-text-100 mt-5 mb-2 first:mt-0 last:mb-0 tracking-tight'
-            : 'text-ui-base font-semibold text-text-100 mt-4 mb-2 first:mt-0 last:mb-0 tracking-tight'
+            ? 'text-ui-base font-semibold text-text-100 mt-4 mb-2 first:mt-0 last:mb-0 tracking-tight'
+            : 'text-ui-base font-semibold text-text-100 mt-3.5 mb-1.5 first:mt-0 last:mb-0 tracking-tight'
     const tag = Math.min(Math.max(depth, 1), 4)
     return `<h${tag} class="${className}">${text}</h${tag}>`
   }
@@ -296,7 +296,7 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
     const text = this.parser.parseInline(tokens)
     const className = isReasoning
       ? 'text-ui-caption mb-2 last:mb-0 leading-5 text-text-400'
-      : 'mb-4 last:mb-0 leading-7 text-text-200'
+      : 'mb-3.5 last:mb-0 leading-7 text-text-100'
     return `<p class="${className}">${text}</p>`
   }
 
@@ -308,8 +308,8 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
 
   renderer.codespan = ({ text }) => {
     const className = isReasoning
-      ? 'font-mono text-accent-main-100 text-ui-sm align-baseline break-words'
-      : 'text-accent-main-100 text-ui-sm font-mono align-baseline break-words'
+      ? 'rounded-[4px] bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.07)] align-baseline break-words'
+      : 'rounded-[5px] bg-text-100/[0.07] px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.09)] align-baseline break-words'
     return `<code class="${className}">${escapeHtml(text)}</code>`
   }
 
@@ -393,7 +393,7 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
   renderer.listitem = function ({ tokens, task, checked }) {
     const className = isReasoning
       ? 'text-ui-caption text-text-400 pl-1 leading-5'
-      : 'text-text-200 pl-1 leading-7'
+      : 'text-text-100 pl-1 leading-7'
     const checkbox = task ? `<input type="checkbox" ${checked ? 'checked' : ''} disabled class="mr-2 align-middle">` : ''
     const content = tokens ? this.parser.parse(tokens) : ''
     return `<li class="${className}">${checkbox}${content}</li>`
