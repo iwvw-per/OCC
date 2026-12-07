@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.38] - 2026-12-07
+
+- fix(chat): 工具换步空档里最后一轮过程折叠块突然收起 (2dc0da4e)
+
 ## [v2.2.37] - 2026-12-07
 
 - feat: polish sidebar/workspace/themes, far-right chat scrollbar, and fix mobile sheet drag dismiss (e89599ee)
