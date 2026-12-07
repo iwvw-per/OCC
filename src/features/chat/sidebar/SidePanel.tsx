@@ -935,7 +935,7 @@ export function SidePanel({
           <div
             ref={selectionRootRef}
             key={activeServerId}
-            className={`flex-1 overflow-hidden ${hostSlide || 'animate-in fade-in duration-150'} ${isEditMode ? 'select-none' : ''}`}
+            className={`relative flex-1 overflow-hidden ${hostSlide || 'animate-in fade-in duration-150'} ${isEditMode ? 'select-none' : ''}`}
           >
             <FolderRecentList
               projects={sortedFolderProjects}
@@ -944,6 +944,12 @@ export function SidePanel({
               workspaceDirectoriesByProjectId={projects.workspaceDirectoriesByProjectId}
               pinnedSessions={resolvedPinnedSessions}
               unavailablePinnedEntries={unavailablePinnedEntries}
+            />
+            {/* 底部渐隐：与输入框上方那层同一手法（from-<底> to-transparent），
+                会话列表在「主机状态」上方柔和淡出，而不是滚动到监控条时硬切一刀。 */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-sidebar to-transparent"
             />
           </div>
         </div>
