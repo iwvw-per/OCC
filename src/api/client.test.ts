@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateMicroCache } from '../utils/microCache'
+import { getActiveModels } from './client'
 
 const { nativeGetProvidersMock } = vi.hoisted(() => ({ nativeGetProvidersMock: vi.fn() }))
 
@@ -48,13 +49,16 @@ describe('getActiveModels 缓存', () => {
   it('同一 server 的 provider/model 只拉一次(模块预取 + 组件挂载合并)', async () => {
     // 回归:此前仅在途合并,没有结果缓存;模块级预取与组件挂载先后触发时
     // 会各发一次 provider.list + model.list(经隧道每次约 1.1s)。
-    const { getActiveModels } = await import('./client')
+    vi.useFakeTimers()
+    try {
+      const first = await getActiveModels(undefined, 'local')
+      const second = await getActiveModels(undefined, 'local')
 
-    const first = await getActiveModels(undefined, 'local')
-    const second = await getActiveModels(undefined, 'local')
-
-    expect(nativeGetProvidersMock).toHaveBeenCalledTimes(1)
-    expect(first).toEqual(second)
-    expect(first[0]).toMatchObject({ id: 'm1', providerId: 'p1' })
+      expect(nativeGetProvidersMock).toHaveBeenCalledTimes(1)
+      expect(first).toEqual(second)
+      expect(first[0]).toMatchObject({ id: 'm1', providerId: 'p1' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

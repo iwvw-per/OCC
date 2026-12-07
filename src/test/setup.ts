@@ -2,28 +2,90 @@ import '@testing-library/jest-dom/vitest'
 import '../i18n'
 
 if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localStorage.getItem !== 'function') {
-  let storage = new Map<string, string>()
+  const storageBuckets = new WeakMap<object, Map<string, string>>()
+  const fallbackBucket = new Map<string, string>()
 
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        storage.set(key, value)
+  const getBucket = (target: object): Map<string, string> => {
+    let bucket = storageBuckets.get(target)
+    if (!bucket) {
+      bucket = new Map<string, string>()
+      storageBuckets.set(target, bucket)
+    }
+    return bucket
+  }
+
+  let fallbackStorage: Storage
+  if (typeof Storage !== 'undefined' && Storage.prototype) {
+    Object.defineProperties(Storage.prototype, {
+      getItem: {
+        configurable: true,
+        writable: true,
+        value(this: Storage, key: string) {
+          return getBucket(this).get(String(key)) ?? null
+        },
       },
-      removeItem: (key: string) => {
-        storage.delete(key)
+      setItem: {
+        configurable: true,
+        writable: true,
+        value(this: Storage, key: string, value: string) {
+          getBucket(this).set(String(key), String(value))
+        },
       },
-      clear: () => {
-        storage = new Map<string, string>()
+      removeItem: {
+        configurable: true,
+        writable: true,
+        value(this: Storage, key: string) {
+          getBucket(this).delete(String(key))
+        },
+      },
+      clear: {
+        configurable: true,
+        writable: true,
+        value(this: Storage) {
+          getBucket(this).clear()
+        },
       },
       // 供「枚举全部键」的代码使用（备份导出、偏好同步等）；
       // 真实 localStorage 会把这些键作为属性暴露，缺失时那些功能无法被测试覆盖。
-      key: (index: number) => Array.from(storage.keys())[index] ?? null,
-      get length() {
-        return storage.size
+      key: {
+        configurable: true,
+        writable: true,
+        value(this: Storage, index: number) {
+          return Array.from(getBucket(this).keys())[index] ?? null
+        },
       },
-    },
+      length: {
+        configurable: true,
+        get(this: Storage) {
+          return getBucket(this).size
+        },
+      },
+    })
+    fallbackStorage = Object.create(Storage.prototype) as Storage
+  } else {
+    fallbackStorage = {
+      getItem: (key: string) => fallbackBucket.get(String(key)) ?? null,
+      setItem: (key: string, value: string) => {
+        fallbackBucket.set(String(key), String(value))
+      },
+      removeItem: (key: string) => {
+        fallbackBucket.delete(String(key))
+      },
+      clear: () => {
+        fallbackBucket.clear()
+      },
+      // 供「枚举全部键」的代码使用（备份导出、偏好同步等）；
+      // 真实 localStorage 会把这些键作为属性暴露，缺失时那些功能无法被测试覆盖。
+      key: (index: number) => Array.from(fallbackBucket.keys())[index] ?? null,
+      get length() {
+        return fallbackBucket.size
+      },
+    }
+  }
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: fallbackStorage,
   })
 }
 

@@ -73,8 +73,8 @@ export function SessionSortMenu({ compact = false }: { compact?: boolean } = {})
         className={
           compact
             ? isOpen
-              ? `max-md:size-7 max-md:rounded-md ${interactive.toggleActiveNeutral}`
-              : 'max-md:size-7 max-md:rounded-md max-md:text-text-300'
+              ? `rounded-md max-md:size-7 ${interactive.toggleActiveNeutral}`
+              : 'rounded-md max-md:size-7 max-md:text-text-300'
             : isOpen
               ? interactive.toggleActiveNeutral
               : undefined

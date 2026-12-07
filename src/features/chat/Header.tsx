@@ -33,6 +33,7 @@ interface HeaderProps {
   onSplitPane?: () => void
   isPaneFullscreen?: boolean
   onTogglePaneFullscreen?: () => void
+  onNewSession?: (target?: { serverId?: string; directory?: string }) => void
   /** 桌面端标题栏内嵌模式：不占独立行高，去掉背景/边框，嵌入 DesktopTitlebar */
   embedded?: boolean
 }
@@ -141,6 +142,7 @@ export function Header({
   onSplitPane,
   isPaneFullscreen = false,
   onTogglePaneFullscreen,
+  onNewSession,
   embedded = false,
 }: HeaderProps) {
   const { t } = useTranslation('chat')
@@ -260,9 +262,27 @@ export function Header({
             </IconButton>
           )}
           {projectBreadcrumb && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 pl-1.5 text-ui-caption font-medium text-text-400 shrink-0 max-w-[160px] select-none">
-              <span className="truncate">{projectBreadcrumb}</span>
-              <span className="text-text-500 font-normal" aria-hidden="true">
+            <span className="hidden sm:inline-flex items-center gap-0.5 text-ui-caption font-medium text-text-400 shrink-0 max-w-[180px] select-none">
+              {onNewSession ? (
+                <NativeTooltip>
+                  <button
+                    type="button"
+                    onClick={() => onNewSession({ serverId: targetServerId, directory: targetDirectory })}
+                    className={cn(
+                      'min-w-0 truncate rounded-lg py-1 px-1.5 text-left transition-colors duration-150',
+                      interactive.subtle,
+                      interactive.focusRingCompact,
+                    )}
+                    title={t('sidebar.newTaskInDirectory')}
+                    aria-label={`${projectBreadcrumb} · ${t('sidebar.newTaskInDirectory')}`}
+                  >
+                    {projectBreadcrumb}
+                  </button>
+                </NativeTooltip>
+              ) : (
+                <span className="truncate pl-1.5 pr-0.5">{projectBreadcrumb}</span>
+              )}
+              <span className="text-text-500 font-normal px-0.5" aria-hidden="true">
                 /
               </span>
             </span>

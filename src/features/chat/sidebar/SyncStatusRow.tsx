@@ -53,7 +53,7 @@ function SyncStatusIconGlyph({ kind }: { kind: SyncIndicatorKind }) {
 /**
  * 同步状态图标按钮（仅图标，悬停显示详情，点击立即同步）。
  *
- * 挂在项目列表顶部当前主机名称前：未登录或未启用同步时不渲染。
+ * 挂在项目列表顶部右侧工具栏按钮组最左侧：未登录或未启用同步时不渲染。
  */
 export function SyncStatusIcon() {
   const state = useSyncState()
@@ -80,7 +80,7 @@ export function SyncStatusIcon() {
         aria-label={tooltip}
         title={tooltip}
         className={cn(
-          'group/sync flex size-5 shrink-0 items-center justify-center rounded-md transition-colors',
+          'group/sync flex size-6 shrink-0 items-center justify-center rounded-md max-md:size-7 transition-colors',
           view.kind === 'syncing' ? 'cursor-default text-accent-main-100' : 'cursor-pointer hover:bg-hover',
           interactive.focusRingCompact,
         )}

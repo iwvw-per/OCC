@@ -9,7 +9,7 @@
 // - 会话列表有 30s TTL 缓存兜底（切回最近访问过的主机秒出）
 // ============================================
 
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import { useServerStore } from '../../../hooks/useServerStore'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
 import { cn } from '../../../utils/cn'
@@ -22,7 +22,7 @@ import {
   toggleHostMetricsCollapsed,
 } from './hostMetricsUi'
 
-export function HostQuickSwitcher() {
+export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
   const { servers, activeServer, setActiveServer } = useServerStore()
   const activeId = activeServer?.id ?? null
   const visibleServers = servers.filter(server => server.enabled !== false)
@@ -56,22 +56,25 @@ export function HostQuickSwitcher() {
   if (visibleServers.length === 0) return null
 
   return (
-    <div className="shrink-0 px-2.5 py-1.5">
-      <div
-        role="group"
-        aria-label="主机切换"
-        className="flex min-w-0 flex-wrap items-center gap-0.5 rounded-lg border border-edge-muted/60 bg-text-100/[0.035] p-0.5"
-      >
-        {visibleServers.map(server => (
-          <HostQuickHostRow
-            key={server.id}
-            serverId={server.id}
-            name={server.name}
-            isActive={server.id === activeId}
-            metricsExpanded={!collapsed}
-            onSelect={handleSelect}
-          />
-        ))}
+    <div className="shrink-0 px-2 py-1.5">
+      <div className="overflow-hidden rounded-[10px] border border-edge-muted/65 bg-text-100/[0.03] shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)]">
+        {topSlot}
+        <div
+          role="group"
+          aria-label="主机切换"
+          className="flex min-w-0 flex-wrap items-center gap-0.5 p-1"
+        >
+          {visibleServers.map(server => (
+            <HostQuickHostRow
+              key={server.id}
+              serverId={server.id}
+              name={server.name}
+              isActive={server.id === activeId}
+              metricsExpanded={!collapsed}
+              onSelect={handleSelect}
+            />
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -104,14 +107,14 @@ function HostQuickHostRow({
         {...(isActive ? { 'aria-expanded': metricsExpanded, 'aria-controls': 'host-metrics-panel' } : {})}
         title={isActive ? `${name} · ${metricsExpanded ? '点击收起资源监控' : '点击展开资源监控'}` : name}
         className={cn(
-          'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-ui-xs leading-none transition-colors duration-150',
+          'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-ui-xs leading-none transition-[background-color,color,box-shadow] duration-150',
           isActive
-            ? 'bg-bg-100 text-text-100 font-medium shadow-[0_1px_2px_hsl(var(--always-black)/0.16)] ring-1 ring-text-100/[0.08]'
-            : 'text-text-400 hover:bg-text-100/[0.04] hover:text-text-200',
+            ? 'bg-bg-100 text-text-100 font-medium shadow-[0_1px_2px_hsl(var(--always-black)/0.2),inset_0_1px_0_hsl(var(--always-white)/0.06)] ring-1 ring-inset ring-text-100/[0.08]'
+            : 'text-text-400 hover:bg-hover hover:text-text-200 active:bg-selected',
           interactive.focusRingCompact,
         )}
       >
-        <span className={`size-1.5 shrink-0 rounded-full ${statusDotClass(health, state)}`} />
+        <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(health, state), !isActive && 'opacity-80')} />
         <span className="truncate">{name}</span>
       </button>
     </NativeTooltip>

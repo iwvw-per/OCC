@@ -71,17 +71,16 @@ export interface ThemeColors {
   }
   /**
    * 主操作面(按钮/勾选/开关的实色填充)。
-   * 缺省时回退到 accent.main000 + oncolor100(保留原有品牌色按钮);
-   * Zai 主题显式设为中性近黑/近白,对齐 ZCode 的 primary 按钮。
+   * 缺省时回退到 accent.main000 + oncolor100(保留彩色主题品牌色按钮);
+   * Default 主题显式设为中性近黑/近白,对齐 ZCode 的 primary 按钮。
    */
   primary?: {
     fill: string
     foreground: string
   }
   /**
-   * 语义表面覆盖。缺省时由 index.css 的 :root 从 bg-* 与 border-* 推导,
-   * 因此 7 套旧主题无需改动即可获得 card/popover/menu/input 命名表面。
-   * 只有需要更明确层级(如 Zai 的白色卡片 + 灰色侧栏)的主题才显式提供。
+   * 语义表面覆盖。缺省时由 index.css 的 :root 从 bg-* 与 border-* 推导;
+   * 全部内置主题均显式定义该块,保证底托/卡片/浮层/边框/选中态层级一致。
    */
   surface?: {
     background?: string
@@ -114,839 +113,19 @@ export interface ThemePreset {
   dark: ThemeColors
 }
 
-// ============================================
-// Eucalyptus 主题 - 莫兰迪色系，默认主题
-// ============================================
-// 设计理念：
-// - 灵感来自北欧森林与晨雾，莫兰迪色系高级灰调
-// - 日间：极淡灰调底色搭配低饱和桉树绿，清爽冷静
-// - 夜间：深邃的岩石蓝灰（非纯黑），对比度柔和护眼
-// - 品牌色为桉树绿 (hsl 165)，辅助色板岩蓝 (hsl 200)
-
-const eucalyptusLight: ThemeColors = {
-  background: {
-    bg000: '150 10% 99%',
-    bg100: '150 12% 96%',
-    bg200: '150 12% 93%',
-    bg300: '150 10% 89%',
-    bg400: '150 10% 85%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '170 15% 15%',
-    text200: '170 10% 40%',
-    text300: '170 8% 55%',
-    text400: '170 8% 70%',
-    text500: '170 6% 78%',
-    text600: '170 10% 85%',
-  },
-  accent: {
-    brand: '165 45% 42%',
-    main000: '165 40% 35%',
-    main100: '165 45% 42%',
-    main200: '165 50% 48%',
-    secondary100: '200 45% 50%',
-  },
-  semantic: {
-    success100: '140 40% 40%',
-    success200: '140 35% 32%',
-    successBg: '140 30% 94%',
-    warning100: '35 80% 45%',
-    warning200: '35 70% 38%',
-    warningBg: '35 60% 94%',
-    danger000: '5 55% 40%',
-    danger100: '5 60% 55%',
-    danger200: '5 65% 62%',
-    dangerBg: '5 60% 96%',
-    danger900: '5 50% 93%',
-    info100: '200 50% 50%',
-    info200: '200 45% 60%',
-    infoBg: '200 40% 95%',
-  },
-  border: {
-    border100: '160 10% 86%',
-    border200: '160 10% 82%',
-    border300: '160 10% 75%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const eucalyptusDark: ThemeColors = {
-  background: {
-    bg000: '210 20% 18%',
-    bg100: '210 20% 14%',
-    bg200: '210 20% 11%',
-    bg300: '210 20% 9%',
-    bg400: '210 25% 6%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '210 15% 92%',
-    text200: '210 10% 70%',
-    text300: '210 8% 55%',
-    text400: '210 8% 40%',
-    text500: '210 6% 32%',
-    text600: '210 10% 25%',
-  },
-  accent: {
-    brand: '165 50% 55%',
-    main000: '165 45% 45%',
-    main100: '165 50% 55%',
-    main200: '165 55% 65%',
-    secondary100: '200 50% 60%',
-  },
-  semantic: {
-    success100: '140 50% 55%',
-    success200: '140 45% 62%',
-    successBg: '140 30% 15%',
-    warning100: '35 80% 60%',
-    warning200: '35 75% 68%',
-    warningBg: '35 30% 15%',
-    danger000: '5 65% 60%',
-    danger100: '5 70% 65%',
-    danger200: '5 72% 72%',
-    dangerBg: '5 30% 15%',
-    danger900: '5 28% 22%',
-    info100: '200 60% 65%',
-    info200: '200 55% 72%',
-    infoBg: '200 30% 15%',
-  },
-  border: {
-    border100: '210 15% 22%',
-    border200: '210 15% 26%',
-    border300: '210 15% 32%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const eucalyptusTheme: ThemePreset = {
-  id: 'eucalyptus',
-  name: 'Eucalyptus',
-  description: 'Morandi tones, fresh and eye-friendly',
-  light: eucalyptusLight,
-  dark: eucalyptusDark,
-}
-
-// 默认主题 ID(Zai:对齐 ZCode 的中性表面体系)
-export const DEFAULT_THEME_ID = 'zai'
+// 默认主题 ID(Default:中性沉稳表面 + 克制钢蓝点缀)
+export const DEFAULT_THEME_ID = 'default'
 
 // ============================================
-// Claude 主题 - 暖调橙色品牌风格
-// ============================================
-
-const claudeLight: ThemeColors = {
-  background: {
-    bg000: '45 40% 99%',
-    bg100: '45 35% 96%',
-    bg200: '45 30% 93%',
-    bg300: '45 25% 90%',
-    bg400: '45 20% 86%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '30 10% 15%',
-    text200: '30 8% 35%',
-    text300: '30 6% 50%',
-    text400: '30 5% 60%',
-    text500: '30 4% 70%',
-    text600: '30 3% 82%',
-  },
-  accent: {
-    brand: '24 90% 50%',
-    main000: '24 85% 45%',
-    main100: '24 90% 50%',
-    main200: '24 95% 55%',
-    secondary100: '210 85% 50%',
-  },
-  semantic: {
-    success100: '142 70% 40%',
-    success200: '142 65% 32%',
-    successBg: '142 60% 94%',
-    warning100: '38 92% 48%',
-    warning200: '32 88% 42%',
-    warningBg: '48 90% 92%',
-    danger000: '0 65% 38%',
-    danger100: '0 72% 48%',
-    danger200: '0 78% 58%',
-    dangerBg: '0 75% 95%',
-    danger900: '0 55% 92%',
-    info100: '210 85% 48%',
-    info200: '210 80% 58%',
-    infoBg: '210 90% 95%',
-  },
-  border: {
-    border100: '35 15% 82%',
-    border200: '35 12% 85%',
-    border300: '35 18% 78%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const claudeDark: ThemeColors = {
-  background: {
-    bg000: '30 3% 20%',
-    bg100: '30 3% 15%',
-    bg200: '30 3% 12%',
-    bg300: '30 3% 9%',
-    bg400: '0 0% 5%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '40 20% 95%',
-    text200: '40 10% 75%',
-    text300: '40 5% 60%',
-    text400: '40 3% 50%',
-    text500: '40 2% 40%',
-    text600: '40 2% 30%',
-  },
-  accent: {
-    brand: '24 70% 55%',
-    main000: '24 75% 50%',
-    main100: '24 80% 58%',
-    main200: '24 85% 62%',
-    secondary100: '210 80% 60%',
-  },
-  semantic: {
-    success100: '142 70% 50%',
-    success200: '142 65% 60%',
-    successBg: '142 50% 15%',
-    warning100: '38 90% 55%',
-    warning200: '38 85% 65%',
-    warningBg: '38 50% 15%',
-    danger000: '0 85% 65%',
-    danger100: '0 70% 55%',
-    danger200: '0 75% 65%',
-    dangerBg: '0 50% 15%',
-    danger900: '0 50% 25%',
-    info100: '210 85% 60%',
-    info200: '210 80% 70%',
-    infoBg: '210 50% 15%',
-  },
-  border: {
-    border100: '40 5% 25%',
-    border200: '40 5% 30%',
-    border300: '40 5% 35%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const claudeTheme: ThemePreset = {
-  id: 'claude',
-  name: 'Claude',
-  description: 'Warm orange tones, the classic look',
-  light: claudeLight,
-  dark: claudeDark,
-}
-
-// ============================================
-// Breeze 主题 - 现代化清新护眼
-// ============================================
-// 设计理念：
-// - 冷色调蓝绿为品牌色，视觉清爽
-// - 日间模式：浅灰蓝底色，低饱和度，减少视觉疲劳
-// - 夜间模式：深蓝灰底色，不纯黑，对比度舒适
-// - 所有背景饱和度极低（2-8%），阅读不累
-
-const breezeLight: ThemeColors = {
-  background: {
-    bg000: '210 20% 99%', // 极淡蓝白
-    bg100: '210 15% 96.5%', // 浅灰蓝
-    bg200: '210 12% 93.5%', // 淡灰蓝
-    bg300: '210 10% 90%', // 中灰蓝
-    bg400: '210 8% 86%', // 深灰蓝
-  },
-  text: {
-    text000: '0 0% 100%', // 纯白（on-dark surface）
-    text100: '215 15% 14%', // 主文本 - 深蓝灰
-    text200: '215 10% 34%', // 次要文本
-    text300: '215 7% 48%', // 辅助文本
-    text400: '215 5% 58%', // 占位符
-    text500: '215 4% 68%', // 禁用
-    text600: '215 3% 80%', // 分隔线
-  },
-  accent: {
-    brand: '187 72% 42%', // 青绿色品牌色 - 清新感
-    main000: '187 68% 36%', // 深青绿
-    main100: '187 72% 42%', // 主青绿
-    main200: '187 75% 48%', // 浅青绿
-    secondary100: '230 65% 55%', // 靛蓝辅助色
-  },
-  semantic: {
-    success100: '152 60% 38%',
-    success200: '152 55% 30%',
-    successBg: '152 50% 94%',
-    warning100: '42 85% 46%',
-    warning200: '36 80% 40%',
-    warningBg: '48 80% 93%',
-    danger000: '4 60% 36%',
-    danger100: '4 65% 46%',
-    danger200: '4 70% 56%',
-    dangerBg: '4 65% 95%',
-    danger900: '4 50% 92%',
-    info100: '215 75% 48%',
-    info200: '215 70% 58%',
-    infoBg: '215 80% 95%',
-  },
-  border: {
-    border100: '210 10% 83%',
-    border200: '210 8% 86%',
-    border300: '210 12% 78%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const breezeDark: ThemeColors = {
-  background: {
-    bg000: '215 8% 20%', // 深蓝灰（最亮表面）
-    bg100: '215 8% 14%', // 主背景
-    bg200: '215 8% 11%', // 下沉面板
-    bg300: '215 8% 8%', // 更深
-    bg400: '215 10% 5%', // 最深
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '210 15% 93%', // 主文本 - 淡蓝白
-    text200: '210 8% 72%', // 次要文本
-    text300: '210 5% 58%', // 辅助文本
-    text400: '210 3% 48%', // 占位符
-    text500: '210 2% 38%', // 禁用
-    text600: '210 2% 28%', // 分隔线
-  },
-  accent: {
-    brand: '187 65% 52%',
-    main000: '187 60% 46%',
-    main100: '187 65% 52%',
-    main200: '187 68% 58%',
-    secondary100: '230 60% 62%',
-  },
-  semantic: {
-    success100: '152 55% 48%',
-    success200: '152 50% 58%',
-    successBg: '152 40% 14%',
-    warning100: '42 82% 52%',
-    warning200: '42 78% 62%',
-    warningBg: '42 45% 14%',
-    danger000: '4 75% 62%',
-    danger100: '4 65% 52%',
-    danger200: '4 68% 62%',
-    dangerBg: '4 45% 14%',
-    danger900: '4 42% 24%',
-    info100: '215 75% 58%',
-    info200: '215 70% 68%',
-    infoBg: '215 45% 14%',
-  },
-  border: {
-    border100: '215 6% 24%',
-    border200: '215 5% 28%',
-    border300: '215 7% 32%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const breezeTheme: ThemePreset = {
-  id: 'breeze',
-  name: 'Breeze',
-  description: 'Cool teal tones, easy on the eyes',
-  light: breezeLight,
-  dark: breezeDark,
-}
-
-// ============================================
-// Sakura 主题 - 粉白色系
-// ============================================
-
-const sakuraLight: ThemeColors = {
-  background: {
-    bg000: '350 30% 99%',
-    bg100: '350 25% 97%',
-    bg200: '350 20% 94%',
-    bg300: '350 18% 90%',
-    bg400: '350 15% 86%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '340 20% 15%',
-    text200: '340 15% 35%',
-    text300: '340 10% 50%',
-    text400: '340 8% 62%',
-    text500: '340 6% 72%',
-    text600: '340 5% 82%',
-  },
-  accent: {
-    brand: '340 70% 55%',
-    main000: '340 65% 48%',
-    main100: '340 70% 55%',
-    main200: '340 75% 62%',
-    secondary100: '320 60% 50%',
-  },
-  semantic: {
-    success100: '140 50% 42%',
-    success200: '140 45% 35%',
-    successBg: '140 40% 94%',
-    warning100: '35 85% 48%',
-    warning200: '35 80% 40%',
-    warningBg: '35 70% 93%',
-    danger000: '350 65% 45%',
-    danger100: '350 70% 55%',
-    danger200: '350 75% 62%',
-    dangerBg: '350 60% 95%',
-    danger900: '350 50% 92%',
-    info100: '200 70% 50%',
-    info200: '200 65% 58%',
-    infoBg: '200 60% 95%',
-  },
-  border: {
-    border100: '350 15% 88%',
-    border200: '350 12% 84%',
-    border300: '350 10% 78%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const sakuraDark: ThemeColors = {
-  background: {
-    bg000: '340 15% 18%',
-    bg100: '340 15% 14%',
-    bg200: '340 12% 11%',
-    bg300: '340 10% 9%',
-    bg400: '340 8% 6%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '350 15% 92%',
-    text200: '350 10% 72%',
-    text300: '350 8% 58%',
-    text400: '350 6% 48%',
-    text500: '350 5% 38%',
-    text600: '350 4% 28%',
-  },
-  accent: {
-    brand: '340 65% 60%',
-    main000: '340 60% 52%',
-    main100: '340 65% 60%',
-    main200: '340 70% 68%',
-    secondary100: '320 55% 62%',
-  },
-  semantic: {
-    success100: '140 55% 52%',
-    success200: '140 50% 60%',
-    successBg: '140 35% 14%',
-    warning100: '35 85% 58%',
-    warning200: '35 80% 65%',
-    warningBg: '35 30% 14%',
-    danger000: '350 75% 62%',
-    danger100: '350 70% 58%',
-    danger200: '350 72% 68%',
-    dangerBg: '350 30% 14%',
-    danger900: '350 25% 22%',
-    info100: '200 75% 62%',
-    info200: '200 70% 70%',
-    infoBg: '200 30% 14%',
-  },
-  border: {
-    border100: '340 10% 24%',
-    border200: '340 8% 28%',
-    border300: '340 6% 34%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const sakuraTheme: ThemePreset = {
-  id: 'sakura',
-  name: 'Sakura',
-  description: 'Soft pink tones, gentle and warm',
-  light: sakuraLight,
-  dark: sakuraDark,
-}
-
-// ============================================
-// Ocean 主题 - 蓝白色系
-// ============================================
-
-const oceanLight: ThemeColors = {
-  background: {
-    bg000: '215 40% 99%',
-    bg100: '215 35% 97%',
-    bg200: '215 30% 94%',
-    bg300: '215 25% 90%',
-    bg400: '215 20% 86%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '220 25% 15%',
-    text200: '220 20% 35%',
-    text300: '220 15% 50%',
-    text400: '220 12% 62%',
-    text500: '220 10% 72%',
-    text600: '220 8% 82%',
-  },
-  accent: {
-    brand: '215 80% 52%',
-    main000: '215 75% 45%',
-    main100: '215 80% 52%',
-    main200: '215 85% 58%',
-    secondary100: '200 70% 50%',
-  },
-  semantic: {
-    success100: '155 60% 40%',
-    success200: '155 55% 32%',
-    successBg: '155 50% 94%',
-    warning100: '40 90% 48%',
-    warning200: '35 85% 40%',
-    warningBg: '40 80% 93%',
-    danger000: '0 70% 45%',
-    danger100: '0 75% 55%',
-    danger200: '0 80% 62%',
-    dangerBg: '0 70% 95%',
-    danger900: '0 55% 92%',
-    info100: '215 80% 50%',
-    info200: '215 75% 58%',
-    infoBg: '215 70% 95%',
-  },
-  border: {
-    border100: '215 20% 86%',
-    border200: '215 18% 82%',
-    border300: '215 15% 76%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const oceanDark: ThemeColors = {
-  background: {
-    bg000: '220 30% 16%',
-    bg100: '220 30% 12%',
-    bg200: '220 28% 10%',
-    bg300: '220 25% 8%',
-    bg400: '220 20% 5%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '215 20% 92%',
-    text200: '215 15% 72%',
-    text300: '215 12% 58%',
-    text400: '215 10% 48%',
-    text500: '215 8% 38%',
-    text600: '215 6% 28%',
-  },
-  accent: {
-    brand: '215 75% 58%',
-    main000: '215 70% 50%',
-    main100: '215 75% 58%',
-    main200: '215 80% 65%',
-    secondary100: '200 65% 60%',
-  },
-  semantic: {
-    success100: '155 65% 55%',
-    success200: '155 60% 62%',
-    successBg: '155 35% 14%',
-    warning100: '40 90% 60%',
-    warning200: '40 85% 68%',
-    warningBg: '40 30% 14%',
-    danger000: '0 80% 62%',
-    danger100: '0 75% 58%',
-    danger200: '0 78% 68%',
-    dangerBg: '0 30% 14%',
-    danger900: '0 25% 22%',
-    info100: '215 80% 62%',
-    info200: '215 75% 70%',
-    infoBg: '215 30% 14%',
-  },
-  border: {
-    border100: '220 15% 22%',
-    border200: '220 12% 26%',
-    border300: '220 10% 32%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const oceanTheme: ThemePreset = {
-  id: 'ocean',
-  name: 'Ocean',
-  description: 'Deep blue tones, calm and focused',
-  light: oceanLight,
-  dark: oceanDark,
-}
-
-const draculaLight: ThemeColors = {
-  background: {
-    bg000: '48 100% 96%',
-    bg100: '48 88% 94%',
-    bg200: '45 52% 90%',
-    bg300: '240 19% 88%',
-    bg400: '240 19% 84%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '0 0% 12%',
-    text200: '49 18% 36%',
-    text300: '46 14% 46%',
-    text400: '45 12% 58%',
-    text500: '240 19% 84%',
-    text600: '240 19% 88%',
-  },
-  accent: {
-    brand: '252 54% 54%',
-    main000: '336 78% 36%',
-    main100: '252 54% 54%',
-    main200: '265 89% 78%',
-    secondary100: '198 96% 30%',
-  },
-  semantic: {
-    success100: '114 84% 24%',
-    success200: '120 90% 30%',
-    successBg: '48 100% 96%',
-    warning100: '24 78% 36%',
-    warning200: '54 78% 36%',
-    warningBg: '48 100% 96%',
-    danger000: '6 66% 48%',
-    danger100: '12 72% 54%',
-    danger200: '0 100% 67%',
-    dangerBg: '48 100% 96%',
-    danger900: '240 19% 84%',
-    info100: '198 96% 30%',
-    info200: '204 100% 42%',
-    infoBg: '48 100% 96%',
-  },
-  border: {
-    border100: '240 19% 88%',
-    border200: '240 19% 84%',
-    border300: '49 18% 36%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const draculaDark: ThemeColors = {
-  background: {
-    bg000: '231 15% 18%',
-    bg100: '233 16% 16%',
-    bg200: '233 17% 14%',
-    bg300: '233 18% 12%',
-    bg400: '233 20% 10%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '60 30% 96%',
-    text200: '60 23% 90%',
-    // Dracula 的次要文本(#6272A4, 225 27% 51%)与四级文本互换：原顺序里
-    // text300 比 text400 更暗，与其余主题「越靠后越淡」的层级相反。
-    text300: '228 16% 62%',
-    text400: '225 27% 51%',
-    text500: '232 14% 31%',
-    text600: '233 17% 14%',
-  },
-  accent: {
-    brand: '265 89% 78%',
-    main000: '258 60% 60%',
-    main100: '265 89% 78%',
-    main200: '265 89% 78%',
-    secondary100: '225 27% 51%',
-  },
-  semantic: {
-    success100: '135 94% 65%',
-    success200: '120 90% 30%',
-    successBg: '235 14% 15%',
-    warning100: '31 100% 71%',
-    warning200: '54 78% 36%',
-    warningBg: '235 14% 15%',
-    danger000: '0 100% 67%',
-    danger100: '12 72% 54%',
-    danger200: '0 100% 67%',
-    dangerBg: '235 14% 15%',
-    danger900: '230 15% 24%',
-    info100: '191 97% 77%',
-    info200: '204 100% 42%',
-    infoBg: '235 14% 15%',
-  },
-  border: {
-    border100: '232 14% 31%',
-    border200: '232 14% 31%',
-    border300: '225 27% 51%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const draculaTheme: ThemePreset = {
-  id: 'dracula',
-  name: 'Dracula',
-  description: 'Official Dracula preset with Alucard day and monochrome night',
-  light: draculaLight,
-  dark: draculaDark,
-}
-
-// ============================================
-// Obsidian 主题 - 纯黑高对比
-// ============================================
-
-const obsidianLight: ThemeColors = {
-  background: {
-    bg000: '0 0% 100%',
-    bg100: '0 0% 98%',
-    bg200: '0 0% 95%',
-    bg300: '0 0% 91%',
-    bg400: '0 0% 86%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '0 0% 13%',
-    text200: '0 0% 35%',
-    text300: '0 0% 44%',
-    text400: '0 0% 67%',
-    text500: '0 0% 74%',
-    text600: '0 0% 83%',
-  },
-  accent: {
-    brand: '254 80% 68%',
-    main000: '255 82% 63%',
-    main100: '254 80% 68%',
-    main200: '258 100% 75%',
-    secondary100: '212 93% 45%',
-  },
-  semantic: {
-    success100: '144 92% 38%',
-    success200: '144 92% 32%',
-    successBg: '144 70% 94%',
-    warning100: '30 100% 46%',
-    warning200: '31 79% 58%',
-    warningBg: '46 100% 94%',
-    danger000: '353 81% 48%',
-    danger100: '353 81% 55%',
-    danger200: '358 96% 63%',
-    dangerBg: '353 100% 96%',
-    danger900: '353 70% 92%',
-    info100: '212 93% 45%',
-    info200: '212 100% 50%',
-    infoBg: '212 100% 96%',
-  },
-  border: {
-    border100: '0 0% 89%',
-    border200: '0 0% 88%',
-    border300: '0 0% 83%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-const obsidianDark: ThemeColors = {
-  background: {
-    bg000: '0 0% 16%',
-    bg100: '0 0% 13%',
-    bg200: '0 0% 10%',
-    bg300: '0 0% 8%',
-    bg400: '0 0% 5%',
-  },
-  text: {
-    text000: '0 0% 100%',
-    text100: '0 0% 85%',
-    text200: '0 0% 73%',
-    text300: '0 0% 60%',
-    text400: '0 0% 40%',
-    text500: '0 0% 33%',
-    text600: '0 0% 25%',
-  },
-  accent: {
-    brand: '254 80% 68%',
-    main000: '255 82% 63%',
-    main100: '254 80% 68%',
-    main200: '258 100% 75%',
-    secondary100: '212 100% 50%',
-  },
-  semantic: {
-    success100: '138 59% 54%',
-    success200: '138 59% 60%',
-    successBg: '138 24% 18%',
-    warning100: '31 79% 58%',
-    warning200: '59 64% 66%',
-    warningBg: '46 24% 18%',
-    danger000: '358 96% 58%',
-    danger100: '358 96% 63%',
-    danger200: '358 96% 69%',
-    dangerBg: '353 22% 18%',
-    danger900: '353 18% 24%',
-    info100: '212 100% 50%',
-    info200: '212 100% 58%',
-    infoBg: '212 24% 18%',
-  },
-  border: {
-    border100: '0 0% 16%',
-    border200: '0 0% 21%',
-    border300: '0 0% 25%',
-  },
-  special: {
-    alwaysBlack: '0 0% 0%',
-    alwaysWhite: '0 0% 100%',
-    oncolor100: '0 0% 100%',
-  },
-}
-
-export const obsidianTheme: ThemePreset = {
-  id: 'obsidian',
-  name: 'Obsidian',
-  description: 'Default Obsidian-inspired grayscale with purple accent',
-  light: obsidianLight,
-  dark: obsidianDark,
-}
-
-// ============================================
-// Zai 主题 - 对齐 ZCode 的中性表面体系
+// Default 主题 - 中性表面 + 克制钢蓝点缀
 // ============================================
 // 设计理念(取自 ZCode DESIGN.md):
 // - 「calm, dense, operational rather than decorative」
 // - 主按钮是中性近黑/近白,品牌色(sky)只做链接、激活点等稀疏点缀
 // - 页面 / card / popover / menu / input 是不同层级的表面,而不是同一灰阶
-// - 侧栏/面板比内容区略深一档,形成稳定的工作区骨架
+// - 侧栏/面板形成外框底托,衬托略深/更净的主内容阅读区
 
-const zaiLight: ThemeColors = {
+const defaultLight: ThemeColors = {
   background: {
     bg000: '0 0% 100%', // card / popover / input(最亮)
     bg100: '0 0% 99%', // 页面背景(清爽近白)
@@ -1017,14 +196,12 @@ const zaiLight: ThemeColors = {
     header: '0 0% 95.5%',
     panel: '0 0% 95.5%',
     sidebar: '0 0% 95.5%',
-    // hover 交给 index.css 的「与平面无关的半透明浮层」(text-100/5%);
-    // selected 在 95.5% 浅灰侧栏上取 89% 形成干净清晰的选中胶囊。
     selected: '0 0% 89%',
     secondary: '0 0% 92%',
   },
 }
 
-const zaiDark: ThemeColors = {
+const defaultDark: ThemeColors = {
   background: {
     bg000: '0 0% 13%', // card / popover / input(微抬起)
     bg100: '0 0% 6.5%', // 主画布(深沉哑光底，对齐 Antigravity 暗色阅读区)
@@ -1095,18 +272,1110 @@ const zaiDark: ThemeColors = {
     header: '0 0% 9.5%',
     panel: '0 0% 9.5%',
     sidebar: '0 0% 9.5%',
-    // 在 9.5% 炭灰侧栏上取 17% 形成柔和克制的选中胶囊（不再在 4% 死黑上刺眼发亮）
     selected: '0 0% 17%',
     secondary: '0 0% 17%',
   },
 }
 
-export const zaiTheme: ThemePreset = {
-  id: 'zai',
-  name: 'Zai',
-  description: 'Neutral surfaces with a sparse sky accent (ZCode-style)',
-  light: zaiLight,
-  dark: zaiDark,
+export const defaultTheme: ThemePreset = {
+  id: 'default',
+  name: 'Default',
+  description: 'Neutral surfaces with a restrained steel-blue accent',
+  light: defaultLight,
+  dark: defaultDark,
+}
+
+// ============================================
+// Eucalyptus 主题 - 莫兰迪色系，清爽护眼
+// ============================================
+
+const eucalyptusLight: ThemeColors = {
+  background: {
+    bg000: '150 10% 99.5%',
+    bg100: '150 12% 98%',
+    bg200: '150 11% 95%',
+    bg300: '150 10% 90%',
+    bg400: '150 10% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '170 16% 12%',
+    text200: '170 11% 26%',
+    text300: '170 9% 40%',
+    text400: '170 8% 51%',
+    text500: '170 6% 65%',
+    text600: '170 8% 82%',
+  },
+  accent: {
+    brand: '165 46% 40%',
+    main000: '165 44% 35%',
+    main100: '165 46% 40%',
+    main200: '165 50% 47%',
+    secondary100: '200 45% 48%',
+  },
+  semantic: {
+    success100: '140 42% 38%',
+    success200: '140 38% 30%',
+    successBg: '140 30% 94%',
+    warning100: '35 82% 44%',
+    warning200: '35 72% 37%',
+    warningBg: '35 60% 94%',
+    danger000: '5 58% 42%',
+    danger100: '5 62% 53%',
+    danger200: '5 65% 60%',
+    dangerBg: '5 60% 96%',
+    danger900: '5 50% 93%',
+    info100: '200 50% 48%',
+    info200: '200 45% 58%',
+    infoBg: '200 40% 95%',
+  },
+  border: {
+    border100: '160 10% 90%',
+    border200: '160 10% 86%',
+    border300: '160 10% 78%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '150 12% 98%',
+    backgroundAlt: '150 11% 95.5%',
+    card: '150 10% 99.5%',
+    cardBorder: '160 10% 90%',
+    raised: '150 10% 99.5%',
+    raisedBorder: '160 10% 91.5%',
+    popover: '0 0% 100%',
+    popoverBorder: '160 10% 87%',
+    menu: '0 0% 100%',
+    menuHover: '150 11% 94.5%',
+    input: '0 0% 100%',
+    inputBorder: '160 10% 87%',
+    inputBorderHover: '160 10% 78%',
+    header: '150 11% 95%',
+    panel: '150 11% 95%',
+    sidebar: '150 11% 95%',
+    selected: '155 11% 88.5%',
+    secondary: '150 10% 91.5%',
+  },
+}
+
+const eucalyptusDark: ThemeColors = {
+  background: {
+    bg000: '208 18% 14%',
+    bg100: '208 18% 7.5%',
+    bg200: '208 18% 5.5%',
+    bg300: '208 18% 3.5%',
+    bg400: '208 20% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '210 15% 94%',
+    text200: '210 10% 81%',
+    text300: '210 8% 65%',
+    text400: '210 8% 51%',
+    text500: '210 6% 38%',
+    text600: '210 10% 25%',
+  },
+  accent: {
+    brand: '165 48% 52%',
+    main000: '165 46% 42%',
+    main100: '165 48% 52%',
+    main200: '165 52% 60%',
+    secondary100: '200 48% 58%',
+  },
+  semantic: {
+    success100: '140 50% 54%',
+    success200: '140 45% 62%',
+    successBg: '140 30% 14%',
+    warning100: '35 80% 58%',
+    warning200: '35 75% 66%',
+    warningBg: '35 30% 14%',
+    danger000: '5 65% 58%',
+    danger100: '5 70% 63%',
+    danger200: '5 72% 70%',
+    dangerBg: '5 30% 14%',
+    danger900: '5 28% 22%',
+    info100: '200 58% 62%',
+    info200: '200 52% 70%',
+    infoBg: '200 30% 14%',
+  },
+  border: {
+    border100: '210 14% 17%',
+    border200: '210 14% 21%',
+    border300: '210 14% 29%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '208 18% 7%',
+    backgroundAlt: '208 18% 9%',
+    card: '208 18% 12%',
+    cardBorder: '210 14% 20%',
+    raised: '208 18% 12%',
+    raisedBorder: '210 14% 19%',
+    popover: '208 18% 13%',
+    popoverBorder: '210 14% 23%',
+    menu: '208 18% 12%',
+    menuHover: '208 16% 17%',
+    input: '208 18% 11.5%',
+    inputBorder: '210 14% 21%',
+    inputBorderHover: '210 14% 29%',
+    header: '208 18% 10.5%',
+    panel: '208 18% 10.5%',
+    sidebar: '208 18% 10.5%',
+    selected: '208 16% 18%',
+    secondary: '208 16% 18%',
+  },
+}
+
+export const eucalyptusTheme: ThemePreset = {
+  id: 'eucalyptus',
+  name: 'Eucalyptus',
+  description: 'Morandi tones, fresh and eye-friendly',
+  light: eucalyptusLight,
+  dark: eucalyptusDark,
+}
+
+// ============================================
+// Claude 主题 - 暖调橙色品牌风格
+// ============================================
+
+const claudeLight: ThemeColors = {
+  background: {
+    bg000: '42 38% 99.5%',
+    bg100: '42 32% 98%',
+    bg200: '40 24% 94.5%',
+    bg300: '40 20% 90%',
+    bg400: '40 16% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '30 12% 12%',
+    text200: '30 9% 26%',
+    text300: '30 7% 40%',
+    text400: '30 6% 51%',
+    text500: '30 4% 65%',
+    text600: '30 4% 82%',
+  },
+  accent: {
+    brand: '24 85% 48%',
+    main000: '24 82% 43%',
+    main100: '24 85% 48%',
+    main200: '24 90% 54%',
+    secondary100: '210 80% 48%',
+  },
+  semantic: {
+    success100: '142 68% 36%',
+    success200: '142 62% 29%',
+    successBg: '142 58% 94%',
+    warning100: '38 92% 45%',
+    warning200: '32 88% 38%',
+    warningBg: '48 88% 92%',
+    danger000: '0 68% 40%',
+    danger100: '0 72% 50%',
+    danger200: '0 76% 58%',
+    dangerBg: '0 72% 95%',
+    danger900: '0 55% 92%',
+    info100: '210 80% 46%',
+    info200: '210 75% 56%',
+    infoBg: '210 85% 95%',
+  },
+  border: {
+    border100: '36 16% 89.5%',
+    border200: '36 14% 85.5%',
+    border300: '36 16% 77%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '42 32% 98%',
+    backgroundAlt: '40 26% 95.5%',
+    card: '42 38% 99.5%',
+    cardBorder: '36 16% 89.5%',
+    raised: '42 38% 99.5%',
+    raisedBorder: '36 16% 91%',
+    popover: '0 0% 100%',
+    popoverBorder: '36 14% 86.5%',
+    menu: '0 0% 100%',
+    menuHover: '40 22% 94%',
+    input: '0 0% 100%',
+    inputBorder: '36 14% 86.5%',
+    inputBorderHover: '36 16% 77%',
+    header: '40 24% 94.5%',
+    panel: '40 24% 94.5%',
+    sidebar: '40 24% 94.5%',
+    selected: '38 20% 88.5%',
+    secondary: '40 20% 91%',
+  },
+}
+
+const claudeDark: ThemeColors = {
+  background: {
+    bg000: '30 4% 14%',
+    bg100: '30 4% 7.5%',
+    bg200: '30 4% 5.5%',
+    bg300: '30 4% 3.5%',
+    bg400: '30 4% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '40 16% 95%',
+    text200: '40 10% 82%',
+    text300: '40 6% 65%',
+    text400: '40 4% 52%',
+    text500: '40 3% 38%',
+    text600: '40 2% 25%',
+  },
+  accent: {
+    brand: '24 72% 55%',
+    main000: '24 74% 48%',
+    main100: '24 76% 55%',
+    main200: '24 82% 62%',
+    secondary100: '210 75% 58%',
+  },
+  semantic: {
+    success100: '142 65% 50%',
+    success200: '142 60% 58%',
+    successBg: '142 40% 14%',
+    warning100: '38 88% 55%',
+    warning200: '38 82% 64%',
+    warningBg: '38 40% 14%',
+    danger000: '0 78% 60%',
+    danger100: '0 72% 58%',
+    danger200: '0 74% 66%',
+    dangerBg: '0 40% 14%',
+    danger900: '0 38% 22%',
+    info100: '210 80% 58%',
+    info200: '210 75% 68%',
+    infoBg: '210 40% 14%',
+  },
+  border: {
+    border100: '35 5% 17%',
+    border200: '35 5% 21%',
+    border300: '35 5% 29%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '30 4% 7%',
+    backgroundAlt: '30 4% 9%',
+    card: '30 4% 12%',
+    cardBorder: '35 5% 20%',
+    raised: '30 4% 12%',
+    raisedBorder: '35 5% 19%',
+    popover: '30 4% 13%',
+    popoverBorder: '35 5% 23%',
+    menu: '30 4% 12%',
+    menuHover: '30 4% 17%',
+    input: '30 4% 11.5%',
+    inputBorder: '35 5% 21%',
+    inputBorderHover: '35 5% 29%',
+    header: '30 4% 10.5%',
+    panel: '30 4% 10.5%',
+    sidebar: '30 4% 10.5%',
+    selected: '30 4% 18%',
+    secondary: '30 4% 18%',
+  },
+}
+
+export const claudeTheme: ThemePreset = {
+  id: 'claude',
+  name: 'Claude',
+  description: 'Warm orange tones, the classic look',
+  light: claudeLight,
+  dark: claudeDark,
+}
+
+// ============================================
+// Breeze 主题 - 现代化清新护眼
+// ============================================
+
+const breezeLight: ThemeColors = {
+  background: {
+    bg000: '210 20% 99.5%',
+    bg100: '210 16% 98%',
+    bg200: '210 13% 95%',
+    bg300: '210 11% 90%',
+    bg400: '210 9% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '215 16% 12%',
+    text200: '215 11% 26%',
+    text300: '215 8% 40%',
+    text400: '215 6% 51%',
+    text500: '215 4% 65%',
+    text600: '215 4% 82%',
+  },
+  accent: {
+    brand: '187 70% 39%',
+    main000: '187 68% 34%',
+    main100: '187 70% 39%',
+    main200: '187 74% 46%',
+    secondary100: '230 62% 54%',
+  },
+  semantic: {
+    success100: '152 60% 36%',
+    success200: '152 55% 29%',
+    successBg: '152 50% 94%',
+    warning100: '42 86% 44%',
+    warning200: '36 80% 38%',
+    warningBg: '48 80% 93%',
+    danger000: '4 62% 40%',
+    danger100: '4 66% 48%',
+    danger200: '4 70% 56%',
+    dangerBg: '4 65% 95%',
+    danger900: '4 50% 92%',
+    info100: '215 72% 47%',
+    info200: '215 68% 56%',
+    infoBg: '215 80% 95%',
+  },
+  border: {
+    border100: '210 10% 90%',
+    border200: '210 10% 86%',
+    border300: '210 12% 78%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '210 16% 98%',
+    backgroundAlt: '210 14% 95.5%',
+    card: '210 20% 99.5%',
+    cardBorder: '210 10% 90%',
+    raised: '210 20% 99.5%',
+    raisedBorder: '210 10% 91.5%',
+    popover: '0 0% 100%',
+    popoverBorder: '210 10% 87%',
+    menu: '0 0% 100%',
+    menuHover: '210 13% 94.5%',
+    input: '0 0% 100%',
+    inputBorder: '210 10% 87%',
+    inputBorderHover: '210 12% 78%',
+    header: '210 13% 95%',
+    panel: '210 13% 95%',
+    sidebar: '210 13% 95%',
+    selected: '210 12% 88.5%',
+    secondary: '210 11% 91.5%',
+  },
+}
+
+const breezeDark: ThemeColors = {
+  background: {
+    bg000: '215 10% 14%',
+    bg100: '215 10% 7.5%',
+    bg200: '215 10% 5.5%',
+    bg300: '215 10% 3.5%',
+    bg400: '215 10% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '210 15% 94%',
+    text200: '210 8% 81%',
+    text300: '210 6% 65%',
+    text400: '210 4% 51%',
+    text500: '210 3% 38%',
+    text600: '210 3% 25%',
+  },
+  accent: {
+    brand: '187 64% 50%',
+    main000: '187 62% 42%',
+    main100: '187 64% 50%',
+    main200: '187 68% 58%',
+    secondary100: '230 58% 62%',
+  },
+  semantic: {
+    success100: '152 55% 48%',
+    success200: '152 50% 58%',
+    successBg: '152 40% 14%',
+    warning100: '42 82% 54%',
+    warning200: '42 78% 64%',
+    warningBg: '42 40% 14%',
+    danger000: '4 72% 60%',
+    danger100: '4 66% 56%',
+    danger200: '4 68% 64%',
+    dangerBg: '4 40% 14%',
+    danger900: '4 38% 22%',
+    info100: '215 72% 58%',
+    info200: '215 68% 68%',
+    infoBg: '215 40% 14%',
+  },
+  border: {
+    border100: '215 8% 17%',
+    border200: '215 8% 21%',
+    border300: '215 8% 29%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '215 10% 7%',
+    backgroundAlt: '215 10% 9%',
+    card: '215 10% 12%',
+    cardBorder: '215 8% 20%',
+    raised: '215 10% 12%',
+    raisedBorder: '215 8% 19%',
+    popover: '215 10% 13%',
+    popoverBorder: '215 8% 23%',
+    menu: '215 10% 12%',
+    menuHover: '215 9% 17%',
+    input: '215 10% 11.5%',
+    inputBorder: '215 8% 21%',
+    inputBorderHover: '215 8% 29%',
+    header: '215 10% 10.5%',
+    panel: '215 10% 10.5%',
+    sidebar: '215 10% 10.5%',
+    selected: '215 9% 18%',
+    secondary: '215 9% 18%',
+  },
+}
+
+export const breezeTheme: ThemePreset = {
+  id: 'breeze',
+  name: 'Breeze',
+  description: 'Cool teal tones, easy on the eyes',
+  light: breezeLight,
+  dark: breezeDark,
+}
+
+// ============================================
+// Sakura 主题 - 柔粉色调，温柔温暖
+// ============================================
+
+const sakuraLight: ThemeColors = {
+  background: {
+    bg000: '350 28% 99.5%',
+    bg100: '350 22% 98%',
+    bg200: '350 18% 95%',
+    bg300: '350 16% 90%',
+    bg400: '350 14% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '340 18% 13%',
+    text200: '340 14% 27%',
+    text300: '340 10% 41%',
+    text400: '340 8% 52%',
+    text500: '340 6% 66%',
+    text600: '340 6% 82%',
+  },
+  accent: {
+    brand: '340 68% 52%',
+    main000: '340 65% 45%',
+    main100: '340 68% 52%',
+    main200: '340 72% 59%',
+    secondary100: '320 58% 49%',
+  },
+  semantic: {
+    success100: '140 50% 38%',
+    success200: '140 45% 31%',
+    successBg: '140 40% 94%',
+    warning100: '35 85% 45%',
+    warning200: '35 80% 38%',
+    warningBg: '35 70% 93%',
+    danger000: '350 65% 43%',
+    danger100: '350 70% 52%',
+    danger200: '350 75% 60%',
+    dangerBg: '350 60% 95%',
+    danger900: '350 50% 92%',
+    info100: '200 68% 48%',
+    info200: '200 64% 56%',
+    infoBg: '200 60% 95%',
+  },
+  border: {
+    border100: '350 14% 90%',
+    border200: '350 13% 86%',
+    border300: '350 12% 78%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '350 22% 98%',
+    backgroundAlt: '350 19% 95.5%',
+    card: '350 28% 99.5%',
+    cardBorder: '350 14% 90%',
+    raised: '350 28% 99.5%',
+    raisedBorder: '350 14% 91.5%',
+    popover: '0 0% 100%',
+    popoverBorder: '350 13% 87%',
+    menu: '0 0% 100%',
+    menuHover: '350 16% 94.5%',
+    input: '0 0% 100%',
+    inputBorder: '350 13% 87%',
+    inputBorderHover: '350 12% 78%',
+    header: '350 18% 95%',
+    panel: '350 18% 95%',
+    sidebar: '350 18% 95%',
+    selected: '350 16% 88.5%',
+    secondary: '350 16% 91.5%',
+  },
+}
+
+const sakuraDark: ThemeColors = {
+  background: {
+    bg000: '340 12% 14%',
+    bg100: '340 12% 7.5%',
+    bg200: '340 12% 5.5%',
+    bg300: '340 10% 3.5%',
+    bg400: '340 10% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '350 15% 94%',
+    text200: '350 10% 82%',
+    text300: '350 8% 65%',
+    text400: '350 6% 52%',
+    text500: '350 5% 38%',
+    text600: '350 4% 25%',
+  },
+  accent: {
+    brand: '340 62% 60%',
+    main000: '340 58% 49%',
+    main100: '340 62% 60%',
+    main200: '340 68% 67%',
+    secondary100: '320 55% 62%',
+  },
+  semantic: {
+    success100: '140 55% 52%',
+    success200: '140 50% 60%',
+    successBg: '140 32% 14%',
+    warning100: '35 85% 58%',
+    warning200: '35 80% 65%',
+    warningBg: '35 30% 14%',
+    danger000: '350 72% 60%',
+    danger100: '350 68% 58%',
+    danger200: '350 72% 68%',
+    dangerBg: '350 30% 14%',
+    danger900: '350 25% 22%',
+    info100: '200 72% 60%',
+    info200: '200 68% 68%',
+    infoBg: '200 30% 14%',
+  },
+  border: {
+    border100: '340 10% 17%',
+    border200: '340 10% 21%',
+    border300: '340 8% 29%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '340 12% 7%',
+    backgroundAlt: '340 12% 9%',
+    card: '340 12% 12%',
+    cardBorder: '340 10% 20%',
+    raised: '340 12% 12%',
+    raisedBorder: '340 10% 19%',
+    popover: '340 12% 13%',
+    popoverBorder: '340 10% 23%',
+    menu: '340 12% 12%',
+    menuHover: '340 10% 17%',
+    input: '340 12% 11.5%',
+    inputBorder: '340 10% 21%',
+    inputBorderHover: '340 10% 29%',
+    header: '340 12% 10.5%',
+    panel: '340 12% 10.5%',
+    sidebar: '340 12% 10.5%',
+    selected: '340 11% 18%',
+    secondary: '340 11% 18%',
+  },
+}
+
+export const sakuraTheme: ThemePreset = {
+  id: 'sakura',
+  name: 'Sakura',
+  description: 'Soft pink tones, gentle and warm',
+  light: sakuraLight,
+  dark: sakuraDark,
+}
+
+// ============================================
+// Ocean 主题 - 深蓝色调，沉静专注
+// ============================================
+
+const oceanLight: ThemeColors = {
+  background: {
+    bg000: '215 36% 99.5%',
+    bg100: '215 28% 98%',
+    bg200: '215 24% 95%',
+    bg300: '215 20% 90%',
+    bg400: '215 16% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '220 24% 13%',
+    text200: '220 18% 27%',
+    text300: '220 14% 41%',
+    text400: '220 12% 52%',
+    text500: '220 10% 66%',
+    text600: '220 8% 82%',
+  },
+  accent: {
+    brand: '215 76% 50%',
+    main000: '215 72% 44%',
+    main100: '215 76% 50%',
+    main200: '215 80% 56%',
+    secondary100: '200 68% 48%',
+  },
+  semantic: {
+    success100: '155 58% 38%',
+    success200: '155 52% 31%',
+    successBg: '155 50% 94%',
+    warning100: '40 90% 45%',
+    warning200: '35 85% 38%',
+    warningBg: '40 80% 93%',
+    danger000: '0 70% 44%',
+    danger100: '0 74% 53%',
+    danger200: '0 78% 60%',
+    dangerBg: '0 70% 95%',
+    danger900: '0 55% 92%',
+    info100: '215 76% 48%',
+    info200: '215 72% 56%',
+    infoBg: '215 70% 95%',
+  },
+  border: {
+    border100: '215 18% 90%',
+    border200: '215 16% 86%',
+    border300: '215 15% 78%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '215 28% 98%',
+    backgroundAlt: '215 24% 95.5%',
+    card: '215 36% 99.5%',
+    cardBorder: '215 18% 90%',
+    raised: '215 36% 99.5%',
+    raisedBorder: '215 18% 91.5%',
+    popover: '0 0% 100%',
+    popoverBorder: '215 16% 87%',
+    menu: '0 0% 100%',
+    menuHover: '215 22% 94.5%',
+    input: '0 0% 100%',
+    inputBorder: '215 16% 87%',
+    inputBorderHover: '215 15% 78%',
+    header: '215 24% 95%',
+    panel: '215 24% 95%',
+    sidebar: '215 24% 95%',
+    selected: '215 20% 88.5%',
+    secondary: '215 20% 91.5%',
+  },
+}
+
+const oceanDark: ThemeColors = {
+  background: {
+    bg000: '220 24% 14%',
+    bg100: '220 26% 7.5%',
+    bg200: '220 26% 5.5%',
+    bg300: '220 24% 3.5%',
+    bg400: '220 22% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '215 20% 94%',
+    text200: '215 15% 82%',
+    text300: '215 12% 65%',
+    text400: '215 10% 52%',
+    text500: '215 8% 38%',
+    text600: '215 6% 25%',
+  },
+  accent: {
+    brand: '215 72% 58%',
+    main000: '215 68% 48%',
+    main100: '215 72% 58%',
+    main200: '215 76% 65%',
+    secondary100: '200 64% 60%',
+  },
+  semantic: {
+    success100: '155 62% 54%',
+    success200: '155 58% 62%',
+    successBg: '155 32% 14%',
+    warning100: '40 88% 58%',
+    warning200: '40 82% 66%',
+    warningBg: '40 30% 14%',
+    danger000: '0 78% 60%',
+    danger100: '0 72% 58%',
+    danger200: '0 75% 68%',
+    dangerBg: '0 30% 14%',
+    danger900: '0 25% 22%',
+    info100: '215 76% 60%',
+    info200: '215 72% 68%',
+    infoBg: '215 30% 14%',
+  },
+  border: {
+    border100: '220 18% 17%',
+    border200: '220 16% 21%',
+    border300: '220 14% 29%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '220 26% 7%',
+    backgroundAlt: '220 25% 9%',
+    card: '220 24% 12%',
+    cardBorder: '220 16% 20%',
+    raised: '220 24% 12%',
+    raisedBorder: '220 16% 19%',
+    popover: '220 23% 13%',
+    popoverBorder: '220 16% 23%',
+    menu: '220 24% 12%',
+    menuHover: '220 20% 17%',
+    input: '220 24% 11.5%',
+    inputBorder: '220 16% 21%',
+    inputBorderHover: '220 15% 29%',
+    header: '220 24% 10.5%',
+    panel: '220 24% 10.5%',
+    sidebar: '220 24% 10.5%',
+    selected: '220 20% 18%',
+    secondary: '220 20% 18%',
+  },
+}
+
+export const oceanTheme: ThemePreset = {
+  id: 'ocean',
+  name: 'Ocean',
+  description: 'Deep blue tones, calm and focused',
+  light: oceanLight,
+  dark: oceanDark,
+}
+
+// ============================================
+// Dracula 主题 - Alucard 日间与 Dracula 夜间
+// ============================================
+
+const draculaLight: ThemeColors = {
+  background: {
+    bg000: '48 90% 98.5%',
+    bg100: '48 72% 96%',
+    bg200: '46 48% 92.5%',
+    bg300: '240 16% 88.5%',
+    bg400: '240 16% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '240 12% 13%',
+    text200: '46 16% 27%',
+    text300: '46 12% 41%',
+    text400: '46 10% 52%',
+    text500: '240 10% 66%',
+    text600: '240 12% 81%',
+  },
+  accent: {
+    brand: '252 54% 52%',
+    main000: '252 54% 46%',
+    main100: '252 54% 52%',
+    main200: '262 72% 65%',
+    secondary100: '198 85% 36%',
+  },
+  semantic: {
+    success100: '114 70% 28%',
+    success200: '120 75% 32%',
+    successBg: '120 45% 94%',
+    warning100: '24 78% 40%',
+    warning200: '36 78% 36%',
+    warningBg: '46 75% 92%',
+    danger000: '6 66% 45%',
+    danger100: '12 72% 52%',
+    danger200: '0 85% 62%',
+    dangerBg: '6 65% 95%',
+    danger900: '6 45% 91%',
+    info100: '198 85% 36%',
+    info200: '204 88% 44%',
+    infoBg: '198 60% 94%',
+  },
+  border: {
+    border100: '45 18% 88%',
+    border200: '45 16% 84%',
+    border300: '45 16% 76%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '48 72% 96%',
+    backgroundAlt: '46 55% 93.5%',
+    card: '48 90% 98.5%',
+    cardBorder: '45 18% 88%',
+    raised: '48 90% 98.5%',
+    raisedBorder: '45 18% 90%',
+    popover: '48 90% 99%',
+    popoverBorder: '45 16% 85%',
+    menu: '48 90% 99%',
+    menuHover: '46 48% 93%',
+    input: '48 90% 99%',
+    inputBorder: '45 16% 85%',
+    inputBorderHover: '45 16% 76%',
+    header: '46 48% 92.5%',
+    panel: '46 48% 92.5%',
+    sidebar: '46 48% 92.5%',
+    selected: '46 38% 86%',
+    secondary: '46 42% 89%',
+  },
+}
+
+const draculaDark: ThemeColors = {
+  background: {
+    bg000: '232 16% 17%',
+    bg100: '233 16% 10.5%',
+    bg200: '233 17% 8%',
+    bg300: '233 18% 6%',
+    bg400: '233 20% 4%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '60 30% 96%',
+    text200: '60 20% 85%',
+    // Dracula 的次要文本(#6272A4)放在 text400，保证 text300 -> text400 单调递增变淡。
+    text300: '228 18% 67%',
+    text400: '225 27% 53%',
+    text500: '232 14% 38%',
+    text600: '233 15% 25%',
+  },
+  accent: {
+    brand: '265 80% 74%',
+    main000: '258 60% 56%',
+    main100: '265 76% 68%',
+    main200: '265 84% 76%',
+    secondary100: '225 27% 58%',
+  },
+  semantic: {
+    success100: '135 80% 58%',
+    success200: '135 72% 65%',
+    successBg: '135 28% 15%',
+    warning100: '31 95% 65%',
+    warning200: '38 90% 70%',
+    warningBg: '31 30% 15%',
+    danger000: '0 85% 64%',
+    danger100: '0 78% 62%',
+    danger200: '0 88% 70%',
+    dangerBg: '0 30% 15%',
+    danger900: '230 15% 24%',
+    info100: '191 85% 65%',
+    info200: '191 80% 74%',
+    infoBg: '191 28% 15%',
+  },
+  border: {
+    border100: '232 15% 20%',
+    border200: '232 15% 24%',
+    border300: '232 16% 32%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '233 16% 9.5%',
+    backgroundAlt: '233 16% 11.5%',
+    card: '232 16% 15%',
+    cardBorder: '232 15% 23%',
+    raised: '232 16% 15%',
+    raisedBorder: '232 15% 22%',
+    popover: '232 16% 16%',
+    popoverBorder: '232 15% 26%',
+    menu: '232 16% 15%',
+    menuHover: '232 15% 20%',
+    input: '232 16% 14%',
+    inputBorder: '232 15% 24%',
+    inputBorderHover: '232 16% 32%',
+    header: '232 16% 13%',
+    panel: '232 16% 13%',
+    sidebar: '232 16% 13%',
+    selected: '232 16% 21%',
+    secondary: '232 16% 20%',
+  },
+}
+
+export const draculaTheme: ThemePreset = {
+  id: 'dracula',
+  name: 'Dracula',
+  description: 'Official Dracula preset with Alucard day and monochrome night',
+  light: draculaLight,
+  dark: draculaDark,
+}
+
+// ============================================
+// Obsidian 主题 - 中性灰度 + 紫色点缀
+// ============================================
+
+const obsidianLight: ThemeColors = {
+  background: {
+    bg000: '0 0% 100%',
+    bg100: '0 0% 98.5%',
+    bg200: '0 0% 95%',
+    bg300: '0 0% 90%',
+    bg400: '0 0% 84%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '0 0% 11%',
+    text200: '0 0% 25%',
+    text300: '0 0% 39%',
+    text400: '0 0% 50%',
+    text500: '0 0% 65%',
+    text600: '0 0% 82%',
+  },
+  accent: {
+    brand: '254 76% 62%',
+    main000: '255 72% 54%',
+    main100: '254 76% 62%',
+    main200: '258 88% 70%',
+    secondary100: '212 85% 46%',
+  },
+  semantic: {
+    success100: '144 76% 36%',
+    success200: '144 72% 30%',
+    successBg: '144 65% 94%',
+    warning100: '30 95% 45%',
+    warning200: '31 79% 40%',
+    warningBg: '46 95% 94%',
+    danger000: '353 78% 46%',
+    danger100: '353 78% 53%',
+    danger200: '358 88% 62%',
+    dangerBg: '353 90% 96%',
+    danger900: '353 70% 92%',
+    info100: '212 85% 46%',
+    info200: '212 90% 54%',
+    infoBg: '212 90% 96%',
+  },
+  border: {
+    border100: '0 0% 90%',
+    border200: '0 0% 86.5%',
+    border300: '0 0% 78%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '0 0% 98.5%',
+    backgroundAlt: '0 0% 96%',
+    card: '0 0% 100%',
+    cardBorder: '0 0% 90%',
+    raised: '0 0% 100%',
+    raisedBorder: '0 0% 91.5%',
+    popover: '0 0% 100%',
+    popoverBorder: '0 0% 87%',
+    menu: '0 0% 100%',
+    menuHover: '0 0% 94.5%',
+    input: '0 0% 100%',
+    inputBorder: '0 0% 87%',
+    inputBorderHover: '0 0% 78%',
+    header: '0 0% 95%',
+    panel: '0 0% 95%',
+    sidebar: '0 0% 95%',
+    selected: '0 0% 88.5%',
+    secondary: '0 0% 91.5%',
+  },
+}
+
+const obsidianDark: ThemeColors = {
+  background: {
+    bg000: '0 0% 14%',
+    bg100: '0 0% 7.5%',
+    bg200: '0 0% 5.5%',
+    bg300: '0 0% 3.5%',
+    bg400: '0 0% 2%',
+  },
+  text: {
+    text000: '0 0% 100%',
+    text100: '0 0% 93%',
+    text200: '0 0% 80%',
+    text300: '0 0% 65%',
+    text400: '0 0% 51%',
+    text500: '0 0% 38%',
+    text600: '0 0% 25%',
+  },
+  accent: {
+    brand: '254 76% 68%',
+    main000: '255 72% 58%',
+    main100: '254 76% 68%',
+    main200: '258 88% 75%',
+    secondary100: '212 90% 58%',
+  },
+  semantic: {
+    success100: '138 59% 54%',
+    success200: '138 59% 60%',
+    successBg: '138 24% 16%',
+    warning100: '31 82% 58%',
+    warning200: '38 74% 66%',
+    warningBg: '46 24% 16%',
+    danger000: '358 86% 58%',
+    danger100: '358 82% 62%',
+    danger200: '358 88% 69%',
+    dangerBg: '353 24% 16%',
+    danger900: '353 18% 24%',
+    info100: '212 90% 58%',
+    info200: '212 90% 66%',
+    infoBg: '212 24% 16%',
+  },
+  border: {
+    border100: '0 0% 17%',
+    border200: '0 0% 21%',
+    border300: '0 0% 29%',
+  },
+  special: {
+    alwaysBlack: '0 0% 0%',
+    alwaysWhite: '0 0% 100%',
+    oncolor100: '0 0% 100%',
+  },
+  surface: {
+    background: '0 0% 7%',
+    backgroundAlt: '0 0% 9%',
+    card: '0 0% 12%',
+    cardBorder: '0 0% 20%',
+    raised: '0 0% 12%',
+    raisedBorder: '0 0% 19%',
+    popover: '0 0% 13%',
+    popoverBorder: '0 0% 23%',
+    menu: '0 0% 12%',
+    menuHover: '0 0% 17%',
+    input: '0 0% 11.5%',
+    inputBorder: '0 0% 21%',
+    inputBorderHover: '0 0% 29%',
+    header: '0 0% 10.5%',
+    panel: '0 0% 10.5%',
+    sidebar: '0 0% 10.5%',
+    selected: '0 0% 18%',
+    secondary: '0 0% 18%',
+  },
+}
+
+export const obsidianTheme: ThemePreset = {
+  id: 'obsidian',
+  name: 'Obsidian',
+  description: 'Obsidian-inspired grayscale with purple accent',
+  light: obsidianLight,
+  dark: obsidianDark,
 }
 
 // ============================================
@@ -1114,7 +1383,7 @@ export const zaiTheme: ThemePreset = {
 // ============================================
 
 export const builtinThemes: ThemePreset[] = [
-  zaiTheme,
+  defaultTheme,
   eucalyptusTheme,
   claudeTheme,
   breezeTheme,
@@ -1125,7 +1394,8 @@ export const builtinThemes: ThemePreset[] = [
 ]
 
 export function getThemePreset(id: string): ThemePreset | undefined {
-  return builtinThemes.find(t => t.id === id)
+  const resolvedId = id === 'zai' ? DEFAULT_THEME_ID : id
+  return builtinThemes.find(t => t.id === resolvedId)
 }
 
 /**
@@ -1185,7 +1455,7 @@ export function themeColorsToCSSVars(theme: ThemeColors): string {
     if (theme.special.oncolor100) lines.push(`--oncolor-100: ${theme.special.oncolor100};`)
   }
 
-  // Primary action surface (ZCode-style neutral primary on Zai)
+  // Primary action surface (neutral primary on Default)
   if (theme.primary) {
     lines.push(`--primary: ${theme.primary.fill};`)
     lines.push(`--primary-foreground: ${theme.primary.foreground};`)

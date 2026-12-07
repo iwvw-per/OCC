@@ -46,21 +46,22 @@ export const WORK_STATUS_PANEL_WIDTH = 280
 const WORK_STATUS_MIN_CHAT_WIDTH = 560
 
 /** 卡片的左右外边距 */
-const WORK_STATUS_PANEL_GUTTER = 8 + 16
+export const WORK_STATUS_PANEL_GUTTER = 8 + 16
+
+/** 面板在对话区右侧占用的总水平预留宽度 */
+export const WORK_STATUS_RESERVED_WIDTH = WORK_STATUS_PANEL_WIDTH + WORK_STATUS_PANEL_GUTTER
 
 /** 行宽低于此值时面板把空间还给对话 */
 export const WORK_STATUS_REQUIRED_ROW_WIDTH =
   WORK_STATUS_PANEL_WIDTH + WORK_STATUS_PANEL_GUTTER + WORK_STATUS_MIN_CHAT_WIDTH
 
 /**
- * 与上下文面板自身的宽度动画完全一致。
+ * 与上下文面板、主对话区右留白完全一致的动画曲线与时长。
  *
- * 两者是对话列的兄弟节点，打开上下文面板会隐藏本面板。若本面板瞬时卸载，
- * 对话会先跳宽（本面板消失）再平滑变窄（上下文面板展开）——连续两次相反的
- * 宽度变化，看起来像抖动。用同一条曲线和时长收起，对话的宽度只朝一个方向动一次。
+ * 两者同步展开/收起，让左侧对话内容的居中重排与面板进退严丝合缝。
  */
-const PANEL_TRANSITION_MS = 200
-const PANEL_TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+export const WORK_STATUS_PANEL_TRANSITION_MS = 200
+export const WORK_STATUS_PANEL_TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 interface WorkStatusPanelProps {
   sessionId: string | null
@@ -111,7 +112,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
       setContentMounted(true)
       return undefined
     }
-    const timer = window.setTimeout(() => setContentMounted(false), PANEL_TRANSITION_MS)
+    const timer = window.setTimeout(() => setContentMounted(false), WORK_STATUS_PANEL_TRANSITION_MS)
     return () => window.clearTimeout(timer)
   }, [visible])
 
@@ -197,27 +198,25 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
       // 而 aria-hidden 包着可聚焦后代本身就是无障碍缺陷。
       inert={!interactive}
       className={cn(
-        // self-start 让卡片保持内容高度而不是被拉伸到整行；
-        // max-h 再封顶，长面板滚动而不是溢出对话
-        'relative flex shrink-0 flex-col self-start overflow-hidden',
+        // 锚定在主滚动区右上内侧（mr-4 让开最右 6px 主滚动条），内容按自身高度包紧、长面板内部滚动
+        'absolute right-0 top-0 z-[12] mr-4 flex flex-col overflow-hidden',
         // 顶栏是绝对定位的覆盖式布局：上边距 = 顶栏高度 + 呼吸间距，
         // 卡片才落在顶栏下方而不是贴住它。高度读 --chat-header-height，与 Header 同源。
         'mt-[calc(var(--chat-header-height,2.75rem)+var(--app-safe-top,0px)+0.75rem)] mb-3',
         // 上限扣掉顶栏、上下两段间距，避免长面板把底部顶出可视区
         'max-h-[calc(100%-var(--chat-header-height,2.75rem)-var(--app-safe-top,0px)-1.5rem)]',
-        interactive ? 'ml-2 mr-4' : 'ml-0 mr-0',
         'motion-reduce:transition-none',
         'rounded-2xl border border-edge-muted/90 bg-card/85 backdrop-blur-sm',
         'shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_2px_10px_-4px_hsl(var(--always-black)/0.08)]',
       )}
       style={{
-        width: interactive ? WORK_STATUS_PANEL_WIDTH : 0,
+        width: WORK_STATUS_PANEL_WIDTH,
         opacity: interactive ? 1 : 0,
         transform: visible ? 'translateX(0)' : `translateX(${WORK_STATUS_PANEL_WIDTH / 4}px)`,
         transformOrigin: 'top right',
-        transitionProperty: 'width, opacity, transform, margin',
-        transitionDuration: `${PANEL_TRANSITION_MS}ms`,
-        transitionTimingFunction: PANEL_TRANSITION_EASING,
+        transitionProperty: 'opacity, transform',
+        transitionDuration: `${WORK_STATUS_PANEL_TRANSITION_MS}ms`,
+        transitionTimingFunction: WORK_STATUS_PANEL_TRANSITION_EASING,
         pointerEvents: interactive ? undefined : 'none',
       }}
     >

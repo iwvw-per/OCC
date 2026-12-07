@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 export const IOS_SHEET_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 export const SHEET_CLOSE_THRESHOLD_PX = 72
@@ -65,11 +65,27 @@ export function useSheetDragDismiss({
   const dragYRef = useRef(0)
   const fromHandleRef = useRef(false)
   const draggingRef = useRef(false)
+  const dismissResetTimerRef = useRef<number | null>(null)
 
   const [dragY, setDragY] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
 
+  const clearDismissResetTimer = useCallback(() => {
+    if (dismissResetTimerRef.current !== null) {
+      window.clearTimeout(dismissResetTimerRef.current)
+      dismissResetTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!enabled) {
+      clearDismissResetTimer()
+    }
+    return clearDismissResetTimer
+  }, [enabled, clearDismissResetTimer])
+
   const reset = useCallback(() => {
+    clearDismissResetTimer()
     startYRef.current = null
     startXRef.current = null
     dragYRef.current = 0
@@ -78,7 +94,7 @@ export function useSheetDragDismiss({
     draggingRef.current = false
     setIsDragging(false)
     setDragY(0)
-  }, [])
+  }, [clearDismissResetTimer])
 
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
@@ -88,18 +104,22 @@ export function useSheetDragDismiss({
       const fromHandle = Boolean(handle && handle.contains(e.target as Node))
       if (!fromHandle && hasScrolledAncestor(e.target, containerRef.current)) return
 
+      clearDismissResetTimer()
       const y = e.touches[0].clientY
       startYRef.current = y
       startXRef.current = e.touches[0].clientX ?? 0
       lastYRef.current = y
       lastTimeRef.current = performance.now()
       velocityYRef.current = 0
-      dragYRef.current = 0
+      if (dragYRef.current !== 0) {
+        dragYRef.current = 0
+        setDragY(0)
+      }
       fromHandleRef.current = fromHandle
       draggingRef.current = false
       setIsDragging(false)
     },
-    [enabled, handleRef, containerRef, externalTouchStart],
+    [enabled, handleRef, containerRef, externalTouchStart, clearDismissResetTimer],
   )
 
   const handleTouchMove = useCallback(
@@ -144,9 +164,27 @@ export function useSheetDragDismiss({
       draggingRef.current &&
       (dragYRef.current >= closeThresholdPx ||
         (dragYRef.current >= 24 && velocityYRef.current >= velocityThreshold))
+    if (shouldClose) {
+      // Preserve dragY at release so closing slides smoothly from the current
+      // offset instead of snapping back toward 0 first; fallback resets if a
+      // guarded close keeps the sheet open.
+      startYRef.current = null
+      startXRef.current = null
+      velocityYRef.current = 0
+      fromHandleRef.current = false
+      draggingRef.current = false
+      setIsDragging(false)
+      clearDismissResetTimer()
+      dismissResetTimerRef.current = window.setTimeout(() => {
+        dismissResetTimerRef.current = null
+        dragYRef.current = 0
+        setDragY(0)
+      }, 120)
+      onClose?.()
+      return
+    }
     reset()
-    if (shouldClose) onClose?.()
-  }, [closeThresholdPx, velocityThreshold, reset, onClose])
+  }, [closeThresholdPx, velocityThreshold, clearDismissResetTimer, onClose, reset])
 
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {

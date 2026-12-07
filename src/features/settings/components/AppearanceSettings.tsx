@@ -25,9 +25,10 @@ import { interactive } from '../../../utils/interaction'
 // ============================================
 
 const FALLBACK_PREVIEW_COLORS = {
-  bg: '#f0f0f0',
-  accent: '#888888',
-  text: '#333333',
+  bg: '#fafafa',
+  sidebar: '#f3f3f3',
+  accent: '#3272b8',
+  text: '#171717',
 }
 
 function toCssHsl(token: string): string {
@@ -40,7 +41,8 @@ function getPresetPreviewColors(id: string, resolvedTheme: 'light' | 'dark') {
 
   const colors = resolvedTheme === 'dark' ? preset.dark : preset.light
   return {
-    bg: toCssHsl(colors.background.bg100),
+    bg: toCssHsl(colors.surface?.background ?? colors.background.bg100),
+    sidebar: toCssHsl(colors.surface?.sidebar ?? colors.background.bg200),
     accent: toCssHsl(colors.accent.main100),
     text: toCssHsl(colors.text.text100),
   }
@@ -74,26 +76,29 @@ function PresetCard({
   return (
     <button
       onClick={onClick}
-      className={`flex items-start gap-3 p-3 rounded-lg border transition-colors text-left w-full
+      className={`flex items-start gap-3 p-3 rounded-xl border transition-[background-color,border-color,box-shadow] duration-150 text-left w-full
         ${
           isActive
-            ? 'border-accent-main-100/60 bg-accent-main-100/5 ring-1 ring-accent-main-100/20'
-            : 'border-edge hover:border-edge-strong hover:bg-hover'
+            ? 'border-accent-brand/55 bg-selected/65 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05)]'
+            : 'border-edge-muted bg-text-100/[0.02] hover:border-edge hover:bg-hover active:bg-selected'
         }`}
     >
       <div
-        className="shrink-0 w-8 h-8 rounded-md border border-edge-muted overflow-hidden relative mt-0.5"
+        className="shrink-0 w-9 h-8 rounded-lg border border-edge-muted overflow-hidden relative mt-0.5 flex"
         style={{ backgroundColor: colors.bg }}
       >
-        <div className="absolute bottom-0 left-0 right-0 h-2" style={{ backgroundColor: colors.accent }} />
-        <div
-          className="absolute top-1.5 left-1.5 w-3 h-0.5 rounded-full"
-          style={{ backgroundColor: colors.text, opacity: 0.6 }}
-        />
-        <div
-          className="absolute top-3 left-1.5 w-2 h-0.5 rounded-full"
-          style={{ backgroundColor: colors.text, opacity: 0.3 }}
-        />
+        <div className="w-2.5 h-full shrink-0 border-r border-edge-muted/60" style={{ backgroundColor: colors.sidebar }} />
+        <div className="relative flex-1 h-full">
+          <div
+            className="absolute top-1.5 left-1.5 w-3.5 h-0.5 rounded-full"
+            style={{ backgroundColor: colors.text, opacity: 0.6 }}
+          />
+          <div
+            className="absolute top-3 left-1.5 w-2.5 h-0.5 rounded-full"
+            style={{ backgroundColor: colors.text, opacity: 0.3 }}
+          />
+          <div className="absolute bottom-0 left-0 right-0 h-1.5" style={{ backgroundColor: colors.accent }} />
+        </div>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
@@ -652,19 +657,24 @@ export function AppearanceSettings() {
       {availablePresets.length > 0 && (
         <SettingsSection plain title={t('appearance.themePresets')} description={t('appearance.themePresetsDesc')}>
           <div className="grid gap-2 sm:grid-cols-2">
-            {availablePresets.map(p => (
-              <PresetCard
-                key={p.id}
-                id={p.id}
-                name={p.name}
-                description={t(`appearance.preset${p.id.charAt(0).toUpperCase()}${p.id.slice(1)}`, {
-                  defaultValue: p.description,
-                })}
-                isActive={presetId === p.id}
-                onClick={e => setPresetWithAnimation(p.id, e)}
-                resolvedTheme={resolvedTheme}
-              />
-            ))}
+            {availablePresets.map(p => {
+              const suffix = `${p.id.charAt(0).toUpperCase()}${p.id.slice(1)}`
+              return (
+                <PresetCard
+                  key={p.id}
+                  id={p.id}
+                  name={t(`appearance.presetName${suffix}`, {
+                    defaultValue: p.name,
+                  })}
+                  description={t(`appearance.preset${suffix}`, {
+                    defaultValue: p.description,
+                  })}
+                  isActive={presetId === p.id}
+                  onClick={e => setPresetWithAnimation(p.id, e)}
+                  resolvedTheme={resolvedTheme}
+                />
+              )
+            })}
           </div>
         </SettingsSection>
       )}

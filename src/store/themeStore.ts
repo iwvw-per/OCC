@@ -327,7 +327,8 @@ export type ThemeBackup = ThemeState
 // ============================================
 
 const STORAGE_KEY_PRESET = 'theme-preset'
-const STORAGE_KEY_THEME_MIGRATED = 'theme-zai-migrated'
+const STORAGE_KEY_THEME_MIGRATED = 'theme-default-migrated'
+const LEGACY_STORAGE_KEY_THEME_MIGRATED = 'theme-zai-migrated'
 const STORAGE_KEY_COLOR_MODE = 'theme-mode'
 const STORAGE_KEY_CUSTOM_CSS = 'theme-custom-css'
 const STORAGE_KEY_CUSTOM_CSS_SNIPPETS = 'theme-custom-css-snippets'
@@ -410,17 +411,23 @@ class ThemeStore {
    * 构造与「偏好同步拉取后的重读」共用同一段逻辑,保证两条路径口径一致。
    */
   private readStateFromStorage(): ThemeState {
-    // 一次性迁移:旧默认 eucalyptus → 新默认 zai。
+    // 一次性迁移:旧默认 eucalyptus → 新默认 default；同时把旧 id 'zai' 归一为 'default'。
     // 只影响「没存过主题」或「仍停在旧默认」的用户;主动选过其它主题的保持不变。
     let savedPreset = localStorage.getItem(STORAGE_KEY_PRESET) || DEFAULT_THEME_ID
-    if (!localStorage.getItem(STORAGE_KEY_THEME_MIGRATED)) {
+    const hasMigratedBefore =
+      !!localStorage.getItem(STORAGE_KEY_THEME_MIGRATED) || !!localStorage.getItem(LEGACY_STORAGE_KEY_THEME_MIGRATED)
+    if (!hasMigratedBefore) {
       if (!localStorage.getItem(STORAGE_KEY_PRESET) || savedPreset === 'eucalyptus') {
         savedPreset = DEFAULT_THEME_ID
         localStorage.setItem(STORAGE_KEY_PRESET, savedPreset)
       }
       localStorage.setItem(STORAGE_KEY_THEME_MIGRATED, '1')
     }
-    const normalizedPreset = getThemePreset(savedPreset) ? savedPreset : DEFAULT_THEME_ID
+    if (savedPreset === 'zai') {
+      savedPreset = DEFAULT_THEME_ID
+      localStorage.setItem(STORAGE_KEY_PRESET, DEFAULT_THEME_ID)
+    }
+    const normalizedPreset = getThemePreset(savedPreset)?.id ?? DEFAULT_THEME_ID
     const savedMode = (localStorage.getItem(STORAGE_KEY_COLOR_MODE) as ColorMode) || 'system'
     const savedCSS = localStorage.getItem(STORAGE_KEY_CUSTOM_CSS) || ''
     const customCSSSnippets = parseCustomCSSSnippets(localStorage.getItem(STORAGE_KEY_CUSTOM_CSS_SNIPPETS))
@@ -784,9 +791,10 @@ class ThemeStore {
   // ---- Mutations ----
 
   setPreset(id: string) {
-    if (this.state.presetId === id) return
-    this.state = { ...this.state, presetId: id }
-    localStorage.setItem(STORAGE_KEY_PRESET, id)
+    const canonicalId = getThemePreset(id)?.id ?? id
+    if (this.state.presetId === canonicalId) return
+    this.state = { ...this.state, presetId: canonicalId }
+    localStorage.setItem(STORAGE_KEY_PRESET, canonicalId)
     this.applyTheme()
     this.emit()
   }
@@ -1261,7 +1269,7 @@ function normalizeThemeBackup(raw: unknown): ThemeBackup {
 
   return {
     presetId:
-      typeof parsed?.presetId === 'string' && getThemePreset(parsed.presetId) ? parsed.presetId : DEFAULT_THEME_ID,
+      (typeof parsed?.presetId === 'string' ? getThemePreset(parsed.presetId)?.id : undefined) ?? DEFAULT_THEME_ID,
     colorMode: parsed?.colorMode === 'light' || parsed?.colorMode === 'dark' ? parsed.colorMode : 'system',
     customCSS: typeof parsed?.customCSS === 'string' ? parsed.customCSS : '',
     customCSSSnippets,

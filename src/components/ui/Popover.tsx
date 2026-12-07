@@ -69,14 +69,12 @@ export const PopoverContent = forwardRef<
       onTouchCancel,
     })
 
-    const sheetDragStyle: React.CSSProperties =
-      useSheet && (isDragging || dragY !== 0)
-        ? {
-            animation: 'none',
-            transform: `translateY(${dragY}px)`,
-            transition: isDragging ? 'none' : `transform 220ms ${IOS_SHEET_EASE}`,
-          }
-        : {}
+    const sheetDragStyle: React.CSSProperties = useSheet
+      ? {
+          transform: `translateY(${dragY}px)`,
+          transition: isDragging ? 'none' : `transform 220ms ${IOS_SHEET_EASE}`,
+        }
+      : {}
 
     return (
       <PopoverPrimitive.Portal>

@@ -72,11 +72,18 @@ export function BottomSheet({
   useEffect(() => {
     let frameId: number | null = null
     if (shouldRender && isOpen) {
-      frameId = requestAnimationFrame(() => setIsVisible(true))
-    } else {
+      frameId = requestAnimationFrame(() => {
+        reset()
+        setIsVisible(true)
+      })
+    } else if (!shouldRender) {
       frameId = requestAnimationFrame(() => {
         setIsVisible(false)
         reset()
+      })
+    } else {
+      frameId = requestAnimationFrame(() => {
+        setIsVisible(false)
       })
     }
     return () => {
@@ -86,7 +93,8 @@ export function BottomSheet({
 
   if (!shouldRender) return null
 
-  const translateY = isVisible ? `${dragY}px` : '100%'
+  const shown = isOpen && isVisible
+  const translateY = shown ? `${dragY}px` : '100%'
 
   return createPortal(
     <div
@@ -99,10 +107,10 @@ export function BottomSheet({
         onClick={onClose}
         className="absolute inset-0 bg-[hsl(var(--always-black)/0.38)] backdrop-blur-[2px]"
         style={{
-          opacity: isVisible ? Math.max(0.18, 1 - Math.max(0, dragY) / 280) : 0,
+          opacity: shown ? Math.max(0.18, 1 - Math.max(0, dragY) / 280) : 0,
           transition: isDragging
             ? 'none'
-            : isVisible
+            : shown
               ? `opacity 260ms ${IOS_SHEET_EASE}`
               : `opacity ${SHEET_EXIT_MS}ms ${IOS_SHEET_EASE}`,
         }}
@@ -115,13 +123,13 @@ export function BottomSheet({
         aria-modal="true"
         aria-label={ariaLabel}
         data-bottom-sheet="true"
-        data-overlay-state={isVisible ? 'open' : isOpen ? 'opening' : 'closed'}
+        data-overlay-state={shown ? 'open' : isOpen ? 'opening' : 'closed'}
         {...handlers}
         style={{
           transform: `translateY(${translateY})`,
           transition: isDragging
             ? 'none'
-            : isVisible
+            : shown
               ? `transform 260ms ${IOS_SHEET_EASE}`
               : `transform ${SHEET_EXIT_MS}ms ${IOS_SHEET_EASE}`,
         }}

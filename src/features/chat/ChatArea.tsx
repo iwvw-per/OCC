@@ -133,6 +133,7 @@ interface ChatAreaProps {
   registerMessage?: (id: string, element: HTMLElement | null) => void
   retryStatus?: RetryStatusInlineData | null
   bottomPadding?: number
+  rightPadding?: number
   onVisibleMessageIdsChange?: (ids: string[]) => void
   onAtBottomChange?: (atBottom: boolean) => void
   /** 内嵌模式（inlineToolRequests）下未匹配到工具的待处理提问，渲染在消息流末尾 */
@@ -371,6 +372,7 @@ export const ChatArea = memo(
         registerMessage,
         retryStatus = null,
         bottomPadding = 0,
+        rightPadding = 0,
         onVisibleMessageIdsChange,
         onAtBottomChange,
         inlineQuestions = [],
@@ -1450,12 +1452,14 @@ export const ChatArea = memo(
           <div
             ref={setScrollRoot}
             data-chat-scroll-root="true"
-            className="h-full overflow-y-auto overflow-x-hidden custom-scrollbar contain-content"
+            className="h-full overflow-y-auto overflow-x-hidden custom-scrollbar contain-content transition-[padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
             style={{
               overflowAnchor: 'none',
               // 顶栏高度 + 呼吸空间：与 Header 共用 --chat-header-height，
               // 改顶栏高度时消息首行不会被压住
               paddingTop: 'calc(var(--chat-header-height, 2.75rem) + 1.5rem + var(--app-safe-top, 0px))',
+              // 右侧工作状态面板打开时只内缩内容区，主滚动条仍贴在容器最右侧
+              paddingRight: rightPadding > 0 ? `${rightPadding}px` : undefined,
             }}
             onWheel={onWheel}
             onTouchStart={onTouchStart}

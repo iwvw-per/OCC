@@ -18,10 +18,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
 import { Input, Textarea } from '../../components/ui/Input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select'
-import { PencilIcon, PlusIcon, RetryIcon, TrashIcon } from '../../components/Icons'
+import { Spinner } from '../../components/ui/Spinner'
+import {
+  AlertCircleIcon,
+  AutomationIcon,
+  FolderIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  RetryIcon,
+  TrashIcon,
+} from '../../components/Icons'
 import { CopyButton } from '../../components/ui/CopyButton'
+import { cn } from '../../utils/cn'
 import { useSessions } from '../../hooks/useSessions'
 import { automationStore, useAutomations } from '../../store/automationStore'
 import { getDirectoryName, isSameDirectory } from '../../utils'
@@ -252,22 +265,30 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
 
   return (
     <div className="h-full overflow-y-auto custom-scrollbar">
-      <div className="flex w-full flex-col gap-4 p-5">
-        <p className="text-ui-sm text-text-400">
+      <div className="flex w-full flex-col gap-3.5 p-4 md:p-5">
+        <p className="text-ui-xs leading-relaxed text-text-400">
           {t('automations.serverHint', {
             defaultValue: '任务由 OpenCode 服务端调度,关闭页面或客户端后仍会按时触发。该能力为实验性接口。',
           })}
         </p>
 
         {state.status === 'unsupported' ? (
-          <p className="rounded-lg border border-edge p-3 text-ui-sm text-text-400">
-            {t('automations.unsupported', {
-              defaultValue: '当前服务器不支持自动化任务,或该目录已在配置中关闭(automations: false)。',
-            })}
-          </p>
+          <div className="flex items-start gap-2.5 rounded-xl border border-edge-muted bg-text-100/[0.025] px-3.5 py-2.5 text-ui-caption text-text-300">
+            <AlertCircleIcon size={15} className="mt-0.5 shrink-0 text-text-400" />
+            <span>
+              {t('automations.unsupported', {
+                defaultValue: '当前服务器不支持自动化任务,或该目录已在配置中关闭(automations: false)。',
+              })}
+            </span>
+          </div>
         ) : null}
 
-        {error ? <p className="text-ui-sm text-danger-100">{error}</p> : null}
+        {error ? (
+          <div className="flex items-start gap-2 rounded-xl border border-danger-100/25 bg-danger-100/[0.07] px-3.5 py-2.5 text-ui-caption text-danger-100">
+            <AlertCircleIcon size={15} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        ) : null}
 
         {draft ? (
           <AutomationEditor
@@ -290,8 +311,11 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 {projectOptions.length > 0 ? (
                   <Select value={selectedProjectId} onValueChange={setPickedProjectId}>
-                    <SelectTrigger className="w-[240px] max-w-full">
-                      <SelectValue />
+                    <SelectTrigger className="h-7 w-[220px] max-w-full px-2.5 text-ui-xs">
+                      <span className="flex min-w-0 items-center gap-1.5 truncate">
+                        <FolderIcon size={13} className="shrink-0 text-text-400" />
+                        <SelectValue />
+                      </span>
                     </SelectTrigger>
                     <SelectContent position="popper">
                       <SelectItem value={ALL_PROJECTS}>{t('automations.allProjects')}</SelectItem>
@@ -304,71 +328,98 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                   </Select>
                 ) : null}
                 <Button
-                  variant="ghost"
-                  size="sm"
+                  variant="outline"
+                  size="md"
                   onClick={() => {
                     setError(null)
                     void automationStore.refresh(serverId, {})
                   }}
                   disabled={state.status === 'loading'}
                 >
-                  <RetryIcon size={14} />
-                  <span className="ml-1">{t('automations.refresh', { defaultValue: '刷新' })}</span>
+                  <RetryIcon size={13} className={state.status === 'loading' ? 'animate-spin' : undefined} />
+                  <span>{t('automations.refresh', { defaultValue: '刷新' })}</span>
                 </Button>
               </div>
               <Button
                 variant="primary"
-                size="sm"
+                size="md"
                 onClick={() => {
                   setError(null)
                   setDraft(emptyDraft())
                 }}
               >
-                <PlusIcon size={14} />
-                <span className="ml-1">{t('automations.new', { defaultValue: '新建自动化' })}</span>
+                <PlusIcon size={13} />
+                <span>{t('automations.new', { defaultValue: '新建自动化' })}</span>
               </Button>
             </div>
 
             {visibleItems.length === 0 ? (
-              <p className="py-10 text-center text-ui-caption text-text-500">
-                {state.status === 'loading'
-                  ? t('automations.loading', { defaultValue: '加载中…' })
-                  : t('automations.empty', { defaultValue: '还没有自动化任务' })}
-              </p>
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge-muted bg-text-100/[0.015] px-4 py-12">
+                {state.status === 'loading' ? (
+                  <Spinner size="sm" tone="muted" />
+                ) : (
+                  <span className="flex size-9 items-center justify-center rounded-lg border border-edge-muted/70 bg-text-100/[0.03] text-text-400">
+                    <AutomationIcon size={18} />
+                  </span>
+                )}
+                <p className="text-center text-ui-caption text-text-400">
+                  {state.status === 'loading'
+                    ? t('automations.loading', { defaultValue: '加载中…' })
+                    : t('automations.empty', { defaultValue: '还没有自动化任务' })}
+                </p>
+              </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-edge">
+              <div className="overflow-x-auto rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.03)] custom-scrollbar">
                 <table className="w-full min-w-[900px] border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-edge text-ui-xs uppercase tracking-wide text-text-500">
-                      <th className="px-3 py-2 font-medium">{t('automations.name', { defaultValue: '名称' })}</th>
-                      <th className="px-3 py-2 font-medium">{t('automations.id', { defaultValue: 'ID' })}</th>
+                    <tr className="border-b border-edge-muted bg-text-100/[0.025] text-[11px] uppercase tracking-wider text-text-400/90">
+                      <th className="px-3.5 py-2.5 font-medium">{t('automations.name', { defaultValue: '名称' })}</th>
+                      <th className="px-3.5 py-2.5 font-medium">{t('automations.id', { defaultValue: 'ID' })}</th>
                       {showProjectColumn ? (
-                        <th className="px-3 py-2 font-medium">{t('automations.project', { defaultValue: '项目' })}</th>
+                        <th className="px-3.5 py-2.5 font-medium">{t('automations.project', { defaultValue: '项目' })}</th>
                       ) : null}
-                      <th className="px-3 py-2 font-medium">{t('automations.trigger', { defaultValue: '触发' })}</th>
-                      <th className="px-3 py-2 font-medium">{t('automations.nextDueAt', { defaultValue: '下次' })}</th>
-                      <th className="px-3 py-2 font-medium">{t('automations.runCount', { defaultValue: '已运行' })}</th>
-                      <th className="px-3 py-2 font-medium">{t('automations.status', { defaultValue: '状态' })}</th>
-                      <th className="px-3 py-2 text-right font-medium">{t('automations.actions', { defaultValue: '操作' })}</th>
+                      <th className="px-3.5 py-2.5 font-medium">{t('automations.trigger', { defaultValue: '触发' })}</th>
+                      <th className="px-3.5 py-2.5 font-medium">{t('automations.nextDueAt', { defaultValue: '下次' })}</th>
+                      <th className="px-3.5 py-2.5 font-medium">{t('automations.runCount', { defaultValue: '已运行' })}</th>
+                      <th className="px-3.5 py-2.5 font-medium">{t('automations.status', { defaultValue: '状态' })}</th>
+                      <th className="px-3.5 py-2.5 text-right font-medium">{t('automations.actions', { defaultValue: '操作' })}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {visibleItems.map(item => {
                       const busy = busyId === item.id
+                      const statusPillClass =
+                        item.status === 'active'
+                          ? 'bg-success-100/12 text-success-100'
+                          : item.status === 'paused'
+                            ? 'bg-warning-100/12 text-warning-100'
+                            : 'bg-text-100/[0.06] text-text-400'
+                      const statusDotClass =
+                        item.status === 'active'
+                          ? 'bg-success-100'
+                          : item.status === 'paused'
+                            ? 'bg-warning-100'
+                            : 'bg-text-400'
                       return (
-                        <tr key={item.id} className="border-b border-edge-muted last:border-b-0 hover:bg-hover">
-                          <td className="max-w-[260px] px-3 py-2 align-middle">
+                        <tr
+                          key={item.id}
+                          className="border-b border-edge-muted/60 last:border-b-0 transition-colors duration-150 hover:bg-hover/70"
+                        >
+                          <td className="max-w-[260px] px-3.5 py-2.5 align-middle">
                             <div className="truncate text-ui-caption font-medium text-text-100" title={item.name}>
                               {item.name}
                             </div>
-                            <div className="truncate text-ui-xs text-text-500" title={actionLabel(item.action)}>
+                            <div
+                              className="mt-0.5 truncate font-mono text-[11px] text-text-400"
+                              title={actionLabel(item.action)}
+                            >
                               {actionLabel(item.action)}
                             </div>
                           </td>
-                          <td className="px-3 py-2 align-middle">
+                          <td className="px-3.5 py-2.5 align-middle">
                             <div className="flex items-center gap-1">
                               <code
-                                className="min-w-0 max-w-[200px] truncate font-mono text-ui-xs text-text-500"
+                                className="min-w-0 max-w-[180px] truncate rounded-md bg-text-100/[0.045] px-1.5 py-0.5 font-mono text-[11px] text-text-400"
                                 title={item.id}
                               >
                                 {item.id}
@@ -377,92 +428,107 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                             </div>
                           </td>
                           {showProjectColumn ? (
-                            <td className="px-3 py-2 align-middle text-ui-caption text-text-300">
+                            <td className="px-3.5 py-2.5 align-middle text-ui-caption text-text-300">
                               {projectLabel(item.projectID)}
                             </td>
                           ) : null}
-                          <td className="px-3 py-2 align-middle text-ui-caption text-text-300">
+                          <td className="px-3.5 py-2.5 align-middle font-mono text-ui-xs text-text-300">
                             {triggerLabel(item.trigger, i18n.language)}
                           </td>
-                          <td className="px-3 py-2 align-middle whitespace-nowrap text-ui-caption text-text-300">
+                          <td className="px-3.5 py-2.5 align-middle whitespace-nowrap tabular-nums text-ui-caption text-text-300">
                             {formatTime(item.nextDueAt)}
                           </td>
-                          <td className="px-3 py-2 align-middle text-ui-caption text-text-300">
+                          <td className="px-3.5 py-2.5 align-middle tabular-nums text-ui-caption text-text-300">
                             <div>{item.runCount}</div>
                             {item.lastOutcome ? (
-                              <div className="text-ui-xs text-text-500">
+                              <div className="text-[11px] text-text-400">
                                 {t('automations.lastOutcome', { defaultValue: '上次' })}: {item.lastOutcome}
                               </div>
                             ) : null}
                           </td>
-                          <td className="px-3 py-2 align-middle text-ui-caption">
+                          <td className="px-3.5 py-2.5 align-middle">
                             <span
-                              className={
-                                item.status === 'active'
-                                  ? 'text-success-100'
-                                  : item.status === 'paused'
-                                    ? 'text-warning-100'
-                                    : 'text-text-400'
-                              }
+                              className={cn(
+                                'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                                statusPillClass,
+                              )}
                             >
+                              <span className={cn('size-1.5 rounded-full shrink-0', statusDotClass)} aria-hidden="true" />
                               {statusLabel(item.status)}
                             </span>
                           </td>
-                          <td className="px-3 py-2 align-middle">
+                          <td className="px-3.5 py-2.5 align-middle">
                             <div className="flex items-center justify-end gap-1">
                               {item.status === 'active' ? (
-                                <Button
-                                  variant="ghost"
+                                <IconButton
                                   size="sm"
+                                  className="rounded-md"
                                   disabled={busy}
+                                  aria-label={t('automations.pause', { defaultValue: '暂停' })}
+                                  title={t('automations.pause', { defaultValue: '暂停' })}
                                   onClick={() => void runAction(item.id, () => automationStore.pause(serverId, item.id))}
                                 >
-                                  {t('automations.pause', { defaultValue: '暂停' })}
-                                </Button>
+                                  <PauseIcon size={13} />
+                                </IconButton>
                               ) : null}
                               {item.status === 'paused' ? (
-                                <Button
-                                  variant="ghost"
+                                <IconButton
                                   size="sm"
+                                  className="rounded-md"
                                   disabled={busy}
+                                  aria-label={t('automations.resume', { defaultValue: '恢复' })}
+                                  title={t('automations.resume', { defaultValue: '恢复' })}
                                   onClick={() => void runAction(item.id, () => automationStore.resume(serverId, item.id))}
                                 >
-                                  {t('automations.resume', { defaultValue: '恢复' })}
-                                </Button>
+                                  <PlayIcon size={13} />
+                                </IconButton>
                               ) : null}
                               {canEdit(item) ? (
-                                <Button
-                                  variant="ghost"
+                                <IconButton
                                   size="sm"
+                                  className="rounded-md"
                                   disabled={busy}
                                   aria-label={t('automations.edit', { defaultValue: '编辑' })}
                                   title={t('automations.edit', { defaultValue: '编辑' })}
                                   onClick={() => openEdit(item)}
                                 >
-                                  <PencilIcon size={14} />
-                                </Button>
+                                  <PencilIcon size={13} />
+                                </IconButton>
                               ) : null}
                               {confirmingId === item.id ? (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setConfirmingId(null)
-                                    void runAction(item.id, () => automationStore.remove(serverId, item.id))
-                                  }}
-                                >
-                                  {t('automations.confirmDelete', { defaultValue: '确认删除' })}
-                                </Button>
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() => setConfirmingId(null)}
+                                  >
+                                    {t('common:cancel', { defaultValue: '取消' })}
+                                  </Button>
+                                  <Button
+                                    variant="danger"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setConfirmingId(null)
+                                      void runAction(item.id, () => automationStore.remove(serverId, item.id))
+                                    }}
+                                  >
+                                    {t('automations.confirmDelete', { defaultValue: '确认删除' })}
+                                  </Button>
+                                </>
                               ) : (
-                                <Button
-                                  variant="ghost"
+                                <IconButton
                                   size="sm"
+                                  variant="danger"
+                                  className="rounded-md"
                                   disabled={busy}
+                                  aria-label={t('common:delete', { defaultValue: '删除' })}
+                                  title={t('common:delete', { defaultValue: '删除' })}
                                   onClick={() => setConfirmingId(item.id)}
                                 >
-                                  <TrashIcon size={14} />
-                                </Button>
+                                  <TrashIcon size={13} />
+                                </IconButton>
                               )}
                             </div>
                           </td>
@@ -505,157 +571,174 @@ function AutomationEditor({
   const patch = (value: Partial<AutomationDraft>) => onChange({ ...draft, ...value })
 
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
-      <label className="flex flex-col gap-1">
-        <span className="text-ui-sm text-text-400">{t('automations.name', { defaultValue: '名称' })}</span>
-        <Input value={draft.name} onChange={e => patch({ name: e.target.value })} />
-      </label>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-ui-sm text-text-400">
-          {t('automations.targetSession', { defaultValue: '目标会话' })}
+    <div className="mx-auto flex w-full max-w-[680px] flex-col overflow-hidden rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)]">
+      <div className="flex items-center justify-between gap-2 border-b border-edge-muted bg-text-100/[0.02] px-4 py-3">
+        <h3 className="text-ui-sm font-semibold text-text-100">
+          {draft.editId ? t('automations.edit', { defaultValue: '编辑' }) : t('automations.new', { defaultValue: '新建自动化' })}
+        </h3>
+        <span className="inline-flex max-w-[220px] items-center gap-1 rounded-md bg-text-100/[0.05] px-2 py-0.5 text-[11px] font-medium text-text-300">
+          <FolderIcon size={12} className="shrink-0 text-text-400" />
+          <span className="truncate">{projectLabel}</span>
         </span>
-        {sessions.length === 0 ? (
-          <span className="text-ui-xs text-warning-100">
-            {t('automations.noSessions', {
-              defaultValue: '该目录下还没有会话:请先打开或新建一个会话,再创建自动化。',
-            })}
-          </span>
-        ) : (
-          <Select value={targetSessionId} onValueChange={onSessionChange}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {sessions.map(session => (
-                <SelectItem key={session.id} value={session.id}>
-                  {session.title || session.id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-ui-sm text-text-400">{t('automations.trigger', { defaultValue: '触发方式' })}</span>
-        <Select value={draft.triggerType} onValueChange={value => patch({ triggerType: value as TriggerType })}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectItem value="at">{t('automations.triggerAt', { defaultValue: '指定时间(一次)' })}</SelectItem>
-            <SelectItem value="every">{t('automations.triggerEvery', { defaultValue: '固定间隔' })}</SelectItem>
-            <SelectItem value="cron">{t('automations.triggerCron', { defaultValue: 'Cron 表达式' })}</SelectItem>
-          </SelectContent>
-        </Select>
+      <div className="flex flex-col gap-4 p-4">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-ui-xs font-medium text-text-300">{t('automations.name', { defaultValue: '名称' })}</span>
+          <Input value={draft.name} onChange={e => patch({ name: e.target.value })} />
+        </label>
 
-        {draft.triggerType === 'at' ? (
-          <Input type="datetime-local" value={draft.at} onChange={e => patch({ at: e.target.value })} />
-        ) : null}
-
-        {draft.triggerType === 'every' ? (
-          <div className="flex gap-2">
-            <Input
-              type="number"
-              min={1}
-              value={draft.everyAmount}
-              onChange={e => patch({ everyAmount: e.target.value })}
-            />
-            <Select value={draft.everyUnit} onValueChange={value => patch({ everyUnit: value as EveryUnit })}>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-ui-xs font-medium text-text-300">
+            {t('automations.targetSession', { defaultValue: '目标会话' })}
+          </span>
+          {sessions.length === 0 ? (
+            <div className="rounded-lg border border-warning-100/25 bg-warning-100/[0.07] px-3 py-2 text-ui-xs text-warning-100">
+              {t('automations.noSessions', {
+                defaultValue: '该目录下还没有会话:请先打开或新建一个会话,再创建自动化。',
+              })}
+            </div>
+          ) : (
+            <Select value={targetSessionId} onValueChange={onSessionChange}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
-                <SelectItem value="seconds">{t('automations.unitSeconds', { defaultValue: '秒' })}</SelectItem>
-                <SelectItem value="minutes">{t('automations.unitMinutes', { defaultValue: '分钟' })}</SelectItem>
-                <SelectItem value="hours">{t('automations.unitHours', { defaultValue: '小时' })}</SelectItem>
-                <SelectItem value="days">{t('automations.unitDays', { defaultValue: '天' })}</SelectItem>
+                {sessions.map(session => (
+                  <SelectItem key={session.id} value={session.id}>
+                    {session.title || session.id}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
-          </div>
-        ) : null}
+          )}
+        </div>
 
-        {draft.triggerType === 'cron' ? (
-          <Input
-            value={draft.cron}
-            placeholder="0 9 * * 1-5"
-            onChange={e => patch({ cron: e.target.value })}
-          />
-        ) : null}
-      </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-ui-xs font-medium text-text-300">{t('automations.trigger', { defaultValue: '触发方式' })}</span>
+          <Select value={draft.triggerType} onValueChange={value => patch({ triggerType: value as TriggerType })}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="at">{t('automations.triggerAt', { defaultValue: '指定时间(一次)' })}</SelectItem>
+              <SelectItem value="every">{t('automations.triggerEvery', { defaultValue: '固定间隔' })}</SelectItem>
+              <SelectItem value="cron">{t('automations.triggerCron', { defaultValue: 'Cron 表达式' })}</SelectItem>
+            </SelectContent>
+          </Select>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-ui-sm text-text-400">{t('automations.action', { defaultValue: '执行动作' })}</span>
-        <Select value={draft.actionType} onValueChange={value => patch({ actionType: value as ActionType })}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectItem value="prompt">{t('automations.actionPrompt', { defaultValue: '发送 Prompt' })}</SelectItem>
-            <SelectItem value="shell">{t('automations.actionShell', { defaultValue: '执行 Shell 命令' })}</SelectItem>
-            <SelectItem value="code">{t('automations.actionCode', { defaultValue: '运行 Code Mode 脚本' })}</SelectItem>
-          </SelectContent>
-        </Select>
+          {draft.triggerType === 'at' ? (
+            <Input type="datetime-local" value={draft.at} onChange={e => patch({ at: e.target.value })} />
+          ) : null}
 
-        {draft.actionType === 'prompt' ? (
-          <Textarea
-            value={draft.prompt}
-            rows={4}
-            placeholder={t('automations.promptPlaceholder', {
-              defaultValue: '给目标会话的完整指令,不依赖当前对话上下文',
-            })}
-            onChange={e => patch({ prompt: e.target.value })}
-          />
-        ) : null}
+          {draft.triggerType === 'every' ? (
+            <div className="grid grid-cols-[1fr_120px] gap-2">
+              <Input
+                type="number"
+                min={1}
+                value={draft.everyAmount}
+                onChange={e => patch({ everyAmount: e.target.value })}
+              />
+              <Select value={draft.everyUnit} onValueChange={value => patch({ everyUnit: value as EveryUnit })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="seconds">{t('automations.unitSeconds', { defaultValue: '秒' })}</SelectItem>
+                  <SelectItem value="minutes">{t('automations.unitMinutes', { defaultValue: '分钟' })}</SelectItem>
+                  <SelectItem value="hours">{t('automations.unitHours', { defaultValue: '小时' })}</SelectItem>
+                  <SelectItem value="days">{t('automations.unitDays', { defaultValue: '天' })}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
 
-        {draft.actionType === 'shell' ? (
-          <Input
-            value={draft.command}
-            placeholder="npm run build"
-            onChange={e => patch({ command: e.target.value })}
-          />
-        ) : null}
+          {draft.triggerType === 'cron' ? (
+            <Input
+              value={draft.cron}
+              placeholder="0 9 * * 1-5"
+              className="font-mono"
+              onChange={e => patch({ cron: e.target.value })}
+            />
+          ) : null}
+        </div>
 
-        {draft.actionType === 'code' ? (
-          <Textarea
-            value={draft.code}
-            rows={5}
-            placeholder={'return { send: { prompt: "..." } }'}
-            onChange={e => patch({ code: e.target.value })}
-          />
-        ) : null}
-      </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-ui-xs font-medium text-text-300">{t('automations.action', { defaultValue: '执行动作' })}</span>
+          <Select value={draft.actionType} onValueChange={value => patch({ actionType: value as ActionType })}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="prompt">{t('automations.actionPrompt', { defaultValue: '发送 Prompt' })}</SelectItem>
+              <SelectItem value="shell">{t('automations.actionShell', { defaultValue: '执行 Shell 命令' })}</SelectItem>
+              <SelectItem value="code">{t('automations.actionCode', { defaultValue: '运行 Code Mode 脚本' })}</SelectItem>
+            </SelectContent>
+          </Select>
 
-      <div className="flex flex-col gap-1 text-ui-xs text-text-500">
-        <span>
-          {t('automations.project', { defaultValue: '项目' })}: {projectLabel}
-        </span>
-        <span>
-          {t('automations.directory', { defaultValue: '运行目录' })}: {directory || '-'}
-        </span>
+          {draft.actionType === 'prompt' ? (
+            <Textarea
+              value={draft.prompt}
+              rows={4}
+              placeholder={t('automations.promptPlaceholder', {
+                defaultValue: '给目标会话的完整指令,不依赖当前对话上下文',
+              })}
+              onChange={e => patch({ prompt: e.target.value })}
+            />
+          ) : null}
+
+          {draft.actionType === 'shell' ? (
+            <Input
+              value={draft.command}
+              placeholder="npm run build"
+              className="font-mono"
+              onChange={e => patch({ command: e.target.value })}
+            />
+          ) : null}
+
+          {draft.actionType === 'code' ? (
+            <Textarea
+              value={draft.code}
+              rows={5}
+              placeholder={'return { send: { prompt: "..." } }'}
+              className="font-mono"
+              onChange={e => patch({ code: e.target.value })}
+            />
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-1 rounded-lg border border-edge-muted/60 bg-text-100/[0.025] px-3 py-2 text-ui-xs text-text-400">
+          <span>
+            {t('automations.project', { defaultValue: '项目' })}: <span className="text-text-300">{projectLabel}</span>
+          </span>
+          <span className="truncate" title={directory || undefined}>
+            {t('automations.directory', { defaultValue: '运行目录' })}:{' '}
+            <span className="font-mono text-text-300">{directory || '-'}</span>
+          </span>
+        </div>
+
         {!targetSessionId ? (
-          <span className="text-warning-100">
+          <div className="rounded-lg border border-warning-100/25 bg-warning-100/[0.07] px-3 py-2 text-ui-xs text-warning-100">
             {t('automations.sessionRequired', {
               defaultValue: '请选择目标会话:服务端需要会话作为创建者与投递目标。',
             })}
-          </span>
+          </div>
+        ) : null}
+
+        {draft.editId ? (
+          <div className="rounded-lg border border-warning-100/25 bg-warning-100/[0.07] px-3 py-2 text-ui-xs text-warning-100">
+            {t('automations.editHint', {
+              defaultValue: '服务端不支持原地更新,保存会用新任务替换旧任务(运行次数会重置)。',
+            })}
+          </div>
         ) : null}
       </div>
 
-      {draft.editId ? (
-        <p className="text-ui-xs text-text-500">
-          {t('automations.editHint', {
-            defaultValue: '服务端不支持原地更新,保存会用新任务替换旧任务(运行次数会重置)。',
-          })}
-        </p>
-      ) : null}
-
-      <div className="flex justify-end gap-2 pt-1">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
+      <div className="flex items-center justify-end gap-2 border-t border-edge-muted bg-text-100/[0.015] px-4 py-3">
+        <Button variant="ghost" size="md" onClick={onCancel}>
           {t('common:cancel', { defaultValue: '取消' })}
         </Button>
-        <Button variant="primary" size="sm" onClick={onSave} disabled={!targetSessionId}>
+        <Button variant="primary" size="md" onClick={onSave} disabled={!targetSessionId}>
           {t('common:save', { defaultValue: '保存' })}
         </Button>
       </div>

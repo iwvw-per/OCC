@@ -137,4 +137,30 @@ describe('SidePanel header', () => {
     expect(header?.style.height).toBe('36px')
     expect(header?.className).not.toContain('border-b')
   })
+
+  it('renders the server icon before active server name and places sync status on the right toolbar', () => {
+    localStorage.setItem(
+      'opencode-aiagent-account',
+      JSON.stringify({ domain: 'https://p.example.com', username: 'u', token: 't', loginAt: Date.now() }),
+    )
+    localStorage.setItem('opencode-preferences-sync-enabled', '1')
+    try {
+      const { getByText } = render(<SidePanel {...baseProps} isMobile={false} isExpanded />)
+      const serverLabel = getByText('Local')
+      const leftBlock = serverLabel.parentElement
+      expect(leftBlock).not.toBeNull()
+      // 左侧容器内包含 ServerIcon，且同步状态图标不在左侧容器里
+      expect(leftBlock?.querySelector('svg')).not.toBeNull()
+      expect(leftBlock?.querySelector('[role="status"]')).toBeNull()
+
+      const toolbarRow = leftBlock?.parentElement
+      const rightGroup = toolbarRow?.lastElementChild
+      const syncStatus = rightGroup?.querySelector('[role="status"]')
+      expect(syncStatus).not.toBeNull()
+      // 同步按钮是右侧工具栏组里的第一个控件
+      expect(rightGroup?.firstElementChild?.querySelector('[role="status"]')).not.toBeNull()
+    } finally {
+      localStorage.clear()
+    }
+  })
 })

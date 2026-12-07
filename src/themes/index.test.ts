@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { builtinThemes, type ThemeColors } from './index'
+import { builtinThemes, DEFAULT_THEME_ID, defaultTheme, getThemePreset, type ThemeColors } from './index'
 
 function lightness(color: string): number {
   const parts = color.trim().split(/\s+/)
@@ -17,7 +17,30 @@ function textScale(colors: ThemeColors): number[] {
   ].map(lightness)
 }
 
+const REQUIRED_SURFACE_KEYS = [
+  'background',
+  'card',
+  'cardBorder',
+  'popover',
+  'popoverBorder',
+  'menu',
+  'input',
+  'inputBorder',
+  'header',
+  'panel',
+  'sidebar',
+  'selected',
+  'secondary',
+] as const
+
 describe('theme palettes', () => {
+  it('uses "default" as the default theme and preserves legacy "zai" lookup', () => {
+    expect(DEFAULT_THEME_ID).toBe('default')
+    expect(builtinThemes[0].id).toBe('default')
+    expect(getThemePreset('default')).toBe(defaultTheme)
+    expect(getThemePreset('zai')).toBe(defaultTheme)
+  })
+
   it('keeps the dark text scale strictly descending', () => {
     // 层级必须单调：text100 最亮（正文），越靠后越淡（分隔线）。
     // draculaDark 曾把 text300 与 text400 写反，导致「越靠后越亮」。
@@ -51,6 +74,18 @@ describe('theme palettes', () => {
 
       const darkBg = [theme.dark.background.bg000, theme.dark.background.bg400].map(lightness)
       expect(darkBg[0], `${theme.id}.dark`).toBeGreaterThan(darkBg[1])
+    }
+  })
+
+  it('defines explicit layered surface tokens for all themes in light and dark modes', () => {
+    for (const theme of builtinThemes) {
+      for (const mode of ['light', 'dark'] as const) {
+        const surface = theme[mode].surface
+        expect(surface, `${theme.id}.${mode}.surface`).toBeDefined()
+        for (const key of REQUIRED_SURFACE_KEYS) {
+          expect(surface?.[key], `${theme.id}.${mode}.surface.${key}`).toBeTruthy()
+        }
+      }
     }
   })
 })

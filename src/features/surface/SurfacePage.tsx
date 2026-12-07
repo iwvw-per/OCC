@@ -19,8 +19,11 @@
 
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AutomationIcon, CloseIcon, TerminalIcon } from '../../components/Icons'
+import { AutomationIcon, CloseIcon, ServerIcon, TerminalIcon } from '../../components/Icons'
+import { IconButton } from '../../components/ui/IconButton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select'
+import { cn } from '../../utils/cn'
+import { interactive } from '../../utils/interaction'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useCaptureEscape } from '../../hooks/useCaptureEscape'
 import { useServerStore } from '../../hooks/useServerStore'
@@ -45,8 +48,8 @@ interface SurfaceDescriptor {
 }
 
 const SURFACES: SurfaceDescriptor[] = [
-  { id: 'automations', icon: <AutomationIcon size={16} />, labelKey: 'surface.automations' },
-  { id: 'backgroundJobs', icon: <TerminalIcon size={16} />, labelKey: 'surface.backgroundJobs' },
+  { id: 'automations', icon: <AutomationIcon size={15} />, labelKey: 'surface.automations' },
+  { id: 'backgroundJobs', icon: <TerminalIcon size={15} />, labelKey: 'surface.backgroundJobs' },
 ]
 
 export function SurfacePage({
@@ -75,19 +78,23 @@ export function SurfacePage({
       <button
         key={surface.id}
         type="button"
+        data-compact
         aria-current={selected ? 'page' : undefined}
         onClick={() => {
           if (surface.id !== active) openSurface(surface.id)
         }}
-        className={`flex items-center gap-2 rounded-lg transition-colors text-ui-base ${
-          compact ? 'shrink-0 px-3 py-1.5' : 'w-full px-2.5 py-2'
-        } ${
+        className={cn(
+          'flex items-center rounded-lg text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150',
+          interactive.focusRingCompact,
+          compact ? 'h-8 shrink-0 px-3 gap-1.5 whitespace-nowrap' : 'w-full h-8 px-2.5 gap-2.5',
           selected
-            ? 'bg-bg-300/60 text-text-100'
-            : 'text-text-400 hover:bg-hover hover:text-text-200'
-        }`}
+            ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+            : compact
+              ? 'bg-text-100/[0.03] text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
+              : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected',
+        )}
       >
-        <span className="shrink-0">{surface.icon}</span>
+        <span className={cn('shrink-0', selected ? 'text-accent-brand' : 'text-text-400')}>{surface.icon}</span>
         <span className="truncate">{t(surface.labelKey)}</span>
       </button>
     )
@@ -96,32 +103,36 @@ export function SurfacePage({
   return (
     <div
       className="absolute inset-0 z-20 flex bg-bg-100"
+      style={isMobile ? { paddingTop: 'var(--app-safe-top, 0px)' } : undefined}
       role="region"
       aria-label={t('surface.title')}
     >
       {!isMobile ? (
-        <nav className="w-[184px] shrink-0 flex flex-col border-r border-edge bg-bg-000/40">
-          <div className="h-11 shrink-0 flex items-center px-4 border-b border-edge text-ui-sm font-semibold text-text-300">
+        <nav className="w-[196px] shrink-0 flex flex-col border-r border-edge-muted bg-sidebar/65">
+          <div className="h-11 shrink-0 flex items-center px-3.5 border-b border-edge-muted text-ui-xs font-semibold uppercase tracking-wider text-text-400/85">
             {t('surface.title')}
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2 flex flex-col gap-1">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2.5 flex flex-col gap-0.5">
             {SURFACES.map(surface => renderItem(surface, false))}
           </div>
         </nav>
       ) : null}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-11 shrink-0 flex items-center gap-3 px-4 border-b border-edge">
+        <header className="h-11 shrink-0 flex items-center gap-2.5 px-4 border-b border-edge-muted bg-bg-100">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="shrink-0 text-text-300">{current.icon}</span>
-            <h2 className="truncate text-ui-base font-semibold text-text-100">{t(current.labelKey)}</h2>
+            <span className="shrink-0 text-text-400">{current.icon}</span>
+            <h2 className="truncate text-ui-sm font-semibold text-text-100">{t(current.labelKey)}</h2>
           </div>
 
           {/* 主机选择:任务按主机隔离,这里始终显示当前主机,可切换 */}
           {visibleServers.length > 1 ? (
             <Select value={serverId} onValueChange={value => setActiveServer(value)}>
-              <SelectTrigger className="w-[180px] max-w-[40vw]">
-                <SelectValue />
+              <SelectTrigger className="h-7 w-[176px] max-w-[42vw] px-2.5 text-ui-xs">
+                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                  <ServerIcon size={13} className="shrink-0 text-text-400" />
+                  <SelectValue />
+                </span>
               </SelectTrigger>
               <SelectContent position="popper">
                 {visibleServers.map(server => (
@@ -133,19 +144,20 @@ export function SurfacePage({
             </Select>
           ) : null}
 
-          <button
-            type="button"
+          <IconButton
+            size="md"
+            data-compact
             onClick={onClose}
             aria-label={t('surface.close')}
             title={t('surface.close')}
-            className="shrink-0 p-1.5 rounded-lg text-text-400 hover:text-text-100 hover:bg-hover transition-colors"
+            className="size-7 rounded-lg text-text-400 hover:text-text-100"
           >
-            <CloseIcon size={16} />
-          </button>
+            <CloseIcon size={15} />
+          </IconButton>
         </header>
 
         {isMobile ? (
-          <div className="shrink-0 flex gap-1 px-2 py-1.5 border-b border-edge overflow-x-auto scrollbar-none">
+          <div className="shrink-0 flex items-center gap-1.5 px-3 py-2 border-b border-edge-muted overflow-x-auto scrollbar-none">
             {SURFACES.map(surface => renderItem(surface, true))}
           </div>
         ) : null}

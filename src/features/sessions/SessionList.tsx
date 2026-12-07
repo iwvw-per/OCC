@@ -761,23 +761,20 @@ function SessionListItemComponent({
       <>
         <div
           onContextMenu={handleContextMenu}
-          onClick={handleClick}
+          onClick={isEditMode ? handleClick : undefined}
           className={cn(
-            // 与项目行保持同一套紧凑行高（h-9 md:h-8）与圆角（rounded-lg）
-            'group relative flex h-9 md:h-8 items-center gap-2 pl-2 pr-2.5 rounded-lg select-none',
-            getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'lg'),
-            interactive.rowPress,
-            isEditMode
-              ? isChecked
-                ? interactive.rowSelected
-                : 'text-text-300'
-              : isSelected
-                ? interactive.rowSelected
-                : 'text-text-300 hover:text-text-100',
-            showActions && !isEditMode && 'bg-selected',
+            // 与项目行保持同一套紧凑行高（h-9 md:h-8）；普通态仅作外层排版，高亮卡片只包住右侧对话本体
+            'group relative flex h-9 md:h-8 items-center gap-1 pl-1.5 select-none',
+            isEditMode && [
+              'rounded-lg',
+              getSelectionRoundClass(isChecked, checkedPrev, checkedNext, 'lg'),
+              interactive.rowPress,
+              isChecked ? interactive.rowSelected : 'text-text-300',
+            ],
           )}
         >
-          <span className="relative shrink-0 flex items-center justify-center size-5" title={statusIndicatorTitle}>
+          {/* 左侧 Pin / 状态指示区：独立于对话卡片之外，中心对齐上方文件夹图标列 */}
+          <span className="relative shrink-0 flex items-center justify-center size-6" title={statusIndicatorTitle}>
             {/* 状态指示：hover（或触摸长按显示操作）时让位给 pin */}
             <span
               className={`flex items-center justify-center transition-opacity duration-150 ${
@@ -797,7 +794,7 @@ function SessionListItemComponent({
                 <span className="absolute w-1.5 h-1.5 rounded-full bg-accent-main-100" />
               ) : null}
             </span>
-            {/* pin：填补状态图标位的空白，hover 时淡入覆盖 */}
+            {/* pin：独立图标按钮，hover 时淡入并与右侧对话卡片留开间距 */}
             {!isEditMode && (
               <NativeTooltip>
                 <button
@@ -805,7 +802,8 @@ function SessionListItemComponent({
                   data-compact
                   onClick={handlePin}
                   className={cn(
-                    'absolute inset-0 flex items-center justify-center rounded transition-opacity duration-150 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset',
+                    'absolute inset-0 flex items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset',
+                    interactive.subtle,
                     actionsVisible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100',
                     isPinned ? 'text-accent-main-100' : 'text-text-500 hover:text-text-200',
                   )}
@@ -818,85 +816,99 @@ function SessionListItemComponent({
             )}
           </span>
 
-          <button
-            type="button"
-            data-compact
-            onPointerDown={isDraggable ? handleSessionPointerDown : undefined}
-            onMouseDown={handleSelectionMouseDown}
-            onClick={e => {
-              e.stopPropagation()
-              handleClick(e)
-            }}
-            data-row-main
-            className={`peer flex h-full min-w-0 flex-1 items-center gap-1.5 bg-transparent border-none p-0 text-left select-none ${
-              !isEditMode && onArchive
-                ? isArchiving || actionsVisible
-                  ? 'pr-8 md:pr-7'
-                  : 'group-hover:pr-8 md:group-hover:pr-7 group-focus-within:pr-8 md:group-focus-within:pr-7'
-                : ''
-            }`}
-          >
-            <AutoScrollTitle
-              text={session.title || t('sessions.untitledChat')}
-              className={cn('text-ui-sm', isSelected && !isEditMode && 'font-medium text-text-100')}
-            />
-
-            {((hasSummaryStats && session.summary) || session.time?.updated) && (
-              <span
-                className={`shrink-0 flex items-center gap-1.5 text-ui-xs text-text-400/80 transition-opacity duration-150 ${
-                  !isEditMode && onArchive
-                    ? isArchiving || actionsVisible
-                      ? 'hidden'
-                      : 'group-hover:hidden group-focus-within:hidden'
-                    : ''
-                }`}
-              >
-                {hasSummaryStats && session.summary && (
-                  <span className="flex shrink-0 items-center gap-1 font-mono">
-                    {session.summary.additions > 0 && (
-                      <span className="text-success-100">+{session.summary.additions}</span>
-                    )}
-                    {session.summary.deletions > 0 && (
-                      <span className="text-danger-100">-{session.summary.deletions}</span>
-                    )}
-                    {session.summary.files > 0 && <span>{session.summary.files}f</span>}
-                  </span>
-                )}
-
-                {session.time?.updated && (
-                  <span className="shrink-0 tabular-nums">{formatRelativeTime(session.time.updated)}</span>
-                )}
-              </span>
+          {/* 右侧对话卡片：承载标题、统计/时间与归档按钮 */}
+          <div
+            onClick={!isEditMode ? handleClick : undefined}
+            className={cn(
+              'relative flex h-full min-w-0 flex-1 items-center pl-2 pr-2.5',
+              !isEditMode && [
+                'rounded-lg',
+                interactive.rowPress,
+                isSelected ? interactive.rowSelected : 'text-text-300 hover:text-text-100',
+                showActions && 'bg-selected',
+              ],
             )}
-          </button>
+          >
+            <button
+              type="button"
+              data-compact
+              onPointerDown={isDraggable ? handleSessionPointerDown : undefined}
+              onMouseDown={handleSelectionMouseDown}
+              onClick={e => {
+                e.stopPropagation()
+                handleClick(e)
+              }}
+              data-row-main
+              className={`peer flex h-full min-w-0 flex-1 items-center gap-1.5 bg-transparent border-none p-0 text-left select-none ${
+                !isEditMode && onArchive
+                  ? isArchiving || actionsVisible
+                    ? 'pr-8 md:pr-7'
+                    : 'group-hover:pr-8 md:group-hover:pr-7 group-focus-within:pr-8 md:group-focus-within:pr-7'
+                  : ''
+              }`}
+            >
+              <AutoScrollTitle
+                text={session.title || t('sessions.untitledChat')}
+                className={cn('text-ui-sm', isSelected && !isEditMode && 'font-medium text-text-100')}
+              />
 
-          {/* 归档：主按钮之外的覆盖层，hover 时与时间互换显示（不在按钮内嵌套 <button>） */}
-          {!isEditMode && onArchive && (
-            <NativeTooltip>
-              <button
-                type="button"
-                data-compact
-                onClick={handleArchive}
-                className={cn(
-                  'absolute right-1.5 top-1/2 -translate-y-1/2 z-10 flex size-7 md:size-6 items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150',
-                  actionsVisible || isArchiving
-                    ? 'opacity-100 pointer-events-auto'
-                    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
-                  'text-text-400 hover:text-text-100',
-                  isArchiving ? 'pointer-events-none text-accent-brand' : interactive.subtle,
-                )}
-                title={t('chat:sidebar.archiveConversation', { defaultValue: 'Archive' })}
-                aria-label={t('chat:sidebar.archiveConversation', { defaultValue: 'Archive' })}
-                disabled={isArchiving}
-              >
-                {isArchiving ? (
-                  <Spinner size="xs" tone="accent" variant="pixel" />
-                ) : (
-                  <ArchiveIcon className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </NativeTooltip>
-          )}
+              {((hasSummaryStats && session.summary) || session.time?.updated) && (
+                <span
+                  className={`shrink-0 flex items-center gap-1.5 text-ui-xs text-text-400/80 transition-opacity duration-150 ${
+                    !isEditMode && onArchive
+                      ? isArchiving || actionsVisible
+                        ? 'hidden'
+                        : 'group-hover:hidden group-focus-within:hidden'
+                      : ''
+                  }`}
+                >
+                  {hasSummaryStats && session.summary && (
+                    <span className="flex shrink-0 items-center gap-1 font-mono">
+                      {session.summary.additions > 0 && (
+                        <span className="text-success-100">+{session.summary.additions}</span>
+                      )}
+                      {session.summary.deletions > 0 && (
+                        <span className="text-danger-100">-{session.summary.deletions}</span>
+                      )}
+                      {session.summary.files > 0 && <span>{session.summary.files}f</span>}
+                    </span>
+                  )}
+
+                  {session.time?.updated && (
+                    <span className="shrink-0 tabular-nums">{formatRelativeTime(session.time.updated)}</span>
+                  )}
+                </span>
+              )}
+            </button>
+
+            {/* 归档：对话卡片内部的覆盖层，hover 时与时间互换显示（不在按钮内嵌套 <button>） */}
+            {!isEditMode && onArchive && (
+              <NativeTooltip>
+                <button
+                  type="button"
+                  data-compact
+                  onClick={handleArchive}
+                  className={cn(
+                    'absolute right-1 top-1/2 -translate-y-1/2 z-10 flex size-7 md:size-6 items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150',
+                    actionsVisible || isArchiving
+                      ? 'opacity-100 pointer-events-auto'
+                      : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
+                    'text-text-400 hover:text-text-100',
+                    isArchiving ? 'pointer-events-none text-accent-brand' : interactive.subtle,
+                  )}
+                  title={t('chat:sidebar.archiveConversation', { defaultValue: 'Archive' })}
+                  aria-label={t('chat:sidebar.archiveConversation', { defaultValue: 'Archive' })}
+                  disabled={isArchiving}
+                >
+                  {isArchiving ? (
+                    <Spinner size="xs" tone="accent" variant="pixel" />
+                  ) : (
+                    <ArchiveIcon className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </NativeTooltip>
+            )}
+          </div>
         </div>
         {contextMenuNode}
       </>

@@ -27,6 +27,7 @@ import {
   ExpandAllIcon,
   FolderMinusIcon,
   CheckIcon,
+  ServerIcon,
 } from '../../../components/Icons'
 import { useDirectory, useKeybindingLabel } from '../../../hooks'
 import { Spinner } from '../../../components/ui/Spinner'
@@ -944,13 +945,11 @@ export function SidePanel({
         </div>
       )}
 
-      {/* 搜索/导航与下方列表之间不再画通栏分割线：侧栏已下沉为独立平面,
-          导航、主机行、项目列表靠间距归组即可;多一条同权重横线只会把侧栏
-          切成"碎条"。 */}
+      {/* 顶部导航与下方主机/项目列表之间的全宽细分割线 */}
 
       {/* ===== Main Content ===== */}
       <div
-        className="flex-1 flex flex-col min-h-0 overflow-hidden transition-opacity duration-300 ease-out"
+        className="flex-1 flex flex-col min-h-0 overflow-hidden border-t border-edge-muted/45 transition-opacity duration-300 ease-out"
         style={{
           opacity: showLabels ? 1 : 0,
           visibility: showLabels ? 'visible' : 'hidden',
@@ -958,34 +957,37 @@ export function SidePanel({
       >
         {/* Tab Bar: Recents / Active */}
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          {/* 固定行高：普通态是 TabsList（slider/sm：p-1 + 文字 + 边框，约 36px），
-              管理态是提示文字 + 操作按钮。两态的 padding 天然凑不齐，不固定高度的话
-              点「管理」整行会缩 ~6px，下方列表跟着上跳。这里钉死高度，
-              两个分支的 py 只用来做垂直居中微调。 */}
-          <div className="flex items-center mx-2 gap-1 shrink-0 h-9">
+          {/* 分组表头条：左右两个独立胶囊（左为主机名，右为同步与列表工具操作），中间留白，
+              与下方项目文件夹明显区隔；桌面/移动高度固定，管理态与普通态切换时不会跳高。 */}
+          <div className="mx-2 mt-2 mb-1 flex h-8 md:h-7 shrink-0 items-center justify-between gap-2">
             {isEditMode ? (
               <>
                 {/* 与 tab 同字号字重，左侧文案变成状态提示 */}
-                <span className="pl-[6px] pr-2 py-1.5 text-ui-xs font-semibold uppercase tracking-wider text-text-100 min-w-0 truncate">
-                  {selectedSessionIds.size === 0 && selectedProjectIds.size === 0
-                    ? t('sidebar.selectItems')
-                    : selectedSessionIds.size > 0 && selectedProjectIds.size > 0
-                      ? t('sidebar.selectedMixed', {
-                          sessions: selectedSessionIds.size,
-                          projects: selectedProjectIds.size,
-                        })
-                      : selectedSessionIds.size > 0
-                        ? t('sidebar.selectedSessions', { count: selectedSessionIds.size })
-                        : t('sidebar.selectedProjects', { count: selectedProjectIds.size })}
+                <span className="inline-flex h-full min-w-0 items-center rounded-lg bg-accent-main-100/[0.08] ring-1 ring-inset ring-accent-main-100/20 px-2 text-ui-xs font-semibold uppercase tracking-wider text-text-100">
+                  <span className="truncate">
+                    {selectedSessionIds.size === 0 && selectedProjectIds.size === 0
+                      ? t('sidebar.selectItems')
+                      : selectedSessionIds.size > 0 && selectedProjectIds.size > 0
+                        ? t('sidebar.selectedMixed', {
+                            sessions: selectedSessionIds.size,
+                            projects: selectedProjectIds.size,
+                          })
+                        : selectedSessionIds.size > 0
+                          ? t('sidebar.selectedSessions', { count: selectedSessionIds.size })
+                          : t('sidebar.selectedProjects', { count: selectedProjectIds.size })}
+                  </span>
                 </span>
-                <div className="ml-auto flex items-center gap-2 md:gap-1.5">
+                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-lg bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 p-0.5">
                   {selectedSessionIds.size > 0 && (
                     <NativeTooltip>
                       <button
                         type="button"
                         data-icon-button
                         onClick={() => setBatchDeleteSessionConfirm(true)}
-                        className={cn('p-1.5 rounded-md text-text-500 hover:text-danger-100', interactive.danger)}
+                        className={cn(
+                          'size-7 md:size-6 flex items-center justify-center rounded-md text-text-500 hover:text-danger-100',
+                          interactive.danger,
+                        )}
                         title={t('sidebar.deleteSessionsWithCount', { count: selectedSessionIds.size })}
                         aria-label={t('sidebar.deleteSessionsWithCount', { count: selectedSessionIds.size })}
                       >
@@ -1000,7 +1002,7 @@ export function SidePanel({
                         data-icon-button
                         onClick={() => setBatchRemoveProjectConfirm(true)}
                         className={cn(
-                          'p-1.5 rounded-md text-text-500 hover:text-warning-100',
+                          'size-7 md:size-6 flex items-center justify-center rounded-md text-text-500 hover:text-warning-100',
                           interactive.warning,
                           interactive.focusRingCompact,
                         )}
@@ -1019,7 +1021,10 @@ export function SidePanel({
                       onClick={exitEditMode}
                       aria-label={t('sidebar.doneManaging')}
                       aria-pressed
-                      className={cn('p-1.5 rounded-md text-text-500 hover:text-text-100', interactive.subtle)}
+                      className={cn(
+                        'size-7 md:size-6 flex items-center justify-center rounded-md text-text-500 hover:text-text-100',
+                        interactive.subtle,
+                      )}
                       title={t('sidebar.doneManaging')}
                     >
                       <CheckIcon size={14} />
@@ -1029,23 +1034,29 @@ export function SidePanel({
               </>
             ) : (
               <>
-                {/* 最左：同步状态图标（点击立即同步）+ 当前主机名；右侧按钮组仍靠右 */}
-                <div className="flex min-w-0 flex-1 items-center gap-1 pl-[4px]">
-                  <SyncStatusIcon />
+                {/* 最左：主机图标 + 当前主机名 */}
+                <div className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-lg bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 px-2">
+                  {activeServer?.name && (
+                    <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400" aria-hidden="true">
+                      <ServerIcon size={13} />
+                    </span>
+                  )}
                   <NativeTooltip>
                     <span
-                      className="min-w-0 flex-1 truncate pl-[2px] text-ui-caption font-medium text-text-400"
+                      className="min-w-0 truncate text-ui-xs font-medium text-text-300"
                       title={activeServer?.name}
                     >
                       {activeServer?.name}
                     </span>
                   </NativeTooltip>
                 </div>
-                {/* 收起优先：默认先收起全部；全部收起后点击才展开全部。
+                {/* 最右：同步状态图标 + 工具按钮组。
+                    收起优先：默认先收起全部；全部收起后点击才展开全部。
                     判定与作用必须用同一批项目：此前判定只看非派生项目，展开却
                     用 folderProjects（含派生项目），于是「全部收起」后仍有一个
                     派生项目是展开的，按钮图标与实际状态对不上。 */}
-                <div className="ml-auto shrink-0 flex items-center gap-0.5 max-md:rounded-lg max-md:border max-md:border-edge-muted/65 max-md:bg-text-100/[0.035] max-md:p-0.5">
+                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-lg bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 p-0.5">
+                  <SyncStatusIcon />
                   <IconButton
                     size="sm"
                     data-compact
@@ -1053,7 +1064,7 @@ export function SidePanel({
                     onClick={() => {
                       setExpandedRecentProjectIds(allProjectsCollapsed ? expandableProjectIds : [])
                     }}
-                    className="max-md:size-7 max-md:rounded-md max-md:text-text-300"
+                    className="rounded-md max-md:size-7 max-md:text-text-300"
                     aria-label={
                       allProjectsCollapsed ? t('sidebar.expandAllProjects') : t('sidebar.collapseAllProjects')
                     }
@@ -1067,7 +1078,7 @@ export function SidePanel({
                     data-compact
                     onMouseDown={e => e.preventDefault()}
                     onClick={enterEditMode}
-                    className="max-md:size-7 max-md:rounded-md max-md:text-text-300"
+                    className="rounded-md max-md:size-7 max-md:text-text-300"
                     aria-label={t('sidebar.manageSessions')}
                     title={t('sidebar.manageSessions')}
                   >
@@ -1081,10 +1092,7 @@ export function SidePanel({
           {/* 项目列表：已保存项目文件夹树（统一按目录查询）。
               列表为空时由 FolderRecentList 渲染空状态；工作区解析的等待用文件夹内
               的局部 spinner 过渡，不做整列表转圈，避免打开会话导致侧栏整体重载。
-              主机切换由底部 HostQuickSwitcher 承担，不再单独占一个 tab。
-              这里不再画「主机工具栏 / 列表」之间的全宽分割线：工具栏（Local + 排序
-              /筛选/管理）本就是列表的表头,上下各一条线会把它夹成一条窄带,视觉上
-              碎且挤。表头与列表靠间距归组,侧栏内部不再有任何分区横线。 */}
+              主机切换由底部 HostQuickSwitcher 承担，不再单独占一个 tab。 */}
           <div
             ref={selectionRootRef}
             key={activeServerId}
@@ -1141,11 +1149,8 @@ export function SidePanel({
       {/* Spacer for collapsed */}
       {!showLabels && <div className="flex-1" />}
 
-      {/* ===== 当前主机资源监控（仅展开显示；非 AI Agent 服务器自动隐藏） ===== */}
-      {showLabels && <HostMetricsBar />}
-
-      {/* ===== 主机快速切换条（对话区底部，仅展开显示；同步图标在其右侧） ===== */}
-      {showLabels && <HostQuickSwitcher />}
+      {/* ===== 当前主机资源监控与主机快速切换条（统一卡片，仅展开显示） ===== */}
+      {showLabels && <HostQuickSwitcher topSlot={<HostMetricsBar embedded />} />}
 
       {/* ===== Footer ===== */}
       <SidebarFooter

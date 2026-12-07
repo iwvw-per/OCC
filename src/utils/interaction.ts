@@ -74,7 +74,7 @@ export const interactive = {
    * `cn(interactive.row, selected && interactive.rowSelected)`
    *
    * selected 是比 hover 更重的填充(`bg-selected`,由主题给一个明显高于 hover
-   * 的 solid 值,如 zai 的 85% / 23%),再用 `text-text-100` 提亮文字,让"选中"
+   * 的 solid 值,如 Default 主题的 89% / 17%),再用 `text-text-100` 提亮文字,让"选中"
    * 一眼可辨。若选中改用 accent 浅底,会与 hover 形成两种色相,在侧边栏这类
    * 大色块区域显得杂乱;同色系、只加重量 + 提亮文字最干净。
    */

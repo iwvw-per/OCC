@@ -501,7 +501,7 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
    * ZCode 的核心不是「一条灰阶 + 透明度」,而是把页面背景、卡片、浮层、菜单、
    * 输入框拆成不同的语义面。这里映射到 --surface-* / --primary* 原始变量:
    *   - 原始变量由 :root 默认值(从 --bg-* 推导)与主题注入共同提供;
-   *   - 主题(如 Zai)可以显式覆盖,得到更明确的层级。
+   *   - 主题(如 Default)可以显式覆盖,得到更明确的层级。
    * 组件层优先使用 bg-card / bg-popover / bg-menu / bg-input / bg-sidebar
    * 以及 border-popover-border 这类语义类,而不是 bg-bg-200/40 的透明度微调。
    */
@@ -689,7 +689,7 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
 }
 
 /* ============================================
- * CSS Variables - Default Fallback (Eucalyptus Light)
+ * CSS Variables - Default Fallback (Default Light)
  * ============================================
  * 
  * 这些是 CSS 变量的默认值，作为 JS 主题引擎加载前的 fallback。
@@ -704,44 +704,44 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', 'Microsoft YaHei UI',
     'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', monospace;
 
-  /* Background - 灰调晨雾 */
-  --bg-000: 150 10% 99%;
-  --bg-100: 150 12% 96%;
-  --bg-200: 150 12% 93%;
-  --bg-300: 150 10% 89%;
-  --bg-400: 150 10% 85%;
+  /* Background - Default Light 中性平面 */
+  --bg-000: 0 0% 100%;
+  --bg-100: 0 0% 99%;
+  --bg-200: 0 0% 95%;
+  --bg-300: 0 0% 90%;
+  --bg-400: 0 0% 83%;
 
-  /* Text - 墨绿灰 */
+  /* Text - 中性墨黑灰阶 */
   --text-000: 0 0% 100%;
-  --text-100: 170 15% 15%;
-  --text-200: 170 10% 40%;
-  --text-300: 170 8% 55%;
-  --text-400: 170 8% 70%;
-  --text-500: 170 6% 78%;
-  --text-600: 170 10% 85%;
+  --text-100: 0 0% 9%;
+  --text-200: 0 0% 22%;
+  --text-300: 0 0% 38%;
+  --text-400: 0 0% 48%;
+  --text-500: 0 0% 64%;
+  --text-600: 0 0% 82%;
 
-  /* Accent - 桉树绿 */
-  --accent-brand: 165 45% 42%;
-  --accent-main-000: 165 40% 35%;
-  --accent-main-100: 165 45% 42%;
-  --accent-main-200: 165 50% 48%;
-  --accent-secondary-100: 200 45% 50%;
+  /* Accent - 克制钢蓝 */
+  --accent-brand: 212 56% 45%;
+  --accent-main-000: 212 58% 38%;
+  --accent-main-100: 212 56% 45%;
+  --accent-main-200: 212 54% 52%;
+  --accent-secondary-100: 212 44% 50%;
 
   /* Semantic */
-  --success-100: 140 40% 40%;
-  --success-200: 140 35% 32%;
-  --success-bg: 140 30% 94%;
-  --warning-100: 35 80% 45%;
-  --warning-200: 35 70% 38%;
-  --warning-bg: 35 60% 94%;
-  --danger-000: 5 55% 40%;
-  --danger-100: 5 60% 55%;
-  --danger-200: 5 65% 62%;
-  --danger-bg: 5 60% 96%;
-  --danger-900: 5 50% 93%;
-  --info-100: 200 50% 50%;
-  --info-200: 200 45% 60%;
-  --info-bg: 200 40% 95%;
+  --success-100: 142 72% 29%;
+  --success-200: 142 72% 24%;
+  --success-bg: 142 60% 95%;
+  --warning-100: 32 95% 44%;
+  --warning-200: 32 90% 36%;
+  --warning-bg: 40 90% 94%;
+  --danger-000: 0 72% 45%;
+  --danger-100: 0 72% 51%;
+  --danger-200: 0 72% 58%;
+  --danger-bg: 0 70% 96%;
+  --danger-900: 0 50% 93%;
+  --info-100: 212 56% 44%;
+  --info-200: 212 52% 52%;
+  --info-bg: 212 45% 95%;
 
   /* Tool category hues (light) — 固定色相，工具图标多彩用 */
   --tool-read: 200 65% 45%;
@@ -756,15 +756,15 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --tool-default: 220 8% 55%;
 
   /* Border */
-  --border-100: 160 10% 86%;
-  --border-200: 160 10% 82%;
-  --border-300: 160 10% 75%;
+  --border-100: 0 0% 90%;
+  --border-200: 0 0% 87%;
+  --border-300: 0 0% 80%;
 
   /* ============================================
    * 语义表面 / 主操作 — ZCode 式命名表面
    * ============================================
-   * 默认从灰阶推导,保证现有 7 套主题立即获得 card/popover/menu/input
-   * 这层语义;具体主题(如 Zai)可在 themeColorsToCSSVars 里显式覆盖。
+   * 默认从灰阶推导,保证外部自定义主题立即获得 card/popover/menu/input
+   * 这层语义;内置主题均在 themeColorsToCSSVars 里显式提供层级表面。
    * 卡片/浮层取 bg-000(比页面 bg-100 更亮/更浮),与 ZCode 的层级一致。
    */
   --surface-background: var(--bg-100);
@@ -780,23 +780,23 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --surface-input: var(--bg-000);
   --surface-input-border: var(--border-200);
   --surface-input-border-hover: var(--border-300);
-  --surface-header: var(--bg-300);
-  --surface-panel: var(--bg-300);
-  --surface-sidebar: var(--bg-300);
+  --surface-header: var(--bg-200);
+  --surface-panel: var(--bg-200);
+  --surface-sidebar: var(--bg-200);
   /**
    * hover 用**与平面无关的半透明浮层**,而不是写死的灰阶。
    *
-   * 此前 hover 固定为 `bg-200`。侧栏/顶栏/面板下沉到 `bg-300` 后,
+   * 此前 hover 固定为 `bg-200`。侧栏/顶栏/面板与主内容分层后,
    * 固定灰阶落在下沉面上会看不见。改成「按对比色叠一层」:亮底变暗、
    * 暗底变亮,任意平面都能读到同一档反馈。
    *
    * selected(持久选中态)要比 hover 明显更重,由各主题单独给值
-   * (zai: 亮 85% / 暗 23%);这里的兜底值与 hover 同档,仅用于未覆盖的主题。
+   * (Default: 亮 89% / 暗 17%);这里的兜底值与 hover 同档,仅用于未覆盖的主题。
    */
   --surface-hover: var(--text-100) / 0.065;
   --surface-selected: var(--text-100) / 0.095;
   --surface-secondary: var(--bg-200);
-  /* 主操作默认沿用品牌色(保留 7 套主题的个性);Zai 主题会覆盖为中性近黑/近白。 */
+  /* 主操作默认沿用品牌色(保留彩色主题的个性);Default 主题会覆盖为中性近黑/近白。 */
   --primary: var(--accent-main-000);
   --primary-foreground: var(--oncolor-100);
 

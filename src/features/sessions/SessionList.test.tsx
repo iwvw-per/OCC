@@ -160,4 +160,31 @@ describe('SessionListItem', () => {
     expect(onToggleCheck).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the pin button outside the conversation card in minimal density', () => {
+    const onSelect = vi.fn()
+
+    render(
+      <SessionListItem
+        session={session}
+        isSelected={false}
+        onSelect={onSelect}
+        onDelete={vi.fn()}
+        onRename={vi.fn()}
+        preferTouchUi={false}
+        density="minimal"
+      />,
+    )
+
+    const sessionButton = screen.getByRole('button', { name: /Session One/i })
+    const sessionCard = sessionButton.parentElement
+    const pinButton = screen.getByRole('button', { name: /pin/i })
+
+    expect(sessionCard).not.toBeNull()
+    expect(sessionCard?.contains(pinButton)).toBe(false)
+
+    fireEvent.click(pinButton)
+
+    expect(pinnedSessionsStore.isPinned('session-1')).toBe(true)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
 })

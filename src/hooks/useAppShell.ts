@@ -22,6 +22,7 @@ export interface UseAppShellOptions {
   onToggleRightPanelRaw: () => void
   onSplitPane: (() => void) | undefined
   onToggleFocusedPaneFullscreen: () => void
+  onNewSession?: (target?: { serverId?: string; directory?: string }) => void
 }
 
 export interface AppShell {
@@ -39,6 +40,7 @@ export interface AppShell {
         onSplitPane?: () => void
         isPaneFullscreen: boolean
         onTogglePaneFullscreen?: () => void
+        onNewSession?: (target?: { serverId?: string; directory?: string }) => void
       }
     | undefined
   toggleSidebar: () => void
@@ -135,6 +137,7 @@ export function useAppShell(options: UseAppShellOptions): AppShell {
           onSplitPane: options.splitEnabled && !options.fullscreenPaneId ? options.onSplitPane : undefined,
           isPaneFullscreen: options.fullscreenPaneId !== null,
           onTogglePaneFullscreen: options.isSplit ? options.onToggleFocusedPaneFullscreen : undefined,
+          onNewSession: options.onNewSession,
         }
       : undefined
 

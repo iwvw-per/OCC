@@ -23,8 +23,10 @@ import { setChatWidthDragging } from './chatWidthDrag'
 import { cn } from '../../utils/cn'
 
 interface ChatWidthControlsProps {
-  /** 用于测量可用列宽的容器；宽度变量也发布在该容器上 */
+  /** 用于测量可用列宽的容器；未单独指定 publishTarget 时也作为宽度变量发布节点 */
   container: HTMLElement | null
+  /** 可选：发布 CSS 变量的祖先容器（如包含全宽 ChatArea 的外层容器） */
+  publishTarget?: HTMLElement | null
   /** 是否启用（分屏/紧凑视图下可关闭） */
   enabled?: boolean
 }
@@ -133,7 +135,10 @@ function WidthHandle({ side, onStart, onDrag, onCommit, onEnd }: WidthHandleProp
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       onLostPointerCapture={handlePointerCancel}
-      className={cn('group/handle absolute top-0 bottom-0 cursor-col-resize', dragging ? 'z-[8]' : 'z-0')}
+      className={cn(
+        'group/handle pointer-events-auto absolute top-0 bottom-0 cursor-col-resize',
+        dragging ? 'z-[8]' : 'z-0',
+      )}
       style={side === 'left' ? { right: offsetExpr, width: widthExpr } : { left: offsetExpr, width: widthExpr }}
     >
       {/* 光带：一条短竖条跟随指针 Y（--chat-width-handle-pointer-y，默认居中），
@@ -157,20 +162,24 @@ function WidthHandle({ side, onStart, onDrag, onCommit, onEnd }: WidthHandleProp
   )
 }
 
-export function ChatWidthControls({ container, enabled = true }: ChatWidthControlsProps) {
+export function ChatWidthControls({ container, publishTarget, enabled = true }: ChatWidthControlsProps) {
   // 容器自身宽度在整个拖拽过程中不变（宽度轴只影响其内部内容）。缓存列宽，
   // 避免拖拽每帧读 offsetWidth —— 写 CSS 变量后再读会强制同步布局，逐帧卡顿。
   const columnRef = useRef(0)
   // 拖拽起点：偏好（用于换算持久化宽度）与当时的显示宽度（用于计算位移）。
   const dragStartRef = useRef({ preference: 0, display: 0 })
 
-  const publishWidths = useCallback((element: HTMLElement) => {
-    columnRef.current = element.offsetWidth
-    element.style.setProperty(
-      CHAT_CONTENT_WIDTH_VAR,
-      `${resolveChatContentWidth(columnRef.current, themeStore.chatContentWidth)}px`,
-    )
-  }, [])
+  const publishWidths = useCallback(
+    (element: HTMLElement) => {
+      columnRef.current = element.offsetWidth
+      const target = publishTarget ?? element
+      target.style.setProperty(
+        CHAT_CONTENT_WIDTH_VAR,
+        `${resolveChatContentWidth(columnRef.current, themeStore.chatContentWidth)}px`,
+      )
+    },
+    [publishTarget],
+  )
 
   useLayoutEffect(() => {
     if (!container || !enabled) return
@@ -193,9 +202,10 @@ export function ChatWidthControls({ container, enabled = true }: ChatWidthContro
   const handleDrag = useCallback(
     (width: number) => {
       if (!container) return
-      container.style.setProperty(CHAT_CONTENT_WIDTH_VAR, `${resolveChatContentWidth(columnRef.current, width)}px`)
+      const target = publishTarget ?? container
+      target.style.setProperty(CHAT_CONTENT_WIDTH_VAR, `${resolveChatContentWidth(columnRef.current, width)}px`)
     },
-    [container],
+    [container, publishTarget],
   )
 
   const handleCommit = useCallback(

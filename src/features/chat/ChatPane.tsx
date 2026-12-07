@@ -69,7 +69,12 @@ import { attachTodoBridge, detachTodoBridge } from '../../utils/todoSyncBridge'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkStatus } from '../../store/workStatusStore'
 import { useLayoutSelector } from '../../store/layoutStore'
-import { WorkStatusPanel } from '../workStatus/WorkStatusPanel'
+import {
+  WORK_STATUS_PANEL_TRANSITION_EASING,
+  WORK_STATUS_PANEL_TRANSITION_MS,
+  WORK_STATUS_RESERVED_WIDTH,
+  WorkStatusPanel,
+} from '../workStatus/WorkStatusPanel'
 import { useWorkStatusVisibility } from '../workStatus/useWorkStatusVisibility'
 import { setWorkStatusPanelVisible, clearWorkStatusPanelVisible } from '../workStatus/workStatusVisibilityStore'
 import type { Attachment, QuestionAnswer } from '../../api'
@@ -210,6 +215,8 @@ export const ChatPane = memo(function ChatPane({
   const modelSelectorRef = useRef<ModelSelectorHandle>(null)
   const [chatContentEl, setChatContentEl] = useState<HTMLDivElement | null>(null)
   const setChatContentRef = useCallback((node: HTMLDivElement | null) => setChatContentEl(node), [])
+  const [chatColumnEl, setChatColumnEl] = useState<HTMLDivElement | null>(null)
+  const setChatColumnRef = useCallback((node: HTMLDivElement | null) => setChatColumnEl(node), [])
   const { addDirectory, registerDirectory, setCurrentDirectory } = useDirectory()
 
   // 当前 pane 绑定的服务器（sessionId 为复合 key，split 出 serverId；home 状态跟随 active server 实时变化）
@@ -1325,13 +1332,15 @@ export const ChatPane = memo(function ChatPane({
    */
   const serverRunning = sessionRunning && rawServerRunning && !compactionRunning
 
+  const workStatusGutterPx = workStatusPanelVisible ? WORK_STATUS_RESERVED_WIDTH : 0
+
   const chatContent = (
     <div ref={setChatContentRef} className="flex-1 relative overflow-hidden flex flex-col min-h-0">
       <div key={activeServerId} className={`absolute inset-0 ${hostSlide}`}>
         <InlineToolRequestContext.Provider value={inlineToolRequestCtx}>
           <ErrorBoundary scope="chat" onOpenSettings={onOpenSettings} resetKeys={[routeSessionId]}>
             {chatAreaMountKey == null ? (
-              <div className="h-full flex items-center justify-center">
+              <div className="h-full flex items-center justify-center" style={{ paddingRight: workStatusGutterPx }}>
                 <div className="session-loading-indicator">
                   <LoadingState />
                 </div>
@@ -1369,6 +1378,7 @@ export const ChatPane = memo(function ChatPane({
                 registerMessage={registerMessage}
                 retryStatus={retryStatus}
                 bottomPadding={inputBoxHeight}
+                rightPadding={workStatusGutterPx}
                 onVisibleMessageIdsChange={handleVisibleIdsChange}
                 onAtBottomChange={setIsAtBottom}
                 inlineQuestions={inlineToolRequests ? inlineQuestionEntries : EMPTY_INLINE_QUESTIONS}
@@ -1378,99 +1388,110 @@ export const ChatPane = memo(function ChatPane({
         </InlineToolRequestContext.Provider>
       </div>
 
-      <OutlineIndex
-        sourceEntries={outlineSourceEntries}
-        ownerByMessageId={chatPageViewModel.outlineOwnerByMessageId}
-        visibleMessageIds={visibleMessageIds}
-        currentHighlightEnabled={outlineCurrentHighlight}
-        onScrollToMessageId={handleOutlineScrollToMessage}
-      />
-
-      <PaneInputDock
-        topAccessory={
-          queuedInbox && queuedInbox.length > 0 ? (
-            <QueuedInboxBar items={queuedInbox} onCancel={handleCancelQueued} />
-          ) : sessionGoal ? (
-            <GoalBar goal={sessionGoal} onCommand={handleCommand} />
-          ) : undefined
-        }
-        inputBoxWrapperRef={inputBoxWrapperRef}
-        hostSlideSwitching={hostSlideState.switching}
-        showCompactShell={showCompactShell}
-        showWelcome={showWelcome}
-        welcomeHeroActive={showWelcome && !inputPopupOpen}
-        chatContentHeight={chatContentHeight}
-        inputBoxHeight={inputBoxHeight}
-        showCancelHint={showCancelHint}
-        fullAutoHint={fullAutoHint}
-        isSubtaskPane={isSubtaskPane}
-        welcomeDirectory={effectiveDirectory || ''}
-        onWelcomeSelectProject={handleWelcomeSelectProject}
-        onWelcomeClearProject={handleWelcomeClearProject}
-        onWelcomeAddProject={handleWelcomeAddProject}
-        inputBoxProps={{
-          paneId,
-          onInputPopupOpenChange: setInputPopupOpen,
-          onSend: handleSend,
-          onAbort: handleAbort,
-          onCommand: handleCommand,
-          disabled: inputDisabled,
-          isStreaming,
-          agents,
-          selectedAgent,
-          variants: currentModel?.variants ?? [],
-          selectedVariant,
-          onVariantChange: handleVariantChange,
-          fileCapabilities,
-          models: visibleModels,
-          selectedModelKey,
-          onModelChange: handleModelChange,
-          modelsLoading,
-          onRefreshModels: refetchModels,
-          modelSelectorRef,
-          rootPath: effectiveDirectory,
-          sessionId: routeSessionId,
-          contextLimit: contextLimit ?? 0,
-          revertedText: revertedMessage?.text,
-          revertedMessageId: inputRestoreContent?.messageId,
-          revertedAttachments: revertedMessage?.attachments,
-          canRedo,
-          revertSteps: redoSteps,
-          onRedo: handleRedoWithAnimation,
-          onRedoAll: handleRedoAll,
-          onClearRevert: clearRevert,
-          registerInputBox,
-          isAtBottom,
-          onScrollToBottom: handleScrollToBottom,
-          collapsedPermission:
-            !inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed
-              ? {
-                  label: t('chat:permissionDialog.permission', {
-                    permission: pendingPermissionRequests[0].permission,
-                  }),
-                  queueLength: pendingPermissionRequests.length,
-                  onExpand: () => setPermissionCollapsed(false),
-                }
-              : undefined,
-          collapsedQuestion:
-            !inlineToolRequests &&
-            pendingPermissionRequests.length === 0 &&
-            pendingQuestionRequests.length > 0 &&
-            questionCollapsed
-              ? {
-                  label: t('chat:questionDialog.title'),
-                  queueLength: pendingQuestionRequests.length,
-                  onExpand: () => setQuestionCollapsed(false),
-                }
-              : undefined,
-          heavyContent: heavyWarning,
-          // 回前台补拉的实时状态:替代原先消息区顶部的浮层提示,改由输入框展示
-          resumeStatus: resume.refreshing ? 'refreshing' : resume.updated ? 'updated' : 'idle',
+      {/* 左侧对话列覆盖层：大纲索引、输入区与宽度拖拽手柄随工作状态面板让出右侧空间，
+          但外层 ChatArea 滚动容器保持 100% 宽度，使主滚动条始终留在主区最右侧 */}
+      <div
+        ref={setChatColumnRef}
+        className="pointer-events-none absolute inset-y-0 left-0 motion-reduce:transition-none"
+        style={{
+          right: workStatusGutterPx,
+          transition: `right ${WORK_STATUS_PANEL_TRANSITION_MS}ms ${WORK_STATUS_PANEL_TRANSITION_EASING}`,
         }}
-      />
+      >
+        <OutlineIndex
+          sourceEntries={outlineSourceEntries}
+          ownerByMessageId={chatPageViewModel.outlineOwnerByMessageId}
+          visibleMessageIds={visibleMessageIds}
+          currentHighlightEnabled={outlineCurrentHighlight}
+          onScrollToMessageId={handleOutlineScrollToMessage}
+        />
 
-      {/* 内容列宽拖拽手柄：只在非紧凑视图启用，两条手柄对称加宽 */}
-      <ChatWidthControls container={chatContentEl} enabled={!showCompactShell} />
+        <PaneInputDock
+          topAccessory={
+            queuedInbox && queuedInbox.length > 0 ? (
+              <QueuedInboxBar items={queuedInbox} onCancel={handleCancelQueued} />
+            ) : sessionGoal ? (
+              <GoalBar goal={sessionGoal} onCommand={handleCommand} />
+            ) : undefined
+          }
+          inputBoxWrapperRef={inputBoxWrapperRef}
+          hostSlideSwitching={hostSlideState.switching}
+          showCompactShell={showCompactShell}
+          showWelcome={showWelcome}
+          welcomeHeroActive={showWelcome && !inputPopupOpen}
+          chatContentHeight={chatContentHeight}
+          inputBoxHeight={inputBoxHeight}
+          showCancelHint={showCancelHint}
+          fullAutoHint={fullAutoHint}
+          isSubtaskPane={isSubtaskPane}
+          welcomeDirectory={effectiveDirectory || ''}
+          onWelcomeSelectProject={handleWelcomeSelectProject}
+          onWelcomeClearProject={handleWelcomeClearProject}
+          onWelcomeAddProject={handleWelcomeAddProject}
+          inputBoxProps={{
+            paneId,
+            onInputPopupOpenChange: setInputPopupOpen,
+            onSend: handleSend,
+            onAbort: handleAbort,
+            onCommand: handleCommand,
+            disabled: inputDisabled,
+            isStreaming,
+            agents,
+            selectedAgent,
+            variants: currentModel?.variants ?? [],
+            selectedVariant,
+            onVariantChange: handleVariantChange,
+            fileCapabilities,
+            models: visibleModels,
+            selectedModelKey,
+            onModelChange: handleModelChange,
+            modelsLoading,
+            onRefreshModels: refetchModels,
+            modelSelectorRef,
+            rootPath: effectiveDirectory,
+            sessionId: routeSessionId,
+            contextLimit: contextLimit ?? 0,
+            revertedText: revertedMessage?.text,
+            revertedMessageId: inputRestoreContent?.messageId,
+            revertedAttachments: revertedMessage?.attachments,
+            canRedo,
+            revertSteps: redoSteps,
+            onRedo: handleRedoWithAnimation,
+            onRedoAll: handleRedoAll,
+            onClearRevert: clearRevert,
+            registerInputBox,
+            isAtBottom,
+            onScrollToBottom: handleScrollToBottom,
+            collapsedPermission:
+              !inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed
+                ? {
+                    label: t('chat:permissionDialog.permission', {
+                      permission: pendingPermissionRequests[0].permission,
+                    }),
+                    queueLength: pendingPermissionRequests.length,
+                    onExpand: () => setPermissionCollapsed(false),
+                  }
+                : undefined,
+            collapsedQuestion:
+              !inlineToolRequests &&
+              pendingPermissionRequests.length === 0 &&
+              pendingQuestionRequests.length > 0 &&
+              questionCollapsed
+                ? {
+                    label: t('chat:questionDialog.title'),
+                    queueLength: pendingQuestionRequests.length,
+                    onExpand: () => setQuestionCollapsed(false),
+                  }
+                : undefined,
+            heavyContent: heavyWarning,
+            // 回前台补拉的实时状态:替代原先消息区顶部的浮层提示,改由输入框展示
+            resumeStatus: resume.refreshing ? 'refreshing' : resume.updated ? 'updated' : 'idle',
+          }}
+        />
+
+        {/* 内容列宽拖拽手柄：只在非紧凑视图启用，两条手柄对称加宽 */}
+        <ChatWidthControls container={chatColumnEl} publishTarget={chatContentEl} enabled={!showCompactShell} />
+      </div>
 
       {!inlineToolRequests && pendingPermissionRequests.length > 0 && (
         <PermissionDialog
@@ -1500,6 +1521,18 @@ export const ChatPane = memo(function ChatPane({
           isReplying={isReplying}
           collapsed={questionCollapsed}
           onCollapsedChange={setQuestionCollapsed}
+        />
+      )}
+
+      {!showCompactShell && (
+        <WorkStatusPanel
+          sessionId={routeSessionId}
+          directory={effectiveDirectory}
+          serverId={paneServerId}
+          contextLimit={contextLimit ?? 0}
+          visible={workStatusVisible}
+          onScrollToMessage={handleOutlineScrollToMessage}
+          onCompact={handleCompactFromPanel}
         />
       )}
     </div>
@@ -1556,17 +1589,6 @@ export const ChatPane = memo(function ChatPane({
           style={{ paddingRight: 'var(--right-drawer-width, 0px)' }}
         >
           {chatContent}
-          {!showCompactShell && (
-            <WorkStatusPanel
-              sessionId={routeSessionId}
-              directory={effectiveDirectory}
-              serverId={paneServerId}
-              contextLimit={contextLimit ?? 0}
-              visible={workStatusVisible}
-              onScrollToMessage={handleOutlineScrollToMessage}
-              onCompact={handleCompactFromPanel}
-            />
-          )}
         </div>
         <PaneDropOverlay ref={overlayRef} />
         <FolderProjectDropOverlay active={isFolderDropActive} />

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { BottomSheet } from './BottomSheet'
 
@@ -39,5 +39,39 @@ describe('BottomSheet', () => {
     fireEvent.touchMove(handle, { touches: [{ clientY: 200 }] })
     fireEvent.touchEnd(handle)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('transitions straight to translateY(100%) on drag-dismiss without bouncing back to 0px', () => {
+    vi.useFakeTimers()
+    try {
+      const handleClose = vi.fn(() => {
+        rerender(
+          <BottomSheet isOpen={false} onClose={handleClose}>
+            <div>Draggable</div>
+          </BottomSheet>,
+        )
+      })
+      const { rerender } = render(
+        <BottomSheet isOpen={true} onClose={handleClose}>
+          <div>Draggable</div>
+        </BottomSheet>,
+      )
+      const sheet = document.querySelector('[data-bottom-sheet="true"]') as HTMLElement
+      act(() => {
+        vi.advanceTimersToNextFrame()
+      })
+      expect(sheet.style.transform).toBe('translateY(0px)')
+
+      const handle = document.querySelector('[data-sheet-handle]') as HTMLElement
+      fireEvent.touchStart(handle, { touches: [{ clientY: 100 }] })
+      fireEvent.touchMove(handle, { touches: [{ clientY: 210 }] })
+      expect(sheet.style.transform).toBe('translateY(110px)')
+
+      fireEvent.touchEnd(handle)
+      expect(handleClose).toHaveBeenCalledTimes(1)
+      expect(sheet.style.transform).toBe('translateY(100%)')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

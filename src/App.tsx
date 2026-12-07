@@ -386,6 +386,7 @@ function App() {
     onOpenSidebar: () => {},
     onToggleRightPanelRaw: () => layoutStore.toggleRightPanel(),
     onSplitPane: () => paneLayoutStore.enterSplitMode(paneLayout.focusedSessionId),
+    onNewSession: handleNewSession,
     onToggleFocusedPaneFullscreen: () => {
       const paneId = paneLayout.focusedPaneId ?? paneLayoutStore.getFocusedPaneId()
       if (paneId) paneLayoutStore.togglePaneFullscreen(paneId)
