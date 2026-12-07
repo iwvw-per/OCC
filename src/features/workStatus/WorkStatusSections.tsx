@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { NativeTooltip } from '../../components/ui/Tooltip'
 import {
   CheckIcon,
+  ChevronRightIcon,
   CircleIcon,
   ClockIcon,
   DatabaseIcon,
@@ -40,6 +41,7 @@ import { getMcpStatus, connectMcpServer, disconnectMcpServer } from '../../api/m
 import { getPluginStatus, invalidatePluginStatus } from '../../api/plugin'
 import {
   WorkStatusCollapsibleSection,
+  WorkStatusExpandableList,
   WorkStatusMeter,
   WorkStatusRow,
   WorkStatusRowAction,
@@ -53,6 +55,7 @@ import { BackgroundJobDialog } from './BackgroundJobDialog'
 import { SubagentDialog } from './SubagentDialog'
 import { useSessionNavigation } from '../../contexts/SessionNavigationContext'
 import { backgroundJobStore, useLiveBackgroundJobs } from '../../store/backgroundJobStore'
+import { layoutStore } from '../../store/layoutStore'
 import { useReconcileRunningShells } from '../../hooks/useReconcileRunningShells'
 import { useReconcileBackgroundJobs } from '../../hooks/useReconcileBackgroundJobs'
 import type { MCPStatus } from '../../types/api/mcp'
@@ -104,38 +107,38 @@ export const WorkStatusSessionSection = memo(function WorkStatusSessionSection({
   // 标题常驻：新会话 / 空白窗口还没有 token 用量，但「会话」这一段仍要可辨识，
   // 否则刚开面板会像缺了一块。用量行与进度条则只在有数据时出现。
   return (
-    <WorkStatusSection title={t('workStatus.section.session')}>
+    <WorkStatusSection title={t('workStatus.section.session')} icon={<DatabaseIcon size={13} />}>
       {hasUsage ? (
         <>
           <WorkStatusRow
-            icon={<DatabaseIcon size={14} />}
-            label={t('workStatus.context.label')}
-            value={
-              <>
-                {compactButton}
-                <WorkStatusValue>
+            label={
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span className="truncate">{t('workStatus.context.label')}</span>
+                <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-text-100/[0.055] px-1.5 text-[11px] font-mono leading-none tabular-nums text-text-300">
                   {percent === null ? '\u2014' : `${Math.min(percent, 999).toFixed(1)}%`}
-                </WorkStatusValue>
-                {cost !== null ? <WorkStatusValue tone="muted">{formatCost(cost)}</WorkStatusValue> : null}
-              </>
+                </span>
+                {cost !== null ? (
+                  <span className="shrink-0 text-[11px] font-mono tabular-nums text-text-400">
+                    {formatCost(cost)}
+                  </span>
+                ) : null}
+              </span>
             }
+            value={compactButton}
           />
           <WorkStatusMeter percent={percent ?? 0} color={meterColor} />
         </>
       ) : (
         <WorkStatusRow
-          icon={<DatabaseIcon size={14} />}
-          label={t('workStatus.context.label')}
-          value={
-            <>
-              {compactButton}
-              {/* 占用未知(压缩后还没跑新一轮)时,窗口本身仍然知道,一并显示出来,
-                  免得看起来像「模型窗口也丢了」。 */}
-              <WorkStatusValue tone="muted">
+          label={
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{t('workStatus.context.label')}</span>
+              <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-text-100/[0.055] px-1.5 text-[11px] font-mono leading-none tabular-nums text-text-400">
                 {contextLimit > 0 ? `\u2014 / ${formatTokens(contextLimit)}` : '\u2014'}
-              </WorkStatusValue>
-            </>
+              </span>
+            </span>
           }
+          value={compactButton}
         />
       )}
     </WorkStatusSection>
@@ -156,14 +159,39 @@ export const WorkStatusProjectSection = memo(function WorkStatusProjectSection({
   // 只有首次、尚无任何结果时才显示转圈，避免轮询期间一直闪。
   const showLoading = isLoading && vcsInfo === null
 
+  const handleOpenWorktree = useCallback(() => {
+    layoutStore.addWorktreeTab('right')
+  }, [])
+
   if (!projectLabel && !branch && !showLoading) return null
 
   return (
-    <WorkStatusSection title={t('workStatus.section.project')} icon={<FoldersIcon size={14} />} summary={projectLabel}>
+    <WorkStatusSection title={t('workStatus.section.project')} icon={<FoldersIcon size={13} />} summary={projectLabel}>
       {branch || showLoading ? (
         <WorkStatusRow
-          icon={<GitBranchIcon size={14} />}
-          label={branch ? <span className="font-mono">{branch}</span> : <Spinner size="xs" tone="muted" />}
+          icon={<GitBranchIcon size={13} />}
+          className={branch ? 'group/branch' : undefined}
+          onClick={branch ? handleOpenWorktree : undefined}
+          ariaLabel={branch ? t('workStatus.project.openWorktrees') : undefined}
+          label={
+            branch ? (
+              <NativeTooltip>
+                <span className="font-mono" title={t('workStatus.project.openWorktrees')}>
+                  {branch}
+                </span>
+              </NativeTooltip>
+            ) : (
+              <Spinner size="xs" tone="muted" />
+            )
+          }
+          value={
+            branch ? (
+              <ChevronRightIcon
+                size={12}
+                className="text-text-400 opacity-0 transition-opacity duration-150 group-hover/branch:opacity-100 group-focus-visible/branch:opacity-100"
+              />
+            ) : undefined
+          }
         />
       ) : null}
     </WorkStatusSection>
@@ -182,7 +210,7 @@ export const WorkStatusTurnStatsSection = memo(function WorkStatusTurnStatsSecti
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.turnStats')}
-      icon={<UsageIcon size={14} />}
+      icon={<UsageIcon size={13} />}
       id="turnStats"
       summary={t('workStatus.turnStats.summary', { turns: stats.turns, steps: stats.steps })}
     >
@@ -263,11 +291,28 @@ export const WorkStatusSubagentsSection = memo(function WorkStatusSubagentsSecti
    */
   const activeDetail = detailChild ? (children.find(child => child.id === detailChild.id) ?? detailChild) : null
 
+  const orderedChildren = [...active, ...completed]
+
   const renderRow = (child: ChildSessionInfo) => (
     <WorkStatusRow
       key={child.id}
       onClick={() => setDetailChild(child)}
+      muted={child.status === 'idle'}
       ariaLabel={t('workStatus.subagent.openDetail', { title: child.title })}
+      leading={
+        child.status === 'running' ? (
+          <Spinner size="xs" tone="accent" variant="ring" />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={
+              child.status === 'error'
+                ? 'inline-block size-1.5 shrink-0 rounded-full bg-danger-100'
+                : 'inline-block size-1.5 shrink-0 rounded-full bg-text-400/45'
+            }
+          />
+        )
+      }
       label={
         <NativeTooltip>
           <span className="min-w-0 truncate text-left" title={child.title}>
@@ -277,12 +322,7 @@ export const WorkStatusSubagentsSection = memo(function WorkStatusSubagentsSecti
       }
       value={
         child.status === 'running' ? (
-          <WorkStatusValue tone="info">
-            <span className="inline-flex items-center gap-1.5">
-              <Spinner size="xs" tone="current" variant="ring" />
-              {t('workStatus.subagent.working')}
-            </span>
-          </WorkStatusValue>
+          <WorkStatusValue tone="info">{t('workStatus.subagent.working')}</WorkStatusValue>
         ) : child.status === 'error' ? (
           <WorkStatusValue tone="error">{t('workStatus.subagent.failed')}</WorkStatusValue>
         ) : (
@@ -296,23 +336,11 @@ export const WorkStatusSubagentsSection = memo(function WorkStatusSubagentsSecti
     <>
       <WorkStatusCollapsibleSection
         title={t('workStatus.section.subagents')}
-        icon={<BotIcon size={14} />}
+        icon={<BotIcon size={13} />}
         id="subagents"
         summary={runningCount > 0 ? `${runningCount}/${children.length}` : String(children.length)}
       >
-        <WorkStatusRows className={WORK_STATUS_SCROLL_ROWS}>
-          {active.map(renderRow)}
-          {completed.length > 0 ? (
-            // 默认收起（workStatusStore 对未登记的 id 缺省为 false），展开态照常持久化
-            <WorkStatusCollapsibleSection
-              id="subagents-completed"
-              title={t('workStatus.subagent.completedGroup')}
-              summary={String(completed.length)}
-            >
-              <WorkStatusRows>{completed.map(renderRow)}</WorkStatusRows>
-            </WorkStatusCollapsibleSection>
-          ) : null}
-        </WorkStatusRows>
+        <WorkStatusExpandableList items={orderedChildren} renderItem={renderRow} minVisible={active.length} />
       </WorkStatusCollapsibleSection>
 
       <SubagentDialog
@@ -433,11 +461,28 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
 
   if (jobs.length === 0) return null
 
+  const orderedJobs = [...running, ...settled]
+
   const renderRow = (job: BackgroundJob) => (
     <WorkStatusRow
       key={job.id}
       onClick={() => handleRowClick(job)}
+      muted={job.status !== 'running' && job.status !== 'error'}
       ariaLabel={t('workStatus.backgroundJob.openDetail', { title: job.title })}
+      leading={
+        job.status === 'running' ? (
+          <Spinner size="xs" tone="accent" variant="ring" />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={
+              job.status === 'error'
+                ? 'inline-block size-1.5 shrink-0 rounded-full bg-danger-100'
+                : 'inline-block size-1.5 shrink-0 rounded-full bg-text-400/45'
+            }
+          />
+        )
+      }
       label={
         <NativeTooltip>
           <span className="min-w-0 truncate text-left" title={job.title}>
@@ -447,12 +492,7 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
       }
       value={
         job.status === 'running' ? (
-          <WorkStatusValue tone="info">
-            <span className="inline-flex items-center gap-1.5">
-              <Spinner size="xs" tone="current" variant="ring" />
-              {t('workStatus.backgroundJob.running')}
-            </span>
-          </WorkStatusValue>
+          <WorkStatusValue tone="info">{t('workStatus.backgroundJob.running')}</WorkStatusValue>
         ) : job.status === 'error' ? (
           <WorkStatusValue tone="error">{t('workStatus.backgroundJob.failed')}</WorkStatusValue>
         ) : job.status === 'cancelled' ? (
@@ -470,7 +510,7 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
     <>
       <WorkStatusCollapsibleSection
         title={t('workStatus.section.backgroundJobs')}
-        icon={<TerminalIcon size={14} />}
+        icon={<TerminalIcon size={13} />}
         id="backgroundJobs"
         summary={running.length > 0 ? `${running.length}/${jobs.length}` : String(jobs.length)}
         actionPlacement="beforeSummary"
@@ -491,26 +531,7 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
           ) : undefined
         }
       >
-        <WorkStatusRows className={WORK_STATUS_SCROLL_ROWS}>
-          {running.length > 0 ? (
-            <WorkStatusCollapsibleSection
-              id="backgroundJobs-running"
-              title={t('workStatus.backgroundJob.runningGroup')}
-              summary={String(running.length)}
-            >
-              <WorkStatusRows>{running.map(renderRow)}</WorkStatusRows>
-            </WorkStatusCollapsibleSection>
-          ) : null}
-          {settled.length > 0 ? (
-            <WorkStatusCollapsibleSection
-              id="backgroundJobs-settled"
-              title={t('workStatus.backgroundJob.settledGroup')}
-              summary={String(settled.length)}
-            >
-              <WorkStatusRows>{settled.map(renderRow)}</WorkStatusRows>
-            </WorkStatusCollapsibleSection>
-          ) : null}
-        </WorkStatusRows>
+        <WorkStatusExpandableList items={orderedJobs} renderItem={renderRow} minVisible={running.length} />
       </WorkStatusCollapsibleSection>
 
       <BackgroundJobDialog
@@ -647,7 +668,7 @@ export const WorkStatusMcpSection = memo(function WorkStatusMcpSection({
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.mcp')}
-      icon={<McpIcon size={14} />}
+      icon={<McpIcon size={13} />}
       id="mcp"
       summary={`${connectedCount}/${servers.length}`}
     >
@@ -660,31 +681,30 @@ export const WorkStatusMcpSection = memo(function WorkStatusMcpSection({
           return (
             <WorkStatusRow
               key={name}
-              leading={
-                // scale 不改变布局盒，所以外层给一个等于缩放后宽度的定宽容器，
-                // 同板块各行的名称才会左对齐（36 × 0.72 ≈ 26px）
-                <span className="inline-flex w-[26px] shrink-0 items-center">
-                  <Switch
-                    checked={connected}
-                    disabled={busy}
-                    className="origin-left scale-[0.72]"
-                    aria-label={t('workStatus.mcp.toggle', { name })}
-                    onCheckedChange={checked => void handleToggle(name, checked)}
-                  />
-                </span>
-              }
               label={name}
               muted={!connected}
               value={
-                needsAuth ? (
-                  <WorkStatusRowAction tone="warning" disabled={busy} onClick={() => void load()}>
-                    {t('workStatus.mcp.needsAuth')}
-                  </WorkStatusRowAction>
-                ) : failed ? (
-                  <WorkStatusRowAction tone="error" disabled={busy} onClick={() => void handleToggle(name, true)}>
-                    {t('workStatus.mcp.failed')}
-                  </WorkStatusRowAction>
-                ) : undefined
+                <>
+                  {needsAuth ? (
+                    <WorkStatusRowAction tone="warning" disabled={busy} onClick={() => void load()}>
+                      {t('workStatus.mcp.needsAuth')}
+                    </WorkStatusRowAction>
+                  ) : failed ? (
+                    <WorkStatusRowAction tone="error" disabled={busy} onClick={() => void handleToggle(name, true)}>
+                      {t('workStatus.mcp.failed')}
+                    </WorkStatusRowAction>
+                  ) : null}
+                  {/* scale 不改变布局盒，用 origin-right + 定宽容器保证开关贴齐右边缘 */}
+                  <span className="inline-flex w-[26px] shrink-0 items-center justify-end">
+                    <Switch
+                      checked={connected}
+                      disabled={busy}
+                      className="origin-right scale-[0.72]"
+                      aria-label={t('workStatus.mcp.toggle', { name })}
+                      onCheckedChange={checked => void handleToggle(name, checked)}
+                    />
+                  </span>
+                </>
               }
             />
           )
@@ -763,7 +783,7 @@ export const WorkStatusPluginsSection = memo(function WorkStatusPluginsSection({
   return (
     <WorkStatusCollapsibleSection
       title={t('workStatus.section.plugins')}
-      icon={<BlocksIcon size={14} />}
+      icon={<BlocksIcon size={13} />}
       id="plugins"
       summary={failedCount > 0 ? `${failedCount}/${sorted.length}` : String(sorted.length)}
       actionPlacement="beforeSummary"

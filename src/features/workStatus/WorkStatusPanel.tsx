@@ -34,7 +34,7 @@ import {
   WorkStatusTasksSection,
   WorkStatusTurnStatsSection,
 } from './WorkStatusSections'
-import { WorkStatusSectionsDialog } from './WorkStatusSectionsDialog'
+import { WorkStatusSectionsEditor } from './WorkStatusSectionsDialog'
 
 /**
  * 固定面板宽度。面板不可由用户拖拽调整：它是对话里的一个对象，
@@ -207,8 +207,8 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
         'max-h-[calc(100%-var(--chat-header-height,2.75rem)-var(--app-safe-top,0px)-1.5rem)]',
         interactive ? 'ml-2 mr-4' : 'ml-0 mr-0',
         'motion-reduce:transition-none',
-        'rounded-xl border border-edge bg-input',
-        'shadow-[0_2px_8px_-3px_hsl(var(--always-black)/0.08)]',
+        'rounded-2xl border border-edge-muted/90 bg-card/85 backdrop-blur-sm',
+        'shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_2px_10px_-4px_hsl(var(--always-black)/0.08)]',
       )}
       style={{
         width: interactive ? WORK_STATUS_PANEL_WIDTH : 0,
@@ -222,24 +222,30 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
       }}
     >
       {/* 覆盖在内容上而不是占一行：面板没有自己的标题栏，
-          加一个会在每个会话都多花一行高度 */}
-      <IconButton
-        aria-label={t('chat:workStatus.sections.open')}
-        title={t('chat:workStatus.sections.open')}
-        size="sm"
-        onClick={() => setSectionsDialogOpen(true)}
-        className="absolute right-2 top-1.5 z-10 text-text-500 hover:text-text-100"
-      >
-        <Settings2Icon size={14} />
-      </IconButton>
+          加一个会在每个会话都多花一行高度；编辑态时隐藏（由内联编辑器的「完成」按钮退出） */}
+      {!sectionsDialogOpen && (
+        <IconButton
+          aria-label={t('chat:workStatus.sections.open')}
+          title={t('chat:workStatus.sections.open')}
+          size="sm"
+          onClick={() => setSectionsDialogOpen(true)}
+          className="absolute right-2 top-2 z-10 text-text-400 hover:text-text-100"
+        >
+          <Settings2Icon size={14} />
+        </IconButton>
+      )}
 
-      {contentMounted ? (
+      {contentMounted && sectionsDialogOpen ? (
+        <div className="oc-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <WorkStatusSectionsEditor onClose={() => setSectionsDialogOpen(false)} />
+        </div>
+      ) : contentMounted ? (
         <div
           ref={restoreScroll}
           onScroll={handleScroll}
           // 板块返回 null 时不留 DOM 节点，所以给首个渲染出的标题行预留配置按钮的位置，
           // 与保存的顺序无关
-          className="oc-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5 [&>section:first-child>[data-work-status-heading]]:pr-6"
+          className="oc-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden divide-y divide-edge-muted/50 [&>section:first-child>[data-work-status-heading]]:pr-6"
         >
           {sectionOrder.map(id => {
             if (!sectionVisible(id)) return null
@@ -256,7 +262,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
         </div>
       ) : null}
 
-      {contentMounted && allSectionsHidden ? (
+      {contentMounted && !sectionsDialogOpen && allSectionsHidden ? (
         <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
           <span className="text-ui-caption text-text-500">{t('chat:workStatus.sections.allHidden')}</span>
           <Button
@@ -269,8 +275,6 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
           </Button>
         </div>
       ) : null}
-
-      <WorkStatusSectionsDialog isOpen={sectionsDialogOpen} onClose={() => setSectionsDialogOpen(false)} />
     </aside>
   )
 })

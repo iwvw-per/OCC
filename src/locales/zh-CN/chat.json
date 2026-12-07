@@ -460,6 +460,9 @@
       "compact": "压缩",
       "compactAriaLabel": "压缩上下文"
     },
+    "project": {
+      "openWorktrees": "打开 Worktree 面板"
+    },
     "section": {
       "session": "会话",
       "project": "项目",

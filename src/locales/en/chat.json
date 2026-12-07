@@ -460,6 +460,9 @@
       "compact": "Compact",
       "compactAriaLabel": "Compact context"
     },
+    "project": {
+      "openWorktrees": "Open Worktree panel"
+    },
     "section": {
       "session": "Session",
       "project": "Project",

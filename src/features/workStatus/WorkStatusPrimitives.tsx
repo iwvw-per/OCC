@@ -6,7 +6,7 @@
 // 这个数字是什么，不需要悬停。板块有标题，彼此用细线分隔；面板本身
 // 没有额外装饰，因为它是对话里的一个对象，不是停靠的窗格。
 
-import { type ReactNode, useSyncExternalStore } from 'react'
+import { type ReactNode, useState, useSyncExternalStore } from 'react'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 import { ChevronDownIcon } from '../../components/Icons'
@@ -19,9 +19,12 @@ import { workStatusStore } from '../../store/workStatusStore'
  * 于是右侧一屏就有五六条同权重横线 —— 线本应表达「结构边界」,这里却在
  * 逐条切分条目关系,视觉上碎而不稳。间距已足够说明分组,线反而在抢注意力。
  */
-const SECTION_CLASS = 'flex flex-col [&:not(:first-child)]:mt-3.5'
+const SECTION_CLASS = 'flex flex-col px-2.5 py-2'
 
-const HEADING_CLASS = 'text-ui-sm font-normal text-text-100'
+const HEADING_CLASS = 'text-[12px] font-normal tracking-[0.01em] text-text-200'
+
+const SUMMARY_BADGE_CLASS =
+  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-full bg-text-100/[0.055] px-1.5 text-[11px] font-mono leading-none tabular-nums text-text-400'
 
 export function WorkStatusSection({
   title,
@@ -39,16 +42,15 @@ export function WorkStatusSection({
     <section className={SECTION_CLASS}>
       <div data-work-status-heading className="flex h-6 items-center gap-1.5 px-1">
         {icon != null && (
-          <span className="inline-flex size-3.5 shrink-0 items-center justify-center text-text-500">{icon}</span>
+          <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400">{icon}</span>
         )}
-        <h3 className={cn(HEADING_CLASS, 'min-w-0 flex-1 truncate')}>{title}</h3>
+        <h3 className={cn(HEADING_CLASS, 'min-w-0 truncate')}>{title}</h3>
         {summary !== undefined && summary !== null ? (
-          <span className="min-w-0 max-w-[60%] truncate text-right text-ui-xs tabular-nums text-text-500">
-            {summary}
-          </span>
+          <span className={SUMMARY_BADGE_CLASS}>{summary}</span>
         ) : null}
+        <span className="flex-1" />
       </div>
-      <div className="flex flex-col">{children}</div>
+      <div className="flex flex-col pt-0.5">{children}</div>
     </section>
   )
 }
@@ -69,8 +71,8 @@ export function WorkStatusCollapsibleSection({
   summary,
   /** 独立的标题行操作，例如刷新本板块数据 */
   action,
-  /** 操作与聚合值的先后：end = 数值在左、操作在右；beforeSummary = 操作在左、数值在右 */
-  actionPlacement = 'end',
+  /** 兼容保留参数 */
+  actionPlacement: _actionPlacement = 'end',
   /** 折叠时仍显示在标题下方的预览 */
   collapsedContent,
   children,
@@ -93,48 +95,41 @@ export function WorkStatusCollapsibleSection({
   const onToggle = () => workStatusStore.setSectionExpanded(id, !expanded)
   const summaryNode =
     summary !== undefined && summary !== null ? (
-      <span className="min-w-0 max-w-[60%] truncate text-right text-ui-xs tabular-nums text-text-500">
-        {summary}
-      </span>
+      <span className={SUMMARY_BADGE_CLASS}>{summary}</span>
     ) : null
   return (
     <section className={SECTION_CLASS}>
-      <div data-work-status-heading className="flex h-6 items-center gap-1">
+      <div data-work-status-heading className="flex h-6 items-center gap-1.5 pr-1">
         <button
           type="button"
           aria-expanded={expanded}
           onClick={onToggle}
           className={cn(
-            'group/section flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-left',
-            // 面板里不用 hover 底色：这个行密度下色块会被读成选中态而不是可交互提示。
-            // 交互性靠文字颜色表达。
-            'transition-colors',
+            'group/section flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-1 pr-1 text-left',
+            'transition-colors hover:text-text-100',
           )}
         >
           {icon != null && (
-            <span className="inline-flex size-3.5 shrink-0 items-center justify-center text-text-500">{icon}</span>
+            <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400 group-hover/section:text-text-200 transition-colors">
+              {icon}
+            </span>
           )}
-          <span className={cn(HEADING_CLASS, 'min-w-0 truncate')}>{title}</span>
+          <span className={cn(HEADING_CLASS, 'min-w-0 truncate group-hover/section:text-text-100 transition-colors')}>
+            {title}
+          </span>
+          {summaryNode}
           <span
             aria-hidden="true"
             className={cn(
-              'inline-flex size-3 shrink-0 items-center justify-center text-text-500 transition-transform duration-150',
+              'inline-flex size-3.5 shrink-0 items-center justify-center text-text-400/80 opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100 transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
               expanded ? '' : '-rotate-90',
             )}
           >
-            <ChevronDownIcon size={11} />
+            <ChevronDownIcon size={12} />
           </span>
           <span className="flex-1" />
-          {actionPlacement === 'end' && summaryNode}
         </button>
-        {actionPlacement === 'beforeSummary' ? (
-          <>
-            {action}
-            {summaryNode}
-          </>
-        ) : (
-          action
-        )}
+        {action ? <div className="flex shrink-0 items-center gap-1.5">{action}</div> : null}
       </div>
       {/* 折叠态预览：只在收起时显示，与正文互斥，不参与高度动画 */}
       {!expanded && collapsedContent ? <div className="pt-1">{collapsedContent}</div> : null}
@@ -151,7 +146,7 @@ export function WorkStatusCollapsibleSection({
         inert={!expanded}
       >
         <div className="overflow-hidden">
-          <div className="pt-1">{children}</div>
+          <div className="pt-0.5">{children}</div>
         </div>
       </div>
     </section>
@@ -174,17 +169,26 @@ interface RowProps {
 export function WorkStatusRow({ icon, leading, label, value, muted, onClick, ariaLabel, className }: RowProps) {
   const body = (
     <>
-      {leading ?? (icon != null && <span className="inline-flex size-3.5 shrink-0 items-center justify-center text-text-500">{icon}</span>)}
-      <span className={cn('min-w-0 flex-1 truncate text-ui-sm', muted && 'text-text-400')}>
+      {leading ? (
+        <span className="inline-flex size-4 shrink-0 items-center justify-center">{leading}</span>
+      ) : (
+        icon != null && <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400">{icon}</span>
+      )}
+      <span className={cn('min-w-0 flex-1 truncate text-[12.5px] leading-snug', muted ? 'text-text-400' : 'text-text-200')}>
         {label}
       </span>
       {value !== undefined && value !== null ? (
-        <span className="flex shrink-0 items-center gap-1.5 text-ui-sm tabular-nums">{value}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-mono tabular-nums text-text-300">
+          {value}
+        </span>
       ) : null}
     </>
   )
 
-  const shared = cn('flex h-7 w-full items-center gap-2 rounded-md px-1 text-left text-text-300', className)
+  const shared = cn(
+    'flex h-6 w-full items-center gap-2 rounded-md px-1 text-left transition-colors duration-150',
+    className,
+  )
 
   if (!onClick) return <div className={shared}>{body}</div>
 
@@ -210,7 +214,56 @@ export function WorkStatusRows({ children, className }: { children: ReactNode; c
  * 面板里做通栏而外扩的横向负边距),会横向溢出 —— 表现就是「这些分组能左右滚动」。
  * 面板本体有 overflow-x-hidden 兜底,但嵌套在行容器里的分组没有。
  */
-export const WORK_STATUS_SCROLL_ROWS = 'max-h-56 overflow-y-auto overflow-x-hidden'
+export const WORK_STATUS_SCROLL_ROWS = 'max-h-56 overflow-y-auto overflow-x-hidden custom-scrollbar'
+
+const DEFAULT_EXPANDABLE_LIMIT = 4
+
+/**
+ * 条目过多时的受控平铺列表：
+ * - 不再拆「已完成 / 已结束」二级子分组，直接按优先级平铺展示；
+ * - 默认展示前 `defaultLimit` 条（若有更多进行中条目则保证全部露出）；
+ * - 超出时底部提供克制的「展开其余 N 项 / 收起」按钮，展开后限高滚动不撑爆面板。
+ */
+export function WorkStatusExpandableList<T>({
+  items,
+  renderItem,
+  defaultLimit = DEFAULT_EXPANDABLE_LIMIT,
+  minVisible = 0,
+}: {
+  items: readonly T[]
+  renderItem: (item: T) => ReactNode
+  defaultLimit?: number
+  /** 最少直接展示条数（例如运行中条目数），保证活跃条目永不被折叠 */
+  minVisible?: number
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const visibleLimit = Math.max(defaultLimit, minVisible)
+  const hasOverflow = items.length > visibleLimit
+  const visibleItems = showAll || !hasOverflow ? items : items.slice(0, visibleLimit)
+  const hiddenCount = items.length - visibleLimit
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <WorkStatusRows className={cn('gap-0.5', showAll && hasOverflow && WORK_STATUS_SCROLL_ROWS)}>
+        {visibleItems.map(renderItem)}
+      </WorkStatusRows>
+      {hasOverflow && (
+        <button
+          type="button"
+          onClick={() => setShowAll(prev => !prev)}
+          aria-expanded={showAll}
+          className="mt-0.5 flex h-6 w-full items-center justify-center gap-1 rounded-md bg-text-100/[0.03] px-2 text-[11px] font-medium text-text-400 transition-colors hover:bg-hover hover:text-text-200 active:bg-selected"
+        >
+          <span>{showAll ? '收起' : `展开其余 ${hiddenCount} 项`}</span>
+          <ChevronDownIcon
+            size={11}
+            className={cn('transition-transform duration-150', showAll && 'rotate-180')}
+          />
+        </button>
+      )}
+    </div>
+  )
+}
 
 export type WorkStatusTone = 'default' | 'muted' | 'success' | 'error' | 'warning' | 'info'
 
@@ -274,9 +327,9 @@ export function WorkStatusRowAction({
         onClick()
       }}
       className={cn(
-        'shrink-0 rounded-md px-1.5 py-0.5 text-ui-xs font-medium leading-4',
-        'outline outline-1 -outline-offset-1 outline-border-200/50',
-        'focus-visible:outline-accent-main-100',
+        'shrink-0 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 py-0.5 text-[11px] font-medium leading-4',
+        'transition-colors hover:border-edge',
+        'focus-visible:outline-none',
         toneText,
         toneHover,
         interactive.disabled,
@@ -287,10 +340,10 @@ export function WorkStatusRowAction({
   )
 }
 
-/** 上下文窗口占用：画在对应行下方，而不是塞进行里 */
+/** 上下文窗口占用：与行左右内边距精确对齐 */
 export function WorkStatusMeter({ percent, color }: { percent: number; color: string }) {
   return (
-    <div className="mx-1 mb-1 h-1 overflow-hidden rounded-full bg-border-200/50">
+    <div className="mx-1 mt-0.5 mb-0.5 h-1.5 overflow-hidden rounded-full bg-text-100/[0.08]">
       <div
         className="h-full rounded-full transition-[width] duration-500 ease-out"
         style={{ width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }}

@@ -7,10 +7,9 @@
 
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog } from '../../components/ui/Dialog'
 import { Button } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Checkbox'
-import { GripVerticalIcon } from '../../components/Icons'
+import { CheckIcon, GripVerticalIcon } from '../../components/Icons'
 import { cn } from '../../utils/cn'
 import { workStatusStore, useWorkStatus } from '../../store/workStatusStore'
 import {
@@ -20,15 +19,14 @@ import {
   type WorkStatusSectionId,
 } from './sections'
 
-interface WorkStatusSectionsDialogProps {
-  isOpen: boolean
+interface WorkStatusSectionsEditorProps {
   onClose: () => void
 }
 
-export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
-  isOpen,
+/** 工作状态面板内联板块配置视图（直接替换面板内容，无需弹窗） */
+export const WorkStatusSectionsEditor = memo(function WorkStatusSectionsEditor({
   onClose,
-}: WorkStatusSectionsDialogProps) {
+}: WorkStatusSectionsEditorProps) {
   const { t } = useTranslation(['chat', 'common'])
   const state = useWorkStatus()
   const [dragId, setDragId] = useState<WorkStatusSectionId | null>(null)
@@ -60,12 +58,20 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
   const noneVisible = areAllWorkStatusSectionsHidden(state.hidden)
 
   return (
-    <Dialog isOpen={isOpen} onClose={onClose} title={t('chat:workStatus.sections.dialogTitle')} width={420}>
-      <p className="mb-3 text-ui-caption text-text-400">
-        {t('chat:workStatus.sections.dialogDescription')}
-      </p>
+    <div className="flex flex-col px-2.5 py-2">
+      <div className="flex h-6 items-center justify-between gap-2 px-1 pb-1">
+        <span className="text-[12px] font-normal text-text-200">{t('chat:workStatus.sections.dialogTitle')}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex h-5 items-center gap-1 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 text-[11px] font-medium text-text-200 transition-colors hover:border-edge hover:bg-hover hover:text-text-100 active:bg-selected"
+        >
+          <CheckIcon size={11} />
+          <span>{t('common:done', { defaultValue: '完成' })}</span>
+        </button>
+      </div>
 
-      <ul className="flex flex-col gap-0.5">
+      <ul className="mt-1 flex flex-col gap-0.5">
         {sectionOrder.map(id => {
           const checked = isWorkStatusSectionVisible(state.hidden, id)
           const label = t(`chat:workStatus.section.${id}`)
@@ -85,7 +91,7 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
                 handleDrop(id)
               }}
               className={cn(
-                'flex items-center gap-2 rounded-md px-1.5 py-1.5',
+                'flex h-7 items-center gap-2 rounded-md px-1 transition-colors hover:bg-hover/60',
                 isDragging && 'opacity-40',
                 isOver && 'bg-accent-main-100/10',
               )}
@@ -96,7 +102,6 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
                   dragIdRef.current = id
                   setDragId(id)
                   event.dataTransfer.effectAllowed = 'move'
-                  // Firefox 需要 setData 才会真正开始拖拽
                   event.dataTransfer.setData('text/plain', id)
                 }}
                 onDragEnd={() => {
@@ -105,9 +110,9 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
                   setOverId(null)
                 }}
                 aria-label={t('chat:workStatus.sections.reorder', { label })}
-                className="inline-flex cursor-grab items-center justify-center text-text-500 active:cursor-grabbing"
+                className="inline-flex size-4 cursor-grab items-center justify-center text-text-500 active:cursor-grabbing"
               >
-                <GripVerticalIcon size={14} />
+                <GripVerticalIcon size={13} />
               </span>
 
               <Checkbox
@@ -116,18 +121,16 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
                 aria-label={label}
               />
 
-              <span className="min-w-0 flex-1 truncate text-ui-base text-text-200">{label}</span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-text-200">{label}</span>
             </li>
           )
         })}
       </ul>
 
       {!allVisible ? (
-        <div className="mt-3 flex items-center justify-between border-t border-edge pt-3">
+        <div className="mt-2 flex items-center justify-between border-t border-edge-muted/50 pt-2 px-1">
           {noneVisible ? (
-            <span className="text-ui-sm text-danger-100">
-              {t('chat:workStatus.sections.noneWarning')}
-            </span>
+            <span className="text-[11px] text-danger-100">{t('chat:workStatus.sections.noneWarning')}</span>
           ) : (
             <span />
           )}
@@ -136,6 +139,6 @@ export const WorkStatusSectionsDialog = memo(function WorkStatusSectionsDialog({
           </Button>
         </div>
       ) : null}
-    </Dialog>
+    </div>
   )
 })
