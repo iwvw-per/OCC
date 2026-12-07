@@ -1,15 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { LAYER_POPUP } from '../../constants/layers'
 import { cn } from '../../utils/cn'
+import { IOS_SHEET_EASE, useSheetDragDismiss } from './useSheetDragDismiss'
 
 const SHEET_EXIT_MS = 200
-const SWIPE_CLOSE_THRESHOLD_PX = 72
-const SWIPE_VELOCITY_THRESHOLD = 0.45
-const UPWARD_RUBBER_BAND_FACTOR = 0.14
-const UPWARD_RUBBER_BAND_MAX_PX = 18
-const IOS_SHEET_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
+
+/** 移动端底部抽屉统一的顶部拖拽把手（供 BottomSheet / Dialog / Popover 共用） */
+export const SheetGrabHandle = forwardRef<HTMLDivElement, { className?: string }>(({ className }, ref) => (
+  <div
+    ref={ref}
+    data-sheet-handle
+    aria-hidden="true"
+    className={cn(
+      'flex shrink-0 cursor-grab items-center justify-center pt-2.5 pb-1.5 touch-none active:cursor-grabbing',
+      className,
+    )}
+  >
+    <div className="h-1 w-9 rounded-full bg-text-400/35" />
+  </div>
+))
+SheetGrabHandle.displayName = 'SheetGrabHandle'
 
 export interface BottomSheetProps {
   isOpen: boolean
@@ -24,9 +36,9 @@ export interface BottomSheetProps {
 
 /**
  * 移动端原生感底部抽屉（Bottom Sheet）：
- * - 从屏幕底部滑入，支持顶部拖拽条下滑关闭；
+ * - 从屏幕底部滑入，支持顶部拖拽条与内容区到顶下滑关闭（基于 useSheetDragDismiss）；
  * - 带柔和半透明遮罩与安全区底部留白；
- * - 供 DropdownMenu / Popover 在移动端自动降级使用，替代桌面端悬空浮层。
+ * - 供 DropdownMenu / ContextMenu / SidebarFooter 在移动端自动降级使用。
  */
 export function BottomSheet({
   isOpen,
@@ -39,15 +51,23 @@ export function BottomSheet({
 }: BottomSheetProps) {
   const shouldRender = useDelayedRender(isOpen, SHEET_EXIT_MS)
   const [isVisible, setIsVisible] = useState(false)
-  const [dragY, setDragY] = useState(0)
-  const [isDragging, setIsDragging] = useState(false)
-  const startYRef = useRef<number | null>(null)
-  const lastYRef = useRef(0)
-  const lastTimeRef = useRef(0)
-  const velocityYRef = useRef(0)
-  const dragYRef = useRef(0)
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const dragFromBodyRef = useRef(false)
+  const internalSheetRef = useRef<HTMLDivElement | null>(null)
+  const handleRef = useRef<HTMLDivElement | null>(null)
+
+  const setMergedSheetRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      internalSheetRef.current = node
+      if (sheetRef) sheetRef.current = node
+    },
+    [sheetRef],
+  )
+
+  const { dragY, isDragging, reset, handlers } = useSheetDragDismiss({
+    enabled: isOpen,
+    onClose,
+    containerRef: internalSheetRef,
+    handleRef,
+  })
 
   useEffect(() => {
     let frameId: number | null = null
@@ -56,89 +76,13 @@ export function BottomSheet({
     } else {
       frameId = requestAnimationFrame(() => {
         setIsVisible(false)
-        setDragY(0)
-        setIsDragging(false)
+        reset()
       })
     }
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId)
     }
-  }, [shouldRender, isOpen])
-
-  const beginDrag = useCallback((clientY: number, fromBody: boolean) => {
-    startYRef.current = clientY
-    lastYRef.current = clientY
-    lastTimeRef.current = performance.now()
-    velocityYRef.current = 0
-    dragYRef.current = 0
-    dragFromBodyRef.current = fromBody
-    if (!fromBody) setIsDragging(true)
-  }, [])
-
-  const handleTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      beginDrag(e.touches[0].clientY, false)
-    },
-    [beginDrag],
-  )
-
-  const handleBodyTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      const body = bodyRef.current
-      if (!body || body.scrollTop > 0) return
-      beginDrag(e.touches[0].clientY, true)
-    },
-    [beginDrag],
-  )
-
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (startYRef.current === null) return
-    const clientY = e.touches[0].clientY
-    const rawDelta = clientY - startYRef.current
-
-    if (dragFromBodyRef.current) {
-      const body = bodyRef.current
-      if (rawDelta <= 0 || (body && body.scrollTop > 0)) {
-        // 向上滚动内容时放权给原生滚动
-        if (dragYRef.current === 0) {
-          startYRef.current = null
-          dragFromBodyRef.current = false
-          return
-        }
-      }
-      if (!isDragging && rawDelta < 8) return
-      if (!isDragging) setIsDragging(true)
-    }
-
-    const now = performance.now()
-    const dt = now - lastTimeRef.current
-    if (dt > 0) {
-      velocityYRef.current = (clientY - lastYRef.current) / dt
-    }
-    lastYRef.current = clientY
-    lastTimeRef.current = now
-
-    const nextDragY =
-      rawDelta >= 0
-        ? rawDelta
-        : Math.max(-UPWARD_RUBBER_BAND_MAX_PX, rawDelta * UPWARD_RUBBER_BAND_FACTOR)
-    dragYRef.current = nextDragY
-    setDragY(nextDragY)
-  }, [isDragging])
-
-  const handleTouchEnd = useCallback(() => {
-    if (startYRef.current === null) return
-    const shouldClose =
-      dragYRef.current >= SWIPE_CLOSE_THRESHOLD_PX ||
-      (dragYRef.current >= 24 && velocityYRef.current >= SWIPE_VELOCITY_THRESHOLD)
-    startYRef.current = null
-    dragFromBodyRef.current = false
-    dragYRef.current = 0
-    velocityYRef.current = 0
-    setIsDragging(false)
-    setDragY(0)
-    if (shouldClose) onClose?.()
-  }, [onClose])
+  }, [shouldRender, isOpen, reset])
 
   if (!shouldRender) return null
 
@@ -166,12 +110,13 @@ export function BottomSheet({
 
       {/* Sheet */}
       <div
-        ref={sheetRef}
+        ref={setMergedSheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         data-bottom-sheet="true"
         data-overlay-state={isVisible ? 'open' : isOpen ? 'opening' : 'closed'}
+        {...handlers}
         style={{
           transform: `translateY(${translateY})`,
           transition: isDragging
@@ -187,26 +132,9 @@ export function BottomSheet({
           className,
         )}
       >
-        {/* Grabber handle */}
-        <div
-          data-sheet-handle
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
-          className="flex shrink-0 cursor-grab items-center justify-center pt-2.5 pb-1.5 touch-none active:cursor-grabbing"
-        >
-          <div className="h-1 w-9 rounded-full bg-text-400/35" />
-        </div>
+        <SheetGrabHandle ref={handleRef} />
 
-        <div
-          ref={bodyRef}
-          onTouchStart={handleBodyTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto custom-scrollbar overscroll-contain"
-        >
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto custom-scrollbar overscroll-contain">
           {children}
         </div>
       </div>

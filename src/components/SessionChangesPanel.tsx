@@ -862,6 +862,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
             <DropdownMenu
               triggerRef={changeMenuTriggerRef}
               isOpen={changeMenuOpen}
+              onClose={() => setChangeMenuOpen(false)}
               position="bottom"
               align="right"
               minWidth="170px"

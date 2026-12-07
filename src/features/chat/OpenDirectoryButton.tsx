@@ -188,6 +188,7 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
             triggerRef={triggerRef}
             menuRef={menuRef}
             isOpen={menuOpen}
+            onClose={() => setMenuOpen(false)}
             position="bottom"
             align="right"
             minWidth="180px"

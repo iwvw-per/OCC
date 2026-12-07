@@ -87,6 +87,7 @@ export function SessionSortMenu({ compact = false }: { compact?: boolean } = {})
       <DropdownMenu
         triggerRef={triggerRef}
         isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
         position="bottom"
         align="right"
         minWidth="180px"

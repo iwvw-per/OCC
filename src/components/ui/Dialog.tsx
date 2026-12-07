@@ -8,6 +8,8 @@ import { useBackClose } from '../../hooks/useBackClose'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { LAYER_DIALOG } from '../../constants/layers'
 import { acquireAppInert } from './appInert'
+import { SheetGrabHandle } from './BottomSheet'
+import { IOS_SHEET_EASE, useSheetDragDismiss } from './useSheetDragDismiss'
 
 interface DialogProps {
   isOpen: boolean
@@ -52,20 +54,8 @@ export function Dialog({
   const restoreFocusTimerRef = useRef<number | null>(null)
   const handoffFocusTimerRef = useRef<number | null>(null)
 
-  // 拖拽条区域 ref（从把手开始立即拖拽；从内容区顶部开始也可无缝衔接下滑关闭）
+  // 拖拽条区域 ref（复用 useSheetDragDismiss 统一处理移动端底部弹窗下滑关闭）
   const dragHandleRef = useRef<HTMLDivElement>(null)
-  const dragFromHandleRef = useRef(false)
-
-  // 触摸下滑关闭手势（支持速度甩关 + 向上轻拉阻尼）
-  const touchStartY = useRef<number | null>(null)
-  const touchStartX = useRef<number | null>(null)
-  const lastTouchY = useRef(0)
-  const lastTouchTime = useRef(0)
-  const velocityY = useRef(0)
-  const dragOffsetY = useRef(0)
-  const [dragY, setDragY] = useState(0)
-  const isDragging = useRef(false)
-  const [isDraggingActive, setIsDraggingActive] = useState(false)
 
   const focusFirstFocusable = useCallback((container: ParentNode) => {
     const focusable = container.querySelectorAll<HTMLElement>(
@@ -129,87 +119,16 @@ export function Dialog({
     }, 200)
   }, [onClose, restorePreviousFocus, focusFirstFocusable, getTopOpenDialog])
 
-  const hasScrolledAncestor = useCallback((target: EventTarget | null, boundary: HTMLElement | null): boolean => {
-    let node = target instanceof HTMLElement ? target : null
-    while (node && node !== boundary) {
-      if (node.scrollTop > 0) return true
-      node = node.parentElement
-    }
-    return false
-  }, [])
-
-  const handleTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      if (!isMobile || isFullscreen || e.touches.length !== 1) return
-      const handle = dragHandleRef.current
-      const fromHandle = Boolean(handle && handle.contains(e.target as Node))
-      if (!fromHandle && hasScrolledAncestor(e.target, dialogRef.current)) return
-
-      const y = e.touches[0].clientY
-      touchStartY.current = y
-      touchStartX.current = e.touches[0].clientX
-      lastTouchY.current = y
-      lastTouchTime.current = performance.now()
-      velocityY.current = 0
-      dragOffsetY.current = 0
-      dragFromHandleRef.current = fromHandle
-      isDragging.current = false
-      setIsDraggingActive(false)
-    },
-    [isMobile, isFullscreen, hasScrolledAncestor],
-  )
-
-  const handleTouchMove = useCallback(
-    (e: React.TouchEvent) => {
-      if (touchStartY.current === null || touchStartX.current === null || e.touches.length !== 1) return
-
-      const y = e.touches[0].clientY
-      const deltaY = y - touchStartY.current
-      const deltaX = Math.abs(e.touches[0].clientX - touchStartX.current)
-
-      if (!dragFromHandleRef.current && !isDragging.current) {
-        // 从内容区向上滑动或内容区已滚动时，放权给原生滚动
-        if (deltaY <= 0 || hasScrolledAncestor(e.target, dialogRef.current)) {
-          touchStartY.current = null
-          touchStartX.current = null
-          return
-        }
-      }
-
-      const now = performance.now()
-      const dt = now - lastTouchTime.current
-      if (dt > 0) velocityY.current = (y - lastTouchY.current) / dt
-      lastTouchY.current = y
-      lastTouchTime.current = now
-
-      if (isDragging.current || (Math.abs(deltaY) > 8 && Math.abs(deltaY) > deltaX)) {
-        if (!dragFromHandleRef.current && deltaY < 0) return
-        isDragging.current = true
-        setIsDraggingActive(true)
-        const damped = deltaY >= 0 ? deltaY : Math.max(-18, deltaY * 0.14)
-        dragOffsetY.current = damped
-        setDragY(damped)
-      }
-    },
-    [hasScrolledAncestor],
-  )
-
-  const handleTouchEnd = useCallback(() => {
-    if (
-      isDragging.current &&
-      (dragOffsetY.current >= 72 || (dragOffsetY.current >= 24 && velocityY.current >= 0.45))
-    ) {
-      requestClose()
-    }
-    touchStartY.current = null
-    touchStartX.current = null
-    dragOffsetY.current = 0
-    velocityY.current = 0
-    dragFromHandleRef.current = false
-    isDragging.current = false
-    setIsDraggingActive(false)
-    setDragY(0)
-  }, [requestClose])
+  const {
+    dragY,
+    isDragging: isDraggingActive,
+    handlers: sheetDragHandlers,
+  } = useSheetDragDismiss({
+    enabled: isMobile && !isFullscreen,
+    onClose: requestClose,
+    containerRef: dialogRef,
+    handleRef: dragHandleRef,
+  })
 
   // 防止背景误触：
   // 1. 只有 pointerdown 和 click 都发生在背景上才关闭
@@ -390,10 +309,7 @@ export function Dialog({
         {/* Dialog Panel：移动端非全屏弹窗统一采用原生感底部弹出 Bottom Sheet */}
         <div
           ref={dialogRef}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
+          {...sheetDragHandlers}
           className={`
             relative bg-menu border border-popover-border shadow-floating
             flex flex-col overflow-hidden
@@ -423,10 +339,10 @@ export function Dialog({
               ? 'none'
               : isVisible
                 ? isMobile && !isFullscreen
-                  ? 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1)'
+                  ? `transform 260ms ${IOS_SHEET_EASE}`
                   : 'opacity 190ms cubic-bezier(0.16, 1, 0.3, 1), transform 190ms cubic-bezier(0.16, 1, 0.3, 1)'
                 : isMobile && !isFullscreen
-                  ? 'transform 200ms cubic-bezier(0.32, 0.72, 0, 1)'
+                  ? `transform 200ms ${IOS_SHEET_EASE}`
                   : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
           }}
           role="dialog"
@@ -438,14 +354,7 @@ export function Dialog({
           onClick={e => e.stopPropagation()}
         >
           {/* Drag Handle (mobile) */}
-          {!isFullscreen && (
-            <div
-              ref={dragHandleRef}
-              className="md:hidden flex justify-center pt-3 pb-2 shrink-0 cursor-grab active:cursor-grabbing touch-none"
-            >
-              <div className="w-9 h-1 rounded-full bg-text-400/35" />
-            </div>
-          )}
+          {!isFullscreen && <SheetGrabHandle ref={dragHandleRef} className="md:hidden pt-3 pb-2" />}
 
           {rawContent ? (
             /* rawContent 模式：children 控制内部布局，wrapper 只提供可滚动高度边界 */
