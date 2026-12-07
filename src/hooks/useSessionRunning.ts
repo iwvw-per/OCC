@@ -33,7 +33,7 @@ export function isSessionRunning(input: {
   hasPendingUserTurn?: boolean
   lastAssistant?: {
     isStreaming?: boolean
-    info?: { time?: { created?: number; completed?: number } | null } | null
+    info?: { time?: { created?: number; completed?: number } | null; finish?: string } | null
     content?: ReadonlyArray<{ type?: string; state?: { status?: string } }>
   } | null
 }): boolean {
@@ -51,6 +51,13 @@ export function isSessionRunning(input: {
    * 是残留，以消息为准。真正的生成中不可能出现「末条已 completed 且没有在跑的
    * 工具」这种形态 —— 那正是这一轮写完的标志。
    *
+   * ⚠️ 但**工具循环的换步空档**是唯一反例：上一步助手消息已 completed、下一步
+   * 还没开始，此时既没有在跑的工具，消息也定稿了，可服务端仍报 busy。服务端在
+   * `session.step.ended` 里给的 `finish` 是这形态的判据：`tool-calls` 表示模型还
+   * 要继续调工具，这一轮没完（被中断/出错的步是 `finish: 'error'`，不会误判）。
+   * 少了这一条，换步空档里 `sessionRunning` 会翻 false，消息区把正在处理的最后一轮
+   * 判成已结束、过程折叠块突然收起（用户实测「正在处理却收起」）。
+   *
    * 但若末条消息是新一轮的 `user`（`hasPendingUserTurn`），说明 `lastAssistant`
    * 属于上一轮，绝不能拿上一轮的定稿去否定新一轮的 `serverRunning` / `localStreaming`。
    */
@@ -59,7 +66,9 @@ export function isSessionRunning(input: {
     !!lastAssistant &&
     !lastAssistant.isStreaming &&
     lastAssistant.info?.time?.completed != null &&
-    !lastAssistantHasLiveTool(lastAssistant)
+    !lastAssistantHasLiveTool(lastAssistant) &&
+    // finish=tool-calls = 模型还要继续跑，这一轮没结束，别拿它当「服务端残留」
+    lastAssistant.info?.finish !== 'tool-calls'
   if (serverRunning) return !hasSettledAssistant
   if (!lastAssistant || hasPendingUserTurn) return Boolean(localStreaming)
   /**

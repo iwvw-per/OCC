@@ -4,7 +4,11 @@ import { activeSessionStore } from '../store/activeSessionStore'
 import { messageStore } from '../store/messageStore'
 import type { ApiMessage } from '../api/types'
 
-function assistant(id: string, time: { created: number; completed?: number }): { info: ApiMessage; parts: unknown[] } {
+function assistant(
+  id: string,
+  time: { created: number; completed?: number },
+  finish?: string,
+): { info: ApiMessage; parts: unknown[] } {
   return {
     info: {
       id,
@@ -19,6 +23,7 @@ function assistant(id: string, time: { created: number; completed?: number }): {
       cost: 0,
       tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
       time,
+      ...(finish ? { finish } : {}),
     } as ApiMessage,
     parts: [],
   }
@@ -81,6 +86,48 @@ describe('isSessionRunning：统一判据', () => {
     ).toBe(true)
   })
 
+  /**
+   * 回归：工具循环的**换步空档**。
+   *
+   * 上一步助手消息已定稿（`time.completed` 有值），工具也已跑完（没有 running/
+   * pending 的工具），下一步还没开始，但服务端仍报 busy。此时服务端给出的
+   * `finish: 'tool-calls'` 是唯一能证明「这一轮还要继续」的信号。
+   *
+   * 修复前这里返回 false → `sessionRunning` 翻 false → 消息区把正在处理的最后
+   * 一轮判成已结束、过程折叠块突然收起（用户实测「正处理却收起」）。
+   */
+  it('stays running across a tool-loop gap while the server is still busy', () => {
+    expect(
+      isSessionRunning({
+        serverRunning: true,
+        localStreaming: false,
+        lastAssistant: {
+          isStreaming: false,
+          info: { time: { created: 5, completed: 9 }, finish: 'tool-calls' },
+          content: [{ type: 'tool', state: { status: 'completed' } }],
+        },
+      }),
+    ).toBe(true)
+  })
+
+  /**
+   * 反向回归：服务端残留 busy（会话其实已结束），末条 assistant 以 `stop` 收尾 ——
+   * 不能被上一条修复带偏而永久停在「处理中」。
+   */
+  it('still treats a stop-finished last assistant as settled despite server busy', () => {
+    expect(
+      isSessionRunning({
+        serverRunning: true,
+        localStreaming: false,
+        lastAssistant: {
+          isStreaming: false,
+          info: { time: { created: 5, completed: 9 }, finish: 'stop' },
+          content: [{ type: 'tool', state: { status: 'completed' } }],
+        },
+      }),
+    ).toBe(false)
+  })
+
   it('treats an unfinished assistant as running even when the session flag is false', () => {
     /**
      * 回归：会话级 isStreaming 可能已被收尾路径清掉，而消息仍未定稿。
@@ -133,6 +180,16 @@ describe('readSessionRunning：与 isSessionRunning 一致', () => {
     activeSessionStore.initialize({ 'session-1': { type: 'busy' } })
     messageStore.setMessages('session-1', [user('u1', 1), assistant('a1', { created: 2, completed: 3 })] as never, {})
     expect(readSessionRunning('session-1')).toBe(false)
+  })
+
+  it('stays running across a tool-loop gap even though the step is settled', () => {
+    activeSessionStore.initialize({ 'session-1': { type: 'busy' } })
+    messageStore.setMessages(
+      'session-1',
+      [user('u1', 1), assistant('a1', { created: 2, completed: 3 }, 'tool-calls')] as never,
+      {},
+    )
+    expect(readSessionRunning('session-1')).toBe(true)
   })
 
   it('stays true when a new user turn is pending after a settled turn', () => {
