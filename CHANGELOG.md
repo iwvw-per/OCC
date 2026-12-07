@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.34] - 2026-12-07
+
+- fix: hide welcome header actions, mobile safe-area/keyboard/sheet drag, and non-git turn diffs (cce89db6)
+
 ## [v2.2.33] - 2026-12-07
 
 - feat: polish native UI/mobile gestures, Lobe model icons, new app icon, state machine & perf fixes (a3b66e6d)
