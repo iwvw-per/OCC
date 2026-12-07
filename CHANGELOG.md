@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.35] - 2026-12-07
+
+- refactor(ui): unify mobile bottom-sheet drag-to-dismiss across BottomSheet, Dialog, and Popover (66e789ff)
+
 ## [v2.2.34] - 2026-12-07
 
 - fix: hide welcome header actions, mobile safe-area/keyboard/sheet drag, and non-git turn diffs (cce89db6)
