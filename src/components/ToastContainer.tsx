@@ -77,7 +77,7 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
         transform: show ? 'translateY(0) translateX(0)' : 'translateY(-8px) translateX(8px)',
         pointerEvents: show ? 'auto' : 'none',
       }}
-      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-2xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={onClick}
       role="alert"
       data-haptic="light"
@@ -127,7 +127,7 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
       style={{
         animation: 'toast-update-enter 250ms cubic-bezier(0.34, 1.15, 0.64, 1)',
       }}
-      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-2xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 p-3 bg-toast border border-popover-border rounded-xl shadow-lg cursor-pointer hover:bg-hover hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={() => {
         updateStore.hideToastForCurrentVersion()
         onOpenAbout()

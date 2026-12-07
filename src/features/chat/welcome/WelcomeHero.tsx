@@ -22,7 +22,7 @@ const EXIT_DURATION_MS = 360
 
 
 /**
- * 欢迎问候语：绝对定位在输入框上方，随输入框容器一起移动。
+ * 欢迎问候语：由调用方放在一整层居中的容器里（不再依附输入框位置）。
  * 项目角标不在这里——它作为 InputBox 的 topAccessory 与输入框同一 DOM 子树渲染，
  * 保证两者视觉上是一个整体、层级也一致。
  */
@@ -42,7 +42,7 @@ export function WelcomeHero({ active, disableTransition = false }: WelcomeHeroPr
   return (
     <div
       data-welcome-layer
-      className={`absolute bottom-full left-0 right-0 z-40 pb-16 pointer-events-none ${
+      className={`pointer-events-none w-full ${
         disableTransition ? '' : 'transition-[opacity,transform] duration-300 ease-out'
       }`}
       style={{

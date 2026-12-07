@@ -169,8 +169,9 @@ export function InputToolbar({
   }, [onFilesSelected, tauriFilters, useBrowserFileInput])
 
   return (
-    // 右侧留出 ChatFab 的位置（FAB 绝对定位在输入框右下角，宽 32 + right 18）
-    <div className="flex items-center justify-between pl-3 pr-14 pb-3 relative">
+    // 右侧留出 ChatFab 的位置（FAB 绝对定位在输入框右下角）。用 .input-toolbar
+    // 计算留白：right + FAB 尺寸 + 8px 间隙，触屏下 FAB 放大也自动跟随。
+    <div className="input-toolbar flex items-center justify-between pl-3 pb-3 relative">
       {/* Left side: model + thinking level (merged into one menu) */}
       <div className={`flex items-center min-w-0 ${isCompact ? 'gap-1' : 'gap-2'}`}>
         {/* Model Selector — 工具栏第一个入口（桌面 + 移动端）

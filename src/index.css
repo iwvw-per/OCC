@@ -1861,8 +1861,12 @@ html[data-chat-width-dragging] .glass-alt {
   --chat-morph-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* 收起态 FAB 与药丸等高（36px），视觉上是一组；展开态缩到 30px 贴右下角。 */
   --chat-fab-collapsed-size: 36px;
-  --chat-fab-expanded-size: 30px;
+  /* 展开态与输入框内其他控件（附件按钮 size-8 = 32px）同高，行内尺寸统一。 */
+  --chat-fab-expanded-size: 32px;
   --chat-fab-gap: 8px;
+  /* 展开态 FAB 距输入框右缘的距离。工具栏右侧留白 = right + size + gap，
+     这样触屏下 FAB 放大到 40px 时留白跟随，不会和附件按钮重叠。 */
+  --chat-fab-right: 18px;
 }
 
 /* 收起/展开是同一个元素的几何变形：输入框本体从圆角矩形「长」成药丸，
@@ -1944,6 +1948,12 @@ html[data-chat-width-dragging] .glass-alt {
   width: 132px;
 }
 
+/* 输入框底部工具栏：右侧留出 ChatFab 的位置。用计算值而非固定 px，
+   保证触屏下 FAB 放大（--chat-fab-expanded-size 40px）后仍留出 8px 间隙。 */
+.input-toolbar {
+  padding-right: calc(var(--chat-fab-right) + var(--chat-fab-expanded-size) + var(--chat-fab-gap));
+}
+
 .chat-fab {
   position: absolute;
   z-index: 10;
@@ -1984,7 +1994,7 @@ html[data-chat-width-dragging] .glass-alt {
 
 /* 展开态：滑到输入框右下角，圆形。 */
 .chat-fab[data-collapsed='false'] {
-  right: 18px;
+  right: var(--chat-fab-right);
   bottom: 14px;
   width: var(--chat-fab-expanded-size);
   height: var(--chat-fab-expanded-size);
@@ -1997,6 +2007,11 @@ html[data-chat-width-dragging] .glass-alt {
 @media (hover: none) and (pointer: coarse) {
   :root {
     --chat-fab-expanded-size: 40px;
+  }
+  /* 附件按钮跟随 FAB 放大成 40×40 的方形（全局触控规则只加了 min-height，
+     会把 32px 的方形图标按钮拉成 32×40 的竖长条），与 40px 圆形发送按钮对齐。 */
+  .input-toolbar [data-icon-button] {
+    min-width: 2.5rem;
   }
 }
 
