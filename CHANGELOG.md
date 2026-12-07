@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.36] - 2026-12-07
+
+- feat(workStatus): polish panel visual density, inline section editor, worktree link, and right-aligned MCP switches (de454a1a)
+
 ## [v2.2.35] - 2026-12-07
 
 - refactor(ui): unify mobile bottom-sheet drag-to-dismiss across BottomSheet, Dialog, and Popover (66e789ff)
