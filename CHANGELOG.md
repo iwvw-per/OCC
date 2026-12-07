@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.37] - 2026-12-07
+
+- feat: polish sidebar/workspace/themes, far-right chat scrollbar, and fix mobile sheet drag dismiss (e89599ee)
+
 ## [v2.2.36] - 2026-12-07
 
 - feat(workStatus): polish panel visual density, inline section editor, worktree link, and right-aligned MCP switches (de454a1a)
