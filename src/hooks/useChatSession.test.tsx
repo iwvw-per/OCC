@@ -799,4 +799,40 @@ describe('useChatSession 工作目录登记', () => {
     expect(limitCall?.[3]).toBe('session-1')
     expect(limitCall?.[4]).toBe('/workspace/demo')
   })
+
+  it('aborts the running turn BEFORE inserting the optimistic user message and sending the new prompt', async () => {
+    const order: string[] = []
+    activeSessionStatusMap['session-1'] = { type: 'busy' }
+    abortSessionMock.mockImplementation(async () => {
+      order.push('abortSession')
+      return true
+    })
+    sendMessageAsyncMock.mockImplementation(async () => {
+      order.push('sendMessageAsync')
+    })
+    const { messageStore, activeSessionStore } = await import('../store')
+    vi.mocked(messageStore.handleSessionIdle).mockImplementation(() => {
+      order.push('handleSessionIdle')
+    })
+    vi.mocked(messageStore.upsertLocalMessage).mockImplementation(() => {
+      order.push('upsertLocalMessage')
+    })
+    vi.mocked(activeSessionStore.applyOptimisticBusy).mockImplementation(() => {
+      order.push('applyOptimisticBusy')
+    })
+
+    try {
+      const { result } = renderWith(vi.fn())
+      await act(async () => {
+        await result.current.handleSend('打断发新消息', [])
+      })
+
+      expect(order.indexOf('handleSessionIdle')).toBeLessThan(order.indexOf('abortSession'))
+      expect(order.indexOf('abortSession')).toBeLessThan(order.indexOf('upsertLocalMessage'))
+      expect(order.indexOf('upsertLocalMessage')).toBeLessThan(order.indexOf('applyOptimisticBusy'))
+      expect(order.indexOf('applyOptimisticBusy')).toBeLessThan(order.indexOf('sendMessageAsync'))
+    } finally {
+      delete activeSessionStatusMap['session-1']
+    }
+  })
 })

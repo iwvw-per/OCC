@@ -100,6 +100,69 @@ function tokenUsageTotal(tokens: TokenUsage | undefined): number {
   )
 }
 
+/**
+ * 比较两条带权威服务端时间戳的消息顺序。
+ *
+ * - 任一方仍在 `optimisticIds`（仅持本机时钟）或缺少正数 `time.created`（如
+ *   `step.failed` 先于 `step.started` 到达）时返回 0，避免跨时钟域乱跳或 `0` 跑到队首；
+ * - 同毫秒时 `user` 排在 `assistant` 之前（新轮次的 `inbox.enqueued` 与 `step.started`
+ *   偶发落在同一毫秒），同角色保持到达顺序。
+ */
+function compareTimedMessages(a: Message, b: Message, optimisticIds: ReadonlySet<string>): number {
+  if (optimisticIds.has(a.info.id) || optimisticIds.has(b.info.id)) return 0
+  const aCreated = a.info.time?.created ?? 0
+  const bCreated = b.info.time?.created ?? 0
+  if (!(aCreated > 0) || !(bCreated > 0)) return 0
+  if (aCreated !== bCreated) return aCreated - bCreated
+  if (a.info.role !== b.info.role) {
+    if (a.info.role === 'user') return -1
+    if (b.info.role === 'user') return 1
+  }
+  return 0
+}
+
+/** 从末尾向前找第一个不晚于 `next` 的位置插入（顺序到达时 O(1) 尾插）。 */
+function insertMessageInOrder(messages: Message[], next: Message, optimisticIds: ReadonlySet<string>): Message[] {
+  const nextCreated = next.info.time?.created ?? 0
+  if (!(nextCreated > 0) || optimisticIds.has(next.info.id)) {
+    return [...messages, next]
+  }
+  let insertAt = messages.length
+  while (insertAt > 0 && compareTimedMessages(messages[insertAt - 1], next, optimisticIds) > 0) {
+    insertAt -= 1
+  }
+  if (insertAt === messages.length) return [...messages, next]
+  return [...messages.slice(0, insertAt), next, ...messages.slice(insertAt)]
+}
+
+/**
+ * 原地更新或插入单条消息，并在其权威时间戳与邻居冲突时重新归位。
+ *
+ * 解决打断运行中会话时的两类实时乱序：
+ * 1. 旧轮次晚到的 `step.started` 到达时直接尾插到新用户消息之后；
+ * 2. 新用户消息收到 `session.inbox.enqueued` 的权威 `createdAt` 后仅原地覆盖不重排。
+ */
+function placeMessageInOrder(
+  messages: Message[],
+  next: Message,
+  existingIndex: number,
+  optimisticIds: ReadonlySet<string>,
+): Message[] {
+  if (existingIndex < 0) {
+    return insertMessageInOrder(messages, next, optimisticIds)
+  }
+  const replaced = [...messages.slice(0, existingIndex), next, ...messages.slice(existingIndex + 1)]
+  const nextCreated = next.info.time?.created ?? 0
+  if (!(nextCreated > 0) || optimisticIds.has(next.info.id)) return replaced
+  const prev = existingIndex > 0 ? replaced[existingIndex - 1] : undefined
+  const after = existingIndex < replaced.length - 1 ? replaced[existingIndex + 1] : undefined
+  const okBefore = !prev || compareTimedMessages(prev, next, optimisticIds) <= 0
+  const okAfter = !after || compareTimedMessages(next, after, optimisticIds) <= 0
+  if (okBefore && okAfter) return replaced
+  const without = [...messages.slice(0, existingIndex), ...messages.slice(existingIndex + 1)]
+  return insertMessageInOrder(without, next, optimisticIds)
+}
+
 class MessageStore {
   private sessions = new Map<string, SessionState>()
   /**
@@ -830,21 +893,37 @@ class MessageStore {
     const state = this.ensureSession(sessionKey)
     const existingIndex = state.messages.findIndex(item => item.info.id === message.info.id)
 
+    let normalized = message
     if (existingIndex >= 0) {
       state.messages = [...state.messages.slice(0, existingIndex), message, ...state.messages.slice(existingIndex + 1)]
     } else {
-      state.messages = [...state.messages, message].sort((a, b) => {
-        const aCreated = a.info.time?.created ?? 0
-        const bCreated = b.info.time?.created ?? 0
-        return aCreated - bCreated
-      })
+      // 新发出的本地乐观用户消息一定逻辑上位于当前所有已有消息之后：
+      // 若本机时钟慢于服务端时钟，直接按 Date.now() 排序会把用户消息插到旧回复之前。
+      // 这里把乐观 created 钳制到 >= maxExistingCreated + 1 并直接尾插，等服务端
+      // `session.inbox.enqueued` 到达后再以权威时间戳精确归位。
+      let maxExistingCreated = 0
+      for (const item of state.messages) {
+        const c = item.info.time?.created ?? 0
+        if (c > maxExistingCreated) maxExistingCreated = c
+      }
+      const rawCreated = message.info.time?.created ?? Date.now()
+      if (maxExistingCreated > 0 && rawCreated <= maxExistingCreated) {
+        normalized = {
+          ...message,
+          info: {
+            ...message.info,
+            time: { ...message.info.time, created: maxExistingCreated + 1 },
+          } as Message['info'],
+        }
+      }
+      state.messages = [...state.messages, normalized]
       this.capSessionMessages(state)
     }
 
     // 乐观发送的本地占位也是用户消息：立即抬高锚点，新会话即时置顶。
     // 新建会话的 state.directory 可能尚未回填，故显式传入目录。
-    this.recordUserMessageAnchor(sessionKey, message.info, directory)
-    this.optimisticMessageIds.add(message.info.id)
+    this.recordUserMessageAnchor(sessionKey, normalized.info, directory)
+    this.optimisticMessageIds.add(normalized.info.id)
     this.notify([sessionKey])
   }
 
@@ -912,19 +991,14 @@ class MessageStore {
           isStreaming: false,
         }
 
-    if (existingIndex >= 0) {
-      state.messages = [...state.messages.slice(0, existingIndex), message, ...state.messages.slice(existingIndex + 1)]
-    } else {
-      state.messages = [...state.messages, message].sort((a, b) => {
-        const aCreated = a.info.time?.created ?? 0
-        const bCreated = b.info.time?.created ?? 0
-        return aCreated - bCreated
-      })
+    // 这条消息的 id 不再是「待替换的乐观占位」：服务端已确认它入队，
+    // 先移除乐观标记，再按服务端权威 createdAt 归位（修复打断窗口期内与旧轮次错序）。
+    this.optimisticMessageIds.delete(input.messageId)
+    state.messages = placeMessageInOrder(state.messages, message, existingIndex, this.optimisticMessageIds)
+    if (existingIndex < 0) {
       this.capSessionMessages(state)
     }
 
-    // 这条消息的 id 不再是「待替换的乐观占位」：服务端已确认它入队。
-    this.optimisticMessageIds.delete(input.messageId)
     this.recordUserMessageAnchor(sessionKey, message.info, input.directory)
     this.notify([sessionKey])
   }
@@ -1918,18 +1992,15 @@ class MessageStore {
           ...(mergedTime ? { time: mergedTime } : {}),
         } as Message['info'],
       }
-      state.messages = [
-        ...state.messages.slice(0, existingIndex),
-        newMessage,
-        ...state.messages.slice(existingIndex + 1),
-      ]
+      state.messages = placeMessageInOrder(state.messages, newMessage, existingIndex, this.optimisticMessageIds)
     } else {
+      if (apiMsg.role === 'user') this.optimisticMessageIds.delete(apiMsg.id)
       const newMsg: Message = {
         info: toUIMessageInfo(apiMsg),
         content: [],
         isStreaming: apiMsg.role === 'assistant',
       }
-      state.messages = [...state.messages, newMsg]
+      state.messages = placeMessageInOrder(state.messages, newMsg, -1, this.optimisticMessageIds)
       this.capSessionMessages(state)
       if (apiMsg.role === 'assistant') {
         state.isStreaming = true

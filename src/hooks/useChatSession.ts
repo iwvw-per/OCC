@@ -802,7 +802,7 @@ export function useChatSession({
         }
       }
 
-      let rollbackSnapshot = sessionId ? messageStore.createSendRollbackSnapshot(sessionId) : null
+      let rollbackSnapshot: ReturnType<typeof messageStore.createSendRollbackSnapshot> | null = null
       let optimisticMessageId: string | null = null
 
       try {
@@ -817,6 +817,36 @@ export function useChatSession({
           navigateToSession(sessionId, newSession.directory)
         }
 
+        // 「发新消息 = 终止旧轮次」。
+        //
+        // 必须放在写入新乐观用户消息**之前**：
+        // 1. 若先插入乐观用户消息再 await abortSession，中止往返期间旧轮次仍在推送的
+        //    step.started / step.failed 会落到新用户消息之后，造成实时时序错乱；
+        // 2. handleSessionIdle 会递增 idleGeneration，若放在记录 idleGenerationBeforeSend
+        //    之后，sendMessageAsync 返回后的 setStreaming(true) 会被误判为过期而跳过；
+        // 3. updateStatus(idle) 若放在 applyOptimisticBusy 之后，会立刻把刚设好的乐观忙态清掉。
+        //
+        // ⚠️ 中止前先把**前台阻塞的工具**转入后台（`session.background`）。
+        // 直接 abort 会把正在跑的命令一起杀掉；转后台后命令继续跑、结果由完成通知带回，
+        // 会话也能立刻接受新消息。空闲会话上这个调用是 no-op，没有副作用。
+        if (input.interruptCurrentTurn) {
+          // 本地立刻落定：不等 HTTP 往返，否则用户点了发送后旧回复还会继续闪。
+          activeSessionStore.updateStatus(sessionId, { type: 'idle' })
+          messageStore.handleSessionIdle(sessionId)
+          try {
+            await backgroundSessionTools(sessionId, input.directory, paneServerId)
+          } catch (error) {
+            // 旧服务端可能没有这个端点：退回「直接 abort」，行为与之前一致
+            logger.warn('[send] move foreground tools to background failed', error)
+          }
+          try {
+            await abortSession(sessionId, input.directory, paneServerId)
+          } catch (error) {
+            logger.warn('[send] interrupt before send failed', error)
+          }
+        }
+
+        rollbackSnapshot = messageStore.createSendRollbackSnapshot(sessionId)
         if (rollbackSnapshot) {
           messageStore.truncateAfterRevert(sessionId)
         }
@@ -855,41 +885,6 @@ export function useChatSession({
         // 不带目录）。这里已经知道目标目录，直接写入，省掉一次回查。
         if (input.directory) activeSessionStore.setSessionMeta(sessionId, undefined, input.directory)
         activeSessionStore.applyOptimisticBusy(sessionId)
-
-        // 「发新消息 = 终止旧轮次」。
-        //
-        // 先 abort 再 prompt，而不是靠 delivery=steer 去挤：steer 是把新消息插进
-        // 正在跑的轮次，旧回复会继续往下写；用户要的是「这条新消息取代旧的」。
-        //
-        // 两步都必须是同一台主机（paneServerId）。abort 失败不阻断发送：最坏情况
-        // 是新消息排队到旧轮次之后，比「消息发不出去」好得多。
-        //
-        // 顺序不能并行：prompt 若先到，服务端会把它排进旧轮次（steer），旧回复仍会
-        // 继续写。所以这里必须等 abort 返回。好在 abort 本身很轻（实测 7ms，隧道下
-        // 约 1 个往返），而「本地立刻落定」让用户不会看到旧回复继续闪。
-        //
-        // ⚠️ 中止前先把**前台阻塞的工具**转入后台（`session.background`）。
-        // 直接 abort 会把正在跑的命令一起杀掉：实测用户反复打断一个 26 分钟
-        // timeout 的 `cargo test`，四次中断全部把进程杀死，测试永远跑不完，
-        // 用户看到的就是「一直卡住 → 再打断 → 又卡住」的死循环。
-        // 转后台后命令继续跑、结果由完成通知带回，会话也能立刻接受新消息。
-        // 空闲会话上这个调用是 no-op，没有副作用。
-        if (input.interruptCurrentTurn) {
-          // 本地立刻落定：不等 HTTP 往返，否则用户点了发送后旧回复还会继续闪。
-          activeSessionStore.updateStatus(sessionId, { type: 'idle' })
-          messageStore.handleSessionIdle(sessionId)
-          try {
-            await backgroundSessionTools(sessionId, input.directory, paneServerId)
-          } catch (error) {
-            // 旧服务端可能没有这个端点：退回「直接 abort」，行为与之前一致
-            logger.warn('[send] move foreground tools to background failed', error)
-          }
-          try {
-            await abortSession(sessionId, input.directory, paneServerId)
-          } catch (error) {
-            logger.warn('[send] interrupt before send failed', error)
-          }
-        }
 
         await sendMessageAsync(
           {

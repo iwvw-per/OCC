@@ -1732,3 +1732,116 @@ describe('排队中(queued inbox)', () => {
     expect(messageStore.getSessionState('session-does-not-exist')).toBeUndefined()
   })
 })
+
+describe('打断运行中会话时的消息时序保证', () => {
+  beforeEach(() => {
+    messageStore.clearAll()
+  })
+
+  const KEY = 'local::ses_order'
+
+  function makeLocalUser(id: string, created: number, text = 'new msg'): import('../types/message').Message {
+    return {
+      info: {
+        id,
+        sessionID: 'ses_order',
+        role: 'user',
+        time: { created },
+        agent: 'build',
+        model: { providerID: 'p', modelID: 'm' },
+      },
+      content: [{ id: `${id}-text`, sessionID: 'ses_order', messageID: id, type: 'text', text }],
+      isStreaming: false,
+    } as import('../types/message').Message
+  }
+
+  function makeApiAssistant(id: string, created?: number): ApiMessage {
+    return {
+      id,
+      sessionID: 'ses_order',
+      role: 'assistant',
+      ...(created !== undefined ? { time: { created } } : {}),
+      parentID: '',
+      modelID: 'm',
+      providerID: 'p',
+      mode: 'build',
+      agent: 'build',
+      path: { cwd: '/w', root: '/w' },
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    } as ApiMessage
+  }
+
+  it('re-orders optimistic user message after late old-turn assistant step once inbox.enqueued arrives', () => {
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u1', text: 'first', createdAt: 1000 })
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_1', 1005))
+
+    // 用户打断并发送 u2（本地乐观占位）
+    messageStore.upsertLocalMessage(makeLocalUser('u2', 1006, 'interrupt'))
+    // 旧轮次晚到的 step.started（时间 1008 < u2 权威时间 1010）
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_2', 1008))
+    // 服务端确认 u2 入队，给出权威 createdAt = 1010
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u2', text: 'interrupt', createdAt: 1010 })
+    // 新轮次回复开始（1012）
+    messageStore.handleMessageUpdated(makeApiAssistant('a2_1', 1012))
+
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual([
+      'u1',
+      'a1_1',
+      'a1_2',
+      'u2',
+      'a2_1',
+    ])
+  })
+
+  it('inserts a late old-turn assistant message before the newer confirmed user and assistant messages', () => {
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u1', text: 'first', createdAt: 1000 })
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_1', 1005))
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u2', text: 'second', createdAt: 1010 })
+    messageStore.handleMessageUpdated(makeApiAssistant('a2_1', 1012))
+
+    // 旧轮次晚到的 step.started（1008）在 u2 和 a2_1 之后才抵达
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_2', 1008))
+
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual([
+      'u1',
+      'a1_1',
+      'a1_2',
+      'u2',
+      'a2_1',
+    ])
+  })
+
+  it('clamps optimistic user message timestamp so a slower client clock never inserts before existing assistant messages', () => {
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u1', text: 'first', createdAt: 10000 })
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_1', 10005))
+
+    // 本机时钟比服务端慢 5 秒（Date.now() = 5000）
+    messageStore.upsertLocalMessage(makeLocalUser('u2', 5000, 'second'))
+
+    const msgs = messageStore.getSessionState(KEY)!.messages
+    expect(msgs.map(m => m.info.id)).toEqual(['u1', 'a1_1', 'u2'])
+    expect(msgs[2].info.time?.created).toBe(10006)
+  })
+
+  it('places user before assistant when inbox.enqueued and step.started share the exact same millisecond', () => {
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u1', text: 'first', createdAt: 1000 })
+    // 极端竞态：a2_1 先到，u2 后到，且服务端时间同为 2000ms
+    messageStore.handleMessageUpdated(makeApiAssistant('a2_1', 2000))
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u2', text: 'second', createdAt: 2000 })
+
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual(['u1', 'u2', 'a2_1'])
+  })
+
+  it('keeps an untimed step.failed message at the tail instead of jumping to index 0', () => {
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u1', text: 'first', createdAt: 1000 })
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_1', 1005))
+    messageStore.handleMessageUpdated(makeApiAssistant('a1_err_only', undefined))
+
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual([
+      'u1',
+      'a1_1',
+      'a1_err_only',
+    ])
+  })
+})
