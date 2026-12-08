@@ -126,10 +126,8 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
       onClick={onToggle}
       size="sm"
       labelTone={isActive ? 'accent' : 'idle'}
-      label={label}
+      label={<span className="font-medium">{label}</span>}
       growLabel={false}
-      showChevron={false}
-      reserveChevronSpace
       icon={
         isActive ? (
           <Spinner size="sm" tone="accent" variant="pixel" />
@@ -415,7 +413,7 @@ export function ProcessCollapseBlock({
         innerClassName="min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
       >
         {shouldRenderBody && (
-          <div className={MSG_SPACING.processBody}>
+          <div data-process-body className={MSG_SPACING.processBody}>
             {hydrating ? (
               <ProcessHydratePlaceholder />
             ) : hydrateFailed ? (
