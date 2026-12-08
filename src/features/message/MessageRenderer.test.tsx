@@ -212,6 +212,32 @@ describe('MessageRenderer assistant fork', () => {
     expect(screen.queryByRole('button', { name: /copy/i })).toBeNull()
   })
 
+  it('hides action bar on non-latest final segments in multi-stop turns', () => {
+    const onFork = vi.fn()
+    const message = createAssistantMessage()
+    message.info.time = { created: 1, completed: 2 }
+
+    const { container, rerender } = render(
+      <MessageRenderer
+        message={message}
+        onFork={onFork}
+        processContentScope="final"
+        isTurnLatestAssistant={false}
+      />,
+    )
+    expect(container.querySelector('[data-message-actions]')).toBeNull()
+
+    rerender(
+      <MessageRenderer
+        message={message}
+        onFork={onFork}
+        processContentScope="final"
+        isTurnLatestAssistant={true}
+      />,
+    )
+    expect(container.querySelector('[data-message-actions]')).not.toBeNull()
+  })
+
   it('keeps user text plain by default', () => {
     render(<MessageRenderer message={createUserTextMessage('Use **bold** text')} />)
 

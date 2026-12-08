@@ -971,12 +971,12 @@ const AssistantMessageView = memo(function AssistantMessageView({
 }) {
   const { content, isStreaming, info } = message
   const { actionsOnLatestAssistantOnly } = useTheme()
-  // 分叉/复制：默认只在回合末尾助手消息显示，避免连续多条打断阅读
-  // final 位始终显示操作；process/inline 不显示（避免壳内外重复）
+  // 分叉/复制：默认只在回合末尾助手消息显示（含后台唤醒的多段回复），避免连续多段各自挂操作栏；
+  // process/inline 壳内不显示（避免壳内外重复）
   const showMessageActions =
     processContentScope !== 'process' &&
     processContentScope !== 'inline' &&
-    (!actionsOnLatestAssistantOnly || isTurnLatestAssistant || processContentScope === 'final')
+    (!actionsOnLatestAssistantOnly || isTurnLatestAssistant)
 
   // 壳内（process/inline）和壳外 final 都别做 height 0→N：final 也是拆分后新挂载，动画会顶布局
   const allowEntryGrow = processContentScope === 'all'

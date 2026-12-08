@@ -62,7 +62,7 @@ export const ProcessShellNode = memo(function ProcessShellNode({
 
   return (
     <div className="flex justify-start">
-      <div className="message-renderer-shell min-w-0 group w-full flex flex-col gap-2">
+      <div className="message-renderer-shell min-w-0 w-full flex flex-col gap-2">
         <ProcessCollapseBlock
           stateKey={`turn-process:${item.userMessageId ?? item.key}`}
           startedAt={item.startedAt}
