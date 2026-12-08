@@ -61,4 +61,34 @@ describe('getActiveModels 缓存', () => {
       vi.useRealTimers()
     }
   })
+
+  it('force=true 时绕过 TTL 缓存重新拉取模型', async () => {
+    vi.useFakeTimers()
+    try {
+      await getActiveModels(undefined, 'local')
+      await getActiveModels(undefined, 'local', { force: true })
+
+      expect(nativeGetProvidersMock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('返回空模型列表时立即失效缓存，下一次调用直达后端', async () => {
+    vi.useFakeTimers()
+    try {
+      nativeGetProvidersMock
+        .mockResolvedValueOnce({ providers: [] })
+        .mockResolvedValueOnce(providersPayload)
+
+      const first = await getActiveModels(undefined, 'local')
+      const second = await getActiveModels(undefined, 'local')
+
+      expect(first).toEqual([])
+      expect(second).toHaveLength(1)
+      expect(nativeGetProvidersMock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

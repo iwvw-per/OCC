@@ -9,7 +9,7 @@ import type { SavedDirectory } from '../../../contexts/DirectoryContext.shared'
 import { getDirectoryName, isSameDirectory } from '../../../utils/directoryUtils'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
-import { greetingSlotForHour, pickGreeting } from './welcomeGreetings'
+import { pickGreeting } from './welcomeGreetings'
 
 interface WelcomeHeroProps {
   active: boolean
@@ -30,12 +30,11 @@ export function WelcomeHero({ active, disableTransition = false }: WelcomeHeroPr
   const { t } = useTranslation('chat')
   const shouldRender = useDelayedRender(active, EXIT_DURATION_MS)
 
-  const slot = greetingSlotForHour(new Date().getHours())
   const pool = useMemo(() => {
-    const raw = t(`emptyState.greetings.${slot}`, { returnObjects: true })
+    const raw = t('emptyState.greetings', { returnObjects: true })
     return Array.isArray(raw) ? (raw as string[]) : []
-    // t 的标识随语言切换而变化，足以驱动问候语池重建
-  }, [t, slot])
+    // t 的标识随语言切换而变化，足以驱动语料池重建
+  }, [t])
 
   // 每次进入欢迎页随机挑一句，避免永远固定显示第一句
   const [seed] = useState(() => Math.random())

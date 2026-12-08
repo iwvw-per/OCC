@@ -249,27 +249,27 @@ function getDisplayMathSource(text: string): string | null {
 const MARKDOWN_ALERTS = {
   NOTE: {
     labelKey: 'common:markdownAlert.note',
-    className: 'border-accent-secondary-100/35 border-l-accent-secondary-100 bg-accent-secondary-100/10',
+    className: 'border-accent-secondary-100/45 border-l-accent-secondary-100 bg-accent-secondary-100/10',
     labelClassName: 'text-accent-secondary-100',
   },
   TIP: {
     labelKey: 'common:markdownAlert.tip',
-    className: 'border-success-100/35 border-l-success-100 bg-success-bg/45',
+    className: 'border-success-100/45 border-l-success-100 bg-success-bg/45',
     labelClassName: 'text-success-100',
   },
   IMPORTANT: {
     labelKey: 'common:markdownAlert.important',
-    className: 'border-accent-main-100/35 border-l-accent-main-100 bg-accent-main-100/10',
+    className: 'border-accent-main-100/45 border-l-accent-main-100 bg-accent-main-100/10',
     labelClassName: 'text-accent-main-100',
   },
   WARNING: {
     labelKey: 'common:markdownAlert.warning',
-    className: 'border-warning-100/35 border-l-warning-100 bg-warning-bg/45',
+    className: 'border-warning-100/45 border-l-warning-100 bg-warning-bg/45',
     labelClassName: 'text-warning-100',
   },
   CAUTION: {
     labelKey: 'common:markdownAlert.caution',
-    className: 'border-danger-100/35 border-l-danger-100 bg-danger-bg/45',
+    className: 'border-danger-100/45 border-l-danger-100 bg-danger-bg/45',
     labelClassName: 'text-danger-100',
   },
 } as const
@@ -282,7 +282,7 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
     const className = isReasoning
       ? 'text-ui-caption font-semibold text-text-300 mt-2 mb-1 first:mt-0 last:mb-0'
       : depth === 1
-        ? 'text-ui-xl font-semibold text-text-100 mt-6 mb-3 first:mt-0 last:mb-0 tracking-tight'
+        ? 'text-ui-xl font-semibold text-text-100 mt-6 mb-3 pb-2 border-b border-border-200/70 first:mt-0 last:mb-0 tracking-tight'
         : depth === 2
           ? 'text-ui-lg font-semibold text-text-100 mt-5 mb-2.5 first:mt-0 last:mb-0 tracking-tight'
           : depth === 3
@@ -308,9 +308,9 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
 
   renderer.codespan = ({ text }) => {
     const className = isReasoning
-      ? 'rounded-[4px] bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.07)] align-baseline break-words'
-      : 'rounded-[5px] bg-text-100/[0.07] px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.09)] align-baseline break-words'
-    return `<code class="${className}">${escapeHtml(text)}</code>`
+      ? 'rounded-[4px] bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.08)] align-baseline break-words'
+      : 'rounded-[5px] bg-text-100/[0.07] px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.12)] align-baseline break-words'
+    return `<code data-inline-code="true" class="${className}">${escapeHtml(text)}</code>`
   }
 
   renderer.strong = function ({ tokens }) {
@@ -367,12 +367,12 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
       const alert = MARKDOWN_ALERTS[kind]
       const body = marked.parse(text.slice(alertMatch[0].length), { renderer, async: false }) as string
       const spacingClass = isReasoning ? 'my-2 px-3 py-2' : 'my-4 px-4 py-3'
-      return `<aside data-markdown-alert="${kind.toLowerCase()}" class="${spacingClass} first:mt-0 last:mb-0 rounded-md border border-l-4 not-italic ${alert.className}"><p class="mb-1 font-semibold ${alert.labelClassName}">${i18n.t(alert.labelKey)}</p><div class="text-text-300 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">${body}</div></aside>`
+      return `<aside data-markdown-alert="${kind.toLowerCase()}" class="${spacingClass} first:mt-0 last:mb-0 rounded-lg border border-l-4 not-italic ${alert.className}"><p class="mb-1 font-semibold ${alert.labelClassName}">${i18n.t(alert.labelKey)}</p><div class="text-text-300 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">${body}</div></aside>`
     }
 
     const className = isReasoning
-      ? 'border-l-2 border-text-500/30 pl-3 py-0.5 my-2 first:mt-0 last:mb-0 text-text-400'
-      : 'border-l-2 border-accent-main-100/60 pl-4 py-1 my-4 first:mt-0 last:mb-0 text-text-300 italic'
+      ? 'border-l-2 border-text-500/35 pl-3 py-0.5 my-2 first:mt-0 last:mb-0 text-text-400'
+      : 'border-l-[3px] border-accent-main-100/70 bg-bg-200/45 rounded-r-lg pl-4 pr-3 py-2 my-4 first:mt-0 last:mb-0 text-text-200 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0'
     return `<blockquote class="${className}">${this.parser.parse(tokens)}</blockquote>`
   }
 
@@ -380,11 +380,11 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
     const tag = ordered ? 'ol' : 'ul'
     const className = isReasoning
       ? ordered
-        ? 'text-ui-caption list-decimal list-outside mb-2 last:mb-0 space-y-0.5 marker:text-text-500/60'
+        ? 'text-ui-caption list-decimal list-outside ml-4 mb-2 last:mb-0 space-y-0.5 marker:text-text-500/60'
         : 'text-ui-caption list-disc list-outside ml-4 mb-2 last:mb-0 space-y-0.5 marker:text-text-500/60'
       : ordered
-        ? 'list-decimal list-outside mb-4 last:mb-0 space-y-1 marker:text-text-400/80'
-        : 'list-disc list-outside ml-5 mb-4 last:mb-0 space-y-1 marker:text-text-400/80'
+        ? 'list-decimal list-outside ml-5 mb-4 last:mb-0 space-y-1.5 marker:text-text-400'
+        : 'list-disc list-outside ml-5 mb-4 last:mb-0 space-y-1.5 marker:text-text-400'
     const startAttr = ordered && start && start !== 1 ? ` start="${start}"` : ''
     const itemsHtml = items.map(item => renderer.listitem(item)).join('')
     return `<${tag}${startAttr} class="${className}">${itemsHtml}</${tag}>`
@@ -402,7 +402,7 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
   renderer.hr = () => {
     const className = isReasoning
       ? 'border-border-200/40 my-4 first:mt-0 last:mb-0'
-      : 'border-border-200/60 my-8 first:mt-0 last:mb-0'
+      : 'border-border-300/65 my-6 first:mt-0 last:mb-0'
     return `<hr class="${className}">`
   }
 
@@ -522,6 +522,14 @@ function enhanceSafeHtml(template: HTMLTemplateElement) {
   })
   template.content.querySelectorAll<HTMLMediaElement>('audio, video').forEach(media => {
     media.classList.add('markdown-html-media')
+  })
+
+  template.content.querySelectorAll<HTMLElement>('code').forEach(code => {
+    if (code.closest('pre, a, button, summary')) {
+      code.removeAttribute('data-inline-code')
+    } else if (!code.hasAttribute('data-inline-code')) {
+      code.setAttribute('data-inline-code', 'true')
+    }
   })
 
   template.content.querySelectorAll<HTMLTableElement>('table').forEach(table => {

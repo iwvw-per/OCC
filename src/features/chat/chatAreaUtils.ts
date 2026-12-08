@@ -38,6 +38,16 @@ export function getStreamingHotIndexes(count: number, isStreaming: boolean): num
   return [count - 2, count - 1]
 }
 
+/** 顶部渐隐平滑显形的滚动区间（px）：与顶部呼吸留白（1.5rem = 24px）对齐 */
+export const CHAT_TOP_FADE_SCROLL_RANGE = 24
+
+/** 根据 scrollTop 计算顶部渐隐层不透明度，避免停留在顶部时压暗首条消息 */
+export function computeTopFadeOpacity(scrollTop: number, range = CHAT_TOP_FADE_SCROLL_RANGE): string {
+  if (!Number.isFinite(scrollTop) || scrollTop <= 0) return '0'
+  if (range <= 0 || scrollTop >= range) return '1'
+  return (scrollTop / range).toFixed(3)
+}
+
 /** 合并 range 与 pin index（resize pin + 流式热行） */
 export function mergeVirtualRangeIndexes(base: number[], ...pinnedGroups: number[][]): number[] {
   const pinned = pinnedGroups.flat()

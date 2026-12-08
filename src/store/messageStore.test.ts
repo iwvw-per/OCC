@@ -1702,19 +1702,22 @@ describe('排队中(queued inbox)', () => {
   it('enqueue/set/remove 幂等,setMessages 会收敛已投递项', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
 
-    messageStore.enqueueQueuedInbox('session-1', { id: 'q1', text: 'a', createdAt: 1 })
+    messageStore.enqueueQueuedInbox('session-1', { id: 'q1', text: 'a', createdAt: 1, receivedAt: 100 })
     messageStore.enqueueQueuedInbox('session-1', { id: 'q2', text: 'b', createdAt: 2 })
-    // 同 id 覆盖而不重复(enqueued 是 durable,重连会补发)
-    messageStore.enqueueQueuedInbox('session-1', { id: 'q1', text: 'a2', createdAt: 1 })
+    // 同 id 覆盖而不重复(enqueued 是 durable,重连会补发),且保留首次本地 receivedAt
+    messageStore.enqueueQueuedInbox('session-1', { id: 'q1', text: 'a2', createdAt: 1, receivedAt: 999 })
     expect(messageStore.getSessionState('session-1')?.queuedInbox?.map(q => q.id)).toEqual(['q1', 'q2'])
     expect(messageStore.getSessionState('session-1')?.queuedInbox?.[0].text).toBe('a2')
+    expect(messageStore.getSessionState('session-1')?.queuedInbox?.[0].receivedAt).toBe(100)
+    expect(typeof messageStore.getSessionState('session-1')?.queuedInbox?.[1].receivedAt).toBe('number')
 
     messageStore.removeQueuedInbox('session-1', 'q1')
     expect(messageStore.getSessionState('session-1')?.queuedInbox?.map(q => q.id)).toEqual(['q2'])
 
-    // 重连恢复:用服务端队列快照整体替换
+    // 重连恢复:用服务端队列快照整体替换,保留快照原本的 receivedAt (undefined)
     messageStore.setQueuedInbox('session-1', [{ id: 'q3', text: 'c', createdAt: 3 }])
     expect(messageStore.getSessionState('session-1')?.queuedInbox?.map(q => q.id)).toEqual(['q3'])
+    expect(messageStore.getSessionState('session-1')?.queuedInbox?.[0].receivedAt).toBeUndefined()
 
     // 收敛:该消息已出现在服务端消息列表 → 不再是「排队中」
     messageStore.setMessages('session-1', [createMessageWithParts('q3', 'c')])

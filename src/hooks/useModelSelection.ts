@@ -102,6 +102,8 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
   }, [models, sessionId, sessionSelection])
 
   useLayoutEffect(() => {
+    // 模型列表尚未到达或暂时为空时，保留用户之前持久化的模型偏好，不要抹掉
+    if (models.length === 0) return
     if (sessionId && sessionSelection && hydratedSessionRef.current !== sessionId) return
     if (sessionId && skipPersistenceRef.current === sessionId) {
       skipPersistenceRef.current = null
@@ -117,7 +119,7 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
     }
 
     serverStorage.remove(STORAGE_KEY_SELECTED_MODEL, serverStore.getActiveServerId())
-  }, [resolvedModelKey, resolvedSelectedVariant, sessionId, sessionSelection])
+  }, [models.length, resolvedModelKey, resolvedSelectedVariant, sessionId, sessionSelection])
 
   // 切换模型
   const handleModelChange = useCallback(

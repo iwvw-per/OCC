@@ -20,7 +20,13 @@ import {
   insertCompactionDivider,
   insertCompactionRows,
 } from './chatPageModel'
-import { getStreamingHotIndexes, getTimelineRowYClass, mergeVirtualRangeIndexes } from './chatAreaUtils'
+import {
+  CHAT_TOP_FADE_SCROLL_RANGE,
+  computeTopFadeOpacity,
+  getStreamingHotIndexes,
+  getTimelineRowYClass,
+  mergeVirtualRangeIndexes,
+} from './chatAreaUtils'
 import { buildVisibleMessageEntries, getVisibleMessageForkTargetId } from './chatAreaVisibility'
 import { buildChatPageViewModel } from './useChatPageViewModel'
 import type { Message, MessageError, Part, Content, ToolPart, ReasoningPart } from '../../types/message'
@@ -2195,5 +2201,27 @@ describe('骨架 durationMs 不得把正在生成的轮次判为已结束', () =
     // 末轮仍在跑
     const last = shells.find(s => s.key.includes('u2'))
     if (last) expect(last.isActive).toBe(true)
+  })
+})
+
+describe('computeTopFadeOpacity', () => {
+  it('returns 0 at or above scrollTop 0 and for invalid numbers', () => {
+    expect(computeTopFadeOpacity(0)).toBe('0')
+    expect(computeTopFadeOpacity(-12)).toBe('0')
+    expect(computeTopFadeOpacity(Number.NaN)).toBe('0')
+    expect(computeTopFadeOpacity(Number.POSITIVE_INFINITY)).toBe('0')
+  })
+
+  it('interpolates linearly inside the default fade range', () => {
+    expect(CHAT_TOP_FADE_SCROLL_RANGE).toBe(24)
+    expect(computeTopFadeOpacity(12)).toBe('0.500')
+    expect(computeTopFadeOpacity(6)).toBe('0.250')
+  })
+
+  it('clamps to 1 at and beyond the range and supports custom range', () => {
+    expect(computeTopFadeOpacity(24)).toBe('1')
+    expect(computeTopFadeOpacity(100)).toBe('1')
+    expect(computeTopFadeOpacity(10, 40)).toBe('0.250')
+    expect(computeTopFadeOpacity(5, 0)).toBe('1')
   })
 })

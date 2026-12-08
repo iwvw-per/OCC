@@ -55,6 +55,7 @@ import { ChatWidthControls } from './ChatWidthControls'
 import { useChatPageViewModel } from './useChatPageViewModel'
 import { PaneInputDock } from './PaneInputDock'
 import { QueuedInboxBar } from './QueuedInboxBar'
+import { useVisibleQueuedInbox } from './useVisibleQueuedInbox'
 import { GoalBar } from './GoalBar'
 import { useSessionGoal } from '../../hooks/useSessionGoal'
 import { SessionNavigationContext } from '../../contexts/SessionNavigationContext'
@@ -496,6 +497,8 @@ export const ChatPane = memo(function ChatPane({
     navigateHome,
     onWorkDirectoryUsed: registerWorkDirectory,
   })
+
+  const visibleQueuedInbox = useVisibleQueuedInbox(routeSessionId, queuedInbox)
 
   /**
    * 统一的「这一轮是否还在跑」。
@@ -1408,8 +1411,8 @@ export const ChatPane = memo(function ChatPane({
 
         <PaneInputDock
           topAccessory={
-            queuedInbox && queuedInbox.length > 0 ? (
-              <QueuedInboxBar items={queuedInbox} onCancel={handleCancelQueued} />
+            visibleQueuedInbox && visibleQueuedInbox.length > 0 ? (
+              <QueuedInboxBar items={visibleQueuedInbox} onCancel={handleCancelQueued} />
             ) : sessionGoal ? (
               <GoalBar goal={sessionGoal} onCommand={handleCommand} />
             ) : undefined

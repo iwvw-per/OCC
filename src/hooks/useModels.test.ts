@@ -1,15 +1,37 @@
+import { renderHook, act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getActiveModelsMock, syncKnownModelsMock } = vi.hoisted(() => ({
+const {
+  getActiveModelsMock,
+  syncKnownModelsMock,
+  serverChangeListeners,
+  serverSubscribeListeners,
+  healthMap,
+} = vi.hoisted(() => ({
   getActiveModelsMock: vi.fn(),
   syncKnownModelsMock: vi.fn(),
+  serverChangeListeners: new Set<(serverId: string) => void>(),
+  serverSubscribeListeners: new Set<() => void>(),
+  healthMap: new Map<string, { status: string }>(),
 }))
 
 vi.mock('../api', () => ({ getActiveModels: getActiveModelsMock }))
 vi.mock('../store/serverStore', () => ({
   serverStore: {
     getActiveServerId: () => 'local',
-    onServerChange: () => () => {},
+    onServerChange: (fn: (serverId: string) => void) => {
+      serverChangeListeners.add(fn)
+      return () => {
+        serverChangeListeners.delete(fn)
+      }
+    },
+    subscribe: (fn: () => void) => {
+      serverSubscribeListeners.add(fn)
+      return () => {
+        serverSubscribeListeners.delete(fn)
+      }
+    },
+    getHealth: (serverId: string) => healthMap.get(serverId) ?? null,
   },
 }))
 vi.mock('../store/modelVisibilityStore', () => ({
@@ -25,6 +47,9 @@ describe('useModels 拉取与重试', () => {
     vi.useFakeTimers()
     getActiveModelsMock.mockReset()
     syncKnownModelsMock.mockReset()
+    serverChangeListeners.clear()
+    serverSubscribeListeners.clear()
+    healthMap.clear()
   })
 
   afterEach(() => {
@@ -62,5 +87,118 @@ describe('useModels 拉取与重试', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     expect(getActiveModelsMock.mock.calls.length).toBeGreaterThan(before)
+  })
+
+  it('已有模型时刷新拿到空数组不会清空已有模型，且后台刷新不置 isLoading 为 true', async () => {
+    getActiveModelsMock.mockResolvedValueOnce([MODEL])
+
+    const { useModels, refreshModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+
+    const { result } = renderHook(() => useModels('local'))
+    expect(result.current.models).toEqual([MODEL])
+    expect(result.current.isLoading).toBe(false)
+
+    let resolveSecond!: (value: (typeof MODEL)[]) => void
+    getActiveModelsMock.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveSecond = resolve
+        }),
+    )
+
+    let pendingRefresh!: Promise<void>
+    act(() => {
+      pendingRefresh = refreshModels('local')
+    })
+
+    // 后台静默刷新不应把已有模型变成 loading 态
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.models).toEqual([MODEL])
+
+    await act(async () => {
+      resolveSecond([])
+      await pendingRefresh
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(result.current.isLoading).toBe(false)
+
+    // 收到空结果后会调度重试恢复
+    getActiveModelsMock.mockResolvedValueOnce([MODEL])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(getActiveModelsMock.mock.calls.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('onServerChange 在微任务中发起刷新，晚于同步中止监听', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    const events: string[] = []
+
+    await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    getActiveModelsMock.mockClear()
+    getActiveModelsMock.mockImplementation(async () => {
+      events.push('refreshModels')
+      return [MODEL]
+    })
+
+    serverChangeListeners.add(() => {
+      events.push('abortInFlight')
+    })
+
+    for (const fn of serverChangeListeners) {
+      fn('remote-1')
+    }
+
+    expect(events).toEqual(['abortInFlight'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(events).toEqual(['abortInFlight', 'refreshModels'])
+    expect(getActiveModelsMock).toHaveBeenCalledWith(undefined, 'remote-1', { force: true })
+  })
+
+  it('健康状态从非 online 变为 online 时立即唤醒空列表重试', async () => {
+    getActiveModelsMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([MODEL])
+
+    const { useModels } = await import('./useModels')
+    const { result } = renderHook(() => useModels('local'))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([])
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+
+    healthMap.set('local', { status: 'online' })
+    await act(async () => {
+      for (const listener of serverSubscribeListeners) listener()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('回前台时能打破超过 5s 的挂起 isLoading 请求重新拉取', async () => {
+    getActiveModelsMock
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce([MODEL])
+
+    const { useModels } = await import('./useModels')
+    const { result } = renderHook(() => useModels('local'))
+    expect(result.current.isLoading).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(5_500)
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(result.current.isLoading).toBe(false)
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
   })
 })

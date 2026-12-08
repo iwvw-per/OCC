@@ -536,7 +536,7 @@ function PinnedFolderSection({
             )
           })}
           {unavailableEntries.map(entry => (
-            <UnavailablePinnedSessionItem key={entry.sessionId} entry={entry} />
+            <UnavailablePinnedSessionItem key={entry.sessionId} entry={entry} preferTouchUi={preferTouchUi} />
           ))}
         </div>
       </ExpandableSection>
@@ -544,20 +544,33 @@ function PinnedFolderSection({
   )
 }
 
-function UnavailablePinnedSessionItem({ entry }: { entry: PinnedSessionEntry }) {
+function UnavailablePinnedSessionItem({
+  entry,
+  preferTouchUi = false,
+}: {
+  entry: PinnedSessionEntry
+  preferTouchUi?: boolean
+}) {
   const { t } = useTranslation(['commands'])
   const title = entry.title || entry.sessionId.slice(0, 12) + '...'
   // 对齐 minimal SessionListItem：单行布局，只把文字改灰
   return (
     <div className="group relative flex items-center gap-2 px-2 py-1.5 select-none text-text-500">
       <span className="relative shrink-0 flex items-center justify-center size-5" />
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-0 group-hover:pr-8 transition-[padding] duration-200">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-1.5 transition-[padding] duration-200',
+          preferTouchUi ? 'pr-8' : 'pr-0 group-hover:pr-8',
+        )}
+      >
         <NativeTooltip>
           <span className="min-w-0 flex-1 truncate text-ui-caption text-text-500 optical-center" title={title}>
             {title}
           </span>
         </NativeTooltip>
-        <span className="shrink-0 text-ui-xs text-text-500 group-hover:hidden">{t('sessions.unavailable')}</span>
+        <span className={cn('shrink-0 text-ui-xs text-text-500', !preferTouchUi && 'group-hover:hidden')}>
+          {t('sessions.unavailable')}
+        </span>
       </div>
       <NativeTooltip>
         <button
@@ -565,7 +578,10 @@ function UnavailablePinnedSessionItem({ entry }: { entry: PinnedSessionEntry }) 
           onClick={() => pinnedSessionsStore.unpin(entry.sessionId)}
           className={cn(
             'absolute right-2 z-10 p-1 rounded text-accent-main-100 hover:text-accent-main-200',
-            'opacity-0 group-hover:opacity-100 transition-opacity',
+            'transition-opacity',
+            preferTouchUi
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto',
             interactive.subtle,
           )}
           title={t('sessions.unpin')}

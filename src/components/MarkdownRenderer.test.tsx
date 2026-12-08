@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { clearMermaidRenderCache } from './mermaidRenderCache'
 import { FullscreenProvider } from '../contexts'
@@ -1582,5 +1582,122 @@ $$`
 
     expect(screen.getByText('bad [blocked]')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'bad' })).not.toBeInTheDocument()
+  })
+
+  it('renders crisp table borders, header surface, and consistent inline code inside cells', () => {
+    const md = '| 列A | 列B |\n|---|---|\n| `fn()` | 内容 |'
+    const { container } = render(<MarkdownRenderer content={md} />)
+
+    const table = screen.getByRole('table')
+    const wrapper = table.parentElement?.parentElement
+    expect(wrapper).toHaveClass('border-border-300/85', 'bg-card/55')
+
+    const thead = container.querySelector('thead')
+    expect(thead).toHaveClass('bg-bg-200/75', 'text-text-100')
+
+    const tbody = container.querySelector('tbody')
+    expect(tbody?.className).toContain('[&>tr:last-child>td]:border-b-0')
+
+    const headers = container.querySelectorAll('thead th')
+    expect(headers[0]).toHaveClass('border-b', 'border-border-300/80', 'border-r', 'border-border-200/70', 'last:border-r-0')
+
+    const cells = container.querySelectorAll('tbody td')
+    expect(cells[0]).toHaveClass('border-b', 'border-border-200/85', 'border-r', 'border-border-200/65', 'last:border-r-0')
+
+    const codeInCell = container.querySelector('tbody td code')
+    expect(codeInCell).not.toBeNull()
+    expect(codeInCell?.className).toMatch(/bg-text-100\/\[0\.07\]/)
+    expect(codeInCell?.className).toMatch(/text-text-100/)
+  })
+
+  describe('inline code click-to-copy', () => {
+    const originalClipboard = navigator.clipboard
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        writable: true,
+        value: originalClipboard,
+      })
+    })
+
+    function mockClipboardWriteText() {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        writable: true,
+        value: { writeText },
+      })
+      return writeText
+    }
+
+    it('copies inline code text and briefly marks data-copied="true"', async () => {
+      vi.useFakeTimers()
+      const writeText = mockClipboardWriteText()
+      render(<MarkdownRenderer content={'Run `pnpm dev` now'} />)
+
+      const codeEl = screen.getByText('pnpm dev')
+      expect(codeEl).toHaveAttribute('data-inline-code', 'true')
+
+      fireEvent.click(codeEl)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(writeText).toHaveBeenCalledWith('pnpm dev')
+      expect(codeEl).toHaveAttribute('data-copied', 'true')
+
+      await vi.advanceTimersByTimeAsync(900)
+      expect(codeEl).not.toHaveAttribute('data-copied')
+    })
+
+    it('copies inline code inside markdown table cells and highlights the clicked node', async () => {
+      vi.useFakeTimers()
+      const writeText = mockClipboardWriteText()
+      const md = '| API | 说明 |\n|---|---|\n| `fn()` | 调用示例 |'
+      render(<MarkdownRenderer content={md} />)
+
+      const codeEl = screen.getByText('fn()')
+      expect(codeEl).toHaveAttribute('data-inline-code', 'true')
+
+      fireEvent.click(codeEl)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(writeText).toHaveBeenCalledWith('fn()')
+      expect(codeEl).toHaveAttribute('data-copied', 'true')
+
+      await vi.advanceTimersByTimeAsync(900)
+      expect(codeEl).not.toHaveAttribute('data-copied')
+    })
+
+    it('does not mark or copy inline code nested inside links', () => {
+      const writeText = mockClipboardWriteText()
+      const md = 'See [`file.ts`](https://example.com)\n\n| Col |\n|---|\n| [`cell.ts`](https://example.com) |'
+      render(<MarkdownRenderer content={md} />)
+
+      const linkCode = screen.getByText('file.ts')
+      const tableLinkCode = screen.getByText('cell.ts')
+      expect(linkCode).not.toHaveAttribute('data-inline-code')
+      expect(tableLinkCode).not.toHaveAttribute('data-inline-code')
+
+      fireEvent.click(linkCode)
+      fireEvent.click(tableLinkCode)
+      expect(writeText).not.toHaveBeenCalled()
+    })
+
+    it('does not copy inline code when user has a non-collapsed text selection', () => {
+      const writeText = mockClipboardWriteText()
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        toString: () => 'pnpm',
+      } as unknown as Selection)
+
+      render(<MarkdownRenderer content={'Run `pnpm dev` now'} />)
+      const codeEl = screen.getByText('pnpm dev')
+      fireEvent.click(codeEl)
+
+      expect(writeText).not.toHaveBeenCalled()
+      expect(codeEl).not.toHaveAttribute('data-copied')
+    })
   })
 })

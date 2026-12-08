@@ -136,7 +136,7 @@ export async function nativeGetProviders(
   const loc = input.directory ? { directory: input.directory } : undefined
   const [providersRes, modelsRes] = await Promise.all([
     client.provider.list({ location: loc }),
-    client.model.list({ location: loc }).catch(() => ({ data: [] })),
+    client.model.list({ location: loc }),
   ])
   return { providers: adaptProviders(adaptDataList(providersRes), adaptDataList(modelsRes)) } as ProvidersResponse
 }

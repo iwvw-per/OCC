@@ -195,4 +195,21 @@ describe('useModelSelection', () => {
 
     await waitFor(() => expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini'))
   })
+
+  it('preserves global persisted model selection while models are temporarily empty', async () => {
+    storage.set(STORAGE_KEY_SELECTED_MODEL, 'openai:gpt-4o-mini')
+    variantPrefs.set('openai:gpt-4o-mini', 'balanced')
+
+    const { result, rerender } = renderHook(({ models }) => useModelSelection({ models }), {
+      initialProps: { models: [] as ModelInfo[] },
+    })
+
+    expect(result.current.selectedModelKey).toBeNull()
+    expect(storage.get(STORAGE_KEY_SELECTED_MODEL)).toBe('openai:gpt-4o-mini')
+
+    rerender({ models: MODELS })
+
+    await waitFor(() => expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini'))
+    expect(result.current.selectedVariant).toBe('balanced')
+  })
 })

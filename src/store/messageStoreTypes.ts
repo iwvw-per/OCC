@@ -31,6 +31,8 @@ export interface QueuedInboxItem {
   id: string
   text: string
   createdAt: number
+  /** 本端首次感知到该入队项的本地时间戳（仅用于展示防抖，不受服务端时钟偏差影响） */
+  receivedAt?: number
 }
 
 export interface SessionState {

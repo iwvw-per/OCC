@@ -14,6 +14,7 @@ import { detectLanguage } from '../utils/languageUtils'
 import { isTauri, isTauriMobile } from '../utils/tauri'
 import i18n from '../i18n'
 import { notificationStore } from '../store/notificationStore'
+import { clipboardErrorHandler, copyTextToClipboard } from '../utils'
 import { marked } from 'marked'
 import type { Tokens } from 'marked'
 import {
@@ -143,6 +144,9 @@ function applyMarkdownHtml(root: HTMLElement, html: string) {
     onBeforeElUpdated: (fromEl, toEl) => {
       if (fromEl instanceof HTMLElement && toEl instanceof HTMLElement) {
         preserveMarkdownControlState(fromEl, toEl)
+        if (fromEl.dataset.copied === 'true' && fromEl.textContent === toEl.textContent) {
+          toEl.dataset.copied = 'true'
+        }
       }
       if (fromEl.isEqualNode(toEl)) return false
       return true
@@ -809,7 +813,7 @@ const MarkdownTable = memo(function MarkdownTable({
   }
 
   return (
-    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-xl overflow-hidden border border-edge-muted w-full">
+    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-xl overflow-hidden border border-border-300/85 bg-card/55 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] w-full">
       <div className="overflow-x-auto">
         <table className="w-full text-ui-base border-collapse">{children}</table>
       </div>
@@ -831,8 +835,8 @@ function MarkdownTableCell({
       <th
         className={
           isReasoning
-            ? 'px-3 py-1.5 text-left text-ui-caption font-medium whitespace-nowrap border-b border-edge-muted'
-            : 'relative px-3 py-2.5 text-left text-ui-base font-semibold whitespace-nowrap border-b border-edge-muted'
+            ? 'px-3 py-1.5 text-left text-ui-caption font-medium whitespace-nowrap border-b border-border-300/60 border-r border-border-200/50 last:border-r-0'
+            : 'relative px-3.5 py-2.5 text-left text-ui-sm font-semibold tracking-[0.01em] whitespace-nowrap border-b border-border-300/80 border-r border-border-200/70 last:border-r-0'
         }
       >
         {children}
@@ -843,8 +847,8 @@ function MarkdownTableCell({
     <td
       className={
         isReasoning
-          ? 'px-3 py-1.5 text-ui-caption text-text-300 w-max border-b border-edge-muted'
-          : 'px-3 py-2 text-ui-base text-text-300 leading-[1.55] w-max border-b border-edge-muted'
+          ? 'px-3 py-1.5 text-ui-caption text-text-300 w-max border-b border-border-200/60 border-r border-border-200/45 last:border-r-0'
+          : 'px-3.5 py-2.5 text-ui-base text-text-200 leading-[1.6] w-max border-b border-border-200/85 border-r border-border-200/65 last:border-r-0'
       }
     >
       {children}
@@ -857,7 +861,9 @@ function MarkdownTableRow({ children }: { children: React.ReactNode }) {
 }
 
 function MarkdownTableHeader({ children, isReasoning }: { children: React.ReactNode; isReasoning: boolean }) {
-  return <thead className={isReasoning ? 'text-text-400' : 'text-text-200'}>{children}</thead>
+  return (
+    <thead className={isReasoning ? 'text-text-400 bg-bg-200/40' : 'text-text-100 bg-bg-200/75'}>{children}</thead>
+  )
 }
 
 function renderTableFromSrc(src: string, isReasoning: boolean): React.ReactNode {
@@ -904,7 +910,7 @@ function renderTableFromSrc(src: string, isReasoning: boolean): React.ReactNode 
           })}
         </MarkdownTableRow>
       </MarkdownTableHeader>
-      <tbody>
+      <tbody className="[&>tr:last-child>td]:border-b-0">
         {tableToken.rows.map((row, rowIndex) => (
           <MarkdownTableRow key={rowIndex}>
             {row.map((cell, cellIndex) => (
@@ -919,24 +925,30 @@ function renderTableFromSrc(src: string, isReasoning: boolean): React.ReactNode 
   )
 }
 
-function renderInlineTokensToReact(tokens: unknown[], _isReasoning: boolean): React.ReactNode {
+function renderInlineTokensToReact(
+  tokens: unknown[],
+  _isReasoning: boolean,
+  insideInteractive = false,
+): React.ReactNode {
   return tokens.map((token, index) => {
     const item = token as Record<string, unknown>
     if (item.type === 'text') {
       const nested = item.tokens as unknown[] | undefined
-      if (nested?.length) return <Fragment key={index}>{renderInlineTokensToReact(nested, _isReasoning)}</Fragment>
+      if (nested?.length) {
+        return <Fragment key={index}>{renderInlineTokensToReact(nested, _isReasoning, insideInteractive)}</Fragment>
+      }
       return renderSegmentsToReact(scanTextSegments(String(item.text ?? '')), `text-${index}`, _isReasoning)
     }
     if (item.type === 'strong')
       return (
         <strong key={index} className={_isReasoning ? 'font-semibold text-text-300' : 'font-semibold text-text-100'}>
-          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning)}
+          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning, insideInteractive)}
         </strong>
       )
     if (item.type === 'em')
       return (
         <em key={index} className={_isReasoning ? 'italic text-text-300' : 'italic text-text-200'}>
-          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning)}
+          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning, insideInteractive)}
         </em>
       )
     // 删除线只来自 ~~...~~（tokenizer 已限制单 ~ 不产生 del）
@@ -950,7 +962,7 @@ function renderInlineTokensToReact(tokens: unknown[], _isReasoning: boolean): Re
               : 'text-text-400 line-through decoration-text-400/50'
           }
         >
-          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning)}
+          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning, insideInteractive)}
         </del>
       )
     }
@@ -958,10 +970,11 @@ function renderInlineTokensToReact(tokens: unknown[], _isReasoning: boolean): Re
       return (
         <code
           key={index}
+          data-inline-code={insideInteractive ? undefined : 'true'}
           className={
             _isReasoning
-              ? 'rounded-sm bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-accent-main-000/85 align-baseline break-words'
-              : 'rounded-sm bg-text-100/[0.08] px-1.5 py-0.5 font-mono text-ui-sm font-medium text-accent-main-000 align-baseline break-words'
+              ? 'rounded-[4px] bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.08)] align-baseline break-words'
+              : 'rounded-[5px] bg-text-100/[0.07] px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.12)] align-baseline break-words'
           }
         >
           {String(item.text ?? '')}
@@ -971,7 +984,9 @@ function renderInlineTokensToReact(tokens: unknown[], _isReasoning: boolean): Re
       const href = typeof item.href === 'string' ? item.href : undefined
       if (isUnsafeHrefInline(href))
         return (
-          <span key={index}>{renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning)} [blocked]</span>
+          <span key={index}>
+            {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning, true)} [blocked]
+          </span>
         )
       const localPath = decodeLocalFileHrefInline(href) ?? getWindowsAbsolutePathInline(href)
       const className = _isReasoning
@@ -989,13 +1004,13 @@ function renderInlineTokensToReact(tokens: unknown[], _isReasoning: boolean): Re
               openLocalFilePath(localPath)
             }}
           >
-            {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning)}
+            {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning, true)}
           </a>
         )
       }
       return (
         <a key={index} href={href} target="_blank" rel="noopener noreferrer" className={className}>
-          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning)}
+          {renderInlineTokensToReact((item.tokens as unknown[]) ?? [], _isReasoning, true)}
         </a>
       )
     }
@@ -1569,6 +1584,39 @@ function preserveMarkdownControlState(fromElement: HTMLElement, toElement: HTMLE
   }
 }
 
+const INLINE_CODE_COPIED_MS = 900
+const inlineCodeCopyTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+
+function flashInlineCodeCopied(codeEl: HTMLElement) {
+  const previousTimer = inlineCodeCopyTimers.get(codeEl)
+  if (previousTimer) clearTimeout(previousTimer)
+  codeEl.dataset.copied = 'true'
+  const timer = setTimeout(() => {
+    inlineCodeCopyTimers.delete(codeEl)
+    delete codeEl.dataset.copied
+  }, INLINE_CODE_COPIED_MS)
+  inlineCodeCopyTimers.set(codeEl, timer)
+}
+
+function handleInlineCodeClick(event: React.MouseEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return
+  }
+  const target = event.target instanceof Element ? event.target : null
+  const codeEl = target?.closest<HTMLElement>('code[data-inline-code="true"]')
+  if (!codeEl || codeEl.closest('a, button, pre, summary')) return
+
+  const selection = window.getSelection()
+  if (selection && !selection.isCollapsed && selection.toString().length > 0) return
+
+  const text = codeEl.textContent ?? ''
+  if (!text) return
+
+  void copyTextToClipboard(text)
+    .then(() => flashInlineCodeCopied(codeEl))
+    .catch(error => clipboardErrorHandler('copy', error))
+}
+
 // ─── DOM Island Block ───────────────────────────────────────────
 
 const MarkdownDomBlock = memo(function MarkdownDomBlock({
@@ -1859,6 +1907,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   return (
     <div
       className={`markdown-content ${isReasoning ? 'text-ui-caption leading-5 text-text-500' : 'text-ui-base leading-relaxed text-text-100'} break-words min-w-0 ${className}`}
+      onClick={handleInlineCodeClick}
     >
       {streamBlocks.map(block => (
         <MarkdownStreamBlock

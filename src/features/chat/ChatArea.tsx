@@ -56,7 +56,12 @@ import {
 } from './chatPageModel'
 import { useTheme } from '../../hooks/useTheme'
 import { LoadingState } from '../../components/ui/LoadingState'
-import { getStreamingHotIndexes, getTimelineRowYClass, mergeVirtualRangeIndexes } from './chatAreaUtils'
+import {
+  computeTopFadeOpacity,
+  getStreamingHotIndexes,
+  getTimelineRowYClass,
+  mergeVirtualRangeIndexes,
+} from './chatAreaUtils'
 import { computePrependRestoreScrollTop } from './chatPageModel'
 import { estimateTimelineItemSize, sessionCacheKey } from './chatAreaTimeline'
 import { chatContentMaxWidthStyle, getContentPaddingClass } from './contentWidth'
@@ -513,6 +518,7 @@ export const ChatArea = memo(
 
       // ── Refs（避免闭包过期） ──
       const scrollRef = useRef<HTMLDivElement | null>(null)
+      const topFadeRef = useRef<HTMLDivElement | null>(null)
       const contentRef = useRef<HTMLDivElement | null>(null)
       const sessionIdRef = useRef(sessionId)
       sessionIdRef.current = sessionId
@@ -575,6 +581,13 @@ export const ChatArea = memo(
       const computeScrollState = useCallback(() => {
         const el = scrollRef.current
         if (!el) return
+        const fadeEl = topFadeRef.current
+        if (fadeEl) {
+          const nextOpacity = computeTopFadeOpacity(el.scrollTop)
+          if (fadeEl.style.opacity !== nextOpacity) {
+            fadeEl.style.opacity = nextOpacity
+          }
+        }
         const max = el.scrollHeight - el.clientHeight
         const dist = max - el.scrollTop
         const overflow = max > 1
@@ -1112,7 +1125,8 @@ export const ChatArea = memo(
         autoMarkAuto(el)
         const max = Math.max(0, el.scrollHeight - el.clientHeight)
         if (max - el.scrollTop >= 2) el.scrollTop = max
-      }, [autoMarkAuto])
+        computeScrollState()
+      }, [autoMarkAuto, computeScrollState])
 
       // ── 事件处理 ──
       const onScroll = useCallback(() => {
@@ -1443,10 +1457,17 @@ export const ChatArea = memo(
             </div>
           )}
 
-          {/* 顶部柔和渐隐层：无缝标题栏下滚动消息自然淡出，避免文字在顶栏底缘被腰斩 */}
+          {/* 顶部柔和渐隐层：紧贴顶栏底缘向下淡出，避免滚动消息在顶栏边缘被生硬截断；
+              桌面端/分屏下 --chat-header-height 为 0px（从画布顶缘开始），移动端从浮动顶栏下缘开始。 */}
           <div
+            ref={topFadeRef}
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 inset-x-0 z-10 h-5 bg-gradient-to-b from-bg-100 to-transparent"
+            data-chat-top-fade="true"
+            className="pointer-events-none absolute inset-x-0 z-10 h-10 bg-gradient-to-b from-background via-background/80 to-transparent"
+            style={{
+              top: 'calc(var(--chat-header-height, 2.75rem) + var(--app-safe-top, 0px))',
+              opacity: 0,
+            }}
           />
 
           <div

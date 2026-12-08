@@ -226,7 +226,12 @@ export function SessionList({
             {hasUnavailablePinned && (
               <div className="space-y-0.5 mt-1">
                 {unavailablePinnedEntries.map(entry => (
-                  <UnavailablePinnedSessionItem key={entry.sessionId} entry={entry} density={density} />
+                  <UnavailablePinnedSessionItem
+                    key={entry.sessionId}
+                    entry={entry}
+                    density={density}
+                    preferTouchUi={preferTouchUi}
+                  />
                 ))}
                 {sessions.length > 0 && <div className="mx-3 my-1.5 h-px bg-border-200/45" />}
               </div>
@@ -298,7 +303,12 @@ export function SessionList({
             {lastAvailablePinnedIndex < 0 && hasUnavailablePinned && (
               <>
                 {unavailablePinnedEntries.map(entry => (
-                  <UnavailablePinnedSessionItem key={entry.sessionId} entry={entry} density={density} />
+                  <UnavailablePinnedSessionItem
+                    key={entry.sessionId}
+                    entry={entry}
+                    density={density}
+                    preferTouchUi={preferTouchUi}
+                  />
                 ))}
                 {sessions.length > 0 && <div className="mx-3 my-1.5 h-px bg-border-200/45" />}
               </>
@@ -351,7 +361,12 @@ export function SessionList({
                   )}
                   {showUnavailableAfter &&
                     unavailablePinnedEntries.map(entry => (
-                      <UnavailablePinnedSessionItem key={entry.sessionId} entry={entry} density={density} />
+                      <UnavailablePinnedSessionItem
+                        key={entry.sessionId}
+                        entry={entry}
+                        density={density}
+                        preferTouchUi={preferTouchUi}
+                      />
                     ))}
                   {showPinnedDivider && <div className="mx-3 my-1.5 h-px bg-border-200/45" />}
                 </div>
@@ -591,8 +606,9 @@ function SessionListItemComponent({
     onTouchMove: handleTouchMove,
     onTouchEnd: handleTouchEnd,
     onTouchCancel: handleTouchCancel,
+    suppressClickRef,
   } = useLongPress({
-    enabled: preferTouchUi,
+    enabled: preferTouchUi && !isEditMode && !isEditing,
     onStart: () => {
       if (isEditMode || isEditing) return
       const serverId = activeSessionKey ? splitSessionKey(activeSessionKey).serverId : serverStore.getActiveServerId()
@@ -633,6 +649,10 @@ function SessionListItemComponent({
   }, [isEditing])
 
   const handleClick = (e?: React.MouseEvent) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      return
+    }
     if (isEditMode) {
       callbacksRef.current.onToggleCheck?.({ shiftKey: e?.shiftKey })
       return
@@ -738,7 +758,10 @@ function SessionListItemComponent({
   const contextMenuNode = contextMenu ? (
     <SessionContextMenu
       state={{ x: contextMenu.x, y: contextMenu.y, session, activeSessionKey }}
-      onClose={() => setContextMenu(null)}
+      onClose={() => {
+        suppressClickRef.current = false
+        setContextMenu(null)
+      }}
       onRequestRename={startEditFromMenu}
       onArchive={onArchive ? archiveFromMenu : undefined}
       onDelete={() => callbacksRef.current.onDelete()}
@@ -756,12 +779,23 @@ function SessionListItemComponent({
       activeStatus?.label || (hasUnreadCompletedNotification ? t('chat:notification.completed') : undefined)
     // 活跃/工作中：显示旋转状态图标；否则显示状态点
     const isWorking = !!activeStatus?.pulse
+    const hasStatusIndicator = Boolean(activeStatus || hasUnreadCompletedNotification)
+    const touchPinVisible = preferTouchUi && !isEditMode && !hasStatusIndicator && (isSelected || isPinned)
 
     return (
       <>
         <div
+          ref={itemRef}
+          {...selectionAttrs}
           onContextMenu={handleContextMenu}
           onClick={isEditMode ? handleClick : undefined}
+          onMouseEnter={!isEditMode ? schedulePrefetch : undefined}
+          onMouseOver={!isEditMode ? schedulePrefetch : undefined}
+          onMouseLeave={!isEditMode ? cancelPrefetch : undefined}
+          onTouchStart={!isEditMode ? handleTouchStart : undefined}
+          onTouchMove={!isEditMode ? handleTouchMove : undefined}
+          onTouchEnd={!isEditMode ? handleTouchEnd : undefined}
+          onTouchCancel={!isEditMode ? handleTouchCancel : undefined}
           className={cn(
             // 与项目行保持同一套紧凑行高（h-9 md:h-8）；普通态仅作外层排版，高亮卡片只包住右侧对话本体
             'group relative flex h-9 md:h-8 items-center gap-1 pl-1.5 select-none',
@@ -778,7 +812,7 @@ function SessionListItemComponent({
             {/* 状态指示：hover（或触摸长按显示操作）时让位给 pin */}
             <span
               className={`flex items-center justify-center transition-opacity duration-150 ${
-                !isEditMode ? (actionsVisible ? 'opacity-0' : 'group-hover:opacity-0') : ''
+                !isEditMode ? (actionsVisible ? 'opacity-0' : preferTouchUi ? '' : 'group-hover:opacity-0') : ''
               }`}
             >
               {isWorking ? (
@@ -794,7 +828,7 @@ function SessionListItemComponent({
                 <span className="absolute w-1.5 h-1.5 rounded-full bg-accent-main-100" />
               ) : null}
             </span>
-            {/* pin：独立图标按钮，hover 时淡入并与右侧对话卡片留开间距 */}
+            {/* pin：独立图标按钮；桌面端 hover 淡入，触屏端当前选中或已置顶且无状态指示时直接显示 */}
             {!isEditMode && (
               <NativeTooltip>
                 <button
@@ -804,8 +838,22 @@ function SessionListItemComponent({
                   className={cn(
                     'absolute inset-0 flex items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset',
                     interactive.subtle,
-                    actionsVisible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100',
-                    isPinned ? 'text-accent-main-100' : 'text-text-500 hover:text-text-200',
+                    preferTouchUi
+                      ? actionsVisible
+                        ? 'opacity-100 pointer-events-auto'
+                        : touchPinVisible
+                          ? isPinned
+                            ? 'opacity-100 pointer-events-auto'
+                          : 'opacity-65 active:opacity-100 pointer-events-auto'
+                          : 'opacity-0 pointer-events-none'
+                      : actionsVisible
+                        ? 'opacity-100 pointer-events-auto'
+                        : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto',
+                    isPinned
+                      ? 'text-accent-main-100'
+                      : preferTouchUi
+                        ? 'text-text-400 active:text-text-200'
+                        : 'text-text-500 hover:text-text-200',
                   )}
                   title={isPinned ? t('sessions.unpin') : t('sessions.pin')}
                   aria-label={isPinned ? t('sessions.unpin') : t('sessions.pin')}
@@ -1132,9 +1180,11 @@ export const SessionListItem = memo(SessionListItemComponent, (prev, next) => {
 function UnavailablePinnedSessionItem({
   entry,
   density = 'default',
+  preferTouchUi = false,
 }: {
   entry: PinnedSessionEntry
   density?: 'default' | 'compact' | 'minimal'
+  preferTouchUi?: boolean
 }) {
   const { t } = useTranslation(['commands'])
   const title = entry.title || entry.sessionId.slice(0, 12) + '...'
@@ -1143,7 +1193,12 @@ function UnavailablePinnedSessionItem({
 
   return (
     <div className={`group relative flex items-start ${padding} border border-transparent`}>
-      <div className="flex-1 min-w-0 mr-1 group-hover:mr-8 transition-[margin] duration-200">
+      <div
+        className={cn(
+          'flex-1 min-w-0 mr-1 transition-[margin] duration-200',
+          preferTouchUi ? 'mr-8' : 'group-hover:mr-8',
+        )}
+      >
         <NativeTooltip>
           <p
             className={`${isCompact ? 'text-ui-base' : 'text-ui-base'} truncate font-medium text-text-500`}
@@ -1165,7 +1220,10 @@ function UnavailablePinnedSessionItem({
           }}
           className={cn(
             'absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-accent-main-100 hover:text-accent-main-200',
-            'opacity-0 group-hover:opacity-100 transition-colors',
+            'transition-colors',
+            preferTouchUi
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto',
             interactive.subtle,
           )}
           title={t('sessions.unpin')}

@@ -1165,8 +1165,8 @@ class MessageStore {
     const state = this.ensureSession(sessionId)
     const list = state.queuedInbox ? [...state.queuedInbox] : []
     const at = list.findIndex(q => q.id === item.id)
-    if (at >= 0) list[at] = item
-    else list.push(item)
+    if (at >= 0) list[at] = { ...item, receivedAt: list[at].receivedAt ?? item.receivedAt ?? Date.now() }
+    else list.push({ ...item, receivedAt: item.receivedAt ?? Date.now() })
     while (list.length > QUEUED_INBOX_MAX) list.shift()
     state.queuedInbox = list
     this.notify([sessionId])

@@ -1012,6 +1012,7 @@ export function useChatSession({
   const handleSend = useCallback(
     async (content: string, attachments: Attachment[], options?: { agent?: string; variant?: string }) => {
       if (!currentModel) {
+        void refetchModels().catch(() => {})
         handleError('send message', new Error('No model selected'))
         return false
       }
@@ -1040,7 +1041,7 @@ export function useChatSession({
         interruptCurrentTurn: shouldInterrupt,
       })
     },
-    [currentModel, routeSessionId, isSessionBusy, effectiveDirectory, sendMessageNow],
+    [currentModel, routeSessionId, isSessionBusy, effectiveDirectory, sendMessageNow, refetchModels],
   )
 
   // 排队消息已改由服务端承载（prompt delivery=queue），本机不再有「待发队列」，
@@ -1191,6 +1192,7 @@ export function useChatSession({
 
         if (command === 'compact') {
           if (!currentModel) {
+            void refetchModels().catch(() => {})
             handleError('execute command', new Error('No model selected'))
             return false
           }
@@ -1279,6 +1281,7 @@ export function useChatSession({
       createSession,
       navigateToSession,
       currentModel,
+      refetchModels,
       navigateHome,
       handleNewChat,
       paneServerId,

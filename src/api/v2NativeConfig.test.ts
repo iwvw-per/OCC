@@ -9,12 +9,18 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const getMock = vi.fn()
+const providerListMock = vi.fn()
+const modelListMock = vi.fn()
 
 vi.mock('./sdkV2', () => ({
-  getV2Client: () => ({ config: { get: getMock } }),
+  getV2Client: () => ({
+    config: { get: getMock },
+    provider: { list: providerListMock },
+    model: { list: modelListMock },
+  }),
 }))
 
-const { nativeGetConfig, nativeGetConfigWithSources } = await import('./v2NativeConfig')
+const { nativeGetConfig, nativeGetConfigWithSources, nativeGetProviders } = await import('./v2NativeConfig')
 
 function entriesResponse() {
   return [
@@ -74,5 +80,26 @@ describe('nativeGetConfig', () => {
     getMock.mockResolvedValue(entriesResponse())
     const { sources } = await nativeGetConfigWithSources(undefined, {})
     expect(sources).toEqual(['/home/u/.config/opencode/opencode.json', '/home/u/.config/opencode', '/proj/opencode.json'])
+  })
+})
+
+describe('nativeGetProviders', () => {
+  it('model.list 失败时向上抛错，而不是吞成空列表', async () => {
+    providerListMock.mockResolvedValue({ data: [{ id: 'openai', name: 'OpenAI' }] })
+    modelListMock.mockRejectedValue(new Error('model list failed'))
+
+    await expect(nativeGetProviders('local', {})).rejects.toThrow('model list failed')
+  })
+
+  it('provider.list 与 model.list 都成功时正常合并', async () => {
+    providerListMock.mockResolvedValue({ data: [{ id: 'openai', name: 'OpenAI' }] })
+    modelListMock.mockResolvedValue({
+      data: [{ id: 'gpt-4.1', providerID: 'openai', name: 'GPT-4.1', limit: {}, capabilities: {} }],
+    })
+
+    const res = await nativeGetProviders('local', {})
+    expect(res.providers).toHaveLength(1)
+    expect(res.providers[0]).toMatchObject({ id: 'openai', name: 'OpenAI' })
+    expect(res.providers[0].models).toHaveProperty('gpt-4.1')
   })
 })

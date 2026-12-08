@@ -9,7 +9,7 @@ import { nativeGetCurrentProject, nativeListProjects, nativeInitGit } from './v2
 import { directoryCacheKey } from '../utils/directoryUtils'
 import { serverStore } from '../store/serverStore'
 import { ttlCacheGet, ttlCacheSet } from '../utils/ttlCache'
-import { microCache } from '../utils/microCache'
+import { microCache, invalidateMicroCache } from '../utils/microCache'
 import { singleFlight } from '../utils/singleFlight'
 import type { ModelInfo, ApiProject, ApiPath } from './types'
 
@@ -58,8 +58,16 @@ export * from './lsp'
 // 基于 SDK: config.providers()
 // ============================================
 
-export async function getActiveModels(directory?: string, serverId?: string): Promise<ModelInfo[]> {
+export async function getActiveModels(
+  directory?: string,
+  serverId?: string,
+  options?: { force?: boolean },
+): Promise<ModelInfo[]> {
   const sid = serverId ?? serverStore.getActiveServerId()
+  const cacheKey = `providers-models:${sid}:${directoryCacheKey(directory ?? '')}`
+  if (options?.force) {
+    invalidateMicroCache(cacheKey)
+  }
   const data = requireRecord(
     /**
      * 用 microCache 合并「模块级预取 + 组件挂载」两次拉取(每次是两个请求:
@@ -67,7 +75,7 @@ export async function getActiveModels(directory?: string, serverId?: string): Pr
      * models 数组,所以共享缓存引用是安全的。
      */
     await microCache(
-      `providers-models:${sid}:${directoryCacheKey(directory ?? '')}`,
+      cacheKey,
       () => nativeGetProviders(sid, { directory }),
       { ttlMs: 1500 },
     ),
@@ -109,6 +117,11 @@ export async function getActiveModels(directory?: string, serverId?: string): Pr
         })
       }
     }
+  }
+
+  if (models.length === 0) {
+    // 服务端刚启动/瞬态异常时不应把空列表缓存 1.5s，立即失效以便重试直达后端
+    invalidateMicroCache(cacheKey)
   }
 
   return models
