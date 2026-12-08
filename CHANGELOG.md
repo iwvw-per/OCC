@@ -1,5 +1,24 @@
 # Changelog
 
+## [v2.2.39] - 2026-12-08
+
+- feat(chat,ui): polish process steps, inline question, sidebar icons, and outline revert sync (7a8602e9)
+- style(ui): enlarge spark spinner and processed icon geometry (ede6d115)
+- style(ui,chat): replace 3x3 grid spinner with vector spark loader and unify processed icon (2d5bba51)
+- style(message): add tree guide and chevron hierarchy between process header and steps (1c415c19)
+- fix(message): show action bar only on latest reply in multi-segment turns (12b8da37)
+- chore(tauri): optimize dev dependency crates with opt-level 2 (5df48cc6)
+- style(message): polish failed tool row and URL parameter chip (c47c3e02)
+- fix(chat,settings): prevent premature mid-turn folding and align step detail settings layout (61453fa9)
+- refactor(chat): wrap steps in ProcessCollapseBlock by default with tiered inner view (f0df9f6d)
+- feat(chat): add tiered step display hierarchy and semantic tool grouping (46d6dd10)
+- docs: rewrite README cleanly and remove legacy README_EN (b883bca9)
+- chore: throttle local validate and vitest CPU usage (e7973781)
+- refactor: consolidate duplicated helpers and clean redundant internal guards (35ee1c29)
+- refactor(chat): remove superseded legacy page virtualization model (33fefcb9)
+- refactor: remove dead files, unused components, legacy shims, and obsolete docs (6ec3b934)
+- feat: mobile pin, chat top fade, engineering greetings, model fetch fix, markdown polish & inline copy, queued inbox debounce (368fd72c)
+
 ## [v2.2.38] - 2026-12-07
 
 - fix(chat): 工具换步空档里最后一轮过程折叠块突然收起 (2dc0da4e)
