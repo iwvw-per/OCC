@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.41] - 2026-12-08
+
+- fix(mobile,router): prevent back swipe from reverting to previous sessions (d2750c78)
+
 ## [v2.2.40] - 2026-12-08
 
 - fix(chat,store): preserve chronological message order when interrupting a running turn (8eaed154)
