@@ -361,9 +361,9 @@ export const ProcessDoneIcon = ({ size = 16, className, style, ...props }: IconP
     style={style}
     {...props}
   >
-    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" />
+    <circle cx="8" cy="8" r="7" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" />
     <path
-      d="M5.5 8.2L7.2 9.9L10.6 6.4"
+      d="M5 8.2L7.1 10.3L11.2 6"
       stroke="currentColor"
       strokeWidth="1.45"
       strokeLinecap="round"

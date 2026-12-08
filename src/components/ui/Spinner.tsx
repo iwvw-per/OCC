@@ -24,10 +24,10 @@ const gridCellBySize: Record<SpinnerSize, number> = {
 
 /** spark 矢量加载器与消息流/侧栏文字行对齐的像素尺寸 */
 const sparkSizeBySize: Record<SpinnerSize, number> = {
-  xs: 12,
-  sm: 14,
-  md: 15,
-  lg: 20,
+  xs: 16,
+  sm: 18,
+  md: 20,
+  lg: 24,
 }
 
 const toneStyles: Record<SpinnerTone, string> = {
@@ -190,19 +190,19 @@ function GridOrbit({ cell }: { cell: number }) {
 function SparkSpinner({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className="block shrink-0">
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.4" />
+      <circle cx="8" cy="8" r="7" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.4" />
       <circle
         cx="8"
         cy="8"
-        r="6"
+        r="7"
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"
-        strokeDasharray="12.5 25.2"
+        strokeDasharray="14.5 29.5"
         className="loader-spark-arc"
       />
       <path
-        d="M8 4.8L8.85 7.15L11.2 8L8.85 8.85L8 11.2L7.15 8.85L4.8 8L7.15 7.15Z"
+        d="M8 4L9.1 6.9L12 8L9.1 9.1L8 12L6.9 9.1L4 8L6.9 6.9Z"
         fill="currentColor"
         className="loader-spark-core"
       />

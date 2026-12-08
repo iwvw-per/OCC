@@ -132,7 +132,7 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
         isActive ? (
           <Spinner size="sm" tone="accent" variant="spark" />
         ) : (
-          <ProcessDoneIcon size={14} className="text-text-400" />
+          <ProcessDoneIcon size={18} className="text-text-400 shrink-0" />
         )
       }
       meta={
