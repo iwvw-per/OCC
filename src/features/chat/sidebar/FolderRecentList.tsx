@@ -34,7 +34,6 @@ import { pinnedSessionsStore, type PinnedSessionEntry } from '../../../store/pin
 import { serverStore } from '../../../store/serverStore'
 import { sessionListIndexStore } from '../../../store/sessionListIndexStore'
 import { SessionListItem } from '../../sessions'
-import { getSelectionRoundClass } from '../../sessions/selectionRound'
 import { SessionChildrenSlot } from './SessionChildrenSlot'
 import { ProjectContextMenu } from './ProjectContextMenu'
 import { buildFolderStatus, type FolderStatus } from './folderStatus'
@@ -336,23 +335,11 @@ export function FolderRecentList({
                 onToggleSessionSelection={onToggleSessionSelection}
               />
             )}
-            {displayOrder.map((projectId, index) => {
+            {displayOrder.map(projectId => {
               const project = projectById.get(projectId)
               if (!project) return null
               const isExpanded = !isDragging && expandedProjectIds.includes(project.id)
               const isProjectChecked = selectedProjectIds?.has(project.id) ?? false
-              const prevId = index > 0 ? displayOrder[index - 1] : null
-              const nextId = index < displayOrder.length - 1 ? displayOrder[index + 1] : null
-              const nextProjectChecked = !!nextId && (selectedProjectIds?.has(nextId) ?? false)
-              // 折叠时：和相邻文件夹拼接；展开时：和首条 session 的拼接在 section 内部处理
-              const prevExpanded = !!prevId && !isDragging && expandedProjectIds.includes(prevId)
-              const projectCheckedPrev =
-                isEditMode &&
-                isProjectChecked &&
-                !!prevId &&
-                !prevExpanded &&
-                (selectedProjectIds?.has(prevId) ?? false)
-              const projectCheckedNext = isEditMode && isProjectChecked && !!nextId && !isExpanded && nextProjectChecked
               return (
                 <FolderRecentSection
                   key={project.id}
@@ -387,9 +374,6 @@ export function FolderRecentList({
                   // 编辑模式
                   isEditMode={isEditMode}
                   isProjectChecked={isProjectChecked}
-                  projectCheckedPrev={projectCheckedPrev}
-                  projectCheckedNext={projectCheckedNext}
-                  nextProjectChecked={isEditMode && nextProjectChecked}
                   onToggleProjectCheck={
                     onToggleProjectSelection ? options => onToggleProjectSelection(project.id, options) : undefined
                   }
@@ -493,11 +477,8 @@ function PinnedFolderSection({
 
       <ExpandableSection show={isExpanded}>
         <div onTouchStart={e => e.stopPropagation()} className="flex flex-col gap-0.5 pt-1">
-          {sessions.map((session, index) => {
+          {sessions.map(session => {
             const isChecked = selectedSessionIds?.has(session.id) ?? false
-            const prevChecked = isEditMode && index > 0 && (selectedSessionIds?.has(sessions[index - 1].id) ?? false)
-            const nextChecked =
-              isEditMode && index < sessions.length - 1 && (selectedSessionIds?.has(sessions[index + 1].id) ?? false)
             return (
               <div key={session.id}>
                 <SessionListItem
@@ -513,8 +494,6 @@ function PinnedFolderSection({
                   showDirectory={false}
                   isEditMode={isEditMode}
                   isChecked={isChecked}
-                  checkedPrev={prevChecked}
-                  checkedNext={nextChecked}
                   onToggleCheck={
                     onToggleSessionSelection ? options => onToggleSessionSelection(session.id, options) : undefined
                   }
@@ -631,12 +610,6 @@ interface FolderRecentSectionProps {
   // ---- 编辑模式 ----
   isEditMode?: boolean
   isProjectChecked?: boolean
-  /** 上一项也选中时，去掉上圆角 */
-  projectCheckedPrev?: boolean
-  /** 下一项也选中时，去掉下圆角（折叠时连下一个文件夹） */
-  projectCheckedNext?: boolean
-  /** 下一个文件夹已选中：展开时最后一条 session 可与其拼接 */
-  nextProjectChecked?: boolean
   onToggleProjectCheck?: (options?: { shiftKey?: boolean }) => void
   selectedSessionIds?: Set<string>
   onToggleSessionSelection?: (sessionId: string, options?: { shiftKey?: boolean }) => void
@@ -672,9 +645,6 @@ function FolderRecentSection({
   registerRef,
   isEditMode = false,
   isProjectChecked = false,
-  projectCheckedPrev = false,
-  projectCheckedNext = false,
-  nextProjectChecked = false,
   onToggleProjectCheck,
   selectedSessionIds,
   onToggleSessionSelection,
@@ -921,15 +891,6 @@ function FolderRecentSection({
   const activeSessionRawId = selectedSessionId ? splitSessionKey(selectedSessionId).sessionId : null
   const isProjectActive = !!activeSessionRawId && sessions.some(session => session.id === activeSessionRawId)
 
-  // 展开时：文件夹与首条 session 可拼成连续选中块
-  const firstVisibleSessionChecked =
-    isEditMode &&
-    isExpanded &&
-    !hasWorkspaceTree &&
-    visibleSessions.length > 0 &&
-    (selectedSessionIds?.has(visibleSessions[0].id) ?? false)
-  const folderCheckedNext = projectCheckedNext || firstVisibleSessionChecked
-
   // 就地筛选：匹配项目名或已加载会话的标题/目录；无匹配的项目整体隐藏
   const searchTerms = useMemo(() => search.trim().toLowerCase().split(/\s+/).filter(Boolean), [search])
   const filteredSessions = useMemo(() => {
@@ -973,7 +934,7 @@ function FolderRecentSection({
           data-project-row
           className={cn(
             'group/folder relative flex w-full items-center transition-colors duration-150 select-none',
-            getSelectionRoundClass(isEditMode && isProjectChecked, projectCheckedPrev, folderCheckedNext, 'md'),
+            'rounded-md',
             interactive.rowPress,
             isEditMode && isProjectChecked && interactive.rowSelected,
           )}
@@ -1242,20 +1203,8 @@ function FolderRecentSection({
                 </div>
               ) : (
                 <div className="flex flex-col gap-0.5">
-                  {filteredSessions.map((session, index) => {
+                  {filteredSessions.map(session => {
                     const isChecked = selectedSessionIds?.has(session.id) ?? false
-                    // 上：前一条 session，或（首条时）父文件夹已选中
-                    const prevChecked =
-                      isEditMode &&
-                      (index > 0
-                        ? (selectedSessionIds?.has(filteredSessions[index - 1].id) ?? false)
-                        : isProjectChecked)
-                    // 下：下一条 session，或（末条时）下一个文件夹已选中
-                    const nextChecked =
-                      isEditMode &&
-                      (index < filteredSessions.length - 1
-                        ? (selectedSessionIds?.has(filteredSessions[index + 1].id) ?? false)
-                        : nextProjectChecked)
                     return (
                       <div key={session.id}>
                         <SessionListItem
@@ -1274,8 +1223,6 @@ function FolderRecentSection({
                           showDirectory={false}
                           isEditMode={isEditMode}
                           isChecked={isChecked}
-                          checkedPrev={prevChecked}
-                          checkedNext={nextChecked}
                           onToggleCheck={
                             onToggleSessionSelection
                               ? options => onToggleSessionSelection(session.id, options)

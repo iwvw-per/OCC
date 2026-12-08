@@ -627,17 +627,6 @@ function isUserApiMessage(message: ApiMessageWithParts): boolean {
  * 静默构造出服务端无法解析的游标 —— 表现为分页错位或拉到重复内容，而不是
  * 报错。因此**升级上游 serve / 主机 Agent 时必须回归**以下用例：
  * `encodeMessageCursor` 产出的游标应能被服务端接受，且往返（服务端返回的
- * X-Next-Cursor 再传回 before）不产生重叠或缺口。
- * 相关回归测试见 message.test.ts 的 `encodeMessageCursor` 用例。
- *
- * 之所以本地构造而不多调一次接口：hydrateTurn（展开被压缩轮次）等场景需要
- * 「从内存中某条消息向前取一段」，走接口会多一次往返且需要额外的定位参数。
- */
-export function encodeMessageCursor(message: ApiMessageWithParts, inclusive = false): string {
-  const created = message.info.time?.created ?? 0
-  return encodeBase64Url(JSON.stringify({ id: message.info.id, time: inclusive ? created + 1 : created }))
-}
-
 /** base64url 编码（无填充），游标载荷统一走这里，保证与各端期待一致。 */
 function encodeBase64Url(payload: string): string {
   const bytes = new TextEncoder().encode(payload)
@@ -674,33 +663,6 @@ export function encodeV2MessageCursor(
  */
 export function encodeBeforeCursor(message: ApiMessageWithParts, _serverId?: string): string {
   return encodeV2MessageCursor(message, 'next')
-}
-
-/**
- * 解析服务端游标，取回 { id, time }。
- *
- * 仅用于测试与诊断（验证上文的隐式契约是否仍成立）：解析失败返回 undefined，
- * 绝不抛错 —— 生产路径不应依赖解析结果，也就能容忍上游改动编码后在此处降级。
- */
-export function decodeMessageCursor(cursor: string): { id: string; time: number } | undefined {
-  try {
-    const base64 = cursor.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
-    const binary = atob(padded)
-    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0))
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes))
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      typeof (parsed as { id?: unknown }).id === 'string' &&
-      typeof (parsed as { time?: unknown }).time === 'number'
-    ) {
-      return parsed as { id: string; time: number }
-    }
-    return undefined
-  } catch {
-    return undefined
-  }
 }
 
 /**

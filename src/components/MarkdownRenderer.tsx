@@ -10,7 +10,6 @@ import { Spinner } from './ui/Spinner'
 import { useTheme } from '../hooks/useTheme'
 import { useInputCapabilities } from '../hooks/useInputCapabilities'
 import { useOptionalFullscreen } from '../contexts'
-import { detectLanguage } from '../utils/languageUtils'
 import { isTauri, isTauriMobile } from '../utils/tauri'
 import i18n from '../i18n'
 import { notificationStore } from '../store/notificationStore'
@@ -1920,32 +1919,6 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
           isStreaming={isStreaming && (block.mode === 'live' || (block.mode === 'code' && !block.complete))}
         />
       ))}
-    </div>
-  )
-})
-
-// ─── Standalone Code Highlighter ────────────────────────────────
-
-export const HighlightedCode = memo(function HighlightedCode({
-  code,
-  filePath,
-  language,
-  maxHeight,
-  className = '',
-}: {
-  code: string
-  filePath?: string
-  language?: string
-  maxHeight?: number
-  className?: string
-}) {
-  const lang = useMemo(() => {
-    return language || detectLanguage(filePath)
-  }, [filePath, language])
-
-  return (
-    <div className={`overflow-auto ${className}`} style={maxHeight ? { maxHeight } : undefined}>
-      <CodeBlock code={code} language={lang} />
     </div>
   )
 })

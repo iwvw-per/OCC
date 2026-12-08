@@ -16,7 +16,6 @@ export type { ContextMenuPosition } from './ContextMenu'
 
 // 表单
 export { Input, Textarea } from './Input'
-export { Label } from './Label'
 export { Checkbox } from './Checkbox'
 export { Switch } from './Switch'
 export {
@@ -38,7 +37,6 @@ export { StatusDot } from './StatusDot'
 export type { StatusTone } from './StatusDot'
 export { Chip } from './Chip'
 export type { ChipTone, ChipSize } from './Chip'
-export { ProgressBar } from './ProgressBar'
 
 // 披露（折叠行）
 export { DisclosureRow } from './DisclosureRow'

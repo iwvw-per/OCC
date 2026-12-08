@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { THEME_SWITCH_DISABLE_MS } from '../constants'
 import { themeStore, type ColorMode } from '../store/themeStore'
@@ -18,18 +18,15 @@ export function useTheme() {
   // 订阅 themeStore 变化
   const state = useSyncExternalStore(themeStore.subscribe, themeStore.getSnapshot)
 
-  const skipNextTransitionRef = useRef(false)
   const resolvedTheme = themeStore.getResolvedMode()
 
   // ---- Color Mode (日夜模式) ----
 
   const setTheme = useCallback((newMode: ThemeMode) => {
-    skipNextTransitionRef.current = true
     themeStore.setColorMode(newMode)
   }, [])
 
   const toggleTheme = useCallback(() => {
-    skipNextTransitionRef.current = true
     const current = themeStore.colorMode
     if (current === 'system') themeStore.setColorMode('dark')
     else if (current === 'dark') themeStore.setColorMode('light')
@@ -38,7 +35,6 @@ export function useTheme() {
 
   const setThemeWithAnimation = useCallback((newMode: ThemeMode, event?: React.MouseEvent) => {
     if (!document.startViewTransition || !event) {
-      skipNextTransitionRef.current = true
       themeStore.setColorMode(newMode)
       return
     }
@@ -51,7 +47,6 @@ export function useTheme() {
     root.setAttribute('data-theme-transition', 'off')
 
     const transition = document.startViewTransition(() => {
-      skipNextTransitionRef.current = true
       flushSync(() => {
         themeStore.setColorMode(newMode)
       })
@@ -264,7 +259,6 @@ export function useTheme() {
     setTheme,
     toggleTheme,
     setThemeWithAnimation,
-    setThemeImmediate: setTheme,
 
     // 主题风格
     presetId: state.presetId,

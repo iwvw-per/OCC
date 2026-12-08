@@ -62,8 +62,6 @@ import {
   getSessionMessages,
   getSessionTurnPage,
   getSessionFirstScreen,
-  encodeMessageCursor,
-  decodeMessageCursor,
   encodeV2MessageCursor,
   encodeBeforeCursor,
   probeLightweightSupport,
@@ -198,62 +196,6 @@ function assistantMsg(index: number): AnyMessage {
   }
 }
 
-describe('encodeMessageCursor', () => {
-  it('encodes {id,time} as base64url and is decodable by the server format', () => {
-    const message = envelope({
-      info: { id: 'msg-1', sessionID: 'ses-1', role: 'user', time: { created: 1234 } },
-    })
-    const cursor = encodeMessageCursor(message as never)
-    expect(cursor).not.toContain('=')
-    const json = decodeURIComponent(
-      atob(cursor.replace(/-/g, '+').replace(/_/g, '/'))
-        .split('')
-        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join(''),
-    )
-    expect(JSON.parse(json)).toEqual({ id: 'msg-1', time: 1234 })
-  })
-
-  it('offsets time by +1 when inclusive so the message itself is included', () => {
-    const message = envelope({
-      info: { id: 'msg-1', sessionID: 'ses-1', role: 'user', time: { created: 1234 } },
-    })
-    const cursor = encodeMessageCursor(message as never, true)
-    const json = decodeURIComponent(
-      atob(cursor.replace(/-/g, '+').replace(/_/g, '/'))
-        .split('')
-        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join(''),
-    )
-    expect(JSON.parse(json)).toEqual({ id: 'msg-1', time: 1235 })
-  })
-
-  // 跨版本隐式契约回归：编码 → 解码必须往返一致。
-  // 上游若更改游标结构（换字段、加签名、改序列化），这里会失败，
-  // 提示「客户端本地构造的游标可能不再被服务端接受」。
-  it('round-trips through decodeMessageCursor (cross-version contract)', () => {
-    const message = envelope({
-      info: { id: 'ses-1/msg-42', sessionID: 'ses-1', role: 'user', time: { created: 1_700_000_000_123 } },
-    })
-
-    expect(decodeMessageCursor(encodeMessageCursor(message as never))).toEqual({
-      id: 'ses-1/msg-42',
-      time: 1_700_000_000_123,
-    })
-    expect(decodeMessageCursor(encodeMessageCursor(message as never, true))).toEqual({
-      id: 'ses-1/msg-42',
-      time: 1_700_000_000_124,
-    })
-  })
-
-  it('decodeMessageCursor returns undefined for malformed input instead of throwing', () => {
-    // 上游改编码后，诊断工具应降级而不是把调用方打断
-    expect(decodeMessageCursor('not-a-cursor')).toBeUndefined()
-    expect(decodeMessageCursor('')).toBeUndefined()
-    expect(decodeMessageCursor(btoa('{"id":1}'))).toBeUndefined()
-  })
-})
-
 function decodeCursorJson(cursor: string): unknown {
   const base64 = cursor.replace(/-/g, '+').replace(/_/g, '/')
   const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
@@ -286,7 +228,6 @@ describe('encodeV2MessageCursor', () => {
       info: { id: 'msg-9', sessionID: 'ses-1', role: 'user', time: { created: 1234 } },
     })
     expect(decodeCursorJson(encodeV2MessageCursor(message as never))).not.toHaveProperty('time')
-    expect(decodeCursorJson(encodeMessageCursor(message as never))).toEqual({ id: 'msg-9', time: 1234 })
   })
 })
 

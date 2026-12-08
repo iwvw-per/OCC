@@ -504,7 +504,6 @@ interface MessageRendererProps {
   onFork?: (message: Message, forkMessageId?: string) => Promise<void> | void
   forkMessageId?: string
   canUndo?: boolean
-  onEnsureParts?: (messageId: string) => void
   /** 用户消息入场生长完成（供过程壳等待挂载） */
   onEntryGrowComplete?: (messageId: string) => void
   /** 所属会话（复合 key）。固定消息需要它来确定归属。 */
@@ -523,7 +522,6 @@ export const MessageRenderer = memo(function MessageRenderer({
   onFork,
   forkMessageId,
   canUndo,
-  onEnsureParts,
   onEntryGrowComplete,
   sessionId,
   turnFiles,
@@ -554,7 +552,6 @@ export const MessageRenderer = memo(function MessageRenderer({
       processContentScope={processContentScope}
       onFork={onFork}
       forkMessageId={forkMessageId}
-      onEnsureParts={onEnsureParts}
       sessionId={sessionId}
       turnFiles={turnFiles}
     />
@@ -1111,7 +1108,6 @@ const AssistantMessageView = memo(function AssistantMessageView({
   processContentScope = 'all',
   onFork,
   forkMessageId,
-  onEnsureParts,
   sessionId,
   turnFiles,
 }: {
@@ -1122,7 +1118,6 @@ const AssistantMessageView = memo(function AssistantMessageView({
   processContentScope?: ProcessContentScope
   onFork?: (message: Message, forkMessageId?: string) => void | Promise<void>
   forkMessageId?: string
-  onEnsureParts?: (messageId: string) => void
   sessionId?: string | null
   turnFiles?: ChangedFile[]
 }) {
@@ -1142,12 +1137,6 @@ const AssistantMessageView = memo(function AssistantMessageView({
   // 壳内（process/inline）和壳外 final 都别做 height 0→N：final 也是拆分后新挂载，动画会顶布局
   const allowEntryGrow = processContentScope === 'all'
   const wrapperRef = useEntryGrowAnimation(info.time?.created ?? 0, allowEntryGrow)
-
-  useEffect(() => {
-    if (content.length === 0 && onEnsureParts) {
-      onEnsureParts(message.info.id)
-    }
-  }, [content.length, onEnsureParts, message.info.id])
 
   // 收集连续的 tool content 合并渲染；过程折叠时按 scope 拆分
   const renderItems = useMemo(() => {

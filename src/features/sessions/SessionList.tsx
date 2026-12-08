@@ -1,404 +1,27 @@
 import { useRef, useEffect, useCallback, useState, useMemo, memo, useSyncExternalStore, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  SearchIcon,
   PencilIcon,
   TrashIcon,
-  ComposeIcon,
   PinIcon,
   ArchiveIcon,
-  SpinnerIcon,
   MenuDotsIcon,
 } from '../../components/Icons'
-import { getSelectionRoundClass } from './selectionRound'
-import { formatRelativeTime } from '../../utils/dateUtils'
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { IconButton, Spinner, NativeTooltip } from '../../components/ui'
-import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useLongPress } from '../../hooks/useLongPress'
 import { useSessionActiveEntry } from '../../store/activeSessionStore'
 import { notificationStore, useHasUnreadCompletedNotification } from '../../store/notificationStore'
-import { SessionChildrenSlot } from '../chat/sidebar/SessionChildrenSlot'
 import type { ApiSession } from '../../api'
+import { formatRelativeTime } from '../../utils/dateUtils'
 import { startInternalDrag } from '../../lib/internalDragCore'
 import { makeSessionKey, splitSessionKey } from '../../utils/sessionKey'
-import { pinnedSessionsStore, type PinnedSessionEntry } from '../../store/pinnedSessionsStore'
+import { pinnedSessionsStore } from '../../store/pinnedSessionsStore'
 import { prefetchSessionMessages } from '../../utils/sessionPrefetch'
 import { serverStore } from '../../store/serverStore'
 import { interactive } from '../../utils/interaction'
 import { cn } from '../../utils/cn'
 import { hapticTap } from '../../utils/haptics'
 import { SessionContextMenu } from './SessionContextMenu'
-
-interface SessionListProps {
-  sessions: ApiSession[]
-  selectedId: string | null
-  isLoading: boolean
-  isLoadingMore: boolean
-  hasMore: boolean
-  search: string
-  onSearchChange: (search: string) => void
-  onSelect: (session: ApiSession) => void
-  onDelete: (sessionId: string) => void
-  onRename: (sessionId: string, newTitle: string) => void
-  onLoadMore: () => void
-  onNewChat: () => void
-  showHeader?: boolean
-  grouped?: boolean
-  density?: 'default' | 'compact' | 'minimal'
-  showStats?: boolean
-  showDirectory?: boolean
-  /** 拉 /children 全量展示的父 session ID */
-  expandedChildSessionIds?: Set<string>
-  /** 按父 ID 分组的直接挂出来的子 session */
-  inlineChildSessions?: Map<string, ApiSession[]>
-  /** 数据所属服务器（多服务器模式；缺省用活动服务器） */
-  serverId?: string
-  onSelectChildSession?: (session: ApiSession) => void
-  pinnedDividerAfterIds?: Set<string>
-  /** 拉不到的置顶（灰色展示，可取消） */
-  unavailablePinnedEntries?: PinnedSessionEntry[]
-  /** SidePanel 排好的可用置顶数量（flat 列表里用来定位插入点） */
-  availablePinnedCount?: number
-  // ---- 编辑模式 ----
-  isEditMode?: boolean
-  selectedSessionIds?: Set<string>
-  onToggleSessionSelection?: (sessionId: string, options?: { shiftKey?: boolean }) => void
-}
-
-// 时间分组类型
-type TimeGroup = 'today' | 'yesterday' | 'previous7Days' | 'previous30Days' | 'older'
-
-const SESSION_GROUP_ORDER: TimeGroup[] = ['today', 'yesterday', 'previous7Days', 'previous30Days', 'older']
-
-export function SessionList({
-  sessions,
-  selectedId,
-  isLoading,
-  isLoadingMore,
-  hasMore,
-  search,
-  onSearchChange,
-  onSelect,
-  onDelete,
-  onRename,
-  onLoadMore,
-  onNewChat,
-  showHeader = true,
-  grouped = true,
-  density = 'default',
-  showStats = true,
-  showDirectory = false,
-  expandedChildSessionIds,
-  inlineChildSessions,
-  serverId,
-  onSelectChildSession,
-  pinnedDividerAfterIds,
-  unavailablePinnedEntries = [],
-  availablePinnedCount = 0,
-  isEditMode = false,
-  selectedSessionIds,
-  onToggleSessionSelection,
-}: SessionListProps) {
-  const { t } = useTranslation(['commands', 'common', 'chat'])
-  const { preferTouchUi } = useInputCapabilities()
-  const listRef = useRef<HTMLDivElement>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-  const hasUnavailablePinned = unavailablePinnedEntries.length > 0
-  // SidePanel 把可用置顶排在 sessions[0..availablePinnedCount)；不可用接在这段后面
-  const lastAvailablePinnedIndex = availablePinnedCount > 0 ? availablePinnedCount - 1 : -1
-
-  const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; sessionId: string | null }>({
-    isOpen: false,
-    sessionId: null,
-  })
-
-  // 滚动加载
-  const handleScroll = useCallback(() => {
-    const el = listRef.current
-    if (!el || isLoadingMore || !hasMore) return
-
-    const { scrollTop, scrollHeight, clientHeight } = el
-    if (scrollHeight - scrollTop - clientHeight < 100) {
-      onLoadMore()
-    }
-  }, [isLoadingMore, hasMore, onLoadMore])
-
-  useEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    el.addEventListener('scroll', handleScroll)
-    return () => el.removeEventListener('scroll', handleScroll)
-  }, [handleScroll])
-
-  // 分组逻辑
-  const groupedSessions = useMemo(() => {
-    const groups: Record<TimeGroup, ApiSession[]> = {
-      today: [],
-      yesterday: [],
-      previous7Days: [],
-      previous30Days: [],
-      older: [],
-    }
-
-    const now = new Date()
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    const yesterday = today - 86400000
-    const weekAgo = today - 86400000 * 7
-    const monthAgo = today - 86400000 * 30
-
-    sessions.forEach(session => {
-      // 缺 time 的轻量会话：按「未知时间」处理，归到 older，且不能拿
-      // undefined 参与比较（undefined >= x 恒为 false，会静默落进最后一个分支）
-      const updated = session.time?.updated ?? session.time?.created
-      if (updated == null) {
-        groups.older.push(session)
-      } else if (updated >= today) {
-        groups.today.push(session)
-      } else if (updated >= yesterday) {
-        groups.yesterday.push(session)
-      } else if (updated >= weekAgo) {
-        groups.previous7Days.push(session)
-      } else if (updated >= monthAgo) {
-        groups.previous30Days.push(session)
-      } else {
-        groups.older.push(session)
-      }
-    })
-
-    return groups
-  }, [sessions])
-
-  const isCompact = density === 'compact'
-
-  // 只有非搜索状态才显示分组
-  const showGroups = !search && grouped
-
-  return (
-    <div className="flex flex-col h-full">
-      {/* Search Bar + New Chat */}
-      {showHeader && (
-        <div className="px-3 pb-2 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="relative group flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-text-200 transition-colors" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                name="session-search"
-                value={search}
-                onChange={e => onSearchChange(e.target.value)}
-                placeholder={t('sessions.searchChats')}
-                aria-label={t('sessions.searchChats')}
-                autoComplete="off"
-                className="w-full bg-bg-200/40 hover:bg-hover focus:bg-bg-000 outline-none rounded-md py-2 pl-9 pr-3 text-ui-caption text-text-100 placeholder:text-text-400/70 transition-all duration-200"
-              />
-            </div>
-            <IconButton
-              size="md"
-              className="bg-bg-200/40 hover:bg-hover"
-              onClick={onNewChat}
-              title={t('sessions.newChat')}
-              aria-label={t('sessions.newChat')}
-            >
-              <ComposeIcon size={16} />
-            </IconButton>
-          </div>
-        </div>
-      )}
-
-      {/* Session List */}
-      <div
-        ref={listRef}
-        className={`flex-1 overflow-y-auto custom-scrollbar px-2 ${isCompact ? 'pb-3 space-y-2' : 'pb-4 space-y-4'}`}
-      >
-        {isLoading && sessions.length === 0 && !hasUnavailablePinned ? (
-          <div className="flex items-center justify-center py-8">
-            <LoadingSpinner />
-          </div>
-        ) : sessions.length === 0 && !hasUnavailablePinned ? (
-          <div className="flex flex-col items-center justify-center py-12 text-text-400 opacity-60">
-            <p className="text-ui-caption">{search ? t('common:noMatchesFound') : t('sessions.noChatsYet')}</p>
-          </div>
-        ) : showGroups ? (
-          // Grouped View
-          <>
-            {hasUnavailablePinned && (
-              <div className="space-y-0.5 mt-1">
-                {unavailablePinnedEntries.map(entry => (
-                  <UnavailablePinnedSessionItem
-                    key={entry.sessionId}
-                    entry={entry}
-                    density={density}
-                    preferTouchUi={preferTouchUi}
-                  />
-                ))}
-                {sessions.length > 0 && <div className="mx-3 my-1.5 h-px bg-border-200/45" />}
-              </div>
-            )}
-            {SESSION_GROUP_ORDER.map(group => {
-              const groupSessions = groupedSessions[group]
-              if (groupSessions.length === 0) return null
-              return (
-                <div key={group}>
-                  <h3 className="px-3 mb-1.5 mt-2 text-ui-xs font-bold text-text-400/60 uppercase tracking-widest select-none">
-                    {t(`sessions.groups.${group}`)}
-                  </h3>
-                  <div className="space-y-0.5">
-                    {groupSessions.map((session, index) => {
-                      const isChecked = selectedSessionIds?.has(session.id) ?? false
-                      const prevChecked =
-                        isEditMode && index > 0 && (selectedSessionIds?.has(groupSessions[index - 1].id) ?? false)
-                      const nextChecked =
-                        isEditMode &&
-                        index < groupSessions.length - 1 &&
-                        (selectedSessionIds?.has(groupSessions[index + 1].id) ?? false)
-                      return (
-                        <div key={session.id}>
-                          <SessionListItem
-                            session={session}
-                            isSelected={!!selectedId && session.id === splitSessionKey(selectedId).sessionId}
-                            onSelect={() => onSelect(session)}
-                            onDelete={() => setDeleteConfirm({ isOpen: true, sessionId: session.id })}
-                            onRename={newTitle => onRename(session.id, newTitle)}
-                            preferTouchUi={preferTouchUi}
-                            density={density}
-                            showStats={showStats}
-                            showDirectory={showDirectory}
-                            isEditMode={isEditMode}
-                            isChecked={isChecked}
-                            checkedPrev={prevChecked}
-                            checkedNext={nextChecked}
-                            onToggleCheck={
-                              onToggleSessionSelection
-                                ? options => onToggleSessionSelection(session.id, options)
-                                : undefined
-                            }
-                          />
-                          {onSelectChildSession &&
-                            (expandedChildSessionIds?.has(session.id) || inlineChildSessions?.has(session.id)) && (
-                              <SessionChildrenSlot
-                                parentSession={session}
-                                serverId={serverId}
-                                selectedSessionId={selectedId}
-                                fetchAll={expandedChildSessionIds?.has(session.id)}
-                                children={inlineChildSessions?.get(session.id)}
-                                onSelect={onSelectChildSession}
-                                isEditMode={isEditMode}
-                                selectedSessionIds={selectedSessionIds}
-                                onToggleSessionSelection={onToggleSessionSelection}
-                              />
-                            )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </>
-        ) : (
-          // Flat View：可用置顶前缀 → 不可用置顶 → 分隔线 → 其余
-          <div className="space-y-0.5 mt-1">
-            {lastAvailablePinnedIndex < 0 && hasUnavailablePinned && (
-              <>
-                {unavailablePinnedEntries.map(entry => (
-                  <UnavailablePinnedSessionItem
-                    key={entry.sessionId}
-                    entry={entry}
-                    density={density}
-                    preferTouchUi={preferTouchUi}
-                  />
-                ))}
-                {sessions.length > 0 && <div className="mx-3 my-1.5 h-px bg-border-200/45" />}
-              </>
-            )}
-            {sessions.map((session, index) => {
-              const inlineChildren = inlineChildSessions?.get(session.id)
-              const shouldFetchAll = expandedChildSessionIds?.has(session.id)
-              const hasChildren = shouldFetchAll || (inlineChildren && inlineChildren.length > 0)
-              const showPinnedDivider = pinnedDividerAfterIds?.has(session.id)
-              const showUnavailableAfter = hasUnavailablePinned && index === lastAvailablePinnedIndex
-              const isChecked = selectedSessionIds?.has(session.id) ?? false
-              const prevChecked = isEditMode && index > 0 && (selectedSessionIds?.has(sessions[index - 1].id) ?? false)
-              const nextChecked =
-                isEditMode &&
-                index < sessions.length - 1 &&
-                (selectedSessionIds?.has(sessions[index + 1].id) ?? false) &&
-                !showPinnedDivider
-              return (
-                <div key={session.id}>
-                  <SessionListItem
-                    session={session}
-                    isSelected={!!selectedId && session.id === splitSessionKey(selectedId).sessionId}
-                    onSelect={() => onSelect(session)}
-                    onDelete={() => setDeleteConfirm({ isOpen: true, sessionId: session.id })}
-                    onRename={newTitle => onRename(session.id, newTitle)}
-                    preferTouchUi={preferTouchUi}
-                    density={density}
-                    showStats={showStats}
-                    showDirectory={showDirectory}
-                    isEditMode={isEditMode}
-                    isChecked={isChecked}
-                    checkedPrev={prevChecked}
-                    checkedNext={nextChecked}
-                    onToggleCheck={
-                      onToggleSessionSelection ? options => onToggleSessionSelection(session.id, options) : undefined
-                    }
-                  />
-                  {hasChildren && onSelectChildSession && (
-                    <SessionChildrenSlot
-                      parentSession={session}
-                      serverId={serverId}
-                      selectedSessionId={selectedId}
-                      fetchAll={shouldFetchAll}
-                      children={inlineChildren}
-                      onSelect={onSelectChildSession}
-                      isEditMode={isEditMode}
-                      selectedSessionIds={selectedSessionIds}
-                      onToggleSessionSelection={onToggleSessionSelection}
-                    />
-                  )}
-                  {showUnavailableAfter &&
-                    unavailablePinnedEntries.map(entry => (
-                      <UnavailablePinnedSessionItem
-                        key={entry.sessionId}
-                        entry={entry}
-                        density={density}
-                        preferTouchUi={preferTouchUi}
-                      />
-                    ))}
-                  {showPinnedDivider && <div className="mx-3 my-1.5 h-px bg-border-200/45" />}
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {isLoadingMore && (
-          <div className="flex items-center justify-center py-2">
-            <LoadingSpinner size="sm" />
-          </div>
-        )}
-      </div>
-
-      <ConfirmDialog
-        isOpen={deleteConfirm.isOpen}
-        onClose={() => setDeleteConfirm({ isOpen: false, sessionId: null })}
-        onConfirm={() => {
-          if (deleteConfirm.sessionId) {
-            onDelete(deleteConfirm.sessionId)
-          }
-          setDeleteConfirm({ isOpen: false, sessionId: null })
-        }}
-        title={t('chat:sidebar.deleteChat')}
-        description={t('chat:sidebar.deleteChatConfirm')}
-        confirmText={t('common:delete')}
-        variant="danger"
-      />
-    </div>
-  )
-}
 
 // ============================================
 // Session Item
@@ -422,10 +45,6 @@ export interface SessionListItemProps {
   // ---- 编辑模式 ----
   isEditMode?: boolean
   isChecked?: boolean
-  /** 上一项也选中时，去掉上圆角，拼成连续选中块 */
-  checkedPrev?: boolean
-  /** 下一项也选中时，去掉下圆角 */
-  checkedNext?: boolean
   onToggleCheck?: (options?: { shiftKey?: boolean }) => void
   // ---- 右键菜单 ----
   /** 标题变更后刷新（AI 重命名成功后调用） */
@@ -448,8 +67,6 @@ function SessionListItemComponent({
   activeSessionKey,
   isEditMode = false,
   isChecked = false,
-  checkedPrev = false,
-  checkedNext = false,
   onToggleCheck,
   onChanged,
   contextMenuEnabled = true,
@@ -801,7 +418,6 @@ function SessionListItemComponent({
             'group relative flex h-9 md:h-8 items-center gap-1 pl-1.5 select-none',
             isEditMode && [
               'rounded-lg',
-              getSelectionRoundClass(isChecked, checkedPrev, checkedNext, 'lg'),
               interactive.rowPress,
               isChecked ? interactive.rowSelected : 'text-text-300',
             ],
@@ -985,7 +601,7 @@ function SessionListItemComponent({
         'group relative flex items-start',
         itemPaddingClass,
         'cursor-default transition-colors duration-150 select-none',
-        getSelectionRoundClass(isEditMode && isChecked, checkedPrev, checkedNext, 'md'),
+        'rounded-md',
         interactive.rowPress,
         isEditMode
           ? isChecked
@@ -1168,82 +784,12 @@ export const SessionListItem = memo(SessionListItemComponent, (prev, next) => {
     prev.activeSessionKey === next.activeSessionKey &&
     prev.isEditMode === next.isEditMode &&
     prev.isChecked === next.isChecked &&
-    prev.checkedPrev === next.checkedPrev &&
-    prev.checkedNext === next.checkedNext &&
     prev.contextMenuEnabled === next.contextMenuEnabled &&
     (prev.onArchive == null) === (next.onArchive == null) &&
     (prev.onChanged == null) === (next.onChanged == null) &&
     (prev.onToggleCheck == null) === (next.onToggleCheck == null)
   )
 })
-
-function UnavailablePinnedSessionItem({
-  entry,
-  density = 'default',
-  preferTouchUi = false,
-}: {
-  entry: PinnedSessionEntry
-  density?: 'default' | 'compact' | 'minimal'
-  preferTouchUi?: boolean
-}) {
-  const { t } = useTranslation(['commands'])
-  const title = entry.title || entry.sessionId.slice(0, 12) + '...'
-  const isCompact = density === 'compact'
-  const padding = isCompact ? 'pl-[6px] pr-3 py-2' : 'px-3 py-2.5'
-
-  return (
-    <div className={`group relative flex items-start ${padding} border border-transparent`}>
-      <div
-        className={cn(
-          'flex-1 min-w-0 mr-1 transition-[margin] duration-200',
-          preferTouchUi ? 'mr-8' : 'group-hover:mr-8',
-        )}
-      >
-        <NativeTooltip>
-          <p
-            className={`${isCompact ? 'text-ui-base' : 'text-ui-base'} truncate font-medium text-text-500`}
-            title={title}
-          >
-            {title}
-          </p>
-        </NativeTooltip>
-        <div className={`flex items-center ${isCompact ? 'mt-1' : 'mt-1.5'} h-4 text-ui-xs text-text-500`}>
-          <span>{t('sessions.unavailable')}</span>
-        </div>
-      </div>
-      <NativeTooltip>
-        <button
-          type="button"
-          onClick={e => {
-            e.stopPropagation()
-            pinnedSessionsStore.unpin(entry.sessionId)
-          }}
-          className={cn(
-            'absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-accent-main-100 hover:text-accent-main-200',
-            'transition-colors',
-            preferTouchUi
-              ? 'opacity-100 pointer-events-auto'
-              : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto',
-            interactive.subtle,
-          )}
-          title={t('sessions.unpin')}
-          aria-label={t('sessions.unpin')}
-        >
-          <PinIcon className="w-3.5 h-3.5" />
-        </button>
-      </NativeTooltip>
-    </div>
-  )
-}
-
-// ============================================
-// Loading Spinner
-// ============================================
-
-function LoadingSpinner({ size = 'md' }: { size?: 'sm' | 'md' }) {
-  const sizeClass = size === 'sm' ? 'w-3 h-3' : 'w-5 h-5'
-  return <SpinnerIcon className={`animate-spin text-accent-main-100 ${sizeClass}`} size={size === 'sm' ? 12 : 20} />
-}
 
 // ============================================
 // AutoScrollTitle - 标题过长时 hover 自动滚动

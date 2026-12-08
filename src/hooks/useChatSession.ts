@@ -64,7 +64,6 @@ import { serverStore } from '../store/serverStore'
 import { sessionListIndexStore } from '../store/sessionListIndexStore'
 import { STORAGE_KEY_SELECTED_AGENT } from '../constants'
 import type { ChatAreaHandle } from '../features/chat'
-import { followupQueueStore } from '../store/followupQueueStore'
 import i18n from '../i18n'
 
 const handleError = createErrorHandler('session')
@@ -185,9 +184,6 @@ export function useChatSession({
     },
     [navigateHome],
   )
-
-  // 排队消息改由「发送即打断」语义承载（见 handleSend），本机不再有待发队列。
-  // 仍保留 store 仅供清理历史遗留条目（sessionLifecycle 里会 clearSession）。
 
   const perSessionStateRaw = useSessionState(routeSessionId)
   const perSessionState = perSessionStateRaw ?? EMPTY_SESSION_STATE
@@ -620,10 +616,6 @@ export function useChatSession({
     updateConsumerSessionId(paneId, routeSessionId)
   }, [paneId, routeSessionId])
 
-  const handleVisibleMessageIdsChange = useCallback((_ids: string[]) => {
-    // No-op: parts are always in memory now
-  }, [])
-
   // Load agents
   useEffect(() => {
     getSelectableAgents(currentDirectory, paneServerId)
@@ -1053,11 +1045,8 @@ export function useChatSession({
 
   // New chat handler
   const handleNewChat = useCallback(() => {
-    if (routeSessionId) {
-      followupQueueStore.clearSession(routeSessionId)
-      if (!hasOtherConsumerForSession(routeSessionId, paneId)) {
-        messageStore.clearSession(routeSessionId)
-      }
+    if (routeSessionId && !hasOtherConsumerForSession(routeSessionId, paneId)) {
+      messageStore.clearSession(routeSessionId)
     }
     resetPendingRequests()
   }, [routeSessionId, paneId, resetPendingRequests])
@@ -1575,7 +1564,6 @@ export function useChatSession({
     handleForkMessage,
     handleSelectSession,
     handleNewSession,
-    handleVisibleMessageIdsChange,
     handleArchiveSession,
     handlePreviousSession,
     handleNextSession,

@@ -148,6 +148,3 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     )
   }
 }
-
-/** 局部错误边界:与 ErrorBoundary 同实现,用于按故障域包裹面板/区域。 */
-export const ScopedErrorBoundary = ErrorBoundary

@@ -114,14 +114,8 @@ export function SessionChildrenSlot({
           <SpinnerIcon size={10} className="animate-spin text-accent-main-100" />
         </div>
       ) : (
-        list!.map((child, index) => {
+        list!.map(child => {
           const isChecked = selectedSessionIds?.has(child.id) ?? false
-          const prevChecked =
-            isEditMode && index > 0 && (selectedSessionIds?.has(list![index - 1].id) ?? false)
-          const nextChecked =
-            isEditMode &&
-            index < list!.length - 1 &&
-            (selectedSessionIds?.has(list![index + 1].id) ?? false)
           return (
           <SessionListItem
             key={child.id}
@@ -136,8 +130,6 @@ export function SessionChildrenSlot({
             showDirectory={false}
             isEditMode={isEditMode}
             isChecked={isChecked}
-            checkedPrev={prevChecked}
-            checkedNext={nextChecked}
             onToggleCheck={
               onToggleSessionSelection ? options => onToggleSessionSelection(child.id, options) : undefined
             }

@@ -939,7 +939,7 @@ export function importServerSettingsBackup(raw: unknown): void {
 /**
  * 生成 Basic Auth header 值
  */
-export function makeBasicAuthHeader(auth: ServerAuth): string {
+function makeBasicAuthHeader(auth: ServerAuth): string {
   return 'Basic ' + btoa(`${auth.username}:${auth.password}`)
 }
 

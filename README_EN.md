@@ -18,7 +18,7 @@ A third-party Web frontend for [OpenCode](https://github.com/anomalyco/opencode)
 - **Full Chat Interface** — Message streaming, Markdown rendering, code highlighting (Shiki)
 - **Built-in Terminal** — Web terminal based on xterm.js with WebGL rendering
 - **File Browsing & Diff** — Browse workspace files, multi-file diff comparison
-- **Theme System** — 3 built-in themes (Eucalyptus / Claude / Breeze), light/dark mode toggle and custom CSS
+- **Theme System** — 8 built-in themes, light/dark mode toggle and custom CSS
 - **PWA Support** — Installable as a desktop/mobile app
 - **Mobile Friendly** — Safe area handling, touch optimization, responsive layout
 - **Browser Notifications** — Push notifications when AI replies are complete
@@ -33,13 +33,13 @@ A third-party Web frontend for [OpenCode](https://github.com/anomalyco/opencode)
 | Category          | Technology                     |
 | ----------------- | ------------------------------ |
 | Framework         | React 19 + TypeScript          |
-| Build             | Vite 7                         |
+| Build             | Vite 8                         |
 | Styling           | Tailwind CSS v4                |
 | Code Highlighting | Shiki                          |
 | Terminal          | xterm.js (WebGL)               |
 | Markdown          | react-markdown + remark-gfm    |
 | Desktop           | Tauri 2                        |
-| Deployment        | Docker (Caddy + Python Router) |
+| Deployment        | Docker (Caddy + Rust Router)   |
 
 ## Quick Start
 

@@ -857,10 +857,6 @@ export function useRunningSessions(): ActiveSessionEntry[] {
   return useMemo(() => busy.filter(entry => entry.source !== 'pending'), [busy])
 }
 
-export function useBusyCount(): number {
-  return useSyncExternalStore(activeSessionStore.subscribe, activeSessionStore.getBusyCountSnapshot)
-}
-
 /**
  * 按 sessionId 查活跃状态，不活跃时返回 undefined。
  *

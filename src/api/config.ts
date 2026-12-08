@@ -47,12 +47,6 @@ export async function getGlobalConfig(): Promise<Config> {
  * `shell` 仍走原生 `config.update`：这是唯一被官方支持的字段，交给服务端处理
  * 更稳（它会自己挑最高优先级的全局配置文档）。
  */
-export async function updateConfig(config: Config, _directory?: string): Promise<Config> {
-  const sid = serverStore.getActiveServerId()
-  const shell = config.shell
-  if (shell !== undefined) await getV2Client(sid).config.update({ shell })
-  return config
-}
 
 /**
  * 把配置改动写回服务端文件并重载。

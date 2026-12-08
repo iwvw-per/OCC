@@ -15,7 +15,6 @@ const { subscribeMock, getV2ClientMock } = vi.hoisted(() => ({
 
 vi.mock('./sdkV2', () => ({
   getV2Client: (...args: unknown[]) => getV2ClientMock(...args),
-  getV2ClientAsync: (...args: unknown[]) => getV2ClientMock(...args),
 }))
 
 vi.mock('../store/serverStore', () => ({

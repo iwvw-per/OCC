@@ -9,9 +9,6 @@ const SettingLabelContext = createContext<string | undefined>(undefined)
 export const settingsFieldClass =
   'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-lg bg-bg-000/55 text-text-100 placeholder:text-text-400 outline-none border border-edge-muted/90 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000'
 
-export const settingsFieldAreaClass =
-  'min-w-0 w-full px-2.5 py-2 text-ui-caption rounded-lg bg-bg-000/55 text-text-100 placeholder:text-text-400 outline-none border border-edge-muted/90 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000 resize-y leading-relaxed custom-scrollbar'
-
 // ============================================
 // Shared Settings UI Primitives
 //
@@ -310,37 +307,5 @@ export function SettingsSection({
         </div>
       )}
     </section>
-  )
-}
-
-/**
- * Settings subgroup — section 内的子分组，用于聚合相关设置项。
- * 淡背景圆角，无边框，不与外层 section 形成嵌套视觉。
- */
-export function SettingsSubgroup({
-  title,
-  description,
-  children,
-  className,
-}: {
-  title?: string
-  description?: string
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <div data-setting-label={title} className={className || ''}>
-      {title && (
-        <div className="mb-2.5 px-0.5">
-          <div className="text-ui-caption font-medium text-text-100">{title}</div>
-          {description && (
-            <div data-setting-desc className="text-ui-sm text-text-400 mt-0.5 leading-relaxed">
-              {description}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="space-y-2.5">{children}</div>
-    </div>
   )
 }

@@ -158,10 +158,6 @@ const DEFAULT_CONNECTION_INFO: ConnectionInfo = {
   reconnectAttempt: 0,
 }
 
-// ============================================
-// Delta coalescing / parsing 已抽到 ./sseEvents（主线程与 Worker 共用）
-// ============================================
-
 function finalizeConnectionAttempt(conn: ServerConnection, generation: number): boolean {
   if (generation !== conn.generation) {
     return false
@@ -699,12 +695,6 @@ export function ackSeqGap(serverId: string, aggregateID: string): void {
 }
 
 /**
- * 预设某个会话的已知 seq 基线（快照恢复或初始化使用）。
- */
-export function seedSeq(serverId: string, aggregateID: string, seq: number): void {
-  getSeqTracker(serverId).seed(serverId, aggregateID, seq)
-}
-
 /**
  * 检查事件是否构成 seq 跳号或重复投递：跳号照常应用（只通知上层做快照对账），重复丢弃。
  *
@@ -1196,14 +1186,6 @@ export function reconnectSSE() {
 /**
  * 断开指定服务器 SSE
  */
-export function disconnectServerSSE(serverId: string, error?: string) {
-  const conn = connections.get(serverId)
-  if (!conn) return
-  // 先广播状态再断开并移除连接，避免 updateConnectionState 隐式重建空壳连接
-  updateConnectionState(serverId, { state: error ? 'error' : 'disconnected', error, reconnectAttempt: 0 })
-  disconnectServerConnection(conn)
-}
-
 /**
  * 获取指定服务器连接状态（返回稳定引用，供 useSyncExternalStore 使用）
  */
@@ -1253,13 +1235,6 @@ export function subscribeToServerConnectionState(serverId: string, fn: (info: Co
   return () => {
     listeners?.delete(fn)
   }
-}
-
-/**
- * 订阅活动服务器连接状态（兼容旧 API）
- */
-export function subscribeToConnectionState(fn: (info: ConnectionInfo) => void): () => void {
-  return subscribeToServerConnectionState(serverStore.getActiveServerId(), fn)
 }
 
 /**

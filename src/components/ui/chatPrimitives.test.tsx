@@ -5,7 +5,6 @@ import { Spinner } from './Spinner'
 import { StatusDot } from './StatusDot'
 import { Chip } from './Chip'
 import { LoadingState } from './LoadingState'
-import { ProgressBar } from './ProgressBar'
 
 describe('DisclosureRow', () => {
   it('exposes expanded state and toggles on click', () => {
@@ -68,29 +67,6 @@ describe('Spinner', () => {
 
     const { container: orbit } = render(<Spinner variant="orbit" />)
     expect(orbit.querySelector('.loader-orbit-ring')).not.toBeNull()
-  })
-})
-
-describe('ProgressBar', () => {
-  it('exposes progressbar semantics with a rounded percentage', () => {
-    render(<ProgressBar progress={0.68} />)
-    const bar = screen.getByRole('progressbar')
-    expect(bar).toHaveAttribute('aria-valuenow', '68')
-    expect(bar).toHaveAttribute('aria-valuemin', '0')
-    expect(bar).toHaveAttribute('aria-valuemax', '100')
-  })
-
-  it('clamps out-of-range progress', () => {
-    const { rerender } = render(<ProgressBar progress={1.4} />)
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
-    rerender(<ProgressBar progress={-0.2} />)
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
-  })
-
-  it('switches to the success color when done', () => {
-    const { container } = render(<ProgressBar progress={1} done />)
-    const fill = container.querySelector('[role="progressbar"] > div')
-    expect(fill?.className).toContain('bg-success-100')
   })
 })
 

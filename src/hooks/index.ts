@@ -1,5 +1,4 @@
 export { useClickOutside } from './useClickOutside'
-export { useDropdown } from './useDropdown'
 export { useTheme } from './useTheme'
 export { useModels } from './useModels'
 export { useSessions } from './useSessions'

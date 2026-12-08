@@ -525,12 +525,6 @@ export function useNotifications(): NotificationEntry[] {
   return state.notifications
 }
 
-/** 未读通知数 */
-export function useUnreadNotificationCount(): number {
-  const state = useNotificationStore()
-  return state.notifications.filter(n => !n.read).length
-}
-
 /**
  * 未读 completed 通知对应的 sessionId 集合。
  *

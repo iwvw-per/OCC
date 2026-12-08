@@ -50,8 +50,6 @@ export * from './pty'
 export * from './worktree'
 export * from './command'
 export * from './global'
-export * from './tool'
-export * from './lsp'
 
 // ============================================
 // Model API Functions

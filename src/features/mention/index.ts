@@ -24,9 +24,4 @@ export {
 } from './utils'
 
 // Components
-export { MentionTag, RichText } from './MentionTag'
-export { createMentionElement } from './createMentionElement'
 export { MentionMenu, type MentionMenuHandle } from './MentionMenu'
-
-// Hooks
-export { useMention } from './useMention'

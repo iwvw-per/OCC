@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ErrorBoundary, ScopedErrorBoundary } from './ErrorBoundary'
+import { ErrorBoundary } from './ErrorBoundary'
 
 vi.mock('../utils/errorHandling', () => ({ globalErrorHandler: vi.fn() }))
 
@@ -97,9 +97,5 @@ describe('ErrorBoundary', () => {
     )
     expect(screen.queryByText('ok')).not.toBeInTheDocument()
     expect(screen.getByText('boom')).toBeInTheDocument()
-  })
-
-  it('exposes ScopedErrorBoundary as the same implementation', () => {
-    expect(ScopedErrorBoundary).toBe(ErrorBoundary)
   })
 })

@@ -19,7 +19,6 @@ Chips / Task Rows / Approval Card / Loading State）。
 | `LoadingState` | 大块加载（带已耗时） | 会话/历史加载的裸 spinner |
 | `StatusDot` | running / completed / failed / pending | 各处手写 `w-2 h-2 rounded-full bg-*` |
 | `Chip` | 小面积状态标记 | `bg-*-100/20 text-*-100 px-1.5 py-0.5 rounded-xs` |
-| `ProgressBar` | 行内细进度条 | 待办只有 `3/8` 文字计数，没有比例 |
 | `DisclosureRow` | 可折叠行 header | 过程壳 / 思考 / 工具行 / 子任务 / 工具组五套 header |
 | `ApprovalCard` | 需用户决策的卡片 | 权限确认、提问的裸按钮行 |
 
@@ -158,10 +157,6 @@ flex 的 `items-center` 按行盒居中,因此「图标 + 单行文本」看起�
 
 `ProcessCollapseBlock` 折叠时在 header 右侧显示「N 步」与思考段数，
 由 `ChatArea` 从壳内消息的 parts 统计后传入。展开后不再显示（内容已在眼前）。
-
-`TodoRenderer` 的 header 展示 `ProgressBar` + `completed/total` + 百分比。
-百分比与 `InputFooter` 的 `CircularProgress` 同源（都是 `completed/total`），
-环形用于独立指标面板，条形用于行内 header。
 
 `InlineQuestion` 在问题数 > 1 时启用分页：header 显示 `1 / 3` 与进度点，
 footer 的提交按钮换成「上一个 / 下一个」，最后一页才出现「提交」，

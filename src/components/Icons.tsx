@@ -12,7 +12,6 @@ import {
   Hand,
   Keyboard,
   Check,
-  Send,
   Plus,
   GraduationCap,
   Settings,
@@ -44,8 +43,6 @@ import {
   EyeOff,
   Maximize,
   Minimize,
-  Share,
-  Link,
   Globe,
   MessageSquare,
   ArrowUp,
@@ -74,7 +71,6 @@ import {
   LoaderCircle,
   CircleHelp,
   Slash,
-  FileDiff,
   Vibrate,
   Waypoints,
   GitCompare,
@@ -117,10 +113,6 @@ import {
   Settings2,
   Folders,
   BarChart3,
-  RefreshCw,
-  HardDrive,
-  FileSearch,
-  Share2,
 } from 'lucide-react'
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
@@ -152,7 +144,6 @@ export const NewChatIcon = wrap(SquarePen)
 export const HandIcon = wrap(Hand)
 export const KeyboardIcon = wrap(Keyboard)
 export const CheckIcon = wrap(Check)
-export const SendIcon = wrap(Send)
 export const PlusIcon = wrap(Plus)
 export const TeachIcon = wrap(GraduationCap)
 export const SettingsIcon = wrap(Settings)
@@ -184,8 +175,6 @@ export const EyeIcon = wrap(Eye)
 export const EyeOffIcon = wrap(EyeOff)
 export const MaximizeIcon = wrap(Maximize)
 export const MinimizeIcon = wrap(Minimize)
-export const ShareIcon = wrap(Share)
-export const LinkIcon = wrap(Link)
 export const ExternalLinkIcon = wrap(ExternalLink)
 export const GlobeIcon = wrap(Globe)
 export const MessageSquareIcon = wrap(MessageSquare)
@@ -311,8 +300,6 @@ export const StopIcon = ({ size = 16, ...props }: IconProps) => (
   <Square size={size} fill="currentColor" strokeWidth={0} aria-hidden="true" {...(props as LucideProps)} />
 )
 
-export const SquareIcon = wrap(Square)
-
 export const SpinnerIcon = wrap(LoaderCircle)
 export const QuestionIcon = wrap(CircleHelp)
 export const PathAutoIcon = wrap(Sun)
@@ -322,7 +309,6 @@ export const PathWindowsIcon = ({ size = 16, style, ...props }: IconProps) => (
   <Slash size={size} aria-hidden="true" style={{ transform: 'scaleX(-1)', ...style }} {...(props as LucideProps)} />
 )
 
-export const PatchIcon = wrap(FileDiff)
 export const GitWorktreeIcon = wrap(Waypoints)
 export const GitDiffIcon = wrap(GitCompare)
 export const PermissionListIcon = wrap(ListTodo)
@@ -365,7 +351,3 @@ export const AutomationIcon = wrap(AlarmClock)
 export const Settings2Icon = wrap(Settings2)
 export const FoldersIcon = wrap(Folders)
 export const UsageIcon = wrap(BarChart3)
-export const SyncIcon = wrap(RefreshCw)
-export const DeviceIcon = wrap(HardDrive)
-export const FileSearchIcon = wrap(FileSearch)
-export const Share2Icon = wrap(Share2)

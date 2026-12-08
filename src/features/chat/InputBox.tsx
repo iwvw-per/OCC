@@ -171,7 +171,6 @@ export interface InputBoxProps {
   variants?: string[]
   selectedVariant?: string
   onVariantChange?: (variant: string | undefined) => void
-  supportsImages?: boolean // 保留向后兼容（deprecated，优先用 fileCapabilities）
   fileCapabilities?: FileCapabilities
   // Model（移动端 InputToolbar 用）
   models?: ModelInfo[]
@@ -246,7 +245,6 @@ function InputBoxComponent({
   variants = [],
   selectedVariant,
   onVariantChange,
-  supportsImages = false,
   fileCapabilities: fileCapabilitiesProp,
   models = [],
   selectedModelKey = null,
@@ -297,13 +295,13 @@ function InputBoxComponent({
   // 且「大段文本→作为附件」依赖它，缺了就会永远被拒。
   const fileCaps: FileCapabilities = useMemo(
     () => ({
-      image: fileCapabilitiesProp?.image ?? supportsImages ?? true,
+      image: fileCapabilitiesProp?.image ?? true,
       pdf: fileCapabilitiesProp?.pdf ?? false,
       audio: fileCapabilitiesProp?.audio ?? false,
       video: fileCapabilitiesProp?.video ?? false,
       text: fileCapabilitiesProp?.text ?? true,
     }),
-    [fileCapabilitiesProp, supportsImages],
+    [fileCapabilitiesProp],
   )
   const {
     externalFileDropMode,

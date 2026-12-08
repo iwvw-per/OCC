@@ -20,7 +20,6 @@ const {
   deleteSessionMock,
   subscribeToEventsMock,
   clearChildrenMock,
-  clearFollowupQueueMock,
   setTodosMock,
   clearSessionRuntimeStateMock,
   sessionErrorHandlerMock,
@@ -33,7 +32,6 @@ const {
   deleteSessionMock: vi.fn(),
   subscribeToEventsMock: vi.fn(),
   clearChildrenMock: vi.fn(),
-  clearFollowupQueueMock: vi.fn(),
   setTodosMock: vi.fn(),
   clearSessionRuntimeStateMock: vi.fn(),
   sessionErrorHandlerMock: vi.fn(),
@@ -58,12 +56,6 @@ vi.mock('./useDirectory', () => ({
 vi.mock('../store/childSessionStore', () => ({
   childSessionStore: {
     clearChildren: clearChildrenMock,
-  },
-}))
-
-vi.mock('../store/followupQueueStore', () => ({
-  followupQueueStore: {
-    clearSession: clearFollowupQueueMock,
   },
 }))
 
@@ -118,7 +110,6 @@ describe('SessionProvider', () => {
     deleteSessionMock.mockReset()
     subscribeToEventsMock.mockReset()
     clearChildrenMock.mockReset()
-    clearFollowupQueueMock.mockReset()
     setTodosMock.mockReset()
     clearSessionRuntimeStateMock.mockReset()
     sessionErrorHandlerMock.mockReset()

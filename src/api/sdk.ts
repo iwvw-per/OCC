@@ -160,19 +160,3 @@ export function buildHeaders(serverId?: string): Record<string, string> {
   }
   return headers
 }
-
-/**
- * 从 SDK 返回值中提取 data，如果有 error 则抛出
- *
- * SDK 默认返回 { data, error, request, response }
- * 我们的上层 API 函数期望直接返回数据，所以需要 unwrap
- */
-export function unwrap<T>(result: { data?: T; error?: unknown }): T {
-  if (result.error != null) {
-    const err = result.error
-    if (err instanceof Error) throw err
-    if (typeof err === 'string') throw new Error(err)
-    throw new Error(JSON.stringify(err))
-  }
-  return result.data as T
-}

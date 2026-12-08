@@ -481,7 +481,6 @@ export const ChatPane = memo(function ChatPane({
     handleRedoWithAnimation,
     handleForkMessage,
     handleNewSession,
-    handleVisibleMessageIdsChange,
     handleArchiveSession,
     handlePreviousSession,
     handleNextSession,
@@ -722,22 +721,6 @@ export const ChatPane = memo(function ChatPane({
   // Cancel Hint
   // ============================================
   const { showCancelHint, handleCancelMessage } = useCancelHint(sessionRunning, handleAbort)
-
-  // ============================================
-  // Visible IDs bridge
-  // ============================================
-  const handleVisibleMessageIdsChangeRef = useRef<((ids: string[]) => void) | null>(null)
-  useEffect(() => {
-    handleVisibleMessageIdsChangeRef.current = handleVisibleMessageIdsChange
-  }, [handleVisibleMessageIdsChange])
-
-  const handleVisibleIdsChange = useCallback(
-    (ids: string[]) => {
-      handleVisibleMessageIdsChangeRef.current?.(ids)
-      setVisibleMessageIdsStable(ids)
-    },
-    [setVisibleMessageIdsStable],
-  )
 
   // ============================================
   // Agent Change with Model Sync
@@ -1382,7 +1365,7 @@ export const ChatPane = memo(function ChatPane({
                 retryStatus={retryStatus}
                 bottomPadding={inputBoxHeight}
                 rightPadding={workStatusGutterPx}
-                onVisibleMessageIdsChange={handleVisibleIdsChange}
+                onVisibleMessageIdsChange={setVisibleMessageIdsStable}
                 onAtBottomChange={setIsAtBottom}
                 inlineQuestions={inlineToolRequests ? inlineQuestionEntries : EMPTY_INLINE_QUESTIONS}
               />

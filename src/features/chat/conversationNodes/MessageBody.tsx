@@ -9,8 +9,6 @@ import { MessageRenderer } from '../../message'
 import type { ChangedFile } from '../../message/parts/changedFiles'
 import type { Message } from '../../../types/message'
 
-const NOOP = () => {}
-
 export interface MessageBodyProps {
   message: Message
   registerMessage?: (id: string, element: HTMLElement | null) => void
@@ -63,7 +61,6 @@ export const MessageBody = memo(function MessageBody({
             onFork={onFork}
             forkMessageId={forkMessageId}
             canUndo={isUser ? canUndo : undefined}
-            onEnsureParts={NOOP}
             onEntryGrowComplete={isUser ? onEntryGrowComplete : undefined}
             sessionId={sessionId}
             turnFiles={turnFiles}

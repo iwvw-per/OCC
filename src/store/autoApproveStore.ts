@@ -146,13 +146,6 @@ class AutoApproveStore {
   }
 
   /**
-   * 向后兼容：fullAuto 等价于 mode !== 'off'
-   */
-  get fullAuto(): boolean {
-    return this._fullAutoMode !== 'off'
-  }
-
-  /**
    * 设置 Full Auto 模式（全局）
    */
   setFullAutoMode(mode: FullAutoMode, sourcePaneId?: string): void {
@@ -205,13 +198,6 @@ class AutoApproveStore {
 
     this.setFullAutoMode('off', paneId)
     return 'off'
-  }
-
-  /**
-   * 向后兼容：setFullAuto(bool) 映射到 off/global
-   */
-  setFullAuto(value: boolean): void {
-    this.setFullAutoMode(value ? 'global' : 'off')
   }
 
   /**

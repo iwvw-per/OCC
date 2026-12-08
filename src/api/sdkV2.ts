@@ -10,8 +10,7 @@
 
 import { OpenCode, type OpenCodeClient } from '@opencode/client'
 import { serverStore } from '../store/serverStore'
-import { isTauri } from '../utils/tauri'
-import { buildHeaders, getApiRequestGeneration, getTauriFetch, trackedFetch } from './sdk'
+import { buildHeaders, getApiRequestGeneration, trackedFetch } from './sdk'
 
 /**
  * 构造 v2 SDK client。
@@ -29,12 +28,4 @@ export function getV2Client(serverId?: string): OpenCodeClient {
     headers,
     fetch: (input, init) => trackedFetch(input, init, generation),
   })
-}
-
-/** 异步获取 v2 SDK client（确保 tauri fetch 已加载） */
-export async function getV2ClientAsync(serverId?: string): Promise<OpenCodeClient> {
-  if (isTauri()) {
-    await getTauriFetch()
-  }
-  return getV2Client(serverId)
 }

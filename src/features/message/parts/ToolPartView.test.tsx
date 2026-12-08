@@ -87,10 +87,8 @@ vi.mock('../tools', () => ({
   extractToolData: () => ({}),
   getToolConfig: () => undefined,
   DefaultRenderer: () => null,
-  TodoRenderer: () => null,
   TaskRenderer: () => null,
   TaskAgentBadge: () => null,
-  hasTodos: () => false,
 }))
 
 function createRunningToolPart(): ToolPart {

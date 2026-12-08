@@ -33,7 +33,7 @@ export type { PaneControllerState } from './paneControllerStore'
 export { autoApproveStore } from './autoApproveStore'
 export type { AutoApproveRule } from './autoApproveStore'
 
-export { serverStore, makeBasicAuthHeader, exportServerSettingsBackup, importServerSettingsBackup } from './serverStore'
+export { serverStore, exportServerSettingsBackup, importServerSettingsBackup } from './serverStore'
 export type { ServerConfig, ServerHealth, ServerAuth, ServerSettingsBackup } from './serverStore'
 
 export {
@@ -59,7 +59,6 @@ export {
   importNotificationPreferencesBackup,
   useNotificationStore,
   useNotifications,
-  useUnreadNotificationCount,
 } from './notificationStore'
 export type { NotificationEntry, NotificationPreferencesBackup, NotificationType, ToastItem } from './notificationStore'
 
@@ -67,7 +66,6 @@ export {
   activeSessionStore,
   useActiveSessionStore,
   useBusySessions,
-  useBusyCount,
   useSessionStatus,
 } from './activeSessionStore'
 export type { ActiveSessionEntry } from './activeSessionStore'
@@ -96,9 +94,6 @@ export type {
   NotificationEventConfig,
   NotificationEventSettingsBackup,
 } from './notificationEventSettingsStore'
-
-export { followupQueueStore, useFollowupQueue } from './followupQueueStore'
-export type { QueuedFollowupDraft } from './followupQueueStore'
 
 export {
   updateStore,
