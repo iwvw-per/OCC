@@ -9,16 +9,11 @@ import {
 import {
   buildTurnDurationMap,
   buildTurnLatestAssistantIdSet,
-  reconcileStableChatPages,
-  type MessageGroupRow,
-  type StableChatPage,
 } from './chatPageModel'
 
 export interface ChatPageViewModel {
   visibleMessageEntries: VisibleMessageEntry[]
   visibleMessages: Message[]
-  /** Legacy page snapshots are lazy; ChatArea uses the timeline directly. */
-  pageRecords: StableChatPage[]
   outlineSourceEntries: OutlineSourceEntry[]
   outlineOwnerByMessageId: Map<string, string>
   forkTargetIdMap: Map<string, string | undefined>
@@ -209,40 +204,6 @@ function visibleMessagesFromEntries(previous: Message[] | undefined, entries: Vi
   return messages
 }
 
-function sameRow(a: MessageGroupRow, b: MessageGroupRow) {
-  return (
-    a.key === b.key &&
-    a.estimatedHeight === b.estimatedHeight &&
-    a.continuesFromPrevious === b.continuesFromPrevious &&
-    a.continuesToNext === b.continuesToNext &&
-    sameStringList(a.messageIds, b.messageIds) &&
-    a.messages.every((message, index) => message === b.messages[index])
-  )
-}
-
-function reusePageRecords(previous: StableChatPage[] | undefined, next: StableChatPage[]): StableChatPage[] {
-  if (!previous) return next
-  const previousByKey = new Map(previous.map(page => [page.key, page]))
-  let changed = previous.length !== next.length
-  const pages = next.map((page, index) => {
-    const previousPage = previousByKey.get(page.key)
-    if (
-      previousPage &&
-      previousPage.key === page.key &&
-      previousPage.estimatedHeight === page.estimatedHeight &&
-      sameStringList(previousPage.messageIds, page.messageIds) &&
-      previousPage.rows.length === page.rows.length &&
-      previousPage.rows.every((row, rowIndex) => sameRow(row, page.rows[rowIndex]))
-    ) {
-      if (previous[index] !== previousPage) changed = true
-      return previousPage
-    }
-    changed = true
-    return page
-  })
-  return !changed && previous.length === pages.length ? previous : pages
-}
-
 function buildForkTargetIdMap(entries: VisibleMessageEntry[]) {
   return new Map(entries.map(entry => [entry.message.info.id, getVisibleMessageForkTargetId(entry)]))
 }
@@ -277,28 +238,9 @@ export function buildChatPageViewModel(messages: Message[], previous?: ChatPageV
     buildTurnLatestAssistantIdSet(visibleMessages),
   )
 
-  let pageRecords: StableChatPage[] | undefined
-  // pageRecords 惰性计算需要上一帧的 pages，但若用普通闭包捕获 previous，每帧
-  // viewModel 都会经这个 getter 闭包强引用上一帧，串成一条随流式帧数无限增长、
-  // 永不释放的保留链（实测数小时可达数千帧、数百 MB，并连带钉住整棵聊天 DOM）。
-  // 用 WeakRef 持有：上一帧 viewModel 不再被本帧强引用，无其它引用时即可回收。
-  const previousRef = previous ? new WeakRef(previous) : null
   return {
     visibleMessageEntries,
     visibleMessages,
-    get pageRecords() {
-      if (pageRecords) return pageRecords
-      const prev = previousRef?.deref()
-      pageRecords = reusePageRecords(
-        prev?.pageRecords,
-        reconcileStableChatPages({
-          currentPages: prev?.pageRecords ?? [],
-          nextMessages: visibleMessages,
-          allocateKey: page => page.key,
-        }),
-      )
-      return pageRecords
-    },
     outlineSourceEntries: outlineModel.entries,
     outlineOwnerByMessageId: outlineModel.ownerByMessageId,
     forkTargetIdMap,
