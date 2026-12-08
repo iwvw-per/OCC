@@ -23,7 +23,7 @@ import { disposeInstance } from '../api/global'
 import { listPtySessions, removePtySession } from '../api/pty'
 import { listWorktrees, createWorktree, removeWorktree, resetWorktree } from '../api/worktree'
 import { subscribeToEvents } from '../api/events'
-import { useDirectory, useVcsInfo, requestGitWorkspaceCatalogRefresh } from '../hooks'
+import { useDirectory, useRouter, useVcsInfo, requestGitWorkspaceCatalogRefresh } from '../hooks'
 import { getDirectoryName, isSameDirectory, normalizeToForwardSlash } from '../utils'
 import { cn } from '../utils/cn'
 import { interactive } from '../utils/interaction'
@@ -146,16 +146,18 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
 
   const canManageWorktrees = !!rootDirectory && !loading
 
+  const { setDirectory: navigateToDirectory } = useRouter()
+
   // 在 worktree 目录下开启新 session
   const handleOpenSession = useCallback(
     (worktreeDir: string) => {
       const normalized = normalizeToForwardSlash(worktreeDir)
       // 把 worktree 目录加入项目列表（同时切换过去）
       addDirectory(normalized)
-      // 直接设置 URL hash 到新 session 状态（清掉 sessionId，用 worktree 目录）
-      window.location.hash = `#/?dir=${normalized}`
+      // 通过 router 切换目录，移动端走 replaceState 避免破坏返回栈
+      navigateToDirectory(normalized)
     },
-    [addDirectory],
+    [addDirectory, navigateToDirectory],
   )
 
   // 创建 worktree

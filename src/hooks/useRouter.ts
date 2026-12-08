@@ -3,6 +3,7 @@ import { serverStore } from '../store/serverStore'
 import { isAbsoluteDirectory, normalizeToForwardSlash, serverStorage } from '../utils'
 import { STORAGE_KEY_LAST_DIRECTORY } from '../constants/storage'
 import { useIsMobile } from './useIsMobile'
+import { isBackCloseCleanupInProgress, notifyBackCloseHashReplaced } from './useBackClose'
 
 /**
  * Hash 路由。sessionId 使用「服务器作用域复合 key」（serverId::sessionId），
@@ -117,7 +118,17 @@ function emitRoute(next: RouteState) {
 }
 
 function syncRouteFromHash() {
+  if (isBackCloseCleanupInProgress()) return
   emitRoute(parseHash())
+}
+
+/**
+ * 改写当前历史项的 hash，同时保留 `window.history.state`（例如 `useBackClose` 的
+ * `__occBackClose` 标记），并通知 `useBackClose` 同步最新 hash。
+ */
+function replaceHistoryHash(newHash: string) {
+  window.history.replaceState(window.history.state, '', newHash)
+  notifyBackCloseHashReplaced(newHash)
 }
 
 function ensureWindowListener() {
@@ -158,7 +169,7 @@ export function useRouter() {
     const next = { sessionId: sessionKey, serverId: currentRoute.serverId, directory: dir }
     const newHash = buildHash(sessionKey, currentRoute.serverId, dir)
     if (isMobileRef.current) {
-      window.history.replaceState(null, '', newHash)
+      replaceHistoryHash(newHash)
     } else {
       window.location.hash = newHash
     }
@@ -171,7 +182,7 @@ export function useRouter() {
     const next = { sessionId: null, serverId: sid, directory: currentRoute.directory }
     const newHash = buildHash(null, sid, currentRoute.directory)
     if (isMobileRef.current) {
-      window.history.replaceState(null, '', newHash)
+      replaceHistoryHash(newHash)
     } else {
       window.location.hash = newHash
     }
@@ -182,7 +193,7 @@ export function useRouter() {
     const currentRoute = getSnapshot()
     const dir = directory !== undefined ? normalizeToForwardSlash(directory) || undefined : currentRoute.directory
     const newHash = buildHash(sessionKey, currentRoute.serverId, dir)
-    window.history.replaceState(null, '', newHash)
+    replaceHistoryHash(newHash)
     emitRoute({ sessionId: sessionKey, serverId: currentRoute.serverId, directory: dir })
   }, [])
 
@@ -196,7 +207,11 @@ export function useRouter() {
     } else {
       serverStorage.remove(STORAGE_KEY_LAST_DIRECTORY, serverStore.getActiveServerId())
     }
-    window.location.hash = newHash
+    if (isMobileRef.current) {
+      replaceHistoryHash(newHash)
+    } else {
+      window.location.hash = newHash
+    }
     emitRoute(next)
   }, [])
 
@@ -209,7 +224,7 @@ export function useRouter() {
     } else {
       serverStorage.remove(STORAGE_KEY_LAST_DIRECTORY, serverStore.getActiveServerId())
     }
-    window.history.replaceState(null, '', newHash)
+    replaceHistoryHash(newHash)
     emitRoute({
       sessionId: currentRoute.sessionId,
       serverId: currentRoute.serverId,
@@ -233,7 +248,7 @@ export function useRouter() {
       serverStorage.remove(STORAGE_KEY_LAST_DIRECTORY, serverStore.getActiveServerId())
     }
     if (isMobileRef.current) {
-      window.history.replaceState(null, '', newHash)
+      replaceHistoryHash(newHash)
     } else {
       window.location.hash = newHash
     }
