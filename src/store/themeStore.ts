@@ -560,9 +560,6 @@ class ThemeStore {
       } catch {
         // 外部持久化损坏时回落默认
       }
-    } else if (savedProcessCollapseEnabled === 'false') {
-      // 从旧「关闭过程折叠」偏好迁移为「全部」预设
-      stepDetail = cloneStepDetail(STEP_DETAIL_PRESETS[3].value)
     }
 
     const codeBlockThemeLight = normalizeCodeBlockTheme(

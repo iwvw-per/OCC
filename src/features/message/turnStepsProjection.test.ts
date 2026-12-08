@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Content, Message, ToolContent } from '../../types/message'
-import { STEP_DETAIL_PRESETS, type StepDetail } from './stepDetail'
+import { cloneStepDetail, STEP_DETAIL_PRESETS, type StepDetail } from './stepDetail'
 import { projectTurnSteps } from './turnStepsProjection'
 
 function preset(id: (typeof STEP_DETAIL_PRESETS)[number]['id']): StepDetail {
@@ -64,6 +64,12 @@ function makeTool(
 
 describe('projectTurnSteps', () => {
   it('coalesces consecutive grouped steps across messages while keeping commentary visible', () => {
+    const groupedDetail = cloneStepDetail(preset('compact'))
+    groupedDetail.thinking.placement = 'grouped'
+    groupedDetail.tools.placement = 'grouped'
+    groupedDetail.shell.placement = 'grouped'
+    groupedDetail.edit.placement = 'grouped'
+
     const a1 = makeAssistant('a1', [
       { type: 'reasoning', id: 'r1', sessionID: 'ses-1', messageID: 'a1', text: 'first thought', time: { start: 1, end: 2 } },
       { type: 'text', id: 'txt1', sessionID: 'ses-1', messageID: 'a1', text: 'Let me inspect the codebase first.' },
@@ -80,7 +86,7 @@ describe('projectTurnSteps', () => {
 
     const { blocks, hasHiddenActivity } = projectTurnSteps({
       assistants: [a1, a2, a3],
-      stepDetail: preset('compact'),
+      stepDetail: groupedDetail,
       finalMessageIds: new Set(['a3']),
       isTurnActive: false,
     })
@@ -108,6 +114,28 @@ describe('projectTurnSteps', () => {
       expect(finalBlock.isLatestFinal).toBe(true)
       expect(finalBlock.part.text).toBe('All done and verified.')
     }
+  })
+
+  it('excludes final-text when excludeFinalText is true for ProcessShellNode inner steps', () => {
+    const a1 = makeAssistant('a1', [
+      makeTool('a1', 't1', 'read', 'completed', { path: 'src/a.ts' }),
+      { type: 'text', id: 'txt1', sessionID: 'ses-1', messageID: 'a1', text: 'Checking files...' },
+    ], { completed: 1010 })
+    const a2 = makeAssistant('a2', [
+      makeTool('a2', 't2', 'edit', 'completed', { path: 'src/a.ts' }),
+      { type: 'text', id: 'txt2', sessionID: 'ses-1', messageID: 'a2', text: 'Final summary outside.' },
+    ], { finish: 'stop', completed: 1030 })
+
+    const { blocks, hasHiddenActivity } = projectTurnSteps({
+      assistants: [a1, a2],
+      stepDetail: preset('compact'),
+      finalMessageIds: new Set(['a2']),
+      isTurnActive: false,
+      excludeFinalText: true,
+    })
+
+    expect(hasHiddenActivity).toBe(false)
+    expect(blocks.map(b => b.kind)).toEqual(['read-group', 'commentary', 'file-group'])
   })
 
   it('keeps subagents standalone and coalesces plain read / file groups in everything preset', () => {

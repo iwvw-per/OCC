@@ -178,8 +178,8 @@
       },
       "presetDesc": {
         "minimal": "Show only commentary, final answers, subagents, and errors; hide intermediate noise.",
-        "compact": "Default: group tools and thinking into single-layer summaries while keeping commentary in flow.",
-        "detailed": "Show shell commands and file edits expanded; keep read/search tools and thinking grouped.",
+        "compact": "Default: coalesce repeated reads, keep edits/shell/thinking single-layer collapsed, and show commentary and subagents cleanly.",
+        "detailed": "Expand shell commands and file edits by default while keeping read tools and thinking single-layer collapsed.",
         "everything": "Show every category separately with thinking, shell, and edits expanded by default.",
         "custom": "Using a custom combination of step detail rules."
       },

@@ -1,15 +1,17 @@
 /**
  * 单轮「过程壳」节点渲染(Worked/Working 折叠块 + 壳外最终回答)。
  *
- * 从 `ChatArea` 抽出:这一段是虚拟行里最大的一块 JSX,依赖若干纯展示 props。
- * `turnFiles`(本回合改动文件汇总)由调用方算好传入,只在最后一条结论上渲染。
+ * 外层保留「已处理 / 处理中」折叠壳，外部仅保留最终回复；
+ * 壳内过程区直接使用单层语义步骤视图（TurnStepsBody），消除旧版双层套娃折叠。
  */
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ProcessCollapseBlock } from '../../message'
 import { processActiveLabel, processReasoningCount, processStepCount } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import type { ChangedFile } from '../../message/parts/changedFiles'
 import { MessageBody } from './MessageBody'
+import { TurnStepsBody } from './TurnStepsNode'
 
 type ProcessShellItem = Extract<ProcessTimelineItem, { kind: 'process-shell' }>
 
@@ -37,11 +39,27 @@ export const ProcessShellNode = memo(function ProcessShellNode({
   canUndo,
   forkMap,
   turnDurationMap,
-  turnLatestAssistantIds,
+  turnLatestAssistantIds: _turnLatestAssistantIds,
   allowStreamingLayoutAnimation,
   sessionId,
   onHydrateTurn,
 }: ProcessShellNodeProps) {
+  const { t } = useTranslation('message')
+
+  const needsHydrate =
+    item.children.some(child => child.message.isCompressed) ||
+    Boolean(item.finalMessage?.isCompressed) ||
+    Boolean(item.finalMessages?.some(m => m.isCompressed))
+
+  const hasRawAll = item.children.some(child => child.processContentScope === 'all')
+
+  const childAssistants = useMemo(() => item.children.map(child => child.message), [item.children])
+  const childFinalIds = useMemo(
+    () => new Set(item.children.filter(c => c.processContentScope === 'process').map(c => c.message.info.id)),
+    [item.children],
+  )
+  const finalMessages = item.finalMessages ?? (item.finalMessage ? [item.finalMessage] : [])
+
   return (
     <div className="flex justify-start">
       <div className="message-renderer-shell min-w-0 group w-full flex flex-col gap-2">
@@ -50,69 +68,47 @@ export const ProcessShellNode = memo(function ProcessShellNode({
           startedAt={item.startedAt}
           durationMs={item.durationMs}
           isActive={item.isActive}
-          forceExpanded={item.children.some(child => child.processContentScope === 'all')}
+          forceExpanded={hasRawAll}
           stepCount={processStepCount(item.children)}
           reasoningCount={processReasoningCount(item.children)}
           activeLabel={item.isActive ? processActiveLabel(item.children) : undefined}
           onExpand={item.userMessageId && onHydrateTurn ? () => onHydrateTurn(item.userMessageId!) : undefined}
-          /**
-           * 这一轮的过程内容是否还在服务端。
-           *
-           * 骨架/压缩态的消息带 `isCompressed`(正文被投影剥掉),
-           * 此时即便自动展开,展开区也是空的 —— 必须回拉。
-           * 用真实标记判断,而不是「children 是否为空」:
-           * 骨架轮的子消息是存在的(提问 + 最终回复),children 非空。
-           */
-          needsHydrate={
-            item.children.some(child => child.message.isCompressed) ||
-            Boolean(item.finalMessage?.isCompressed) ||
-            Boolean(item.finalMessages?.some(m => m.isCompressed))
-          }
+          needsHydrate={needsHydrate}
         >
-          {item.children.map(child => (
-            <MessageBody
-              key={`${child.message.info.id}:${child.processContentScope}`}
-              message={child.message}
-              registerMessage={registerMessage}
-              onUndo={onUndo}
-              onFork={onFork}
-              canUndo={canUndo}
-              forkMessageId={forkMap.get(child.message.info.id)}
-              turnDuration={turnDurationMap.get(child.message.info.id)}
-              isTurnLatestAssistant={turnLatestAssistantIds.has(child.message.info.id)}
-              allowStreamingLayoutAnimation={allowStreamingLayoutAnimation}
-              processContentScope={child.processContentScope}
-              sessionId={sessionId}
-            />
-          ))}
+          {item.children.length > 0 && !needsHydrate ? (
+            <div className="flex flex-col gap-2">
+              <TurnStepsBody
+                assistants={childAssistants}
+                finalMessageIds={childFinalIds}
+                isTurnActive={item.isActive}
+                excludeFinalText={!hasRawAll}
+              />
+            </div>
+          ) : null}
         </ProcessCollapseBlock>
-        {/* shell 的 gap-2 只服务 process 壳 ↔ final 文本,子消息间距由 processBody 管 */}
-        {/*
-          壳外最终回答**可能有多条**:一个 user 轮里若发生后台任务完成
-          通知,agent 会被唤醒继续跑,于是有多段执行、多个 `finish=stop`
-          结论(实测见 chatPageModel.multiStop.test.ts)。只渲染最后一条
-          会让前一段的结论被折进壳里 —— 展开「已处理」时多出内容、收起
-          后又消失,正是用户反馈的「最终回复多了或者换了内容」。
-        */}
-        {(item.finalMessages ?? (item.finalMessage ? [item.finalMessage] : [])).map(
-          (finalMsg, finalIdx, finalList) => (
-            <MessageBody
-              key={finalMsg.info.id}
-              message={finalMsg}
-              registerMessage={registerMessage}
-              onUndo={onUndo}
-              onFork={onFork}
-              canUndo={canUndo}
-              forkMessageId={forkMap.get(finalMsg.info.id)}
-              turnDuration={turnDurationMap.get(finalMsg.info.id)}
-              isTurnLatestAssistant={finalIdx === finalList.length - 1}
-              allowStreamingLayoutAnimation={allowStreamingLayoutAnimation}
-              processContentScope="final"
-              sessionId={sessionId}
-              /* 改动文件汇总只挂在最后一条结论上,避免同一批 chip 重复 */
-              turnFiles={finalIdx === finalList.length - 1 ? turnFiles : undefined}
-            />
-          ),
+
+        {finalMessages.map((finalMsg, finalIdx, finalList) => (
+          <MessageBody
+            key={finalMsg.info.id}
+            message={finalMsg}
+            registerMessage={registerMessage}
+            onUndo={onUndo}
+            onFork={onFork}
+            canUndo={canUndo}
+            forkMessageId={forkMap.get(finalMsg.info.id)}
+            turnDuration={turnDurationMap.get(finalMsg.info.id)}
+            isTurnLatestAssistant={finalIdx === finalList.length - 1}
+            allowStreamingLayoutAnimation={allowStreamingLayoutAnimation}
+            processContentScope="final"
+            sessionId={sessionId}
+            turnFiles={finalIdx === finalList.length - 1 ? turnFiles : undefined}
+          />
+        ))}
+
+        {item.interrupted && !item.isActive && finalMessages.length === 0 && (
+          <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
+            {t('process.interrupted')}
+          </p>
         )}
       </div>
     </div>

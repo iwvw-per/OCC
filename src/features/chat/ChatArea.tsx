@@ -400,7 +400,7 @@ export const ChatArea = memo(
       ref,
     ) => {
       const { t } = useTranslation('chat')
-      const { stepDetail } = useTheme()
+      const { processCollapseEnabled, stepDetail } = useTheme()
       const stepDetailCacheKey = serializeStepDetailKey(stepDetail)
       const { presentation } = useChatViewport()
       const atBottomThreshold = presentation.isCompact ? 150 : AT_BOTTOM_THRESHOLD_PX
@@ -431,8 +431,12 @@ export const ChatArea = memo(
       // 空 Working 壳闸门：入场完成 + 额外停顿；idle 清空；有 assistant 立刻挂
       const emptyShellGate = useEmptyWorkingShellGate(isStreaming, EMPTY_WORKING_SHELL_EXTRA_DELAY_MS)
 
-      // 按 user 回合建单层分级时间线；item 级 structural sharing：流式只脏热行，VirtualRow memo 才能命中
-      const previousTimelineRef = useRef<{ items?: ProcessTimelineItem[] }>({})
+      // 按 user 回合建时间线：默认用 processCollapse 包裹中间过程（外部仅留最终回答），关闭时用单层 turn-steps；
+      // 切换模式时不跨模式复用 item（shell 与 layered key 语义不同）
+      const previousTimelineRef = useRef<{
+        processCollapseEnabled: boolean
+        items?: ProcessTimelineItem[]
+      }>({ processCollapseEnabled })
       const timeline = useMemo<ProcessTimelineItem[]>(() => {
         const base = buildProcessTimeline(visibleMessages, {
           turnDurationMap,
@@ -444,18 +448,23 @@ export const ChatArea = memo(
           messageHasProcess: messageHasProcessContent,
           messageHasFinal: messageHasFinalContent,
           isUserEntryReady: emptyShellGate.isReady,
-          mode: 'layered',
+          mode: processCollapseEnabled ? 'shell' : 'layered',
         })
         // 压缩行(含 running / failed)按时间插到压缩发生处,像 opencode GUI 一样。
         // 没有 compactions(旧快照 / 骨架路径)时退回「历史已压缩」单条分隔条。
         const next =
           compactions !== undefined ? insertCompactionRows(base, compactions) : insertCompactionDivider(base, compactedAt)
-        const reused = reuseProcessTimelineItems(previousTimelineRef.current.items, next)
-        previousTimelineRef.current = { items: reused }
+        const previous =
+          previousTimelineRef.current.processCollapseEnabled === processCollapseEnabled
+            ? previousTimelineRef.current.items
+            : undefined
+        const reused = reuseProcessTimelineItems(previous, next)
+        previousTimelineRef.current = { processCollapseEnabled, items: reused }
         return reused
         // emptyShellGate.version：额外延迟到期后强制重算，挂上 Working 壳
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [
+        processCollapseEnabled,
         visibleMessages,
         turnDurationMap,
         isStreaming,
@@ -611,8 +620,10 @@ export const ChatArea = memo(
 
       // ── Virtualizer ──
       // parent key={sessionId} remount 后，这里只在 mount 时读一次 cache
-      // cache key 带步骤分级策略：策略变化会让每行高度发生变化
-      const cacheKey = sessionId ? sessionCacheKey(sessionId, stepDetailCacheKey) : null
+      // cache key 带过程折叠模式与步骤分级策略
+      const cacheKey = sessionId
+        ? sessionCacheKey(sessionId, `${processCollapseEnabled ? 'shell' : 'layered'}:${stepDetailCacheKey}`)
+        : null
       const initialCacheRef = useRef(cacheKey ? sessionCache.get(cacheKey)?.measurements : undefined)
       const coldBottomMount = !initialCacheRef.current?.length
       const [renderOverscan, setRenderOverscan] = useState(initialCacheRef.current?.length || coldBottomMount ? 6 : 15)

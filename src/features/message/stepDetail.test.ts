@@ -57,7 +57,7 @@ describe('stepDetail presets and normalization', () => {
       expect(matchStepDetailPreset(preset.value)).toBe(preset.id)
     }
     const custom = cloneStepDetail(DEFAULT_STEP_DETAIL)
-    custom.shell = { placement: 'separate', details: 'collapsed' }
+    custom.shell = { placement: 'grouped', details: 'collapsed' }
     expect(matchStepDetailPreset(custom)).toBeNull()
   })
 
@@ -76,33 +76,33 @@ describe('stepDetail presets and normalization', () => {
       subagents: { placement: 'grouped' },
     })
     expect(normalized.shell).toEqual({ placement: 'separate', details: 'collapsed' })
-    expect(normalized.tools).toEqual({ placement: 'grouped' })
+    expect(normalized.tools).toEqual({ placement: 'separate' })
     expect(normalized.subagents).toEqual({ placement: 'grouped' })
   })
 })
 
 describe('placeContentPart', () => {
-  it('places compact defaults into context, subagent, commentary, and final text', () => {
+  it('places compact defaults into single-layer separate/read/file/subagent/commentary buckets', () => {
     const compact = presetById('compact')
 
     expect(placeContentPart(makeReasoning(), compact, { isCommentary: false })).toEqual({
       category: 'thinking',
-      bucket: 'context',
+      bucket: 'part',
       defaultExpanded: false,
     })
     expect(placeContentPart(makeTool('read', 'completed', { path: 'src/a.ts' }), compact, { isCommentary: false })).toEqual({
       category: 'tools',
-      bucket: 'context',
+      bucket: 'read',
       defaultExpanded: false,
     })
     expect(placeContentPart(makeTool('bash', 'completed', { command: 'ls' }), compact, { isCommentary: false })).toEqual({
       category: 'shell',
-      bucket: 'context',
+      bucket: 'part',
       defaultExpanded: false,
     })
     expect(placeContentPart(makeTool('edit', 'completed', { path: 'src/a.ts' }), compact, { isCommentary: false })).toEqual({
       category: 'edit',
-      bucket: 'context',
+      bucket: 'file',
       defaultExpanded: false,
     })
     expect(placeContentPart(makeTool('task', 'completed'), compact, { isCommentary: false })).toEqual({
@@ -165,7 +165,9 @@ describe('placeContentPart', () => {
       elevated: true,
     })
 
-    const failedGrouped = placeContentPart(failedShell as Content, compact, { isCommentary: false })
+    const groupedShell = cloneStepDetail(compact)
+    groupedShell.shell.placement = 'grouped'
+    const failedGrouped = placeContentPart(failedShell as Content, groupedShell, { isCommentary: false })
     expect(failedGrouped.bucket).toBe('part')
     expect(failedGrouped.elevated).toBe(true)
 

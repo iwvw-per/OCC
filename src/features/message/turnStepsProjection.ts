@@ -77,6 +77,8 @@ export interface ProjectTurnStepsInput {
   finalMessageIds: ReadonlySet<string>
   isTurnActive: boolean
   pendingInteractionToolIds?: ReadonlySet<string>
+  /** 外层已渲染最终回答（如 ProcessShellNode），此处跳过 final-text 避免重复渲染 */
+  excludeFinalText?: boolean
 }
 
 export interface ProjectTurnStepsResult {
@@ -155,6 +157,7 @@ export function projectTurnSteps({
   finalMessageIds,
   isTurnActive,
   pendingInteractionToolIds,
+  excludeFinalText = false,
 }: ProjectTurnStepsInput): ProjectTurnStepsResult {
   const blocks: TurnStepBlock[] = []
   let hasHiddenActivity = false
@@ -265,6 +268,7 @@ export function projectTurnSteps({
       }
 
       if (isFinalIndex) {
+        if (excludeFinalText) continue
         blocks.push({
           kind: 'final-text',
           key,

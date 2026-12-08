@@ -49,10 +49,10 @@ export const STEP_DETAIL_PRESETS: readonly { id: StepDetailPresetId; value: Step
   {
     id: 'compact',
     value: {
-      thinking: { placement: 'grouped', details: 'collapsed' },
-      tools: { placement: 'grouped' },
-      shell: { placement: 'grouped', details: 'collapsed' },
-      edit: { placement: 'grouped', details: 'collapsed' },
+      thinking: { placement: 'separate', details: 'collapsed' },
+      tools: { placement: 'separate' },
+      shell: { placement: 'separate', details: 'collapsed' },
+      edit: { placement: 'separate', details: 'collapsed' },
       subagents: { placement: 'separate' },
       commentary: { placement: 'separate' },
     },
@@ -60,8 +60,8 @@ export const STEP_DETAIL_PRESETS: readonly { id: StepDetailPresetId; value: Step
   {
     id: 'detailed',
     value: {
-      thinking: { placement: 'grouped', details: 'collapsed' },
-      tools: { placement: 'grouped' },
+      thinking: { placement: 'separate', details: 'collapsed' },
+      tools: { placement: 'separate' },
       shell: { placement: 'separate', details: 'expanded' },
       edit: { placement: 'separate', details: 'expanded' },
       subagents: { placement: 'separate' },

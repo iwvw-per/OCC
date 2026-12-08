@@ -17,7 +17,7 @@ export function AgentSettings() {
   const [questionAutoSelectTimeout, setQuestionAutoSelectTimeoutState] = useState<QuestionAutoSelectTimeout>(
     autoApproveStore.questionAutoSelectTimeout,
   )
-  const { stepDetail, setStepDetail } = useTheme()
+  const { stepDetail, setStepDetail, processCollapseEnabled, setProcessCollapseEnabled } = useTheme()
   const [descriptiveToolSteps, setDescriptiveToolSteps] = useState(themeStore.descriptiveToolSteps)
   const [inlineToolRequests, setInlineToolRequests] = useState(themeStore.inlineToolRequests)
   const [toolCardStyle, setToolCardStyle] = useState(themeStore.toolCardStyle)
@@ -95,6 +95,10 @@ export function AgentSettings() {
     const next = !descriptiveToolSteps
     setDescriptiveToolSteps(next)
     themeStore.setDescriptiveToolSteps(next)
+  }
+
+  const toggleProcessCollapse = () => {
+    setProcessCollapseEnabled(!processCollapseEnabled)
   }
 
   const toggleCompactInlinePermission = () => {
@@ -207,6 +211,14 @@ export function AgentSettings() {
             </SettingRow>
           </div>
         </ExpandableSection>
+
+        <SettingRow
+          label={t('chat.processCollapse')}
+          description={t('chat.processCollapseDesc')}
+          onClick={toggleProcessCollapse}
+        >
+          <Toggle enabled={processCollapseEnabled} onChange={toggleProcessCollapse} />
+        </SettingRow>
 
         {/* 对话步骤展示分级预设与按类别微调 */}
         <StepDetailControl value={stepDetail} onChange={setStepDetail} />

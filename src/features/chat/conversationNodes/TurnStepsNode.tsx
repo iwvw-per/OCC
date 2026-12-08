@@ -140,26 +140,48 @@ const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
   )
 })
 
-export const TurnStepsNode = memo(function TurnStepsNode({
-  item,
+export interface TurnStepsBodyProps {
+  assistants: Message[]
+  finalMessageIds: ReadonlySet<string>
+  isTurnActive: boolean
+  excludeFinalText?: boolean
+  turnFiles?: ChangedFile[]
+  startedAt?: number
+  showLiveStatusFallback?: boolean
+  interrupted?: boolean
+  showFooter?: boolean
+  anchorMessage?: Message
+  turnDuration?: number
+  onFork?: (message: Message, forkMessageId?: string) => void | Promise<void>
+  forkMessageId?: string
+  sessionId?: string | null
+}
+
+export const TurnStepsBody = memo(function TurnStepsBody({
+  assistants,
+  finalMessageIds,
+  isTurnActive,
+  excludeFinalText = false,
   turnFiles,
-  registerMessage,
+  startedAt,
+  showLiveStatusFallback = false,
+  interrupted = false,
+  showFooter = false,
+  anchorMessage,
+  turnDuration,
   onFork,
-  forkMap,
-  turnDurationMap,
+  forkMessageId,
   sessionId,
-}: TurnStepsNodeProps) {
+}: TurnStepsBodyProps) {
   const { t } = useTranslation('message')
   const { stepDetail: rawStepDetail, inlineToolRequests } = useTheme()
   const stepDetail = rawStepDetail ?? DEFAULT_STEP_DETAIL
   const { pendingPermissions, pendingQuestions } = useInlineToolRequests()
 
-  const finalMessageIds = useMemo(() => new Set(item.finalMessageIds), [item.finalMessageIds])
-
   const pendingInteractionToolIds = useMemo(() => {
     const ids = new Set<string>()
     if (!inlineToolRequests) return ids
-    for (const message of item.assistants) {
+    for (const message of assistants) {
       for (const part of message.content) {
         if (part.type !== 'tool') continue
         const childSessionId = getSubagentSessionId(part)
@@ -172,32 +194,24 @@ export const TurnStepsNode = memo(function TurnStepsNode({
       }
     }
     return ids
-  }, [inlineToolRequests, item.assistants, pendingPermissions, pendingQuestions])
+  }, [assistants, inlineToolRequests, pendingPermissions, pendingQuestions])
 
   const { blocks } = useMemo(
     () =>
       projectTurnSteps({
-        assistants: item.assistants,
+        assistants,
         stepDetail,
         finalMessageIds,
-        isTurnActive: item.isActive,
+        isTurnActive,
         pendingInteractionToolIds,
+        excludeFinalText,
       }),
-    [finalMessageIds, item.assistants, item.isActive, pendingInteractionToolIds, stepDetail],
+    [assistants, excludeFinalText, finalMessageIds, isTurnActive, pendingInteractionToolIds, stepDetail],
   )
-
-  const anchorMessage = useMemo(() => {
-    if (item.finalMessageIds.length > 0) {
-      const targetId = item.finalMessageIds[item.finalMessageIds.length - 1]
-      const found = item.assistants.find(m => m.info.id === targetId)
-      if (found) return found
-    }
-    return item.assistants[item.assistants.length - 1]
-  }, [item.assistants, item.finalMessageIds])
 
   const hasErrorBlock = blocks.some(b => b.kind === 'error')
   const showActiveFallback = useMemo(() => {
-    if (!item.isActive) return false
+    if (!showLiveStatusFallback || !isTurnActive) return false
     const last = blocks[blocks.length - 1]
     if (!last) return true
     if ((last.kind === 'final-text' || last.kind === 'commentary' || last.kind === 'reasoning') && last.isStreaming) {
@@ -218,15 +232,139 @@ export const TurnStepsNode = memo(function TurnStepsNode({
       return !hasVisibleActive
     }
     return true
-  }, [blocks, item.isActive])
+  }, [blocks, isTurnActive, showLiveStatusFallback])
 
   const activeLabel = useMemo(
     () =>
-      item.isActive
-        ? processActiveLabel(item.assistants.map(message => ({ message, processContentScope: 'all' as const })))
+      showLiveStatusFallback && isTurnActive
+        ? processActiveLabel(assistants.map(message => ({ message, processContentScope: 'all' as const })))
         : undefined,
-    [item.assistants, item.isActive],
+    [assistants, isTurnActive, showLiveStatusFallback],
   )
+
+  return (
+    <>
+      {blocks.map(block => {
+        switch (block.kind) {
+          case 'context-group':
+            return (
+              <ContextStepGroupView
+                key={block.key}
+                items={block.items}
+                stateKey={`turn-ctx:${block.key}`}
+                isTurnActive={isTurnActive}
+              />
+            )
+          case 'read-group':
+            return <ReadToolGroupView key={block.key} parts={block.parts} isStreaming={isTurnActive} />
+          case 'file-group':
+            return (
+              <FileStepGroupView
+                key={block.key}
+                parts={block.parts}
+                stateKey={`turn-files:${block.key}`}
+                defaultExpanded={block.defaultExpanded}
+                isTurnActive={isTurnActive}
+              />
+            )
+          case 'subagent':
+            return (
+              <ToolPartView key={block.key} part={block.part} descriptive compact isStreaming={isTurnActive} />
+            )
+          case 'tool':
+            return (
+              <ToolPartView
+                key={block.key}
+                part={block.part}
+                descriptive
+                compact
+                defaultExpanded={block.defaultExpanded}
+                elevated={block.elevated}
+                isStreaming={isTurnActive}
+              />
+            )
+          case 'reasoning':
+            return (
+              <ReasoningPartView
+                key={block.key}
+                part={block.part}
+                isStreaming={block.isStreaming}
+                defaultExpanded={block.defaultExpanded}
+              />
+            )
+          case 'commentary':
+            return (
+              <div key={block.key} data-step-kind="commentary" className="text-text-200/90">
+                <TextPartView part={block.part} isStreaming={block.isStreaming} />
+              </div>
+            )
+          case 'final-text':
+            return (
+              <div key={block.key} data-step-kind="final-answer" className="flex flex-col gap-2">
+                <TextPartView part={block.part} isStreaming={block.isStreaming} />
+                {block.isLatestFinal && turnFiles && turnFiles.length > 0 && (
+                  <div className="pt-1">
+                    <DiffChips files={turnFiles} variant="card" />
+                  </div>
+                )}
+              </div>
+            )
+          case 'error':
+            return (
+              <MessageErrorView key={block.key} error={block.error} stateKey={`message:${block.messageId}:error`} />
+            )
+        }
+      })}
+
+      {showActiveFallback && <LiveTurnStatusLine startedAt={startedAt} activeLabel={activeLabel} />}
+
+      {interrupted && !isTurnActive && !hasErrorBlock && (
+        <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
+          {t('process.interrupted')}
+        </p>
+      )}
+
+      {showFooter && !isTurnActive && anchorMessage && (
+        <>
+          {!blocks.some(b => b.kind === 'final-text' && b.isLatestFinal) && turnFiles && turnFiles.length > 0 && (
+            <div className="pt-1">
+              <DiffChips files={turnFiles} variant="card" />
+            </div>
+          )}
+          <AssistantMessageFooter
+            message={anchorMessage}
+            turnDuration={turnDuration}
+            isTurnLatestAssistant
+            showActions
+            onFork={onFork}
+            forkMessageId={forkMessageId}
+            sessionId={sessionId}
+          />
+        </>
+      )}
+    </>
+  )
+})
+
+export const TurnStepsNode = memo(function TurnStepsNode({
+  item,
+  turnFiles,
+  registerMessage,
+  onFork,
+  forkMap,
+  turnDurationMap,
+  sessionId,
+}: TurnStepsNodeProps) {
+  const finalMessageIds = useMemo(() => new Set(item.finalMessageIds), [item.finalMessageIds])
+
+  const anchorMessage = useMemo(() => {
+    if (item.finalMessageIds.length > 0) {
+      const targetId = item.finalMessageIds[item.finalMessageIds.length - 1]
+      const found = item.assistants.find(m => m.info.id === targetId)
+      if (found) return found
+    }
+    return item.assistants[item.assistants.length - 1]
+  }, [item.assistants, item.finalMessageIds])
 
   const anchorId = anchorMessage?.info.id
   const turnDuration = anchorId ? turnDurationMap.get(anchorId) : item.durationMs
@@ -242,110 +380,21 @@ export const TurnStepsNode = memo(function TurnStepsNode({
       className="flex justify-start"
     >
       <div className="message-renderer-shell group flex w-full min-w-0 flex-col gap-2">
-        {blocks.map(block => {
-          switch (block.kind) {
-            case 'context-group':
-              return (
-                <ContextStepGroupView
-                  key={block.key}
-                  items={block.items}
-                  stateKey={`turn-ctx:${block.key}`}
-                  isTurnActive={item.isActive}
-                />
-              )
-            case 'read-group':
-              return <ReadToolGroupView key={block.key} parts={block.parts} isStreaming={item.isActive} />
-            case 'file-group':
-              return (
-                <FileStepGroupView
-                  key={block.key}
-                  parts={block.parts}
-                  stateKey={`turn-files:${block.key}`}
-                  defaultExpanded={block.defaultExpanded}
-                  isTurnActive={item.isActive}
-                />
-              )
-            case 'subagent':
-              return (
-                <ToolPartView
-                  key={block.key}
-                  part={block.part}
-                  descriptive
-                  compact
-                  isStreaming={item.isActive}
-                />
-              )
-            case 'tool':
-              return (
-                <ToolPartView
-                  key={block.key}
-                  part={block.part}
-                  descriptive
-                  compact
-                  defaultExpanded={block.defaultExpanded}
-                  elevated={block.elevated}
-                  isStreaming={item.isActive}
-                />
-              )
-            case 'reasoning':
-              return (
-                <ReasoningPartView
-                  key={block.key}
-                  part={block.part}
-                  isStreaming={block.isStreaming}
-                  defaultExpanded={block.defaultExpanded}
-                />
-              )
-            case 'commentary':
-              return (
-                <div key={block.key} data-step-kind="commentary" className="text-text-200/90">
-                  <TextPartView part={block.part} isStreaming={block.isStreaming} />
-                </div>
-              )
-            case 'final-text':
-              return (
-                <div key={block.key} data-step-kind="final-answer" className="flex flex-col gap-2">
-                  <TextPartView part={block.part} isStreaming={block.isStreaming} />
-                  {block.isLatestFinal && turnFiles && turnFiles.length > 0 && (
-                    <div className="pt-1">
-                      <DiffChips files={turnFiles} variant="card" />
-                    </div>
-                  )}
-                </div>
-              )
-            case 'error':
-              return (
-                <MessageErrorView key={block.key} error={block.error} stateKey={`message:${block.messageId}:error`} />
-              )
-          }
-        })}
-
-        {showActiveFallback && <LiveTurnStatusLine startedAt={item.startedAt} activeLabel={activeLabel} />}
-
-        {item.interrupted && !item.isActive && !hasErrorBlock && (
-          <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
-            {t('process.interrupted')}
-          </p>
-        )}
-
-        {!item.isActive && anchorMessage && (
-          <>
-            {!blocks.some(b => b.kind === 'final-text' && b.isLatestFinal) && turnFiles && turnFiles.length > 0 && (
-              <div className="pt-1">
-                <DiffChips files={turnFiles} variant="card" />
-              </div>
-            )}
-            <AssistantMessageFooter
-              message={anchorMessage}
-              turnDuration={turnDuration}
-              isTurnLatestAssistant
-              showActions
-              onFork={onFork}
-              forkMessageId={forkMap.get(anchorMessage.info.id)}
-              sessionId={sessionId}
-            />
-          </>
-        )}
+        <TurnStepsBody
+          assistants={item.assistants}
+          finalMessageIds={finalMessageIds}
+          isTurnActive={item.isActive}
+          turnFiles={turnFiles}
+          startedAt={item.startedAt}
+          showLiveStatusFallback
+          interrupted={item.interrupted}
+          showFooter
+          anchorMessage={anchorMessage}
+          turnDuration={turnDuration}
+          onFork={onFork}
+          forkMessageId={anchorId ? forkMap.get(anchorId) : undefined}
+          sessionId={sessionId}
+        />
       </div>
     </div>
   )
