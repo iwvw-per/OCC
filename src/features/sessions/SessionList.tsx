@@ -565,7 +565,7 @@ function SessionListItemComponent({
                   disabled={isArchiving}
                 >
                   {isArchiving ? (
-                    <Spinner size="xs" tone="accent" variant="pixel" />
+                    <Spinner size="xs" tone="accent" variant="spark" />
                   ) : (
                     <ArchiveIcon className="w-3.5 h-3.5" />
                   )}

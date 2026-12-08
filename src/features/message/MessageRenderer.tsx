@@ -4,8 +4,8 @@ import { animate } from 'motion/mini'
 import {
   ChevronDownIcon,
   ChevronRightIcon,
-  LayersIcon,
   LightbulbIcon,
+  ProcessDoneIcon,
   UndoIcon,
 } from '../../components/Icons'
 import { Spinner } from '../../components/ui/Spinner'
@@ -130,9 +130,9 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
       growLabel={false}
       icon={
         isActive ? (
-          <Spinner size="sm" tone="accent" variant="pixel" />
+          <Spinner size="sm" tone="accent" variant="spark" />
         ) : (
-          <LayersIcon size={13} className="text-text-500" />
+          <ProcessDoneIcon size={14} className="text-text-400" />
         )
       }
       meta={

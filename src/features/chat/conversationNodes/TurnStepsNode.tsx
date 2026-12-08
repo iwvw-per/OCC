@@ -133,7 +133,7 @@ const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
 
   return (
     <div className="flex min-w-0 items-center gap-2 py-1 text-ui-caption text-text-400" role="status">
-      <Spinner size="sm" tone="accent" variant="pixel" />
+      <Spinner size="sm" tone="accent" variant="spark" />
       <span className="shrink-0 text-accent-main-100">{t('processingWithDuration', { duration: durationLabel })}</span>
       {activeLabel && <span className="min-w-0 truncate font-mono text-ui-xs text-text-500">{activeLabel}</span>}
     </div>

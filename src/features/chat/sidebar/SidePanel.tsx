@@ -178,7 +178,7 @@ export function SidebarSearchInput({
           className="absolute right-[6px] top-1/2 flex size-[14px] -translate-y-1/2 items-center justify-center"
           aria-label={searchingLabel}
         >
-          <Spinner size="xs" tone="accent" variant="pixel" />
+          <Spinner size="xs" tone="accent" variant="spark" />
         </span>
       ) : (
         draft && (
@@ -1114,7 +1114,7 @@ export function SidePanel({
                 }}
               >
                 <div className="flex items-center gap-1.5 rounded-full border border-popover-border bg-menu/95 px-2.5 py-1 shadow-sm backdrop-blur-md">
-                  <Spinner size="xs" tone={isPullRefreshing || pullDistance >= 44 ? 'accent' : 'muted'} variant="pixel" />
+                  <Spinner size="xs" tone={isPullRefreshing || pullDistance >= 44 ? 'accent' : 'muted'} variant="spark" />
                   <span className="text-ui-xs font-medium text-text-300">
                     {isPullRefreshing ? '正在刷新…' : pullDistance >= 44 ? '松开刷新' : '下拉刷新'}
                   </span>

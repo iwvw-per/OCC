@@ -1266,7 +1266,7 @@ function FolderRecentSection({
                         >
                           <span>{t('sidebar.showMoreChats')}</span>
                           {isLoadingMore ? (
-                            <Spinner size="xs" tone="accent" variant="pixel" />
+                            <Spinner size="xs" tone="accent" variant="spark" />
                           ) : (
                             <ChevronDownIcon size={12} className="text-accent-main-100 transition-colors" />
                           )}

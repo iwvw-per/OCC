@@ -1841,13 +1841,48 @@ body {
   animation: loader-grid-orbit 0.95s ease-in-out infinite;
 }
 
+/* spark：矢量弧段顺时针旋转 + 中心星芒温和呼吸，消除九宫格亚像素发糊 */
+@keyframes loader-spark-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loader-spark-pulse {
+  0%,
+  100% {
+    transform: scale(0.84);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.loader-spark-arc {
+  transform-origin: 8px 8px;
+  animation: loader-spark-spin 1.15s linear infinite;
+}
+
+.loader-spark-core {
+  transform-origin: 8px 8px;
+  animation: loader-spark-pulse 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .loader-pixel-cell,
   .loader-drive-cell,
   .loader-dot-cell,
   .loader-orbit-ring,
-  .loader-grid-orbit-cell {
+  .loader-grid-orbit-cell,
+  .loader-spark-arc,
+  .loader-spark-core {
     animation: none !important;
+  }
+  .loader-spark-arc,
+  .loader-spark-core {
+    opacity: 0.85;
   }
   .loader-pixel-cell {
     opacity: 0.5;

@@ -68,6 +68,15 @@ describe('Spinner', () => {
     const { container: orbit } = render(<Spinner variant="orbit" />)
     expect(orbit.querySelector('.loader-orbit-ring')).not.toBeNull()
   })
+
+  it('renders the spark variant as a crisp vector svg', () => {
+    const { container } = render(<Spinner variant="spark" size="sm" />)
+    const root = container.querySelector('[data-loader-variant="spark"]')
+    expect(root).not.toBeNull()
+    expect(root?.querySelector('svg')).not.toBeNull()
+    expect(root?.querySelector('.loader-spark-arc')).not.toBeNull()
+    expect(root?.querySelector('.loader-spark-core')).not.toBeNull()
+  })
 })
 
 describe('StatusDot', () => {

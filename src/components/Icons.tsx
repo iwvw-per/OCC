@@ -348,6 +348,29 @@ export const BotIcon = wrap(Bot)
 export const McpIcon = wrap(Cable)
 export const SkillsIcon = wrap(WandSparkles)
 export const AutomationIcon = wrap(AlarmClock)
+
+/** 「已处理」状态完成图标：与 spark 加载器同半径细圆环配锐利对勾，保持过程头部几何统一 */
+export const ProcessDoneIcon = ({ size = 16, className, style, ...props }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+    className={className}
+    style={style}
+    {...props}
+  >
+    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.35" />
+    <path
+      d="M5.5 8.2L7.2 9.9L10.6 6.4"
+      stroke="currentColor"
+      strokeWidth="1.45"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
 export const Settings2Icon = wrap(Settings2)
 export const FoldersIcon = wrap(Folders)
 export const UsageIcon = wrap(BarChart3)

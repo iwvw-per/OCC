@@ -145,9 +145,9 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
 
   const isRunning = hasActiveTools || isThinkingOnly || hasStreamingReasoning
   const icon = isThinkingOnly || hasStreamingReasoning ? (
-    <Spinner size="sm" tone="muted" variant="drive" />
+    <Spinner size="sm" tone="muted" variant="spark" />
   ) : hasActiveTools ? (
-    <Spinner size="sm" tone="accent" variant="pixel" />
+    <Spinner size="sm" tone="accent" variant="spark" />
   ) : toolParts.length === 0 && reasoningItems.length > 0 ? (
     <LightbulbIcon size={13} className="text-text-500" />
   ) : (
