@@ -16,7 +16,7 @@
     "format:check": "prettier . --check",
     "test": "vitest",
     "test:run": "vitest run",
-    "validate": "npm run typecheck && npm run lint && npm run test:run && npm run build",
+    "validate": "node scripts/validate.mjs",
     "release:prepare": "node scripts/prepare-release.mjs",
     "deploy:local": "node scripts/deploy-local.mjs",
     "deploy:watch": "node scripts/watch-deploy.mjs",
