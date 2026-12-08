@@ -59,4 +59,26 @@ describe('Settings UI primitives', () => {
     expect(screen.getByRole('tab', { name: 'One' })).toHaveAttribute('data-state', 'active')
     expect(screen.getByRole('tab', { name: 'Two' })).toHaveAttribute('data-state', 'inactive')
   })
+
+  it('does not highlight any preset tab or render slider pill for an unmatched custom value', () => {
+    const onChange = vi.fn()
+    const { container } = render(
+      <SegmentedControl
+        value="custom"
+        options={[
+          { value: 'one', label: 'One' },
+          { value: 'two', label: 'Two' },
+        ]}
+        onChange={onChange}
+      />,
+    )
+
+    expect(screen.getByRole('tab', { name: 'One' })).toHaveAttribute('data-state', 'inactive')
+    expect(screen.getByRole('tab', { name: 'Two' })).toHaveAttribute('data-state', 'inactive')
+    expect(container.querySelector('[data-slider-indicator]')).toBeNull()
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Two' }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0]?.[0]).toBe('two')
+  })
 })

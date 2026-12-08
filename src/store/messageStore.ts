@@ -25,6 +25,7 @@ import {
   shouldPreserveLiveParts,
   isServerPartId,
   messageCompletedAt,
+  isContinuationAssistantStep,
 } from './messagePartMerge'
 import {
   reconcileInFlightTools,
@@ -1471,6 +1472,7 @@ class MessageStore {
   ) {
     sessionId = this.resolveKey(sessionId, true)
     const state = this.ensureSession(sessionId)
+    const wasStreaming = state.isStreaming
     const previousMessages = state.messages
     const previousById = new Map(previousMessages.map(message => [message.info.id, message]))
 
@@ -1581,11 +1583,15 @@ class MessageStore {
     const lastMsg = state.messages[state.messages.length - 1]
     if (lastMsg?.info.role === 'assistant') {
       const isLastMsgStreaming = !lastMsg.info.time?.completed
-      state.isStreaming = isLastMsgStreaming
+      const keepGapStreaming =
+        wasStreaming && isContinuationAssistantStep(lastMsg as Parameters<typeof isContinuationAssistantStep>[0])
+      state.isStreaming = isLastMsgStreaming || keepGapStreaming
       if (isLastMsgStreaming) {
         const lastIndex = state.messages.length - 1
         state.messages[lastIndex] = { ...state.messages[lastIndex], isStreaming: true }
       }
+    } else if (lastMsg?.info.role === 'user' && wasStreaming) {
+      state.isStreaming = true
     } else {
       state.isStreaming = false
     }

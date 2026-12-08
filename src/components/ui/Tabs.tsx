@@ -117,23 +117,25 @@ export const TabsList = forwardRef<React.ElementRef<typeof TabsPrimitive.List>, 
     const inherited = useContext(TabsConfigContext)
     const resolvedVariant = variant ?? inherited.variant
     const resolvedSize = size ?? inherited.size
+    const isSliderGrid = resolvedVariant === 'slider' && typeof itemCount === 'number' && itemCount > 0
     const showSlider =
-      resolvedVariant === 'slider' && typeof activeIndex === 'number' && typeof itemCount === 'number' && itemCount > 0
+      isSliderGrid && typeof activeIndex === 'number' && activeIndex >= 0 && activeIndex < itemCount
     return (
       <TabsPrimitive.List
         ref={ref}
         className={cn(
           listBase[resolvedVariant],
           resolvedVariant === 'underline' ? undefined : listRadius[resolvedSize],
-          showSlider && 'grid',
+          isSliderGrid && 'grid',
           className,
         )}
-        style={showSlider ? { gridTemplateColumns: `repeat(${itemCount}, minmax(0, 1fr))`, ...style } : style}
+        style={isSliderGrid ? { gridTemplateColumns: `repeat(${itemCount}, minmax(0, 1fr))`, ...style } : style}
         {...props}
       >
         {showSlider && (
           <div
             aria-hidden
+            data-slider-indicator
             className={cn(
               'absolute top-1 bottom-1 left-1 -z-10 bg-card shadow-sm transition-transform duration-300 ease-out',
               // 指示层与 trigger 同层，取相同圆角保持视觉一致

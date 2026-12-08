@@ -646,6 +646,42 @@ describe('buildProcessTimeline', () => {
     expect(shell.children).toEqual([{ message: stepWithText, processContentScope: 'all' }])
   })
 
+  it('keeps the running turn open across underscore tool_calls or tool-only step gaps', () => {
+    const toolOnlyStep = createAssistantMessage(
+      'assistant-1',
+      [
+        createReasoningPart('reason-1', 'assistant-1', 'checking memory tools'),
+        createToolPart('tool-1', 'assistant-1'),
+      ],
+      1001,
+      1100,
+    )
+    ;(toolOnlyStep.info as { finish?: string }).finish = 'tool_calls'
+    const timeline = buildProcessTimeline([createUserMessage('user-1', 1000), toolOnlyStep], {
+      turnDurationMap: new Map(),
+      sessionIsStreaming: true,
+      serverRunning: false,
+      messageHasProcess: hasProcess,
+      messageHasFinal: hasFinal,
+    })
+    const shell = timeline.find(item => item.kind === 'process-shell')
+    expect(shell).toBeTruthy()
+    if (shell?.kind !== 'process-shell') return
+    expect(shell.isActive).toBe(true)
+
+    // Missing finish with completed tool while server is still running also stays active
+    delete (toolOnlyStep.info as { finish?: string }).finish
+    const serverTimeline = buildProcessTimeline([createUserMessage('user-1', 1000), toolOnlyStep], {
+      turnDurationMap: new Map(),
+      sessionIsStreaming: false,
+      serverRunning: true,
+      messageHasProcess: hasProcess,
+      messageHasFinal: hasFinal,
+    })
+    const serverShell = serverTimeline.find(item => item.kind === 'process-shell')
+    expect(serverShell?.kind === 'process-shell' && serverShell.isActive).toBe(true)
+  })
+
   it('does not leak a tool-calls turn body outside the shell once the session goes idle', () => {
     /**
      * 2026-11-01 语义修正：`finish=tool-calls` 的正文是**过程说明**，不是回答。

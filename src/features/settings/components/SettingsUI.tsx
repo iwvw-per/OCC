@@ -83,7 +83,8 @@ export function SegmentedControl<T extends string>({
   fullWidth = false,
   className,
 }: SegmentedControlProps<T>) {
-  const activeIndex = Math.max(0, options.findIndex(o => o.value === value))
+  const matchedIndex = options.findIndex(o => o.value === value)
+  const activeIndex = matchedIndex >= 0 ? matchedIndex : undefined
   // Radix 的 onValueChange 不带事件，但主题切换需要它做「从点击位置扩散」的
   // 圆形揭示动画（useTheme 在无 event 时降级为无动画）。因此在 pointerdown
   // 时先记下事件，再交给 onChange。

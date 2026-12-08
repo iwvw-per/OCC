@@ -17,7 +17,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { messageStore } from '../store/messageStore'
 import { activeSessionStore, useSessionActiveEntry } from '../store/activeSessionStore'
-import { messageCompletedAt } from '../store/messagePartMerge'
+import { isContinuationAssistantStep, messageCompletedAt } from '../store/messagePartMerge'
 
 /**
  * 纯函数版本：给定三路信号，判断这一轮是否仍在进行。
@@ -33,8 +33,10 @@ export function isSessionRunning(input: {
   hasPendingUserTurn?: boolean
   lastAssistant?: {
     isStreaming?: boolean
-    info?: { time?: { created?: number; completed?: number } | null; finish?: string } | null
-    content?: ReadonlyArray<{ type?: string; state?: { status?: string } }>
+    isCompressed?: boolean
+    compressedStats?: { stepCount?: number; reasoningCount?: number } | null
+    info?: { time?: { created?: number; completed?: number } | null; finish?: string; error?: unknown } | null
+    content?: ReadonlyArray<{ type?: string; text?: string; synthetic?: boolean; state?: { status?: string } }>
   } | null
 }): boolean {
   const { serverRunning, localStreaming, hasPendingUserTurn, lastAssistant } = input
@@ -63,12 +65,13 @@ export function isSessionRunning(input: {
    */
   const hasSettledAssistant =
     !hasPendingUserTurn &&
+    !localStreaming &&
     !!lastAssistant &&
     !lastAssistant.isStreaming &&
     lastAssistant.info?.time?.completed != null &&
     !lastAssistantHasLiveTool(lastAssistant) &&
-    // finish=tool-calls = 模型还要继续跑，这一轮没结束，别拿它当「服务端残留」
-    lastAssistant.info?.finish !== 'tool-calls'
+    // tool-calls / tool_calls / 无最终文本的纯工具步表示模型还要继续跑，别拿它当「服务端残留」
+    !isContinuationAssistantStep(lastAssistant)
   if (serverRunning) return !hasSettledAssistant
   if (!lastAssistant || hasPendingUserTurn) return Boolean(localStreaming)
   /**

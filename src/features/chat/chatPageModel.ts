@@ -1,6 +1,6 @@
 import type { Message, ToolPart } from '../../types/message'
 import { isAbortedMessage, isVisibleReasoningContent, isVisibleTextContent } from '../../types/message'
-import { messageCompletedAt } from '../../store/messagePartMerge'
+import { isToolCallsFinish, messageCompletedAt } from '../../store/messagePartMerge'
 import { collectChangedFiles } from '../message/parts/changedFiles'
 import type { ChangedFile } from '../message/parts/changedFiles'
 import type { CompactionRow } from '../../types/api/message'
@@ -513,7 +513,7 @@ export function buildProcessTimeline(
      */
     if (sessionIsStreaming && index === userTurns.length - 1 && assistants.length > 0) {
       const last = assistants[assistants.length - 1]
-      if (last.info.role === 'assistant' && last.info.finish === 'tool-calls') return false
+      if (last.info.role === 'assistant' && isToolCallsFinish(last.info.finish)) return false
     }
     if (assistants.length === 0) {
       // 空回合：idle 结束；或后面已有 assistant（被跳过）
@@ -541,9 +541,9 @@ export function buildProcessTimeline(
       if (serverRunning) return false
       if (sessionIsStreaming) {
         const lastAssistant = assistants[assistants.length - 1]
-        const lastFinish = (lastAssistant?.info as { finish?: string } | undefined)?.finish
-        // `stop` 表示模型已正常收尾，这一轮确实结束了
-        if (lastFinish !== 'stop') return false
+        const lastFinish = (lastAssistant?.info as { finish?: string } | undefined)?.finish?.trim().toLowerCase()
+        // `stop` / `error` / aborted 表示模型已正常或明确终止，这一轮确实结束了
+        if (lastFinish !== 'stop' && lastFinish !== 'error' && !isAbortedMessage(lastAssistant.info)) return false
       }
     }
     // 全 completed 且无 live → 锁定 Worked。

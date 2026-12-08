@@ -158,6 +158,49 @@ export function shouldPreserveLiveParts(previous: IncompleteMessageLike, incomin
   return messageIsIncomplete(previous)
 }
 
+export interface ContinuationAssistantLike {
+  isCompressed?: boolean
+  compressedStats?: { stepCount?: number; reasoningCount?: number } | null
+  info?: { finish?: string; error?: unknown } | null
+  content?: ReadonlyArray<{ type?: string; text?: string; synthetic?: boolean }>
+}
+
+/** Whether a finish reason explicitly indicates continuing tool execution (`tool-calls` / `tool_calls`). */
+export function isToolCallsFinish(finish: string | undefined): boolean {
+  const normalized = finish?.trim().toLowerCase()
+  return normalized === 'tool-calls' || normalized === 'tool_calls'
+}
+
+/**
+ * Whether a completed assistant message represents a mid-turn continuation step
+ * (a tool-calling step waiting for the next model turn) rather than a final reply.
+ */
+export function isContinuationAssistantStep(message: ContinuationAssistantLike): boolean {
+  const finish = message.info?.finish?.trim().toLowerCase()
+  if (finish === 'tool-calls' || finish === 'tool_calls') return true
+  if (message.info?.error != null || finish === 'stop' || finish === 'error') return false
+
+  const content = message.content ?? []
+  let lastToolIndex = -1
+  let lastVisibleTextIndex = -1
+  for (let i = 0; i < content.length; i += 1) {
+    const part = content[i]
+    if (part.type === 'tool') {
+      lastToolIndex = i
+    } else if (part.type === 'text' && !part.synthetic && typeof part.text === 'string' && part.text.trim().length > 0) {
+      lastVisibleTextIndex = i
+    }
+  }
+
+  if (lastToolIndex >= 0 && lastVisibleTextIndex < lastToolIndex) return true
+
+  return (
+    message.isCompressed === true &&
+    ((message.compressedStats?.stepCount ?? 0) > 0 || (message.compressedStats?.reasoningCount ?? 0) > 0) &&
+    lastVisibleTextIndex < 0
+  )
+}
+
 /**
  * 是否为服务端/canonical part 的 id。
  *
