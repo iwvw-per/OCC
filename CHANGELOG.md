@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.40] - 2026-12-08
+
+- fix(chat,store): preserve chronological message order when interrupting a running turn (8eaed154)
+
 ## [v2.2.39] - 2026-12-08
 
 - feat(chat,ui): polish process steps, inline question, sidebar icons, and outline revert sync (7a8602e9)
