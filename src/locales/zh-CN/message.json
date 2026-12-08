@@ -38,9 +38,18 @@
   },
   "reasoning": {
     "thinking": "思考中...",
+    "thinkingWithDuration": "思考中 {{duration}}",
     "thinkingLabel": "思考",
     "thoughtFor": "思考了 {{duration}}",
     "thoughtProcess": "思考过程"
+  },
+  "readGroup": {
+    "label": "读取",
+    "filesCount": "读取了 {{count}} 个文件"
+  },
+  "contextGroup": {
+    "thoughtPrefix": "思考 {{count}} 次 · ",
+    "commentaryCount": "{{count}} 条过程说明"
   },
   "toolPart": {
     "running": "运行中",

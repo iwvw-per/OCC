@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { autoApproveStore } from '../../../store'
 import type { AlwaysAllowMode, QuestionAutoSelectTimeout } from '../../../store/autoApproveStore'
+import { useTheme } from '../../../hooks/useTheme'
 import { themeStore, type ToolCardStyle } from '../../../store/themeStore'
 import { ExpandableSection } from '../../../components/ui'
 import { ChevronDownIcon } from '../../../components/Icons'
 import { cn } from '../../../utils/cn'
 import { Toggle, SegmentedControl, SettingRow, SettingsSection } from './SettingsUI'
+import { StepDetailControl } from './StepDetailControl'
 
 export function AgentSettings() {
   const { t } = useTranslation(['settings'])
@@ -15,11 +17,11 @@ export function AgentSettings() {
   const [questionAutoSelectTimeout, setQuestionAutoSelectTimeoutState] = useState<QuestionAutoSelectTimeout>(
     autoApproveStore.questionAutoSelectTimeout,
   )
+  const { stepDetail, setStepDetail } = useTheme()
   const [descriptiveToolSteps, setDescriptiveToolSteps] = useState(themeStore.descriptiveToolSteps)
   const [inlineToolRequests, setInlineToolRequests] = useState(themeStore.inlineToolRequests)
   const [toolCardStyle, setToolCardStyle] = useState(themeStore.toolCardStyle)
   const [compactInlinePermission, setCompactInlinePermission] = useState(themeStore.compactInlinePermission)
-  const [processCollapseEnabled, setProcessCollapseEnabled] = useState(themeStore.processCollapseEnabled)
   // 沉浸模式的子项默认收起：它们由预设级联设置，不是独立开关
   const [immersiveAdvancedOpen, setImmersiveAdvancedOpen] = useState(false)
 
@@ -93,12 +95,6 @@ export function AgentSettings() {
     const next = !descriptiveToolSteps
     setDescriptiveToolSteps(next)
     themeStore.setDescriptiveToolSteps(next)
-  }
-
-  const toggleProcessCollapse = () => {
-    const next = !processCollapseEnabled
-    setProcessCollapseEnabled(next)
-    themeStore.setProcessCollapseEnabled(next)
   }
 
   const toggleCompactInlinePermission = () => {
@@ -212,14 +208,8 @@ export function AgentSettings() {
           </div>
         </ExpandableSection>
 
-        {/* 过程折叠不属于沉浸模式预设，独立成项 */}
-        <SettingRow
-          label={t('chat.processCollapse')}
-          description={t('chat.processCollapseDesc')}
-          onClick={toggleProcessCollapse}
-        >
-          <Toggle enabled={processCollapseEnabled} onChange={toggleProcessCollapse} />
-        </SettingRow>
+        {/* 对话步骤展示分级预设与按类别微调 */}
+        <StepDetailControl value={stepDetail} onChange={setStepDetail} />
       </SettingsSection>
     </div>
   )

@@ -1,0 +1,352 @@
+/**
+ * 单轮分层步骤节点（TurnStepsNode）。
+ *
+ * 按用户配置的 StepDetail 分级策略将一轮的所有助手回复投影为单层可读时间线：
+ * - 上下文折叠组（ContextStepGroupView）、纯读文件合并（ReadToolGroupView）
+ * - 文件修改卡片组（FileToolGroup）、独立子代理行、过程说明穿插与最终正文
+ * - 报错与待审批请求自动破壳直出；进行中隐藏底部复制/分叉操作栏
+ */
+import { memo, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Spinner } from '../../../components/ui'
+import { useNow } from '../../../hooks/useNow'
+import { useTheme } from '../../../hooks/useTheme'
+import type { Message, ToolPart } from '../../../types/message'
+import { formatProcessDuration } from '../../../utils/formatUtils'
+import { AssistantMessageFooter } from '../../message/MessageActionBar'
+import { getSubagentSessionId, isBackgroundSubagentRunning } from '../../message/subagentUtils'
+import { isToolPartActive } from '../../message/toolStepsSummary'
+import { DEFAULT_STEP_DETAIL } from '../../message/stepDetail'
+import { projectTurnSteps } from '../../message/turnStepsProjection'
+import {
+  ContextStepGroupView,
+  MessageErrorView,
+  ReasoningPartView,
+  ReadToolGroupView,
+  TextPartView,
+  ToolPartView,
+} from '../../message/parts'
+import { DiffChips } from '../../message/parts/DiffChips'
+import type { ChangedFile } from '../../message/parts/changedFiles'
+import { useUiDisclosureState } from '../../../utils/uiDisclosureState'
+import { DisclosureRow } from '../../../components/ui/DisclosureRow'
+import { MessageExpandPanel } from '../../message/messageExpand'
+import { useMessageExpandRender } from '../../message/messageExpandShared'
+import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
+import { processActiveLabel } from '../chatAreaTimeline'
+import type { ProcessTimelineItem } from '../chatPageModel'
+import {
+  findPermissionRequestForTool,
+  findQuestionRequestForTool,
+  useInlineToolRequests,
+} from '../InlineToolRequestContext'
+import { FolderIcon } from '../../../components/Icons'
+
+type TurnStepsItem = Extract<ProcessTimelineItem, { kind: 'turn-steps' }>
+
+export interface TurnStepsNodeProps {
+  item: TurnStepsItem
+  turnFiles?: ChangedFile[]
+  registerMessage?: (id: string, element: HTMLElement | null) => void
+  onFork?: (message: Message, forkMessageId?: string) => void | Promise<void>
+  forkMap: Map<string, string | undefined>
+  turnDurationMap: Map<string, number>
+  sessionId?: string | null
+}
+
+const FileStepGroupView = memo(function FileStepGroupView({
+  parts,
+  stateKey,
+  defaultExpanded,
+  isTurnActive,
+}: {
+  parts: ToolPart[]
+  stateKey: string
+  defaultExpanded: boolean
+  isTurnActive: boolean
+}) {
+  const { t } = useTranslation('message')
+  const [expanded, setExpanded] = useUiDisclosureState(stateKey, defaultExpanded)
+  const { rootRef, headerRef, withScrollLock } = useDisclosureScrollLock()
+  const { contentRef, layoutOpen, keepMounted, panelClassName } = useCompositorExpand(expanded)
+  const shouldRenderBody = useMessageExpandRender(keepMounted)
+
+  if (parts.length === 1) {
+    return <ToolPartView part={parts[0]} descriptive compact defaultExpanded={defaultExpanded} isStreaming={isTurnActive} />
+  }
+
+  const isActive = parts.some(isToolPartActive)
+
+  return (
+    <div ref={rootRef} className="flex flex-col" data-file-step-group>
+      <DisclosureRow
+        ref={headerRef}
+        expanded={expanded}
+        onClick={() => withScrollLock(() => setExpanded(prev => !prev))}
+        size="sm"
+        className="gap-2"
+        labelTone={isActive ? 'active' : 'idle'}
+        icon={<FolderIcon size={13} className={isActive ? 'text-accent-main-100' : 'text-text-500'} />}
+        label={
+          <span className="text-ui-caption leading-5 text-text-300">
+            {t('toolSteps.editDone', { count: parts.length })}
+          </span>
+        }
+      />
+      <MessageExpandPanel
+        open={layoutOpen}
+        panelClassName={panelClassName}
+        contentRef={contentRef}
+        clip
+        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden"
+      >
+        {shouldRenderBody && (
+          <div className="ml-2 flex flex-col gap-1 border-l border-edge/60 pl-3 pt-1">
+            {parts.map(part => (
+              <ToolPartView
+                key={part.id}
+                part={part}
+                descriptive
+                compact
+                defaultExpanded={defaultExpanded}
+                isStreaming={isTurnActive}
+              />
+            ))}
+          </div>
+        )}
+      </MessageExpandPanel>
+    </div>
+  )
+})
+
+const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
+  startedAt,
+  activeLabel,
+}: {
+  startedAt?: number
+  activeLabel?: string
+}) {
+  const { t } = useTranslation('message')
+  const now = useNow(1000, startedAt != null)
+  const durationLabel =
+    startedAt != null ? formatProcessDuration(Math.max(0, now - startedAt)) : formatProcessDuration(0)
+
+  return (
+    <div className="flex min-w-0 items-center gap-2 py-1 text-ui-caption text-text-400" role="status">
+      <Spinner size="sm" tone="accent" variant="pixel" />
+      <span className="shrink-0 text-accent-main-100">{t('processingWithDuration', { duration: durationLabel })}</span>
+      {activeLabel && <span className="min-w-0 truncate font-mono text-ui-xs text-text-500">{activeLabel}</span>}
+    </div>
+  )
+})
+
+export const TurnStepsNode = memo(function TurnStepsNode({
+  item,
+  turnFiles,
+  registerMessage,
+  onFork,
+  forkMap,
+  turnDurationMap,
+  sessionId,
+}: TurnStepsNodeProps) {
+  const { t } = useTranslation('message')
+  const { stepDetail: rawStepDetail, inlineToolRequests } = useTheme()
+  const stepDetail = rawStepDetail ?? DEFAULT_STEP_DETAIL
+  const { pendingPermissions, pendingQuestions } = useInlineToolRequests()
+
+  const finalMessageIds = useMemo(() => new Set(item.finalMessageIds), [item.finalMessageIds])
+
+  const pendingInteractionToolIds = useMemo(() => {
+    const ids = new Set<string>()
+    if (!inlineToolRequests) return ids
+    for (const message of item.assistants) {
+      for (const part of message.content) {
+        if (part.type !== 'tool') continue
+        const childSessionId = getSubagentSessionId(part)
+        if (
+          findPermissionRequestForTool(pendingPermissions, part.callID, childSessionId) ||
+          findQuestionRequestForTool(pendingQuestions, part.callID, childSessionId)
+        ) {
+          ids.add(part.id)
+        }
+      }
+    }
+    return ids
+  }, [inlineToolRequests, item.assistants, pendingPermissions, pendingQuestions])
+
+  const { blocks } = useMemo(
+    () =>
+      projectTurnSteps({
+        assistants: item.assistants,
+        stepDetail,
+        finalMessageIds,
+        isTurnActive: item.isActive,
+        pendingInteractionToolIds,
+      }),
+    [finalMessageIds, item.assistants, item.isActive, pendingInteractionToolIds, stepDetail],
+  )
+
+  const anchorMessage = useMemo(() => {
+    if (item.finalMessageIds.length > 0) {
+      const targetId = item.finalMessageIds[item.finalMessageIds.length - 1]
+      const found = item.assistants.find(m => m.info.id === targetId)
+      if (found) return found
+    }
+    return item.assistants[item.assistants.length - 1]
+  }, [item.assistants, item.finalMessageIds])
+
+  const hasErrorBlock = blocks.some(b => b.kind === 'error')
+  const showActiveFallback = useMemo(() => {
+    if (!item.isActive) return false
+    const last = blocks[blocks.length - 1]
+    if (!last) return true
+    if ((last.kind === 'final-text' || last.kind === 'commentary' || last.kind === 'reasoning') && last.isStreaming) {
+      return false
+    }
+    if (last.kind === 'tool' || last.kind === 'subagent') {
+      return !(isToolPartActive(last.part) || isBackgroundSubagentRunning(last.part))
+    }
+    if (last.kind === 'read-group' || last.kind === 'file-group') {
+      return !last.parts.some(p => isToolPartActive(p) || isBackgroundSubagentRunning(p))
+    }
+    if (last.kind === 'context-group') {
+      const hasVisibleActive = last.items.some(ci =>
+        ci.kind === 'tool'
+          ? isToolPartActive(ci.part) || isBackgroundSubagentRunning(ci.part)
+          : ci.isStreaming,
+      )
+      return !hasVisibleActive
+    }
+    return true
+  }, [blocks, item.isActive])
+
+  const activeLabel = useMemo(
+    () =>
+      item.isActive
+        ? processActiveLabel(item.assistants.map(message => ({ message, processContentScope: 'all' as const })))
+        : undefined,
+    [item.assistants, item.isActive],
+  )
+
+  const anchorId = anchorMessage?.info.id
+  const turnDuration = anchorId ? turnDurationMap.get(anchorId) : item.durationMs
+
+  return (
+    <div
+      ref={node => {
+        if (anchorId) registerMessage?.(anchorId, node)
+      }}
+      data-message-id={anchorId}
+      data-anchor-source-id={anchorId ? (forkMap.get(anchorId) ?? anchorId) : undefined}
+      data-message-root
+      className="flex justify-start"
+    >
+      <div className="message-renderer-shell group flex w-full min-w-0 flex-col gap-2">
+        {blocks.map(block => {
+          switch (block.kind) {
+            case 'context-group':
+              return (
+                <ContextStepGroupView
+                  key={block.key}
+                  items={block.items}
+                  stateKey={`turn-ctx:${block.key}`}
+                  isTurnActive={item.isActive}
+                />
+              )
+            case 'read-group':
+              return <ReadToolGroupView key={block.key} parts={block.parts} isStreaming={item.isActive} />
+            case 'file-group':
+              return (
+                <FileStepGroupView
+                  key={block.key}
+                  parts={block.parts}
+                  stateKey={`turn-files:${block.key}`}
+                  defaultExpanded={block.defaultExpanded}
+                  isTurnActive={item.isActive}
+                />
+              )
+            case 'subagent':
+              return (
+                <ToolPartView
+                  key={block.key}
+                  part={block.part}
+                  descriptive
+                  compact
+                  isStreaming={item.isActive}
+                />
+              )
+            case 'tool':
+              return (
+                <ToolPartView
+                  key={block.key}
+                  part={block.part}
+                  descriptive
+                  compact
+                  defaultExpanded={block.defaultExpanded}
+                  elevated={block.elevated}
+                  isStreaming={item.isActive}
+                />
+              )
+            case 'reasoning':
+              return (
+                <ReasoningPartView
+                  key={block.key}
+                  part={block.part}
+                  isStreaming={block.isStreaming}
+                  defaultExpanded={block.defaultExpanded}
+                />
+              )
+            case 'commentary':
+              return (
+                <div key={block.key} data-step-kind="commentary" className="text-text-200/90">
+                  <TextPartView part={block.part} isStreaming={block.isStreaming} />
+                </div>
+              )
+            case 'final-text':
+              return (
+                <div key={block.key} data-step-kind="final-answer" className="flex flex-col gap-2">
+                  <TextPartView part={block.part} isStreaming={block.isStreaming} />
+                  {block.isLatestFinal && turnFiles && turnFiles.length > 0 && (
+                    <div className="pt-1">
+                      <DiffChips files={turnFiles} variant="card" />
+                    </div>
+                  )}
+                </div>
+              )
+            case 'error':
+              return (
+                <MessageErrorView key={block.key} error={block.error} stateKey={`message:${block.messageId}:error`} />
+              )
+          }
+        })}
+
+        {showActiveFallback && <LiveTurnStatusLine startedAt={item.startedAt} activeLabel={activeLabel} />}
+
+        {item.interrupted && !item.isActive && !hasErrorBlock && (
+          <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
+            {t('process.interrupted')}
+          </p>
+        )}
+
+        {!item.isActive && anchorMessage && (
+          <>
+            {!blocks.some(b => b.kind === 'final-text' && b.isLatestFinal) && turnFiles && turnFiles.length > 0 && (
+              <div className="pt-1">
+                <DiffChips files={turnFiles} variant="card" />
+              </div>
+            )}
+            <AssistantMessageFooter
+              message={anchorMessage}
+              turnDuration={turnDuration}
+              isTurnLatestAssistant
+              showActions
+              onFork={onFork}
+              forkMessageId={forkMap.get(anchorMessage.info.id)}
+              sessionId={sessionId}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  )
+})

@@ -1,0 +1,245 @@
+/**
+ * 单层轻量上下文步骤组（ContextStepGroup）。
+ *
+ * 将处于 grouped 策略的思考链、工具调用与过程说明合并为单层可展开摘要行：
+ * - 折叠态直接展示自然语言摘要 + 工具图标条 + diff 统计；
+ * - 仅思考流式进行中时，显示「思考中 · Xs」；
+ * - 展开后仅有一层（不再嵌套过程壳），且相邻纯读工具自动合并成 ReadToolGroupView。
+ */
+import { memo, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { LayersIcon, LightbulbIcon } from '../../../components/Icons'
+import { Spinner } from '../../../components/ui'
+import { DisclosureRow } from '../../../components/ui/DisclosureRow'
+import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
+import { useNow } from '../../../hooks/useNow'
+import { childSessionStore } from '../../../store/childSessionStore'
+import type { ToolPart } from '../../../types/message'
+import { formatProcessDuration } from '../../../utils/formatUtils'
+import { useUiDisclosureState } from '../../../utils/uiDisclosureState'
+import { MessageExpandPanel } from '../messageExpand'
+import { useMessageExpandRender } from '../messageExpandShared'
+import { isPlainReadTool } from '../stepDetail'
+import { isBackgroundSubagentRunning } from '../subagentUtils'
+import { buildDescriptiveToolStepsSummary, isToolPartActive } from '../toolStepsSummary'
+import type { ContextGroupItem } from '../turnStepsProjection'
+import { ReasoningPartView } from './ReasoningPartView'
+import { ReadToolGroupView } from './ReadToolGroupView'
+import { TextPartView } from './TextPartView'
+import { ToolIconStrip } from './ToolIconStrip'
+import { ToolPartView } from './ToolPartView'
+import { collectChangedFiles, sumChangedFiles } from './changedFiles'
+
+export interface ContextStepGroupViewProps {
+  items: ContextGroupItem[]
+  stateKey: string
+  isTurnActive: boolean
+}
+
+type ExpandedNode =
+  | { kind: 'read-group'; key: string; parts: ToolPart[] }
+  | { kind: 'item'; key: string; item: ContextGroupItem }
+
+export const ContextStepGroupView = memo(function ContextStepGroupView({
+  items,
+  stateKey,
+  isTurnActive,
+}: ContextStepGroupViewProps) {
+  const { t } = useTranslation('message')
+
+  useSyncExternalStore(
+    useCallback(cb => childSessionStore.subscribe(cb), []),
+    childSessionStore.getVersion,
+    childSessionStore.getVersion,
+  )
+
+  const [expanded, setExpanded] = useUiDisclosureState(stateKey, false)
+  const { rootRef, headerRef, withScrollLock } = useDisclosureScrollLock()
+  const { contentRef, layoutOpen, keepMounted, panelClassName } = useCompositorExpand(expanded)
+  const shouldRenderBody = useMessageExpandRender(keepMounted)
+
+  const toggleExpanded = useCallback(() => {
+    withScrollLock(() => setExpanded(prev => !prev))
+  }, [setExpanded, withScrollLock])
+
+  const toolParts = useMemo(
+    () => items.filter((item): item is Extract<ContextGroupItem, { kind: 'tool' }> => item.kind === 'tool').map(i => i.part),
+    [items],
+  )
+  const reasoningItems = useMemo(
+    () => items.filter((item): item is Extract<ContextGroupItem, { kind: 'reasoning' }> => item.kind === 'reasoning'),
+    [items],
+  )
+
+  const hasActiveTools = toolParts.some(part => isToolPartActive(part) || isBackgroundSubagentRunning(part))
+  const hasStreamingReasoning = reasoningItems.some(item => item.isStreaming)
+  const isThinkingOnly = isTurnActive && toolParts.length === 0 && reasoningItems.length > 0 && hasStreamingReasoning
+
+  const now = useNow(1000, isThinkingOnly)
+  const thinkingStartedAt = reasoningItems[0]?.part.time?.start
+  const thinkingDurationLabel =
+    isThinkingOnly && thinkingStartedAt != null && thinkingStartedAt > 0
+      ? formatProcessDuration(Math.max(0, now - thinkingStartedAt))
+      : null
+
+  const changedFiles = useMemo(() => collectChangedFiles(toolParts), [toolParts])
+  const totalDiffStats = useMemo(() => sumChangedFiles(changedFiles), [changedFiles])
+
+  const summarySegments = useMemo(() => {
+    if (isThinkingOnly) {
+      return [
+        {
+          text: thinkingDurationLabel
+            ? t('reasoning.thinkingWithDuration', { duration: thinkingDurationLabel })
+            : t('reasoning.thinking'),
+          type: 'active' as const,
+        },
+      ]
+    }
+    if (toolParts.length > 0) {
+      const toolSummary = buildDescriptiveToolStepsSummary(toolParts, t)
+      if (reasoningItems.length > 0) {
+        return [
+          { text: t('contextGroup.thoughtPrefix', { count: reasoningItems.length }), type: 'normal' as const },
+          ...toolSummary,
+        ]
+      }
+      return toolSummary
+    }
+    if (reasoningItems.length > 0) {
+      return [
+        {
+          text: hasStreamingReasoning
+            ? t('reasoning.thinking')
+            : t('toolSteps.thinkDone', { count: reasoningItems.length }),
+          type: hasStreamingReasoning ? ('active' as const) : ('normal' as const),
+        },
+      ]
+    }
+    return [{ text: t('contextGroup.commentaryCount', { count: items.length }), type: 'normal' as const }]
+  }, [hasStreamingReasoning, isThinkingOnly, items.length, reasoningItems.length, t, thinkingDurationLabel, toolParts])
+
+  const expandedNodes = useMemo<ExpandedNode[]>(() => {
+    if (!shouldRenderBody) return []
+    const nodes: ExpandedNode[] = []
+    for (const item of items) {
+      if (item.kind === 'tool' && isPlainReadTool(item.part)) {
+        const prev = nodes[nodes.length - 1]
+        if (prev?.kind === 'read-group') {
+          prev.parts.push(item.part)
+        } else {
+          nodes.push({
+            kind: 'read-group',
+            key: `read-group:${item.part.messageID}:${item.part.id}`,
+            parts: [item.part],
+          })
+        }
+        continue
+      }
+      const key =
+        item.kind === 'tool' ? `${item.part.messageID}:${item.part.id}` : `${item.messageId}:${item.part.id}`
+      nodes.push({ kind: 'item', key, item })
+    }
+    return nodes
+  }, [items, shouldRenderBody])
+
+  const isRunning = hasActiveTools || isThinkingOnly || hasStreamingReasoning
+  const icon = isThinkingOnly || hasStreamingReasoning ? (
+    <Spinner size="sm" tone="muted" variant="drive" />
+  ) : hasActiveTools ? (
+    <Spinner size="sm" tone="accent" variant="pixel" />
+  ) : toolParts.length === 0 && reasoningItems.length > 0 ? (
+    <LightbulbIcon size={13} className="text-text-500" />
+  ) : (
+    <LayersIcon size={13} className="text-text-500" />
+  )
+
+  return (
+    <div ref={rootRef} className="flex flex-col" data-context-step-group>
+      <DisclosureRow
+        ref={headerRef}
+        expanded={expanded}
+        onClick={toggleExpanded}
+        size="sm"
+        className="items-center"
+        truncateLabel={false}
+        labelTone={isRunning ? 'active' : 'idle'}
+        growLabel={false}
+        icon={icon}
+        label={
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="text-ui-caption leading-5">
+              {summarySegments.map((seg, i) => (
+                <span
+                  key={i}
+                  className={
+                    seg.type === 'error'
+                      ? 'text-danger-100'
+                      : seg.type === 'active'
+                        ? 'reasoning-shimmer-text'
+                        : 'text-text-300'
+                  }
+                >
+                  {seg.text}
+                </span>
+              ))}
+            </span>
+            {!expanded && toolParts.length > 0 && <ToolIconStrip parts={toolParts} className="shrink-0" />}
+            {!expanded && !hasActiveTools && totalDiffStats && (
+              <span className="inline-flex items-center gap-1 text-ui-xs font-medium tabular-nums">
+                {totalDiffStats.additions > 0 && <span className="text-success-100">+{totalDiffStats.additions}</span>}
+                {totalDiffStats.deletions > 0 && <span className="text-danger-100">-{totalDiffStats.deletions}</span>}
+              </span>
+            )}
+          </span>
+        }
+      />
+
+      <MessageExpandPanel
+        open={layoutOpen}
+        panelClassName={panelClassName}
+        contentRef={contentRef}
+        clip
+        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden"
+      >
+        {shouldRenderBody && (
+          <div className="ml-2 flex flex-col gap-1 border-l border-edge/60 pl-3 pt-1">
+            {expandedNodes.map(node => {
+              if (node.kind === 'read-group') {
+                return <ReadToolGroupView key={node.key} parts={node.parts} isStreaming={isTurnActive} />
+              }
+              const item = node.item
+              if (item.kind === 'reasoning') {
+                return (
+                  <ReasoningPartView
+                    key={node.key}
+                    part={item.part}
+                    isStreaming={item.isStreaming}
+                    defaultExpanded={item.defaultExpanded}
+                  />
+                )
+              }
+              if (item.kind === 'tool') {
+                return (
+                  <ToolPartView
+                    key={node.key}
+                    part={item.part}
+                    descriptive
+                    compact
+                    defaultExpanded={item.defaultExpanded}
+                    isStreaming={isTurnActive}
+                  />
+                )
+              }
+              return (
+                <div key={node.key} className="text-ui-sm text-text-300">
+                  <TextPartView part={item.part} isStreaming={item.isStreaming} />
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </MessageExpandPanel>
+    </div>
+  )
+})

@@ -21,7 +21,8 @@ export function getTimelineRowYClass(
   next?: ProcessTimelineItem,
 ): string {
   if (item.kind === 'divider' || item.kind === 'compaction') return ''
-  if (item.kind === 'process-shell' || item.message.info.role === 'user') return ROW_Y_TURN
+  if (item.kind === 'process-shell' || item.kind === 'turn-steps' || item.message.info.role === 'user')
+    return ROW_Y_TURN
 
   const prevAssistant = isAssistantMessageItem(prev)
   const nextAssistant = isAssistantMessageItem(next)

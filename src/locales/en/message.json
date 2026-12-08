@@ -38,9 +38,19 @@
   },
   "reasoning": {
     "thinking": "Thinking...",
+    "thinkingWithDuration": "Thinking {{duration}}",
     "thinkingLabel": "Thinking",
     "thoughtFor": "Thought for {{duration}}",
     "thoughtProcess": "Thought process"
+  },
+  "readGroup": {
+    "label": "Read",
+    "filesCount": "{{count}} files"
+  },
+  "contextGroup": {
+    "thoughtPrefix": "Thought {{count}} · ",
+    "commentaryCount_one": "{{count}} commentary note",
+    "commentaryCount_other": "{{count}} commentary notes"
   },
   "toolPart": {
     "running": "Running",

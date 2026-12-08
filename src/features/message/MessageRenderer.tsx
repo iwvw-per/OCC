@@ -4,12 +4,8 @@ import { animate } from 'motion/mini'
 import {
   ChevronDownIcon,
   ChevronRightIcon,
-  ImageIcon,
   LayersIcon,
   LightbulbIcon,
-  PinIcon,
-  SplitIcon,
-  SpinnerIcon,
   UndoIcon,
 } from '../../components/Icons'
 import { Spinner } from '../../components/ui/Spinner'
@@ -17,17 +13,10 @@ import { NativeTooltip } from '../../components/ui/Tooltip'
 import { CopyButton, SmoothHeight } from '../../components/ui'
 import { DisclosureRow } from '../../components/ui/DisclosureRow'
 import { MarkdownRenderer } from '../../components/MarkdownRenderer'
-import { pinnedMessagesStore, buildPinnedMessageExcerpt, usePinnedMessage } from '../../store/pinnedMessagesStore'
-import { getMessageText } from '../../types/message'
 import { useCompositorExpand, useDisclosureScrollLock } from '../../hooks'
-import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useRemoteAttachmentImage } from '../../hooks/useRemoteAttachmentImage'
 import { useNow } from '../../hooks/useNow'
 import { useTheme } from '../../hooks/useTheme'
-import { exportNodeAsImage } from '../../utils/imageExport'
-import { notificationStore } from '../../store/notificationStore'
-import { messageCompletedAt } from '../../store/messagePartMerge'
-import { uiErrorHandler } from '../../utils/errorHandling'
 import {
   useInlineToolRequests,
   findPermissionRequestForTool,
@@ -35,7 +24,7 @@ import {
 } from '../chat/InlineToolRequestContext'
 import { TextPartView, ReasoningPartView, ToolPartView, SyntheticTextPartView, MessageErrorView } from './parts'
 import { ToolIconStrip } from './parts/ToolIconStrip'
-import { isSubagentToolName, getSubagentSessionId, isBackgroundSubagentRunning } from './subagentUtils'
+import { getSubagentSessionId, isBackgroundSubagentRunning } from './subagentUtils'
 import { childSessionStore } from '../../store/childSessionStore'
 import { DiffChips } from './parts/DiffChips'
 import { collectChangedFiles, sumChangedFiles } from './parts/changedFiles'
@@ -43,6 +32,14 @@ import type { ChangedFile } from './parts/changedFiles'
 import { MSG_SPACING } from './messageSpacing'
 import { MessageExpandPanel } from './messageExpand'
 import { useMessageExpandRender } from './messageExpandShared'
+import {
+  AssistantMessageFooter,
+  ExportImageActionButton,
+  ForkActionButton,
+  MessageActionBar,
+  PinActionButton,
+} from './MessageActionBar'
+import { buildDescriptiveToolStepsSummary, isToolPartActive } from './toolStepsSummary'
 import {
   groupContentsForRender,
   messageStillStreamingProcess,
@@ -58,12 +55,7 @@ import {
   markEntryGrowComplete,
   shouldPlayEntryGrow,
 } from '../../utils/entryGrow'
-import {
-  formatDuration,
-  formatProcessDuration,
-  formatCompletedAt,
-  formatDetailedDateTime,
-} from '../../utils/formatUtils'
+import { formatProcessDuration } from '../../utils/formatUtils'
 import { lockScrollAroundAnchor } from '../../utils/scrollUtils'
 import { useUiDisclosureState } from '../../utils/uiDisclosureState'
 
@@ -749,145 +741,10 @@ const CollapsibleUserText = memo(function CollapsibleUserText({
   )
 })
 
-interface ForkActionButtonProps {
-  message: Message
-  onFork?: (message: Message, forkMessageId?: string) => Promise<void> | void
-  forkMessageId?: string
-}
-
-const ForkActionButton = memo(function ForkActionButton({ message, onFork, forkMessageId }: ForkActionButtonProps) {
-  const { t } = useTranslation('message')
-  const [isForking, setIsForking] = useState(false)
-
-  const handleFork = useCallback(async () => {
-    if (!onFork || isForking) return
-
-    setIsForking(true)
-
-    try {
-      await onFork(message, forkMessageId)
-    } catch {
-      // 业务错误由上层统一处理
-    } finally {
-      setIsForking(false)
-    }
-  }, [forkMessageId, isForking, message, onFork])
-
-  if (!onFork) return null
-
-  return (
-    <NativeTooltip>
-      <button
-        onClick={() => void handleFork()}
-        disabled={isForking}
-        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200 disabled:cursor-default disabled:text-text-500"
-        title={isForking ? t('forkingFromHere') : t('forkFromHere')}
-        aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
-      >
-        {isForking ? <SpinnerIcon className="animate-spin" /> : <SplitIcon />}
-      </button>
-    </NativeTooltip>
-  )
-})
-
-// ============================================
-// Pin Action — 固定消息到工作状态面板
-// ============================================
-
-interface PinActionButtonProps {
-  message: Message
-  sessionId?: string | null
-}
-
-/**
- * 固定的是消息本身，面板里点击可跳回。
- * 无 sessionId 时不渲染：固定项要挂在具体会话下才有意义。
- */
-const PinActionButton = memo(function PinActionButton({ message, sessionId }: PinActionButtonProps) {
-  const { t } = useTranslation(['message', 'chat'])
-  const pinned = usePinnedMessage(sessionId, message.info.id)
-
-  const handleToggle = useCallback(() => {
-    if (!sessionId) return
-    pinnedMessagesStore.toggle({
-      sessionId,
-      messageId: message.info.id,
-      role: message.info.role === 'user' ? 'user' : 'assistant',
-      excerpt: buildPinnedMessageExcerpt(getMessageText(message)),
-      createdAt: message.info.time?.created ?? 0,
-    })
-  }, [message, sessionId])
-
-  if (!sessionId) return null
-
-  return (
-    <NativeTooltip>
-      <button
-        onClick={handleToggle}
-        className={`p-1.5 rounded-md transition-colors duration-150 ${
-          pinned ? 'text-accent-main-100' : 'text-text-400 hover:text-text-200'
-        }`}
-        title={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
-        aria-label={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
-        aria-pressed={pinned}
-      >
-        <PinIcon />
-      </button>
-    </NativeTooltip>
-  )
-})
-
-// ============================================
-// Export Image Action — 把消息导出为 PNG
-// ============================================
-
-interface ExportImageActionButtonProps {
-  fileName: string
-  sessionId?: string | null
-}
-
-const ExportImageActionButton = memo(function ExportImageActionButton({
-  fileName,
-  sessionId,
-}: ExportImageActionButtonProps) {
-  const { t } = useTranslation('message')
-  const [isExporting, setIsExporting] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-
-  const handleExport = useCallback(async () => {
-    if (isExporting) return
-    const root = buttonRef.current?.closest('[data-message-root]')
-    if (!(root instanceof HTMLElement)) return
-    setIsExporting(true)
-    try {
-      await exportNodeAsImage(root, { fileName })
-    } catch (e) {
-      uiErrorHandler('export message image', e)
-      notificationStore.push('error', t('exportImageFailed'), '', sessionId ?? '')
-    } finally {
-      setIsExporting(false)
-    }
-  }, [fileName, isExporting, sessionId, t])
-
-  return (
-    <NativeTooltip>
-      <button
-        ref={buttonRef}
-        onClick={() => void handleExport()}
-        disabled={isExporting}
-        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200 disabled:cursor-default disabled:text-text-500"
-        title={isExporting ? t('exportingImage') : t('exportImage')}
-        aria-label={isExporting ? t('exportingImage') : t('exportImage')}
-      >
-        {isExporting ? <SpinnerIcon className="animate-spin" /> : <ImageIcon />}
-      </button>
-    </NativeTooltip>
-  )
-})
-
 // ============================================
 // User Message View
 // ============================================
+
 interface UserMessageViewProps {
   message: Message
   onUndo?: (userMessageId: string) => void
@@ -896,14 +753,6 @@ interface UserMessageViewProps {
   canUndo?: boolean
   onEntryGrowComplete?: (messageId: string) => void
   sessionId?: string | null
-}
-
-/** PC 精细指针：默认隐藏，悬浮消息/聚焦时显示；触控优先设备始终显示 */
-function useMessageActionBarClass() {
-  const { preferTouchUi } = useInputCapabilities()
-  return preferTouchUi
-    ? 'flex items-center gap-1 transition-opacity'
-    : 'flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto transition-opacity'
 }
 
 const UserMessageView = memo(function UserMessageView({
@@ -929,7 +778,6 @@ const UserMessageView = memo(function UserMessageView({
     withScrollLock: withSystemContextScrollLock,
   } = useDisclosureScrollLock()
   const { collapseUserMessages, renderUserMarkdown } = useTheme()
-  const actionBarClass = useMessageActionBarClass()
 
   // 缺 time（v2 轻量投影）时用 0：shouldPlayEntryGrow(0) 恒为 false，等价于
   // 「不播入场动画」—— 比崩溃好，也不会让时间未知的旧消息闪一下。
@@ -1006,7 +854,7 @@ const UserMessageView = memo(function UserMessageView({
         )}
 
         {/* Action buttons — PC 悬浮消息显示；触控设备始终显示 */}
-        <div className={actionBarClass} data-message-actions>
+        <MessageActionBar>
           {/* Undo button */}
           {canUndo && onUndo && (
             <NativeTooltip>
@@ -1025,7 +873,7 @@ const UserMessageView = memo(function UserMessageView({
           {/* Copy button */}
           {messageText && <CopyButton text={messageText} position="static" />}
           <ExportImageActionButton fileName={`message-${info.id}`} sessionId={sessionId} />
-        </div>
+        </MessageActionBar>
       </div>
     </div>
   )
@@ -1121,18 +969,14 @@ const AssistantMessageView = memo(function AssistantMessageView({
   sessionId?: string | null
   turnFiles?: ChangedFile[]
 }) {
-  const { t } = useTranslation('message')
   const { content, isStreaming, info } = message
-  const { stepFinishDisplay, completedAtFormat, actionsOnLatestAssistantOnly } = useTheme()
-  // 整轮最新 assistant 才允许显示 step 完成信息（latestOnly 时中间 assistant 全隐藏）
-  const allowStepFinishOnMessage = !stepFinishDisplay.latestOnly || isTurnLatestAssistant
+  const { actionsOnLatestAssistantOnly } = useTheme()
   // 分叉/复制：默认只在回合末尾助手消息显示，避免连续多条打断阅读
   // final 位始终显示操作；process/inline 不显示（避免壳内外重复）
   const showMessageActions =
     processContentScope !== 'process' &&
     processContentScope !== 'inline' &&
     (!actionsOnLatestAssistantOnly || isTurnLatestAssistant || processContentScope === 'final')
-  const actionBarClass = useMessageActionBarClass()
 
   // 壳内（process/inline）和壳外 final 都别做 height 0→N：final 也是拆分后新挂载，动画会顶布局
   const allowEntryGrow = processContentScope === 'all'
@@ -1183,22 +1027,8 @@ const AssistantMessageView = memo(function AssistantMessageView({
         .join(''),
     [content],
   )
-  const hasCopyableText = fullText.trim().length > 0
-
   // 检查消息级别错误
   const messageError = (info as AssistantMessageInfo).error
-
-  // 消息总耗时（v2 轻量消息可能没有 time，统一走安全读取）
-  const completed = messageCompletedAt(message)
-
-  const showTurnDurationFooter =
-    allowStepFinishOnMessage &&
-    !isStreaming &&
-    stepFinishDisplay.turnDuration &&
-    turnDuration != null &&
-    turnDuration > 0
-  const showCompletedAtFooter =
-    allowStepFinishOnMessage && !isStreaming && stepFinishDisplay.completedAt && completed != null
 
   if (!isStreaming && content.length === 0) {
     // 有错误时直接显示错误信息
@@ -1256,30 +1086,17 @@ const AssistantMessageView = memo(function AssistantMessageView({
         </div>
       )}
 
-      {processContentScope !== 'process' &&
-        processContentScope !== 'inline' &&
-        (showTurnDurationFooter || showCompletedAtFooter) && (
-          <div className="flex items-center gap-3 py-0.5 text-ui-xs text-text-500">
-            {showTurnDurationFooter && (
-              <span>{t('stepFinish.totalDuration', { duration: formatDuration(turnDuration!) })}</span>
-            )}
-            {showCompletedAtFooter && (
-              <NativeTooltip>
-                <span title={formatDetailedDateTime(completed!)}>
-                  {formatCompletedAt(completed!, completedAtFormat)}
-                </span>
-              </NativeTooltip>
-            )}
-          </div>
-        )}
-
-      {showMessageActions && hasCopyableText && (
-        <div className={actionBarClass} data-message-actions>
-          <ForkActionButton message={message} onFork={onFork} forkMessageId={forkMessageId} />
-          <PinActionButton message={message} sessionId={sessionId} />
-          <CopyButton text={fullText} position="static" />
-          <ExportImageActionButton fileName={`message-${info.id}`} sessionId={sessionId} />
-        </div>
+      {processContentScope !== 'process' && processContentScope !== 'inline' && (
+        <AssistantMessageFooter
+          message={message}
+          turnDuration={turnDuration}
+          isTurnLatestAssistant={isTurnLatestAssistant}
+          showActions={showMessageActions}
+          copyText={fullText}
+          onFork={onFork}
+          forkMessageId={forkMessageId}
+          sessionId={sessionId}
+        />
       )}
     </div>
   )
@@ -1527,177 +1344,3 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
     </div>
   )
 })
-
-// ============================================
-// Helpers
-// ============================================
-
-type ToolSummaryCategory =
-  | 'execute'
-  | 'write'
-  | 'edit'
-  | 'read'
-  | 'search'
-  | 'list'
-  | 'network'
-  | 'task'
-  | 'todo'
-  | 'question'
-  | 'skill'
-  | 'think'
-  | 'other'
-
-type ToolSummaryPhase = 'done' | 'active' | 'failed'
-
-interface SummarySegment {
-  text: string
-  type: 'normal' | 'error' | 'active'
-}
-
-function buildDescriptiveToolStepsSummary(
-  parts: ToolPart[],
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): SummarySegment[] {
-  const sep = t('toolSteps.separator')
-  const segments: SummarySegment[] = []
-  const MAX_CATEGORIES = 3
-
-  // ── 按类别汇总 done / failed / active ──
-  const categoryOrder: ToolSummaryCategory[] = []
-  const doneMap = new Map<ToolSummaryCategory, number>()
-  const failedMap = new Map<ToolSummaryCategory, number>()
-  const activeMap = new Map<ToolSummaryCategory, number>()
-
-  for (const part of parts) {
-    const cat = getToolSummaryCategory(part.tool)
-    if (!doneMap.has(cat)) {
-      categoryOrder.push(cat)
-      doneMap.set(cat, 0)
-      failedMap.set(cat, 0)
-      activeMap.set(cat, 0)
-    }
-    // 后台子代理:父工具 completed,但子会话仍在跑 —— 归到「运行中」而不是「已完成」
-    if (isBackgroundSubagentRunning(part)) activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
-    else if (part.state.status === 'completed') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
-    else if (part.state.status === 'error') failedMap.set(cat, (failedMap.get(cat) || 0) + 1)
-    // 中断态（后端未回传完成、由前端对账落定）也算已结束，避免从摘要里凭空消失
-    else if (part.state.status === 'interrupted') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
-    else if (isToolPartActive(part)) activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
-  }
-
-  // ── 已完成 + 失败（合并同类别）──
-  // 先收集所有完成态类别（含纯失败的类别）
-  const finishedCategories = categoryOrder.filter(cat => (doneMap.get(cat) || 0) > 0 || (failedMap.get(cat) || 0) > 0)
-
-  const pushFinishedSegments = (cats: ToolSummaryCategory[]) => {
-    for (const cat of cats) {
-      const done = doneMap.get(cat) || 0
-      const failed = failedMap.get(cat) || 0
-      if (segments.length > 0) segments.push({ text: sep, type: 'normal' })
-
-      if (done > 0 && failed > 0) {
-        // 同类别既有成功又有失败：合并成一句
-        const total = done + failed
-        segments.push({ text: formatToolSummarySegment(cat, total, 'done', t), type: 'normal' })
-        segments.push({ text: t('toolSteps.failedSuffix', { count: failed }), type: 'error' })
-      } else if (done > 0) {
-        segments.push({ text: formatToolSummarySegment(cat, done, 'done', t), type: 'normal' })
-      } else {
-        // 纯失败
-        if (failed === 1) {
-          segments.push({ text: formatToolSummarySegment(cat, failed, 'failed', t), type: 'error' })
-        } else {
-          segments.push({ text: formatToolSummarySegment(cat, failed, 'done', t), type: 'error' })
-          segments.push({ text: t('toolSteps.failedAllSuffix'), type: 'error' })
-        }
-      }
-    }
-  }
-
-  if (finishedCategories.length <= MAX_CATEGORIES) {
-    pushFinishedSegments(finishedCategories)
-  } else {
-    pushFinishedSegments(finishedCategories.slice(0, MAX_CATEGORIES))
-    const restCount = finishedCategories
-      .slice(MAX_CATEGORIES)
-      .reduce((sum, cat) => sum + (doneMap.get(cat) || 0) + (failedMap.get(cat) || 0), 0)
-    segments.push({ text: sep, type: 'normal' })
-    segments.push({ text: t('toolSteps.moreActions', { count: restCount }), type: 'normal' })
-  }
-
-  // ── 运行中 ──
-  const activeCategories = categoryOrder.filter(cat => (activeMap.get(cat) || 0) > 0)
-  for (const cat of activeCategories) {
-    if (segments.length > 0) segments.push({ text: sep, type: 'normal' })
-    segments.push({ text: formatToolSummarySegment(cat, activeMap.get(cat) || 0, 'active', t), type: 'active' })
-  }
-
-  if (segments.length === 0) {
-    return [{ text: t('stepsCount', { done: 0, total: parts.length }), type: 'normal' }]
-  }
-
-  let isFirstContent = true
-  for (const seg of segments) {
-    if (seg.text === sep) continue
-    if (isFirstContent) {
-      isFirstContent = false
-      continue
-    }
-    seg.text = seg.text.charAt(0).toLowerCase() + seg.text.slice(1)
-  }
-
-  return segments
-}
-
-function formatToolSummarySegment(
-  category: ToolSummaryCategory,
-  count: number,
-  phase: ToolSummaryPhase,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): string {
-  const key = `toolSteps.${category}${phase.charAt(0).toUpperCase()}${phase.slice(1)}`
-  return t(key, { count })
-}
-
-function getToolSummaryCategory(toolName: string): ToolSummaryCategory {
-  const lower = toolName.toLowerCase()
-
-  if (lower.includes('todo')) return 'todo'
-  if (isSubagentToolName(lower)) return 'task'
-  if (lower.includes('question') || lower.includes('ask')) return 'question'
-  if (lower.includes('skill')) return 'skill'
-  if (
-    lower.includes('bash') ||
-    lower === 'sh' ||
-    lower.includes('cmd') ||
-    lower.includes('terminal') ||
-    lower.includes('shell')
-  ) {
-    return 'execute'
-  }
-  if (lower.includes('write') || lower.includes('save')) {
-    return 'write'
-  }
-  if (lower.includes('edit') || lower.includes('replace') || lower.includes('patch')) {
-    return 'edit'
-  }
-  if (
-    lower.includes('web') ||
-    lower.includes('fetch') ||
-    lower.includes('http') ||
-    lower.includes('browse') ||
-    lower.includes('network') ||
-    lower.includes('exa')
-  ) {
-    return 'network'
-  }
-  if (lower.includes('read') || lower.includes('cat')) return 'read'
-  if (lower.includes('grep') || lower.includes('search')) return 'search'
-  if (lower.includes('glob') || lower.includes('find')) return 'list'
-  if (lower.includes('think') || lower.includes('reason') || lower.includes('plan')) return 'think'
-  return 'other'
-}
-
-function isToolPartActive(part: ToolPart): boolean {
-  return part.state.status === 'running' || part.state.status === 'pending'
-}

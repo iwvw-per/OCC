@@ -60,6 +60,10 @@ interface ToolPartViewProps {
   descriptive?: boolean
   /** Parent assistant message is still streaming. */
   isStreaming?: boolean
+  /** 外部步骤分级策略显式指定的默认展开态；传入时优先生效。 */
+  defaultExpanded?: boolean
+  /** 错误/交互破壳提升展示时给出更醒目的边框高亮。 */
+  elevated?: boolean
 }
 
 export const ToolPartView = memo(function ToolPartView({
@@ -69,6 +73,8 @@ export const ToolPartView = memo(function ToolPartView({
   compact = false,
   descriptive = false,
   isStreaming = false,
+  defaultExpanded,
+  elevated = false,
 }: ToolPartViewProps) {
   const { t } = useTranslation('message')
   const { state, tool: toolName } = part
@@ -191,10 +197,12 @@ export const ToolPartView = memo(function ToolPartView({
     compactInlinePermission && !isEditWritePermission && !isTaskTool && !!permissionRequest
   const isReadable = isReadableTool(toolName)
   const shouldStartExpanded =
-    isActive ||
-    hasPendingInteraction ||
-    permissionResolved ||
-    (immersiveMode && descriptive && isStreaming && isReadable)
+    defaultExpanded !== undefined
+      ? defaultExpanded || hasPendingInteraction || permissionResolved
+      : isActive ||
+        hasPendingInteraction ||
+        permissionResolved ||
+        (immersiveMode && descriptive && isStreaming && isReadable)
 
   const [expanded, setExpanded] = useUiDisclosureState(`message:${part.messageID}:tool:${part.id}`, shouldStartExpanded)
   const hasAutoExpandedReadableRef = useRef(shouldStartExpanded && immersiveMode && descriptive && isReadable)
@@ -216,6 +224,17 @@ export const ToolPartView = memo(function ToolPartView({
 
   useEffect(() => {
     let frameId: number | null = null
+
+    if (defaultExpanded !== undefined) {
+      if (hasPendingInteraction || permissionResolved || (defaultExpanded && (isActive || isError))) {
+        frameId = requestAnimationFrame(() => {
+          setExpanded(true, { touched: false, respectUser: true })
+        })
+      }
+      return () => {
+        if (frameId !== null) cancelAnimationFrame(frameId)
+      }
+    }
 
     if (isActive || hasPendingInteraction || permissionResolved) {
       if (immersiveMode && descriptive && isReadable) {
@@ -239,7 +258,9 @@ export const ToolPartView = memo(function ToolPartView({
       if (frameId !== null) cancelAnimationFrame(frameId)
     }
   }, [
+    defaultExpanded,
     isActive,
+    isError,
     hasPendingInteraction,
     permissionResolved,
     immersiveMode,
@@ -387,7 +408,10 @@ export const ToolPartView = memo(function ToolPartView({
     const diffStats = toolData.diffStats || computeDiffStatsFromData(toolData)
 
     return (
-      <div ref={rootRef} className={`group ${MSG_SPACING.item}`}>
+      <div
+        ref={rootRef}
+        className={`group ${MSG_SPACING.item}${elevated && isError ? ' rounded-md border border-danger-100/30 bg-danger-100/[0.04] px-1' : ''}`}
+      >
         <DisclosureRow
           ref={headerRef}
           expanded={effectiveExpanded}

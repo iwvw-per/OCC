@@ -156,6 +156,42 @@
     "descriptiveToolStepsDesc": "Replace plain step counts with tool-aware summaries and show a steps line even for single tool calls",
     "processCollapse": "Collapse process",
     "processCollapseDesc": "Show a live Working timer after you send, fold intermediate work into a collapsible block, and keep the final answer outside",
+    "stepDetail": {
+      "title": "Step detail level",
+      "desc": "Control how thinking, tool calls, shell commands, edits, subagents, and commentary are displayed",
+      "custom": "Custom",
+      "advanced": "Customize by category",
+      "colCategory": "Category",
+      "colPlacement": "Placement",
+      "colExpanded": "Expanded",
+      "show": "Show category",
+      "hide": "Hide category",
+      "visibilityLabel": "Toggle {{category}} visibility",
+      "hidden": "Hidden",
+      "grouped": "Grouped",
+      "separate": "Separate",
+      "preset": {
+        "minimal": "Minimal",
+        "compact": "Compact",
+        "detailed": "Detailed",
+        "everything": "Everything"
+      },
+      "presetDesc": {
+        "minimal": "Show only commentary, final answers, subagents, and errors; hide intermediate noise.",
+        "compact": "Default: group tools and thinking into single-layer summaries while keeping commentary in flow.",
+        "detailed": "Show shell commands and file edits expanded; keep read/search tools and thinking grouped.",
+        "everything": "Show every category separately with thinking, shell, and edits expanded by default.",
+        "custom": "Using a custom combination of step detail rules."
+      },
+      "category": {
+        "thinking": "Thinking",
+        "tools": "Read & search tools",
+        "shell": "Shell commands",
+        "edit": "File edits",
+        "subagents": "Subagents",
+        "commentary": "Commentary"
+      }
+    },
     "inlineToolRequests": "Inline Tool Requests",
     "inlineToolRequestsDesc": "Show pending permission and question requests under the related tool call instead of floating dialogs",
     "compactInlinePermission": "Compact Inline Permission",

@@ -1,0 +1,226 @@
+/**
+ * 消息底部共享操作栏与耗时页脚（Fork / Pin / Copy / Export Image + Turn Duration / CompletedAt）。
+ *
+ * 由 MessageRenderer 与 TurnStepsNode 共同复用。
+ */
+import { memo, useCallback, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ImageIcon, PinIcon, SplitIcon, SpinnerIcon } from '../../components/Icons'
+import { CopyButton } from '../../components/ui'
+import { NativeTooltip } from '../../components/ui/Tooltip'
+import { useInputCapabilities } from '../../hooks/useInputCapabilities'
+import { useTheme } from '../../hooks/useTheme'
+import { messageCompletedAt } from '../../store/messagePartMerge'
+import { notificationStore } from '../../store/notificationStore'
+import { buildPinnedMessageExcerpt, pinnedMessagesStore, usePinnedMessage } from '../../store/pinnedMessagesStore'
+import { getMessageText, type Message } from '../../types/message'
+import { uiErrorHandler } from '../../utils/errorHandling'
+import { formatCompletedAt, formatDetailedDateTime, formatDuration } from '../../utils/formatUtils'
+import { exportNodeAsImage } from '../../utils/imageExport'
+
+interface ForkActionButtonProps {
+  message: Message
+  onFork?: (message: Message, forkMessageId?: string) => Promise<void> | void
+  forkMessageId?: string
+}
+
+export const ForkActionButton = memo(function ForkActionButton({
+  message,
+  onFork,
+  forkMessageId,
+}: ForkActionButtonProps) {
+  const { t } = useTranslation('message')
+  const [isForking, setIsForking] = useState(false)
+
+  const handleFork = useCallback(async () => {
+    if (!onFork || isForking) return
+
+    setIsForking(true)
+
+    try {
+      await onFork(message, forkMessageId)
+    } catch {
+      // 业务错误由上层统一处理
+    } finally {
+      setIsForking(false)
+    }
+  }, [forkMessageId, isForking, message, onFork])
+
+  if (!onFork) return null
+
+  return (
+    <NativeTooltip>
+      <button
+        onClick={() => void handleFork()}
+        disabled={isForking}
+        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200 disabled:cursor-default disabled:text-text-500"
+        title={isForking ? t('forkingFromHere') : t('forkFromHere')}
+        aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
+      >
+        {isForking ? <SpinnerIcon className="animate-spin" /> : <SplitIcon />}
+      </button>
+    </NativeTooltip>
+  )
+})
+
+interface PinActionButtonProps {
+  message: Message
+  sessionId?: string | null
+}
+
+/**
+ * 固定的是消息本身，面板里点击可跳回。
+ * 无 sessionId 时不渲染：固定项要挂在具体会话下才有意义。
+ */
+export const PinActionButton = memo(function PinActionButton({ message, sessionId }: PinActionButtonProps) {
+  const { t } = useTranslation(['message', 'chat'])
+  const pinned = usePinnedMessage(sessionId, message.info.id)
+
+  const handleToggle = useCallback(() => {
+    if (!sessionId) return
+    pinnedMessagesStore.toggle({
+      sessionId,
+      messageId: message.info.id,
+      role: message.info.role === 'user' ? 'user' : 'assistant',
+      excerpt: buildPinnedMessageExcerpt(getMessageText(message)),
+      createdAt: message.info.time?.created ?? 0,
+    })
+  }, [message, sessionId])
+
+  if (!sessionId) return null
+
+  return (
+    <NativeTooltip>
+      <button
+        onClick={handleToggle}
+        className={`p-1.5 rounded-md transition-colors duration-150 ${
+          pinned ? 'text-accent-main-100' : 'text-text-400 hover:text-text-200'
+        }`}
+        title={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
+        aria-label={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
+        aria-pressed={pinned}
+      >
+        <PinIcon />
+      </button>
+    </NativeTooltip>
+  )
+})
+
+interface ExportImageActionButtonProps {
+  fileName: string
+  sessionId?: string | null
+}
+
+export const ExportImageActionButton = memo(function ExportImageActionButton({
+  fileName,
+  sessionId,
+}: ExportImageActionButtonProps) {
+  const { t } = useTranslation('message')
+  const [isExporting, setIsExporting] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  const handleExport = useCallback(async () => {
+    if (isExporting) return
+    const root = buttonRef.current?.closest('[data-message-root]')
+    if (!(root instanceof HTMLElement)) return
+    setIsExporting(true)
+    try {
+      await exportNodeAsImage(root, { fileName })
+    } catch (e) {
+      uiErrorHandler('export message image', e)
+      notificationStore.push('error', t('exportImageFailed'), '', sessionId ?? '')
+    } finally {
+      setIsExporting(false)
+    }
+  }, [fileName, isExporting, sessionId, t])
+
+  return (
+    <NativeTooltip>
+      <button
+        ref={buttonRef}
+        onClick={() => void handleExport()}
+        disabled={isExporting}
+        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200 disabled:cursor-default disabled:text-text-500"
+        title={isExporting ? t('exportingImage') : t('exportImage')}
+        aria-label={isExporting ? t('exportingImage') : t('exportImage')}
+      >
+        {isExporting ? <SpinnerIcon className="animate-spin" /> : <ImageIcon />}
+      </button>
+    </NativeTooltip>
+  )
+})
+
+/** PC 精细指针：默认隐藏，悬浮消息/聚焦时显示；触控优先设备始终显示 */
+export function MessageActionBar({ children }: { children: ReactNode }) {
+  const { preferTouchUi } = useInputCapabilities()
+  const actionBarClass = preferTouchUi
+    ? 'flex items-center gap-1 transition-opacity'
+    : 'flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto transition-opacity'
+  return (
+    <div className={actionBarClass} data-message-actions>
+      {children}
+    </div>
+  )
+}
+
+export interface AssistantMessageFooterProps {
+  message: Message
+  turnDuration?: number
+  isTurnLatestAssistant?: boolean
+  showActions?: boolean
+  copyText?: string
+  onFork?: (message: Message, forkMessageId?: string) => Promise<void> | void
+  forkMessageId?: string
+  sessionId?: string | null
+}
+
+export const AssistantMessageFooter = memo(function AssistantMessageFooter({
+  message,
+  turnDuration,
+  isTurnLatestAssistant = true,
+  showActions = true,
+  copyText,
+  onFork,
+  forkMessageId,
+  sessionId,
+}: AssistantMessageFooterProps) {
+  const { t } = useTranslation('message')
+  const { stepFinishDisplay, completedAtFormat } = useTheme()
+
+  const allowStepFinish = !stepFinishDisplay.latestOnly || isTurnLatestAssistant
+  const completed = messageCompletedAt(message)
+  const isStreaming = !!message.isStreaming
+  const showTurnDurationFooter =
+    allowStepFinish && !isStreaming && stepFinishDisplay.turnDuration && turnDuration != null && turnDuration > 0
+  const showCompletedAtFooter =
+    allowStepFinish && !isStreaming && stepFinishDisplay.completedAt && completed != null
+
+  const resolvedCopyText = copyText ?? getMessageText(message)
+  const hasCopyableText = resolvedCopyText.trim().length > 0
+
+  return (
+    <>
+      {(showTurnDurationFooter || showCompletedAtFooter) && (
+        <div className="flex items-center gap-3 py-0.5 text-ui-xs text-text-500">
+          {showTurnDurationFooter && (
+            <span>{t('stepFinish.totalDuration', { duration: formatDuration(turnDuration!) })}</span>
+          )}
+          {showCompletedAtFooter && (
+            <NativeTooltip>
+              <span title={formatDetailedDateTime(completed!)}>{formatCompletedAt(completed!, completedAtFormat)}</span>
+            </NativeTooltip>
+          )}
+        </div>
+      )}
+
+      {showActions && hasCopyableText && (
+        <MessageActionBar>
+          <ForkActionButton message={message} onFork={onFork} forkMessageId={forkMessageId} />
+          <PinActionButton message={message} sessionId={sessionId} />
+          <CopyButton text={resolvedCopyText} position="static" />
+          <ExportImageActionButton fileName={`message-${message.info.id}`} sessionId={sessionId} />
+        </MessageActionBar>
+      )}
+    </>
+  )
+})

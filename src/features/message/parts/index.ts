@@ -1,5 +1,7 @@
 export { TextPartView } from './TextPartView'
 export { ReasoningPartView } from './ReasoningPartView'
 export { ToolPartView } from './ToolPartView'
+export { ReadToolGroupView } from './ReadToolGroupView'
+export { ContextStepGroupView } from './ContextStepGroupView'
 export { SyntheticTextPartView } from './AttachmentPartViews'
 export { MessageErrorView } from './MessageErrorView'

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { THEME_SWITCH_DISABLE_MS } from '../constants'
 import { themeStore, type ColorMode } from '../store/themeStore'
 import type { StepFinishDisplay, CustomCSSSnippet } from '../store/themeStore'
+import type { StepDetail, StepDetailPresetId } from '../features/message/stepDetail'
 import type {
   ReasoningDisplayMode,
   DiffStyle,
@@ -243,6 +244,14 @@ export function useTheme() {
     themeStore.setProcessCollapseEnabled(enabled)
   }, [])
 
+  const setStepDetail = useCallback((detail: StepDetail) => {
+    themeStore.setStepDetail(detail)
+  }, [])
+
+  const setStepDetailPreset = useCallback((presetId: StepDetailPresetId) => {
+    themeStore.setStepDetailPreset(presetId)
+  }, [])
+
   const setCodeBlockThemeLight = useCallback((id: string) => {
     themeStore.setCodeBlockThemeLight(id)
   }, [])
@@ -372,9 +381,12 @@ export function useTheme() {
     sessionStatsFieldsMobile: state.sessionStatsFieldsMobile,
     setSessionStatsFieldsMobile: themeStore.setSessionStatsFieldsMobile.bind(themeStore),
 
-    // 过程折叠
+    // 过程折叠 & 步骤展示分级
     processCollapseEnabled: state.processCollapseEnabled,
     setProcessCollapseEnabled,
+    stepDetail: state.stepDetail,
+    setStepDetail,
+    setStepDetailPreset,
 
     // 代码块主题（Shiki）
     codeBlockThemeLight: state.codeBlockThemeLight,

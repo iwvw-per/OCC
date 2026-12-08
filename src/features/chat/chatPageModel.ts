@@ -159,6 +159,17 @@ export type ProcessTimelineItem =
       finalMessages?: Message[]
     }
   | {
+      kind: 'turn-steps'
+      key: string
+      userMessageId: string
+      assistants: Message[]
+      finalMessageIds: string[]
+      startedAt?: number
+      durationMs?: number
+      isActive: boolean
+      interrupted?: boolean
+    }
+  | {
       /**
        * 「历史已压缩」分隔条。
        *
@@ -232,6 +243,27 @@ export function sameProcessTimelineItem(a: ProcessTimelineItem, b: ProcessTimeli
     return true
   }
 
+  if (a.kind === 'turn-steps' && b.kind === 'turn-steps') {
+    if (
+      a.userMessageId !== b.userMessageId ||
+      a.startedAt !== b.startedAt ||
+      a.durationMs !== b.durationMs ||
+      a.isActive !== b.isActive ||
+      a.interrupted !== b.interrupted ||
+      a.assistants.length !== b.assistants.length ||
+      a.finalMessageIds.length !== b.finalMessageIds.length
+    ) {
+      return false
+    }
+    for (let i = 0; i < a.finalMessageIds.length; i++) {
+      if (a.finalMessageIds[i] !== b.finalMessageIds[i]) return false
+    }
+    for (let i = 0; i < a.assistants.length; i++) {
+      if (a.assistants[i] !== b.assistants[i]) return false
+    }
+    return true
+  }
+
   return false
 }
 
@@ -278,6 +310,7 @@ function isEffectiveAssistantMessage(message: Message): boolean {
   ) {
     return true
   }
+
   return false
 }
 
@@ -306,6 +339,7 @@ function endsWithVisibleText(message: Message): boolean {
     // tool / 其他 part：打断了正文
     return false
   }
+
   return false
 }
 
@@ -396,6 +430,8 @@ export function buildProcessTimeline(
     messageHasFinal: (message: Message) => boolean
     /** 用户消息入场生长是否完成；缺省视为已完成（历史消息 / 测试） */
     isUserEntryReady?: (userMessageId: string) => boolean
+    /** shell = 旧过程壳；layered = 按步骤分级单层展示（默认 shell，保证既有调用与测试语义不变） */
+    mode?: 'shell' | 'layered'
   },
 ): ProcessTimelineItem[] {
   const {
@@ -405,6 +441,7 @@ export function buildProcessTimeline(
     messageHasProcess,
     messageHasFinal,
     isUserEntryReady = () => true,
+    mode = 'shell',
   } = options
   const items: ProcessTimelineItem[] = []
 
@@ -759,6 +796,52 @@ export function buildProcessTimeline(
       ? undefined
       : (skeletonDuration ?? resolveTurnDurationMs(assistants, startedAt, turnDurationMap))
 
+    if (mode === 'layered') {
+      const skeletonOnlyTurn = assistants.some(m => m.isCompressed && m.compressedStats) && !assistants.some(hasLocalProcessParts)
+      if (assistants.length === 0) {
+        if (turnIsActive && isUserEntryReady(userId)) {
+          items.push({
+            kind: 'process-shell',
+            key: `process-shell:${userId}`,
+            userMessageId: userId,
+            startedAt,
+            durationMs,
+            isActive: true,
+            children: [],
+            ...(interrupted ? { interrupted: true } : {}),
+          })
+        }
+        continue
+      }
+
+      if (!skeletonOnlyTurn) {
+        const hasAnyProcess = assistants.some(m => messageHasProcess(m))
+        const finalIdSet = new Set(finalIndexes)
+        const finalMsgs = !turnIsActive
+          ? finalIndexes.map(i => assistants[i]).filter((m): m is Message => m != null)
+          : []
+        if (!turnIsActive && !interrupted && !hasAnyProcess && finalMsgs.length > 0 && finalIdSet.size === assistants.length) {
+          for (const m of finalMsgs) {
+            items.push({ kind: 'message', key: m.info.id, message: m })
+          }
+          continue
+        }
+
+        items.push({
+          kind: 'turn-steps',
+          key: `turn-steps:${userId}`,
+          userMessageId: userId,
+          assistants,
+          finalMessageIds: finalIndexes.map(i => assistants[i].info.id),
+          startedAt,
+          durationMs,
+          isActive: turnIsActive,
+          ...(interrupted ? { interrupted: true } : {}),
+        })
+        continue
+      }
+    }
+
     /**
      * 最后一轮**且仍在生成** → 原样输出，不拆过程/最终。
      *
@@ -965,6 +1048,7 @@ const COMPACTION_DIVIDER_KEY = 'compaction-divider'
 function timelineItemMessages(item: ProcessTimelineItem): Message[] {
   if (item.kind === 'divider' || item.kind === 'compaction') return []
   if (item.kind === 'message') return [item.message]
+  if (item.kind === 'turn-steps') return item.assistants.slice()
   const messages = item.children.map(child => child.message)
   if (item.finalMessage) messages.push(item.finalMessage)
   if (item.finalMessages) messages.push(...item.finalMessages)

@@ -18,6 +18,8 @@ import { firstMeaningfulLine } from './reasoningSummary'
 interface ReasoningPartViewProps {
   part: ReasoningPart
   isStreaming?: boolean
+  /** 外部步骤分级策略指定的默认展开态；为 true 时不在流结束后自动收起。 */
+  defaultExpanded?: boolean
 }
 
 const TICKER_WINDOW_CHARS = 220
@@ -335,7 +337,11 @@ function useBlockReveal(target: string, active: boolean) {
   return { containerRef, innerRef }
 }
 
-export const ReasoningPartView = memo(function ReasoningPartView({ part, isStreaming }: ReasoningPartViewProps) {
+export const ReasoningPartView = memo(function ReasoningPartView({
+  part,
+  isStreaming,
+  defaultExpanded = false,
+}: ReasoningPartViewProps) {
   const { t } = useTranslation('message')
   const { reasoningDisplayMode } = useTheme()
   const rawText = part.text || ''
@@ -344,7 +350,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({ part, isStrea
   const hasContent = !!rawText.trim()
 
   const displayText = rawText
-  const [expanded, setExpanded] = useUiDisclosureState(`message:${part.messageID}:reasoning:${part.id}`, false)
+  const [expanded, setExpanded] = useUiDisclosureState(`message:${part.messageID}:reasoning:${part.id}`, defaultExpanded)
   // Android expand: 展开用 max-height 假高度，避免 WebView 在 grid-rows 动画中
   // 把思考内容画成空白（滚动中展开时闪一下）。与工具壳/过程壳同款处理。
   const {
@@ -430,7 +436,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({ part, isStrea
           setExpanded(true, { touched: false, respectUser: true })
         })
       }
-    } else if (!isPartStreaming) {
+    } else if (!isPartStreaming && !defaultExpanded) {
       if (expanded) {
         frameId = requestAnimationFrame(() => {
           setExpanded(false, { touched: false, respectUser: true })
@@ -441,7 +447,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({ part, isStrea
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId)
     }
-  }, [hasContent, isPartStreaming, setExpanded, isTickerMode, isBlockMode, expanded])
+  }, [hasContent, isPartStreaming, setExpanded, isTickerMode, isBlockMode, expanded, defaultExpanded])
 
   useEffect(() => {
     if (reasoningDisplayMode !== 'capsule') return

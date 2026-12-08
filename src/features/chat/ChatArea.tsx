@@ -32,6 +32,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { messageHasFinalContent, messageHasProcessContent } from '../message'
 import { MessageErrorView } from '../message/parts'
+import { serializeStepDetailKey } from '../message/stepDetail'
 import type { ChangedFile } from '../message/parts/changedFiles'
 import type { Message, MessageError } from '../../types/message'
 import type { CompactionRow } from '../../types/api/message'
@@ -68,7 +69,7 @@ import { chatContentMaxWidthStyle, getContentPaddingClass } from './contentWidth
 import { getChatWidthDragging, subscribeChatWidthDrag } from './chatWidthDrag'
 import { getChatMorphing, subscribeChatMorphing } from './chatMorph'
 import { useAutoScroll } from './virtual/useAutoScroll'
-import { CompactionDivider, CompactionNode, MessageBody, ProcessShellNode } from './conversationNodes'
+import { CompactionDivider, CompactionNode, MessageBody, ProcessShellNode, TurnStepsNode } from './conversationNodes'
 import { useEmptyWorkingShellGate } from './virtual/useEmptyWorkingShellGate'
 
 /** 过程壳 header 行高（Working / Worked 一行） */
@@ -215,9 +216,9 @@ const VirtualRow = memo(
       if (rowRef.current) measureElement(rowRef.current)
     }, [measureElement, virtualItem.index, item, rowYClass])
 
-    // 过程壳回合：聚合整轮改动文件，下发给壳外最终回复（final）消息渲染
+    // 回合改动文件汇总：支持 process-shell 与 turn-steps
     const turnFiles = useMemo(() => {
-      if (item.kind !== 'process-shell') return EMPTY_FILES
+      if (item.kind !== 'process-shell' && item.kind !== 'turn-steps') return EMPTY_FILES
       if (item.isActive) return EMPTY_FILES
       const messages: Message[] = []
       const seenMsgIds = new Set<string>()
@@ -226,11 +227,15 @@ const VirtualRow = memo(
         seenMsgIds.add(m.info.id)
         messages.push(m)
       }
-      for (const child of item.children) addMsg(child.message)
-      if (item.finalMessages) {
-        for (const m of item.finalMessages) addMsg(m)
+      if (item.kind === 'turn-steps') {
+        for (const m of item.assistants) addMsg(m)
       } else {
-        addMsg(item.finalMessage)
+        for (const child of item.children) addMsg(child.message)
+        if (item.finalMessages) {
+          for (const m of item.finalMessages) addMsg(m)
+        } else {
+          addMsg(item.finalMessage)
+        }
       }
 
       // 优先从完整 tool part 聚合（包含真实 editCount 次数与 diff hunks 预览）；
@@ -290,6 +295,16 @@ const VirtualRow = memo(
                 sessionId={sessionId}
               />
             </div>
+          ) : item.kind === 'turn-steps' ? (
+            <TurnStepsNode
+              item={item}
+              turnFiles={turnFiles}
+              registerMessage={registerMessage}
+              onFork={onFork}
+              forkMap={forkMap}
+              turnDurationMap={turnDurationMap}
+              sessionId={sessionId}
+            />
           ) : (
             <ProcessShellNode
               item={item}
@@ -385,7 +400,8 @@ export const ChatArea = memo(
       ref,
     ) => {
       const { t } = useTranslation('chat')
-      const { processCollapseEnabled } = useTheme()
+      const { stepDetail } = useTheme()
+      const stepDetailCacheKey = serializeStepDetailKey(stepDetail)
       const { presentation } = useChatViewport()
       const atBottomThreshold = presentation.isCompact ? 150 : AT_BOTTOM_THRESHOLD_PX
       const paddingClass = getContentPaddingClass(presentation.isCompact)
@@ -415,46 +431,31 @@ export const ChatArea = memo(
       // 空 Working 壳闸门：入场完成 + 额外停顿；idle 清空；有 assistant 立刻挂
       const emptyShellGate = useEmptyWorkingShellGate(isStreaming, EMPTY_WORKING_SHELL_EXTRA_DELAY_MS)
 
-      // 过程折叠：按 user 回合建时间线；关闭时退回「一行一条消息」
-      // previous 用于 item 级 structural sharing：流式只脏热行，VirtualRow memo 才能命中
-      // 折叠开关切换时不跨模式复用（flat 与 process-shell 的 key 语义不同）
-      const previousTimelineRef = useRef<{
-        processCollapseEnabled: boolean
-        items?: ProcessTimelineItem[]
-      }>({ processCollapseEnabled })
+      // 按 user 回合建单层分级时间线；item 级 structural sharing：流式只脏热行，VirtualRow memo 才能命中
+      const previousTimelineRef = useRef<{ items?: ProcessTimelineItem[] }>({})
       const timeline = useMemo<ProcessTimelineItem[]>(() => {
-        const base = !processCollapseEnabled
-          ? visibleMessages.map(message => ({
-              kind: 'message' as const,
-              key: message.info.id,
-              message,
-            }))
-          : buildProcessTimeline(visibleMessages, {
-              turnDurationMap,
-              // 本地活跃（消息在增长）与服务端权威运行状态分开传：
-              // 前者用于「Working 计时」等需要真实数据增长的场景，
-              // 后者用于消除刷新后「快照完成、增量未到」的状态盲区。
-              sessionIsStreaming: isStreaming,
-              serverRunning,
-              messageHasProcess: messageHasProcessContent,
-              messageHasFinal: messageHasFinalContent,
-              isUserEntryReady: emptyShellGate.isReady,
-            })
+        const base = buildProcessTimeline(visibleMessages, {
+          turnDurationMap,
+          // 本地活跃（消息在增长）与服务端权威运行状态分开传：
+          // 前者用于「Working 计时」等需要真实数据增长的场景，
+          // 后者用于消除刷新后「快照完成、增量未到」的状态盲区。
+          sessionIsStreaming: isStreaming,
+          serverRunning,
+          messageHasProcess: messageHasProcessContent,
+          messageHasFinal: messageHasFinalContent,
+          isUserEntryReady: emptyShellGate.isReady,
+          mode: 'layered',
+        })
         // 压缩行(含 running / failed)按时间插到压缩发生处,像 opencode GUI 一样。
         // 没有 compactions(旧快照 / 骨架路径)时退回「历史已压缩」单条分隔条。
         const next =
           compactions !== undefined ? insertCompactionRows(base, compactions) : insertCompactionDivider(base, compactedAt)
-        const previous =
-          previousTimelineRef.current.processCollapseEnabled === processCollapseEnabled
-            ? previousTimelineRef.current.items
-            : undefined
-        const reused = reuseProcessTimelineItems(previous, next)
-        previousTimelineRef.current = { processCollapseEnabled, items: reused }
+        const reused = reuseProcessTimelineItems(previousTimelineRef.current.items, next)
+        previousTimelineRef.current = { items: reused }
         return reused
         // emptyShellGate.version：额外延迟到期后强制重算，挂上 Working 壳
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [
-        processCollapseEnabled,
         visibleMessages,
         turnDurationMap,
         isStreaming,
@@ -509,6 +510,10 @@ export const ChatArea = memo(
            * 用户消息被滚到视口上方之外，表现为「点历史轮次定位不到用户消息」。
            */
           if (item.userMessageId && !map.has(item.userMessageId)) map.set(item.userMessageId, index)
+          if (item.kind === 'turn-steps') {
+            for (const m of item.assistants) map.set(m.info.id, index)
+            continue
+          }
           for (const child of item.children) map.set(child.message.info.id, index)
           if (item.finalMessage) map.set(item.finalMessage.info.id, index)
         }
@@ -606,8 +611,8 @@ export const ChatArea = memo(
 
       // ── Virtualizer ──
       // parent key={sessionId} remount 后，这里只在 mount 时读一次 cache
-      // cache key 必须带过程折叠模式：flat 与 process 的 item key/高度完全不同
-      const cacheKey = sessionId ? sessionCacheKey(sessionId, processCollapseEnabled) : null
+      // cache key 带步骤分级策略：策略变化会让每行高度发生变化
+      const cacheKey = sessionId ? sessionCacheKey(sessionId, stepDetailCacheKey) : null
       const initialCacheRef = useRef(cacheKey ? sessionCache.get(cacheKey)?.measurements : undefined)
       const coldBottomMount = !initialCacheRef.current?.length
       const [renderOverscan, setRenderOverscan] = useState(initialCacheRef.current?.length || coldBottomMount ? 6 : 15)

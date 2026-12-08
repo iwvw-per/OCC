@@ -15,6 +15,15 @@ import {
   DEFAULT_CODE_BLOCK_THEME_LIGHT,
   normalizeCodeBlockTheme,
 } from '../lib/codeBlockThemes'
+import {
+  cloneStepDetail,
+  DEFAULT_STEP_DETAIL,
+  normalizeStepDetail,
+  serializeStepDetailKey,
+  STEP_DETAIL_PRESETS,
+  type StepDetail,
+  type StepDetailPresetId,
+} from '../features/message/stepDetail'
 
 // ============================================
 // Color Conversion Utility
@@ -314,6 +323,8 @@ export interface ThemeState {
   sessionStatsFieldsMobile: SessionStatsDisplayFields
   /** 过程折叠：用户发送后显示 Working 计时，结束后收成折叠块，最终回答留在外面 */
   processCollapseEnabled: boolean
+  /** 对话步骤展示分级配置（预设或按类别自定义） */
+  stepDetail: StepDetail
   /** 代码块语法高亮主题（亮色模式），Shiki theme id */
   codeBlockThemeLight: string
   /** 代码块语法高亮主题（暗色模式），Shiki theme id */
@@ -361,6 +372,7 @@ const STORAGE_KEY_INPUT_STATUS_BAR_FIELDS = 'input-status-bar-fields'
 const STORAGE_KEY_SESSION_STATS_FIELDS_DESKTOP = 'session-stats-fields-desktop'
 const STORAGE_KEY_SESSION_STATS_FIELDS_MOBILE = 'session-stats-fields-mobile'
 const STORAGE_KEY_PROCESS_COLLAPSE_ENABLED = 'process-collapse-enabled'
+const STORAGE_KEY_STEP_DETAIL = 'opencode-step-detail'
 const STORAGE_KEY_CODE_BLOCK_THEME_LIGHT = 'code-block-theme-light'
 const STORAGE_KEY_CODE_BLOCK_THEME_DARK = 'code-block-theme-dark'
 
@@ -540,6 +552,19 @@ class ThemeStore {
     const processCollapseEnabled =
       savedProcessCollapseEnabled === null ? DEFAULT_PROCESS_COLLAPSE_ENABLED : savedProcessCollapseEnabled === 'true'
 
+    let stepDetail = cloneStepDetail(DEFAULT_STEP_DETAIL)
+    const savedStepDetailRaw = localStorage.getItem(STORAGE_KEY_STEP_DETAIL)
+    if (savedStepDetailRaw) {
+      try {
+        stepDetail = normalizeStepDetail(JSON.parse(savedStepDetailRaw))
+      } catch {
+        // 外部持久化损坏时回落默认
+      }
+    } else if (savedProcessCollapseEnabled === 'false') {
+      // 从旧「关闭过程折叠」偏好迁移为「全部」预设
+      stepDetail = cloneStepDetail(STEP_DETAIL_PRESETS[3].value)
+    }
+
     const codeBlockThemeLight = normalizeCodeBlockTheme(
       localStorage.getItem(STORAGE_KEY_CODE_BLOCK_THEME_LIGHT) || DEFAULT_CODE_BLOCK_THEME_LIGHT,
       DEFAULT_CODE_BLOCK_THEME_LIGHT,
@@ -581,6 +606,7 @@ class ThemeStore {
       sessionStatsFieldsDesktop,
       sessionStatsFieldsMobile,
       processCollapseEnabled,
+      stepDetail,
       codeBlockThemeLight,
       codeBlockThemeDark,
     }
@@ -752,6 +778,10 @@ class ThemeStore {
 
   get processCollapseEnabled() {
     return this.state.processCollapseEnabled
+  }
+
+  get stepDetail() {
+    return this.state.stepDetail
   }
 
   get codeBlockThemeLight() {
@@ -1068,6 +1098,20 @@ class ThemeStore {
     this.emit()
   }
 
+  setStepDetail(detail: StepDetail) {
+    const next = normalizeStepDetail(detail)
+    if (serializeStepDetailKey(next) === serializeStepDetailKey(this.state.stepDetail)) return
+    this.state = { ...this.state, stepDetail: next }
+    localStorage.setItem(STORAGE_KEY_STEP_DETAIL, JSON.stringify(next))
+    this.emit()
+  }
+
+  setStepDetailPreset(presetId: StepDetailPresetId) {
+    const preset = STEP_DETAIL_PRESETS.find(p => p.id === presetId)
+    if (!preset) return
+    this.setStepDetail(cloneStepDetail(preset.value))
+  }
+
   setCodeBlockThemeLight(id: string) {
     const next = normalizeCodeBlockTheme(id, DEFAULT_CODE_BLOCK_THEME_LIGHT)
     if (this.state.codeBlockThemeLight === next) return
@@ -1353,6 +1397,7 @@ function normalizeThemeBackup(raw: unknown): ThemeBackup {
       typeof parsed?.processCollapseEnabled === 'boolean'
         ? parsed.processCollapseEnabled
         : DEFAULT_PROCESS_COLLAPSE_ENABLED,
+    stepDetail: normalizeStepDetail(parsed?.stepDetail),
     codeBlockThemeLight: normalizeCodeBlockTheme(
       typeof parsed?.codeBlockThemeLight === 'string' ? parsed.codeBlockThemeLight : DEFAULT_CODE_BLOCK_THEME_LIGHT,
       DEFAULT_CODE_BLOCK_THEME_LIGHT,
@@ -1370,6 +1415,7 @@ export function exportThemeBackup(): ThemeBackup {
     ...state,
     customCSSSnippets: state.customCSSSnippets.map(item => ({ ...item })),
     stepFinishDisplay: { ...state.stepFinishDisplay },
+    stepDetail: cloneStepDetail(state.stepDetail),
   }
 }
 
@@ -1414,6 +1460,7 @@ export function importThemeBackup(raw: unknown): void {
   localStorage.setItem(STORAGE_KEY_SESSION_STATS_FIELDS_DESKTOP, JSON.stringify(backup.sessionStatsFieldsDesktop))
   localStorage.setItem(STORAGE_KEY_SESSION_STATS_FIELDS_MOBILE, JSON.stringify(backup.sessionStatsFieldsMobile))
   localStorage.setItem(STORAGE_KEY_PROCESS_COLLAPSE_ENABLED, String(backup.processCollapseEnabled))
+  localStorage.setItem(STORAGE_KEY_STEP_DETAIL, JSON.stringify(backup.stepDetail))
   localStorage.setItem(STORAGE_KEY_CODE_BLOCK_THEME_LIGHT, backup.codeBlockThemeLight)
   localStorage.setItem(STORAGE_KEY_CODE_BLOCK_THEME_DARK, backup.codeBlockThemeDark)
 }

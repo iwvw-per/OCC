@@ -156,6 +156,42 @@
     "descriptiveToolStepsDesc": "把普通 steps 计数改成带工具描述的摘要，并让单工具调用也显示步骤描述",
     "processCollapse": "过程折叠",
     "processCollapseDesc": "用户发送后显示处理计时，并把中间过程收进折叠块；最终回答留在外面",
+    "stepDetail": {
+      "title": "步骤展示分级",
+      "desc": "控制思考、工具调用、命令、文件改动、子代理和过程说明的展示粒度",
+      "custom": "自定义",
+      "advanced": "按类别微调",
+      "colCategory": "类别",
+      "colPlacement": "展示方式",
+      "colExpanded": "默认展开",
+      "show": "显示此类别",
+      "hide": "隐藏此类别",
+      "visibilityLabel": "切换 {{category}} 可见性",
+      "hidden": "已隐藏",
+      "grouped": "归组",
+      "separate": "独立",
+      "preset": {
+        "minimal": "极简",
+        "compact": "紧凑",
+        "detailed": "详细",
+        "everything": "全部"
+      },
+      "presetDesc": {
+        "minimal": "仅保留过程说明、最终回答、子代理与报错步骤，其余中间步骤隐藏。",
+        "compact": "推荐默认：连续工具与思考单层归组收起，过程说明与子代理自然穿插。",
+        "detailed": "命令执行与文件修改默认独立展开，探索类工具与思考保持单层归组。",
+        "everything": "全部类别独立成行，思考、命令与文件修改默认展开。" ,
+        "custom": "已使用自定义步骤展示组合。"
+      },
+      "category": {
+        "thinking": "思考过程",
+        "tools": "读与搜索工具",
+        "shell": "命令执行",
+        "edit": "文件修改",
+        "subagents": "子代理",
+        "commentary": "过程说明"
+      }
+    },
     "inlineToolRequests": "工具内嵌请求",
     "inlineToolRequestsDesc": "把待处理的权限和提问显示在对应工具下方，而不是浮层弹窗",
     "compactInlinePermission": "精简内嵌权限",

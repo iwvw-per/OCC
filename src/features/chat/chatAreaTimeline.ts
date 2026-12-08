@@ -91,6 +91,7 @@ export function estimateTimelineItemSize(item: ProcessTimelineItem | undefined):
   if (!item) return ROW_ESTIMATE
   if (item.kind === 'divider' || item.kind === 'compaction') return COMPACTION_DIVIDER_ESTIMATE
   if (item.kind === 'message') return ROW_ESTIMATE
+  if (item.kind === 'turn-steps') return Math.max(item.assistants.length, 1) * ROW_ESTIMATE
   /**
    * 内容原样输出的壳（最后一轮）**始终展开**：它是用户此刻要读的内容，
    * 折起来就只剩一行「已处理」。用子消息数估算，避免刷新时先按 36px 画再回弹。
@@ -112,9 +113,10 @@ export function hasRawChildren(item: ProcessTimelineItem): boolean {
   return item.children.some(child => child.processContentScope === 'all')
 }
 
-/** 会话级渲染缓存的 key（过程壳开关会改变行结构，必须分开缓存） */
-export function sessionCacheKey(sessionId: string, processCollapseEnabled: boolean): string {
-  return `${sessionId}:${processCollapseEnabled ? 'process' : 'flat'}`
+/** 会话级渲染缓存的 key（过程展示模式会改变行结构，必须分开缓存） */
+export function sessionCacheKey(sessionId: string, modeKey: string | boolean): string {
+  const suffix = typeof modeKey === 'boolean' ? (modeKey ? 'process' : 'flat') : modeKey
+  return `${sessionId}:${suffix}`
 }
 
 /**
