@@ -736,6 +736,7 @@ export function buildProcessTimeline(
       if (last < 0 && !skeletonLike) last = assistants.findLastIndex(hasFinalText)
       if (last >= 0) finalIndexes.push(last)
     }
+    if (finalIndexes.length > 1) finalIndexes.splice(0, finalIndexes.length - 1)
     const finalIndexSet = new Set(finalIndexes)
     /** 最后一个结论消息：改动文件汇总、耗时页脚、操作按钮挂在它上面 */
     const finalAssistant = finalIndexes.length > 0 ? assistants[finalIndexes[finalIndexes.length - 1]] : null

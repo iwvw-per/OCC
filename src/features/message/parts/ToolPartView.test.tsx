@@ -390,4 +390,30 @@ describe('ToolPartView parameter chip', () => {
     )
     expect(container.querySelector('img')).not.toBeNull()
   })
+
+  it('reacts immediately when defaultExpanded changes dynamically from stepDetail settings', () => {
+    const completedBash = toolPart('bash', { command: 'echo hi' })
+    const { rerender } = render(
+      <SessionNavigationContext.Provider value={{ navigateToSession: vi.fn(), currentDirectory: '/repo' }}>
+        <ToolPartView part={completedBash} descriptive compact defaultExpanded={false} />
+      </SessionNavigationContext.Provider>,
+    )
+
+    const trigger = screen.getByRole('button')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    rerender(
+      <SessionNavigationContext.Provider value={{ navigateToSession: vi.fn(), currentDirectory: '/repo' }}>
+        <ToolPartView part={completedBash} descriptive compact defaultExpanded={true} />
+      </SessionNavigationContext.Provider>,
+    )
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    rerender(
+      <SessionNavigationContext.Provider value={{ navigateToSession: vi.fn(), currentDirectory: '/repo' }}>
+        <ToolPartView part={completedBash} descriptive compact defaultExpanded={false} />
+      </SessionNavigationContext.Provider>,
+    )
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
 })

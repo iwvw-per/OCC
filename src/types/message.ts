@@ -41,6 +41,22 @@ export interface MessageTime {
   completed?: number
 }
 
+/** 骨架轮由主机 Agent 折叠出的每轮 timing 聚合（ms / token）。 */
+export interface TurnTimingStats {
+  /** 模型用时：Σ(streamed − created)，含 TTFT、不含工具。 */
+  llmMs: number
+  /** 工具调用累计用时。 */
+  toolMs: number
+  /** 首 token 等待累计。 */
+  ttftMs: number
+  /** 有首 token 记录的步数。 */
+  ttftSteps: number
+  /** 解码窗口累计：Σ(streamed − firstToken)，不含 TTFT。 */
+  decodeMs: number
+  /** 与解码窗口同源的输出 token 累计（output + reasoning）。 */
+  decodeTokens: number
+}
+
 export interface TokenUsage {
   input: number
   output: number
@@ -279,6 +295,8 @@ export interface Message {
     stepCount: number
     /** 轮次总耗时（ms）：骨架路径由主机 Agent 直接给出，无法从消息反推 */
     durationMs?: number
+    /** 每轮 timing 聚合：骨架剥掉了中间步，模型用时/TTFT/TPS 只能靠它还原 */
+    timing?: TurnTimingStats
   }
   /**
    * 本轮改动文件（仅「轮次骨架」路径带回）。

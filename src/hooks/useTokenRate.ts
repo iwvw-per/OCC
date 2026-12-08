@@ -1,19 +1,19 @@
 // ============================================
 // useTokenRate - 最后一轮对话的输出速率（tok/s）
 //
-// 口径与官方 opencode TUI 一致（packages/tui/src/routes/session/rows.ts
-// 的 turnTokensPerSecond）：
+// 口径与官方 opencode 一致（packages/util/src/session-turn.ts
+// 的 SessionTurn.tokensPerSecond）：
 //
-//     速度 = Σ(output + reasoning) / Σ(streamed − created)
+//     速度 = Σ(output + reasoning) / Σ(streamed − (firstToken ?? created))
 //
 // 按**整轮**聚合而不是只看最后一条 assistant 消息：一轮里模型可能被工具
 // 打断多次（step），每个 step 都有各自的生成窗口与 token 计数。只看最后一条
 // 会把前面几步的 token 丢掉，速度虚高。
 //
-// 分母用 `streamed`（模型吐完的时刻）而非 `completed`（工具收尾完成）。
-// 这一点很关键：v2 的 text part 完全没有 time 字段，早先按 part 时间窗口算，
-// 永远拿不到样本，实际一直在用「整条消息时长」兜底 —— 那个口径把 TTFT 和
-// 工具执行都算成生成时间，数值系统性偏低。
+// 分母从首 token（firstToken）算到 `streamed`（响应体结束），把 TTFT 排除在
+// 解码窗口外；只有缺 firstToken 的老数据才从 `created`（请求发出）算起。
+// 不用 `completed`（工具收尾完成）：它把工具执行与收尾也算成生成时间。
+// v2 的 text part 完全没有 time 字段，早先按 part 时间窗口算永远拿不到样本。
 //
 // 流式进行中时，当前这条消息还没有 streamed（尚未吐完），
 // 保持显示上一轮的值；轮到它完成、streamed 落点后自动刷新。

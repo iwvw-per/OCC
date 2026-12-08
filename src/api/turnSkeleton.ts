@@ -16,6 +16,7 @@
 // ============================================
 
 import { rec, str, finiteNum as num, list } from '../utils/typeGuards'
+import { normalizeTurnTiming } from '../utils/turnTiming'
 
 /**
  * 骨架里的一轮，**已还原成 v2 原生消息形态**。
@@ -212,6 +213,8 @@ export function adaptTurnSkeleton(data: unknown[]): SkeletonAdaptResult {
     const userId = str(item.id) ?? `skeleton-turn-${index}`
     const reasoningCount = num(stats.reasoningCount) ?? 0
     const stepCount = num(stats.stepCount) ?? 0
+    // 每轮 timing 聚合：骨架剥掉了中间步，模型用时 / TTFT / TPS 只能靠它还原。
+    const timing = normalizeTurnTiming(stats.timing)
 
     // 后台任务：骨架单独带回（工具 part 已被剥掉，前端无法自己推导）
     for (const entry of list(item.backgroundJobs)) {
@@ -317,6 +320,9 @@ export function adaptTurnSkeleton(data: unknown[]): SkeletonAdaptResult {
                 // 轮次总耗时：骨架里没有逐条工具时间戳，无法反推，
                 // 由 Agent 直接给出「首条 user 创建 → 末条 assistant 完成」。
                 ...(durationMs != null ? { durationMs } : {}),
+                // 每轮 timing 聚合：只在有过程规模（工具步 / 思考段）时才有意义 ——
+                // 纯文本轮没有中间步丢失，也不会被标成 compressed。
+                ...(timing ? { timing } : {}),
               },
             }
           : {}

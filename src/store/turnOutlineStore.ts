@@ -152,6 +152,87 @@ class TurnOutlineStore {
     return true
   }
 
+  /**
+   * 用当前已加载的可见消息尾部校正大纲，清除已被撤销/重编辑/删除的旧轮次。
+   * - `fullSession: true`（无更早未加载历史）：`incoming` 即完整真相，移除所有不在其中的条目。
+   * - `fullSession: false`（前面还有未加载的历史）：保留早于已加载最早时间的条目，
+   *   仅移除落入已加载尾部窗口但已不存在的条目。
+   */
+  reconcileTail(
+    serverId: string,
+    sessionId: string,
+    incoming: TurnOutlineEntry[],
+    options?: { fullSession?: boolean },
+  ): boolean {
+    const fullSession = options?.fullSession === true
+    const outline = this.getOrLoad(serverId, sessionId)
+    const incomingIds = new Set(incoming.map(entry => entry.messageId).filter(Boolean))
+
+    let changed = false
+
+    // 1. 裁剪已不存在的旧条目（撤销/重编辑/删除）
+    if (fullSession) {
+      if (outline.entries.length > 0) {
+        const kept = outline.entries.filter(entry => incomingIds.has(entry.messageId))
+        if (kept.length !== outline.entries.length) {
+          outline.entries = kept
+          changed = true
+        }
+      }
+    } else if (incoming.length > 0 && outline.entries.length > 0) {
+      let earliestLoadedAt = Infinity
+      for (const entry of incoming) {
+        if (entry.createdAt < earliestLoadedAt) earliestLoadedAt = entry.createdAt
+      }
+      const kept = outline.entries.filter(
+        entry => entry.createdAt < earliestLoadedAt || incomingIds.has(entry.messageId),
+      )
+      if (kept.length !== outline.entries.length) {
+        outline.entries = kept
+        changed = true
+      }
+    }
+
+    if (changed) {
+      outline.index.clear()
+      for (let i = 0; i < outline.entries.length; i++) {
+        outline.index.set(outline.entries[i].messageId, i)
+      }
+    }
+
+    // 2. 合并/更新当前可见条目
+    for (const entry of incoming) {
+      if (!entry.messageId) continue
+      const existingIndex = outline.index.get(entry.messageId)
+      if (existingIndex === undefined) {
+        outline.index.set(entry.messageId, outline.entries.length)
+        outline.entries.push(entry)
+        changed = true
+        continue
+      }
+      const existing = outline.entries[existingIndex]
+      if (existing.title !== entry.title || existing.createdAt !== entry.createdAt) {
+        outline.entries[existingIndex] = entry
+        changed = true
+      }
+    }
+
+    if (!changed) return false
+
+    outline.entries.sort((a, b) => a.createdAt - b.createdAt)
+    if (outline.entries.length > MAX_ENTRIES_PER_SESSION) {
+      outline.entries = outline.entries.slice(-MAX_ENTRIES_PER_SESSION)
+    }
+    outline.index.clear()
+    for (let i = 0; i < outline.entries.length; i++) {
+      outline.index.set(outline.entries[i].messageId, i)
+    }
+
+    this.persist(serverId)
+    this.emit()
+    return true
+  }
+
   /** 删除单条轮次（会话回退/消息删除） */
   remove(serverId: string, sessionId: string, messageId: string): boolean {
     const outline = this.sessions.get(this.key(serverId, sessionId))

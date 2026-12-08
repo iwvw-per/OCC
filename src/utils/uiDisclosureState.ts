@@ -31,6 +31,15 @@ function touchBounded<T>(cache: Map<string, T>, key: string, value: T) {
 
 const disclosureStateCache = new Map<string, DisclosureState>()
 
+/** 清除匹配前缀的展开态缓存（如切换步骤展示分级时让离屏/已挂载步骤立即按新默认态生效） */
+export function resetUiDisclosureByPrefixes(prefixes: readonly string[]) {
+  for (const key of disclosureStateCache.keys()) {
+    if (prefixes.some(prefix => key.startsWith(prefix))) {
+      disclosureStateCache.delete(key)
+    }
+  }
+}
+
 export function getUiDisclosureState(key: string, fallback: boolean): DisclosureState {
   const cached = disclosureStateCache.get(key)
   if (cached) {
@@ -89,7 +98,9 @@ export function useUiDisclosureState(key: string, fallback: boolean) {
         const resolved =
           typeof next === 'function' ? (next as (prev: boolean) => boolean)(previousState.value) : next
         const touched = options?.touched ?? true
-        const nextState = { value: resolved, touched: previousState.touched || touched }
+        const nextTouched =
+          options?.respectUser === false && options?.touched === false ? false : previousState.touched || touched
+        const nextState = { value: resolved, touched: nextTouched }
         setBounded(disclosureStateCache, key, nextState, MAX_DISCLOSURE_ENTRIES)
         return { key, state: nextState }
       })

@@ -20,6 +20,7 @@ import { useMessageExpandRender } from '../messageExpandShared'
 import { MSG_SPACING } from '../messageSpacing'
 import { getToolColorClass, getToolIcon } from '../tools'
 import { isToolPartActive } from '../toolStepsSummary'
+import { ToolParamChip } from './ToolParamChip'
 import { ToolPartView } from './ToolPartView'
 import { getToolTitle } from './toolTitle'
 
@@ -31,19 +32,19 @@ export interface ReadToolGroupViewProps {
 
 const MAX_INLINE_FILES = 4
 
-function extractFileLabel(part: ToolPart, directory?: string): { dedupeKey: string; name: string } {
+function extractFileLabel(part: ToolPart, directory?: string): { dedupeKey: string; name: string; fullPath: string } {
   const input = isRecord(part.state.input) ? part.state.input : undefined
   const rawPath =
     (typeof input?.filePath === 'string' && input.filePath.trim()) ||
     (typeof input?.path === 'string' && input.path.trim()) ||
     ''
-  const title = getToolTitle(part, directory).text
-  const candidate = rawPath || title
-  if (!candidate) return { dedupeKey: part.id, name: part.tool }
+  const title = getToolTitle(part, directory)
+  const candidate = rawPath || title.text
+  if (!candidate) return { dedupeKey: part.id, name: part.tool, fullPath: part.tool }
   const normalized = candidate.replace(/\\/g, '/')
   const segments = normalized.split('/').filter(Boolean)
   const basename = segments[segments.length - 1] || candidate
-  return { dedupeKey: normalized.toLowerCase(), name: basename }
+  return { dedupeKey: normalized.toLowerCase(), name: basename, fullPath: title.full ?? candidate }
 }
 
 export const ReadToolGroupView = memo(function ReadToolGroupView({
@@ -68,12 +69,12 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
   const isActive = parts.some(isToolPartActive)
 
   const uniqueFiles = useMemo(() => {
-    const seen = new Map<string, string>()
+    const seen = new Map<string, { name: string; fullPath: string }>()
     for (const part of parts) {
-      const { dedupeKey, name } = extractFileLabel(part, currentDirectory)
-      if (!seen.has(dedupeKey)) seen.set(dedupeKey, name)
+      const { dedupeKey, name, fullPath } = extractFileLabel(part, currentDirectory)
+      if (!seen.has(dedupeKey)) seen.set(dedupeKey, { name, fullPath })
     }
-    return [...seen.values()]
+    return [...seen.entries()].map(([key, value]) => ({ key, ...value }))
   }, [parts, currentDirectory])
 
   const totalDurationMs = useMemo(() => {
@@ -86,10 +87,8 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
     return total > 0 ? total : null
   }, [parts])
 
-  const summaryText =
-    uniqueFiles.length <= MAX_INLINE_FILES
-      ? uniqueFiles.join(', ')
-      : t('readGroup.filesCount', { count: uniqueFiles.length })
+  const showInlineChips = uniqueFiles.length <= MAX_INLINE_FILES
+  const countSummaryText = t('readGroup.filesCount', { count: uniqueFiles.length })
 
   const icon = (
     <span className={isActive ? 'text-accent-main-100' : getToolColorClass('read')}>{getToolIcon('read')}</span>
@@ -110,9 +109,20 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
             <span className="shrink-0 text-ui-caption font-medium leading-5 text-text-300">
               {t('readGroup.label')}
             </span>
-            <span className="min-w-0 truncate text-ui-caption leading-5 text-text-400" title={uniqueFiles.join(', ')}>
-              {summaryText}
-            </span>
+            {showInlineChips ? (
+              <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                {uniqueFiles.map(file => (
+                  <ToolParamChip key={file.key} text={file.name} titleText={file.fullPath} />
+                ))}
+              </span>
+            ) : (
+              <span
+                className="min-w-0 truncate text-ui-caption leading-5 text-text-400"
+                title={uniqueFiles.map(f => f.name).join(', ')}
+              >
+                {countSummaryText}
+              </span>
+            )}
           </span>
         }
         meta={
@@ -127,7 +137,7 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
         panelClassName={panelClassName}
         contentRef={contentRef}
         clip
-        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden"
+        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
       >
         {shouldRenderBody &&
           (parts.length === 1 ? (

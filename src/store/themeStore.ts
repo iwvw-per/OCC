@@ -24,6 +24,7 @@ import {
   type StepDetail,
   type StepDetailPresetId,
 } from '../features/message/stepDetail'
+import { resetUiDisclosureByPrefixes } from '../utils/uiDisclosureState'
 
 // ============================================
 // Color Conversion Utility
@@ -1100,6 +1101,7 @@ class ThemeStore {
     if (serializeStepDetailKey(next) === serializeStepDetailKey(this.state.stepDetail)) return
     this.state = { ...this.state, stepDetail: next }
     localStorage.setItem(STORAGE_KEY_STEP_DETAIL, JSON.stringify(next))
+    resetUiDisclosureByPrefixes(['message:', 'file-group:', 'context-group:', 'read-group:'])
     this.emit()
   }
 

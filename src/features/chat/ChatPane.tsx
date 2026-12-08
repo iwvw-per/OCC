@@ -569,10 +569,14 @@ export const ChatPane = memo(function ChatPane({
   const isSubtaskPane = !!routeSessionId && paneLayoutStore.isSubtaskSession(routeSessionId)
   const chatPageViewModel = useChatPageViewModel(renderedMessages)
 
-  // 独立轮次大纲：把已加载消息里的轮次增量并入持久化 store，
+  // 独立轮次大纲：把已加载可见消息里的轮次合并/校正进持久化 store（同步裁剪已撤销重编辑的旧条目），
   // 并用 store 的完整大纲渲染侧边轴，历史未加载完也能显示全部轮次。
   const routeRawSessionId = routeSessionId ? sessionKeyToSessionId(routeSessionId) : null
-  useMergeTurnOutline(paneServerId, routeRawSessionId, renderedMessages)
+  const isFullSessionLoaded = renderedLoadState === 'loaded' && !hasMoreHistory && !hasTrimmedHistory
+  useMergeTurnOutline(paneServerId, routeRawSessionId, renderedMessages, {
+    ready: renderedLoadState === 'loaded',
+    fullSession: isFullSessionLoaded,
+  })
   /**
    * 后台补全完整轮次大纲（侧边轴据此显示**全部**轮次，而不只是已加载的）。
    *
@@ -626,12 +630,16 @@ export const ChatPane = memo(function ChatPane({
       title: entry.title,
       loaded: loadedIds.has(entry.messageId),
     })
-    // store 有数据时以它为准（含未加载轮次）；否则退回消息派生的条目
+    // 整段会话已在内存时直接以可见消息为准，撤销/重编辑当帧即刻同步无残影；
+    // 仍有更早未加载历史时以 store 完整大纲为准
+    if (isFullSessionLoaded) {
+      return chatPageViewModel.outlineSourceEntries.map(withLoaded)
+    }
     if (turnOutlineEntries.length >= chatPageViewModel.outlineSourceEntries.length && turnOutlineEntries.length > 0) {
       return turnOutlineEntries.map(withLoaded)
     }
     return chatPageViewModel.outlineSourceEntries.map(withLoaded)
-  }, [turnOutlineEntries, chatPageViewModel.outlineSourceEntries, renderedMessages])
+  }, [isFullSessionLoaded, turnOutlineEntries, chatPageViewModel.outlineSourceEntries, renderedMessages])
 
   // 切 session remount 时默认视为贴底，避免回底按钮闪一下
   useEffect(() => {

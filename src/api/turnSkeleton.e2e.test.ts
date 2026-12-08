@@ -106,7 +106,7 @@ function outsideByTurn(skeletonTurns: unknown[]): number[][] {
 }
 
 describe('骨架 → 时间线（端到端）', () => {
-  it('单轮多条 replies：全部露在壳外', () => {
+  it('单轮多条 replies：仅最后一条最终回复露在壳外', () => {
     const lengths = outsideByTurn([
       {
         type: 'turn',
@@ -123,10 +123,10 @@ describe('骨架 → 时间线（端到端）', () => {
       },
       { type: 'idle', outcome: 'interrupted', time: { created: 61000 } },
     ])
-    expect(lengths).toEqual([[90, 101]])
+    expect(lengths).toEqual([[101]])
   })
 
-  it('中断轮的多条 replies + 末尾 aborted：历史结论仍是 stop', () => {
+  it('中断轮的多条 replies + 末尾 aborted：仅最后一条历史结论露在壳外', () => {
     const lengths = outsideByTurn([
       {
         type: 'turn',
@@ -142,7 +142,7 @@ describe('骨架 → 时间线（端到端）', () => {
       },
       { type: 'idle', outcome: 'interrupted', time: { created: 91000 } },
     ])
-    expect(lengths).toEqual([[80, 120]])
+    expect(lengths).toEqual([[120]])
   })
 
   it('纯过程轮（replies 为空）：壳外没有正文', () => {
@@ -187,6 +187,6 @@ describe('骨架 → 时间线（端到端）', () => {
       },
       { type: 'idle', outcome: 'succeeded', time: { created: 26000 } },
     ])
-    expect(lengths).toEqual([[50, 60], [70]])
+    expect(lengths).toEqual([[60], [70]])
   })
 })

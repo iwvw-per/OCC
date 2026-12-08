@@ -8,8 +8,8 @@
 //
 //   模型用时  = Σ (msg.completed - msg.created) - Σ 工具执行时长
 //   工具用时  = Σ (tool.state.time.end - tool.state.time.start)
-//   TTFT 平均 = Σ 首 part 起始时间 - msg.created，再除以有效条数
-//   输出速度  = 输出 token / 文本 part 合并后的生成时间
+//   TTFT 平均 = Σ 首 token 时刻 - msg.created，再除以有效条数
+//   输出速度  = Σ(output+reasoning) / Σ(streamed − firstToken)，缺 firstToken 时退化为 created
 //
 // 为什么是近似：上游 opencode 的 step-start / step-finish part 不带时间戳
 // （见 types/message.ts），无法精确切分单条消息内的多次 step。因此
@@ -118,6 +118,31 @@ export function computeSessionTurnStats(messages: Message[]): SessionTurnStats {
     // 后台任务完成通知等 synthetic 消息不是模型步，跳过以免污染步数与耗时
     if (isSyntheticAssistantMessage(message)) continue
 
+    /**
+     * 骨架轮（isCompressed + Agent 带回的每轮 timing 聚合）：
+     *
+     * 中间的工具步已被投影折叠掉，逐条时间在前端根本不存在，只有 Agent 给出的
+     * 整轮聚合是权威来源。这条占位消息自身的 created === completed（轮次时间），
+     * 绝不能拿它逐条计算 —— 那正是「刷新后模型用时/TTFT/TPS 全是 —」的来源。
+     */
+    const compressedTiming = message.isCompressed ? message.compressedStats?.timing : undefined
+    if (compressedTiming) {
+      steps += 1 + (message.compressedStats?.stepCount ?? 0)
+      modelMs += compressedTiming.llmMs
+      toolMs += compressedTiming.toolMs
+      ttftSum += compressedTiming.ttftMs
+      ttftSamples += compressedTiming.ttftSteps
+      decodeMs += compressedTiming.decodeMs
+      throughputTokens += compressedTiming.decodeTokens
+      const tokens = info.tokens
+      const cached = tokens?.cache?.read ?? 0
+      const written = tokens?.cache?.write ?? 0
+      cacheReadTokens += cached
+      inputTokens += (tokens?.input ?? 0) + cached + written
+      outputTokens += tokens?.output ?? 0
+      continue
+    }
+
     const created = info.time?.created
     // v2 轻量消息可能没有 time 字段：安全读取，避免整段统计崩溃
     const completed = messageCompletedAt(message)
@@ -201,9 +226,10 @@ export function computeSessionTurnStats(messages: Message[]): SessionTurnStats {
     inputTokens += (tokens?.input ?? 0) + cached + written
     outputTokens += tokens?.output ?? 0
 
-    // 输出速度分母：按官方口径取「生成窗口」
-    // （streamed−created 优先，其次 text part 窗口，最后是扣除工具耗时后的消息时长）。
-    // 分子用 output+reasoning，与官方 turnTokensPerSecond 一致。
+    // 输出速度分母：按官方口径取「解码窗口」
+    // （streamed − firstToken 优先，缺 firstToken 时退化为 created，
+    //  再退 text part 窗口，最后是扣除工具耗时后的消息时长）。
+    // 分子用 output+reasoning，与官方 tokensPerSecond 一致。
     // 未回填 tokens 的骨架占位 / 非权威 0-token 步不计入分母，避免摊薄全会话平均 TPS。
     const stepTokens = (tokens?.output ?? 0) + (tokens?.reasoning ?? 0)
     const window = stepGenerationWindow(message)

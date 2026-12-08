@@ -341,18 +341,68 @@ describe('computeSessionTurnStats', () => {
     expect(stats.tokensPerSec).toBe(100)
   })
 
-  it('computes tokens per second from the streamed window (official口径)', () => {
+  it('用骨架带回的每轮 timing 聚合还原压缩轮的模型/工具/TTFT/TPS', () => {
+    const skeleton: Message = {
+      info: {
+        role: 'assistant',
+        time: { created: 1000, completed: 1000 },
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        cost: 0,
+      } as Message['info'],
+      content: [{ type: 'text', text: 'done' } as Part],
+      isCompressed: true,
+      compressedStats: {
+        reasoningCount: 3,
+        stepCount: 6,
+        timing: {
+          llmMs: 12_000,
+          toolMs: 5_000,
+          ttftMs: 800,
+          ttftSteps: 4,
+          decodeMs: 10_000,
+          decodeTokens: 1_000,
+        },
+      },
+    }
+    const stats = computeSessionTurnStats([userMessage(0), skeleton])
+    // 步数 = 1 + stepCount
+    expect(stats.steps).toBe(7)
+    expect(stats.modelMs).toBe(12_000)
+    expect(stats.toolMs).toBe(5_000)
+    // TTFT 平均 = 800 / 4
+    expect(stats.ttftMs).toBe(200)
+    // TPS = 1000 / 10s，且不含 TTFT
+    expect(stats.tokensPerSec).toBe(100)
+  })
+
+  it('computes tokens per second from the streamed window (legacy 口径，无 firstToken)', () => {
     const stats = computeSessionTurnStats([
       userMessage(0),
       assistantMessage({
         created: 1000,
-        // 官方口径：分母是 streamed-created = 2000ms，不含其后 8s 的工具等待与收尾
+        // 无 firstToken 的老数据：分母退化为 streamed-created = 2000ms
         streamed: 3000,
         completed: 11_000,
         output: 200,
       }),
     ])
     expect(stats.tokensPerSec).toBe(100)
+  })
+
+  it('excludes the first-token wait from the throughput denominator (official 口径)', () => {
+    const stats = computeSessionTurnStats([
+      userMessage(0),
+      assistantMessage({
+        created: 1000,
+        firstToken: 1500, // TTFT = 500ms
+        streamed: 3000, // 解码窗口 = 1500ms → 150 tok / 1.5s = 100
+        completed: 11_000,
+        output: 150,
+      }),
+    ])
+    // 若仍按 streamed-created（2s）会得到 75，验证已排除 TTFT
+    expect(stats.tokensPerSec).toBe(100)
+    expect(stats.ttftMs).toBe(500)
   })
 
   it('prefers streamed over text part windows', () => {

@@ -2,6 +2,7 @@ import type { Attachment } from '../features/attachment/types'
 import type { ApiMessage, ApiMessageWithParts, ApiPart } from '../api/types'
 import type { Content, Message, MessageInfo, ReasoningContent, TextContent, ToolContent, UserMessageInfo } from '../types/message'
 import { isUserMessage } from '../types/message'
+import { normalizeTurnTiming } from './turnTiming'
 
 type ApiMessageEnvelope = ApiMessageWithParts | { message: ApiMessageWithParts['info']; parts: ApiMessageWithParts['parts'] }
 
@@ -146,16 +147,19 @@ export function toUIMessage(apiMessage: ApiMessageEnvelope, origin?: AttachmentO
         reasoningCount?: number
         stepCount?: number
         durationMs?: number
+        timing?: unknown
         changedFiles?: Array<{ path: string; additions?: number; deletions?: number }>
       }
     }
   ).lightweight
   if (lightweight) {
     message.isCompressed = true
+    const timing = normalizeTurnTiming(lightweight.timing)
     message.compressedStats = {
       reasoningCount: lightweight.reasoningCount ?? 0,
       stepCount: lightweight.stepCount ?? 0,
       ...(lightweight.durationMs != null ? { durationMs: lightweight.durationMs } : {}),
+      ...(timing ? { timing } : {}),
     }
     if (lightweight.changedFiles && lightweight.changedFiles.length > 0) {
       message.skeletonChangedFiles = lightweight.changedFiles
@@ -199,6 +203,7 @@ export function toApiMessageWithParts(message: Pick<Message, 'info' | 'content'>
       reasoningCount: stats.reasoningCount,
       stepCount: stats.stepCount,
       ...(stats.durationMs != null ? { durationMs: stats.durationMs } : {}),
+      ...(stats.timing ? { timing: stats.timing } : {}),
       ...(() => {
         const changedFiles = (message as { skeletonChangedFiles?: Message['skeletonChangedFiles'] })
           .skeletonChangedFiles

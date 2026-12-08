@@ -12,9 +12,9 @@
 // ============================================
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { AlertCircleIcon } from '../../../components/Icons'
+import { AlertCircleIcon, ProcessDoneIcon } from '../../../components/Icons'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
-import { PixelGrid, Spinner } from '../../../components/ui/Spinner'
+import { Spinner } from '../../../components/ui/Spinner'
 import { getSyncState, subscribeSyncState, syncNow, type SyncState } from '../../../api/preferencesSyncEngine'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
@@ -26,13 +26,10 @@ function useSyncState(): SyncState {
 }
 
 /**
- * 图标本体：同步中用闪烁小方格，已同步用「全亮小方格」，失败用红色叹号。
- *
- * 成功态刻意复用同步中的九宫格几何（而非对号），让两个状态读起来是同一图标的
- * 两个阶段：格子从逐个点亮变为全部点亮，表示同步走完。
+ * 图标本体：同步中用矢量 spark 加载器，已同步用同半径静态完成圆环，失败用红色叹号。
  */
 function SyncStatusIconGlyph({ kind }: { kind: SyncIndicatorKind }) {
-  if (kind === 'syncing') return <Spinner size="xs" tone="accent" variant="pixel" />
+  if (kind === 'syncing') return <Spinner size="xs" tone="accent" variant="spark" />
   if (kind === 'error') {
     return (
       <span className="flex size-4 items-center justify-center rounded-full bg-danger-100/15 text-danger-100">
@@ -45,7 +42,7 @@ function SyncStatusIconGlyph({ kind }: { kind: SyncIndicatorKind }) {
       className="flex size-4 items-center justify-center text-accent-main-100/80 transition-colors group-hover/sync:text-accent-main-100"
       aria-hidden="true"
     >
-      <PixelGrid cell={3} animated={false} />
+      <ProcessDoneIcon size={15} />
     </span>
   )
 }

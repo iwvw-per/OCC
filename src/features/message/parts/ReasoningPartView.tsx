@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { LightbulbIcon } from '../../../components/Icons'
 import { ScrollArea } from '../../../components/ui'
 import { DisclosureRow } from '../../../components/ui/DisclosureRow'
-import { Spinner } from '../../../components/ui/Spinner'
 import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
 import { useDelayedRender } from '../../../hooks/useDelayedRender'
 import { useTheme } from '../../../hooks/useTheme'
@@ -351,6 +350,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
 
   const displayText = rawText
   const [expanded, setExpanded] = useUiDisclosureState(`message:${part.messageID}:reasoning:${part.id}`, defaultExpanded)
+  const prevDefaultExpandedRef = useRef(defaultExpanded)
   // Android expand: 展开用 max-height 假高度，避免 WebView 在 grid-rows 动画中
   // 把思考内容画成空白（滚动中展开时闪一下）。与工具壳/过程壳同款处理。
   const {
@@ -422,6 +422,14 @@ export const ReasoningPartView = memo(function ReasoningPartView({
   }, [reasoningDisplayMode])
 
   useEffect(() => {
+    if (prevDefaultExpandedRef.current === defaultExpanded) return
+    prevDefaultExpandedRef.current = defaultExpanded
+    if (!isPartStreaming) {
+      setExpanded(defaultExpanded, { touched: false, respectUser: false })
+    }
+  }, [defaultExpanded, isPartStreaming, setExpanded])
+
+  useEffect(() => {
     let frameId: number | null = null
 
     if ((isTickerMode || isBlockMode) && isPartStreaming) {
@@ -491,7 +499,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
     return (
       <div ref={rootRef} className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-1.5 items-start">
         <span className="mt-1 inline-flex h-5 w-4 shrink-0 items-center justify-center text-text-500">
-          <Spinner size="sm" tone="muted" variant="spark" />
+          <LightbulbIcon size={13} className="animate-pulse text-text-300" />
         </span>
         <div ref={tickerContainerRef} className={`relative flex min-w-0 overflow-hidden ${MSG_SPACING.header}`}>
           <span
@@ -511,7 +519,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
     return (
       <div ref={rootRef} className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-1.5 items-start">
         <span className="mt-1 inline-flex h-5 w-4 shrink-0 items-center justify-center text-text-500">
-          {collapsing ? <LightbulbIcon size={13} /> : <Spinner size="sm" tone="muted" variant="spark" />}
+          {collapsing ? <LightbulbIcon size={13} /> : <LightbulbIcon size={13} className="animate-pulse text-text-300" />}
         </span>
         <div
           ref={blockContainerRef}
@@ -596,7 +604,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
           className="group/reasoning"
           truncateLabel={false}
           labelTone="idle"
-          icon={isPartStreaming ? <Spinner size="sm" tone="muted" variant="spark" /> : <LightbulbIcon size={13} />}
+          icon={isPartStreaming ? <LightbulbIcon size={13} className="animate-pulse text-text-300" /> : <LightbulbIcon size={13} />}
           label={
             <span ref={summaryContainerRef} className="relative block min-w-0 max-w-full overflow-hidden">
               <span className="relative block min-w-0 max-w-full">
@@ -661,7 +669,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
       <div className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-1.5 items-start">
         {/* 静态单行：无可折叠内容。mt-1 让 h-5 图标盒与右侧 py-1 + leading-5 的首行行盒同心 */}
         <span className="mt-1 inline-flex h-5 w-4 shrink-0 items-center justify-center text-text-500">
-          {isPartStreaming ? <Spinner size="sm" tone="muted" variant="spark" /> : <LightbulbIcon size={13} />}
+          {isPartStreaming ? <LightbulbIcon size={13} className="animate-pulse text-text-300" /> : <LightbulbIcon size={13} />}
         </span>
         <div
           ref={summaryContainerRef}
@@ -715,7 +723,13 @@ export const ReasoningPartView = memo(function ReasoningPartView({
         className={`grid grid-cols-[14px_minmax(0,1fr)_14px] gap-x-1.5 rounded-none text-text-500 ${
           !hasContent ? 'cursor-default' : ''
         }`}
-        icon={isPartStreaming ? <Spinner size="md" tone="current" variant="spark" /> : <LightbulbIcon className="shrink-0" size={14} />}
+        icon={
+          isPartStreaming ? (
+            <LightbulbIcon className="shrink-0 animate-pulse text-text-300" size={14} />
+          ) : (
+            <LightbulbIcon className="shrink-0" size={14} />
+          )
+        }
         label={
           <span className="text-ui-caption font-medium leading-5 whitespace-nowrap text-left">
             {isPartStreaming ? t('reasoning.thinking') : t('reasoning.thinkingLabel')}

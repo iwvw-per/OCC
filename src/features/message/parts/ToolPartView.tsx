@@ -205,6 +205,7 @@ export const ToolPartView = memo(function ToolPartView({
         (immersiveMode && descriptive && isStreaming && isReadable)
 
   const [expanded, setExpanded] = useUiDisclosureState(`message:${part.messageID}:tool:${part.id}`, shouldStartExpanded)
+  const prevDefaultExpandedRef = useRef(defaultExpanded)
   const hasAutoExpandedReadableRef = useRef(shouldStartExpanded && immersiveMode && descriptive && isReadable)
   const [isChildFullscreen, setIsChildFullscreen] = useState(false)
   const { rootRef, headerRef, withScrollLock } = useDisclosureScrollLock()
@@ -221,6 +222,16 @@ export const ToolPartView = memo(function ToolPartView({
   const toggleExpanded = useCallback(() => {
     withScrollLock(() => setExpanded(!expanded))
   }, [expanded, setExpanded, withScrollLock])
+
+  useEffect(() => {
+    if (prevDefaultExpandedRef.current === defaultExpanded) return
+    prevDefaultExpandedRef.current = defaultExpanded
+    if (defaultExpanded === undefined) return
+    setExpanded(defaultExpanded || hasPendingInteraction || permissionResolved, {
+      touched: false,
+      respectUser: false,
+    })
+  }, [defaultExpanded, hasPendingInteraction, permissionResolved, setExpanded])
 
   useEffect(() => {
     let frameId: number | null = null

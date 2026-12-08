@@ -13,6 +13,7 @@ import {
   CheckIcon,
   ExternalLinkIcon,
   MenuDotsIcon,
+  QuestionIcon,
 } from '../../../components/Icons'
 import { ExpandableSection, Spinner, NativeTooltip } from '../../../components/ui'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
@@ -1121,7 +1122,9 @@ function FolderRecentSection({
                 title={folderStatus.count ? `${folderStatus.label} (${folderStatus.count})` : folderStatus.label}
               >
                 {folderStatus.kind === 'working' ? (
-                  <Spinner size="xs" tone="accent" variant="grid-orbit" />
+                  <Spinner size="xs" tone="accent" variant="spark" />
+                ) : folderStatus.kind === 'question' ? (
+                  <QuestionIcon size={14} className="text-info-100 shrink-0" />
                 ) : (
                   <span className={`w-1.5 h-1.5 rounded-full ${folderStatus.dot}`} />
                 )}

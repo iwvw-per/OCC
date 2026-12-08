@@ -129,4 +129,53 @@ describe('turnOutlineStore persistence merge', () => {
     expect(raw['ses-1']).toBeUndefined()
     expect(raw['ses-2']).toHaveLength(1)
   })
+
+  it('prunes undone and re-edited user messages in fullSession mode', () => {
+    turnOutlineStore.merge('srv', 'ses-1', [
+      { messageId: 'u1', title: '第一问', createdAt: 10 },
+      { messageId: 'u2-old', title: '被撤销的旧问题', createdAt: 20 },
+    ])
+
+    const changed = turnOutlineStore.reconcileTail(
+      'srv',
+      'ses-1',
+      [
+        { messageId: 'u1', title: '第一问', createdAt: 10 },
+        { messageId: 'u2-new', title: '重编辑后的新问题', createdAt: 30 },
+      ],
+      { fullSession: true },
+    )
+
+    expect(changed).toBe(true)
+    expect(turnOutlineStore.getEntries('srv', 'ses-1').map(e => e.messageId)).toEqual(['u1', 'u2-new'])
+    expect(diskPayload()['ses-1']).toEqual([
+      { messageId: 'u1', title: '第一问', createdAt: 10 },
+      { messageId: 'u2-new', title: '重编辑后的新问题', createdAt: 30 },
+    ])
+  })
+
+  it('preserves unloaded older history while pruning undone tail entries when hasMoreHistory is true', () => {
+    turnOutlineStore.merge('srv', 'ses-1', [
+      { messageId: 'u0-old-history', title: '未加载的早期轮次', createdAt: 5 },
+      { messageId: 'u1', title: '已加载起点', createdAt: 10 },
+      { messageId: 'u2-reverted', title: '已撤销的问题', createdAt: 20 },
+    ])
+
+    const changed = turnOutlineStore.reconcileTail(
+      'srv',
+      'ses-1',
+      [
+        { messageId: 'u1', title: '已加载起点', createdAt: 10 },
+        { messageId: 'u2-edited', title: '重发后的问题', createdAt: 25 },
+      ],
+      { fullSession: false },
+    )
+
+    expect(changed).toBe(true)
+    expect(turnOutlineStore.getEntries('srv', 'ses-1').map(e => e.messageId)).toEqual([
+      'u0-old-history',
+      'u1',
+      'u2-edited',
+    ])
+  })
 })

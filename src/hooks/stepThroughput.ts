@@ -2,19 +2,22 @@
 // 输出速度（tok/s）口径
 //
 // 与官方 opencode 保持同一套算法，来源：
-//   packages/tui/src/routes/session/rows.ts  →  turnTokensPerSecond()
+//   packages/util/src/session-turn.ts  →  SessionTurn.tokensPerSecond()
 //
 // 官方口径（逐条核对过源码，不是估算）：
 //
 //   分子 = Σ (tokens.output + tokens.reasoning)
-//   分母 = Σ (time.streamed − time.created)
+//   分母 = Σ (time.streamed − (time.firstToken ?? time.created))
 //
 // 三点关键差异，也是 OCC 此前数值偏低的根因：
 //
-// 1. 分母用 `streamed` 而不是 `completed`。
-//    `streamed`（session.step.streamed）在模型吐完内容时打点，
-//    `completed`（session.step.ended）在其后、工具收尾完成时打点。
-//    用 completed 会把工具执行与收尾时间也算成生成时间。
+// 1. 分母用 `streamed − firstToken`，把首 token 等待（TTFT）排除在解码窗口外。
+//    `streamed`（session.step.streamed）是响应体结束时刻，`firstToken`
+//    （session.step.first-token）是首 token 到达时刻，两者之差才是纯解码时间。
+//    只有缺 `firstToken` 的老数据才退化为 `created`（请求发出时刻），
+//    此时分母含 TTFT，与官方 legacy 分支一致。
+//    不用 `completed`（session.step.ended）：它在工具收尾之后打点，
+//    会把工具执行与收尾时间也算成生成时间。
 //
 // 2. text part 在 v2 里**没有 time 字段**（只有 reasoning / tool 有）。
 //    早先按 text part 的时间窗口算速度，永远拿不到样本，实际一直在走
@@ -117,19 +120,26 @@ export function mergeIntervalMs(intervals: { start: number; end: number }[]): nu
  * 取单条 assistant 消息的生成窗口。
  *
  * 优先级：
- *   1. `streamed − created`：官方口径，最准
+ *   1. `streamed − firstToken`：官方口径，最准（缺 firstToken 时退化为 streamed − created）
  *   2. text part 合并窗口：v1 / 旧数据可能有 part 时间
- *   3. `completed − created`：最后兜底（含工具等待，数值会偏低）
+ *   3. `completed − firstToken − 工具时长`：最后兜底（含收尾开销，数值会偏低）
  */
 export function stepGenerationWindow(message: Message): { durationMs: number; authoritative: boolean } {
   const created = message.info.time?.created
+  const firstToken = message.info.time?.firstToken
   const streamed = message.info.time?.streamed
+  const decodeStart =
+    typeof firstToken === 'number' && firstToken > 0 ? firstToken : created
 
   // ① 官方 `time.streamed`：容器里 text part 不带时间，但消息级 streamed 有。
-  //    逐字核对官方 turnTokensPerSecond：它只用 time.streamed，不用 part 时间，
-  //    所以这里的 streamed 是「结束时刻」，与 created 求差即生成窗口。
-  if (typeof created === 'number' && typeof streamed === 'number' && streamed > created) {
-    return { durationMs: streamed - created, authoritative: true }
+  //    逐字核对官方 tokensPerSecond：解码窗口是 streamed − firstToken，
+  //    缺 firstToken 时才退化为 created；part 时间从不参与。
+  if (
+    typeof decodeStart === 'number' &&
+    typeof streamed === 'number' &&
+    streamed > decodeStart
+  ) {
+    return { durationMs: streamed - decodeStart, authoritative: true }
   }
 
   // ② text part 合并窗口（v2 的 text part 实际不带 time，这条路通常不命中）
@@ -152,7 +162,7 @@ export function stepGenerationWindow(message: Message): { durationMs: number; au
 
   // ③ 整条消息时长兜底（扣除合并后的工具执行时长，避免把工具等待算进模型生成时间）
   const completed = messageCompletedAt(message)
-  if (typeof created === 'number' && typeof completed === 'number' && completed > created) {
+  if (typeof decodeStart === 'number' && typeof completed === 'number' && completed > decodeStart) {
     const toolIntervals: { start: number; end: number }[] = []
     for (const part of message.content) {
       if (part.type !== 'tool') continue
@@ -160,7 +170,7 @@ export function stepGenerationWindow(message: Message): { durationMs: number; au
       if (window) toolIntervals.push(window)
     }
     const mergedToolMs = mergeIntervalMs(toolIntervals)
-    const modelOnlyMs = Math.max(0, completed - created - mergedToolMs)
+    const modelOnlyMs = Math.max(0, completed - decodeStart - mergedToolMs)
     return { durationMs: modelOnlyMs, authoritative: false }
   }
 

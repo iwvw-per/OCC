@@ -9,7 +9,6 @@
 import { memo, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LayersIcon, LightbulbIcon } from '../../../components/Icons'
-import { Spinner } from '../../../components/ui'
 import { DisclosureRow } from '../../../components/ui/DisclosureRow'
 import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
 import { useNow } from '../../../hooks/useNow'
@@ -145,9 +144,9 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
 
   const isRunning = hasActiveTools || isThinkingOnly || hasStreamingReasoning
   const icon = isThinkingOnly || hasStreamingReasoning ? (
-    <Spinner size="sm" tone="muted" variant="spark" />
+    <LightbulbIcon size={13} className="animate-pulse text-text-300" />
   ) : hasActiveTools ? (
-    <Spinner size="sm" tone="accent" variant="spark" />
+    <LayersIcon size={13} className="animate-pulse text-accent-main-100" />
   ) : toolParts.length === 0 && reasoningItems.length > 0 ? (
     <LightbulbIcon size={13} className="text-text-500" />
   ) : (
@@ -200,7 +199,7 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
         panelClassName={panelClassName}
         contentRef={contentRef}
         clip
-        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden"
+        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
       >
         {shouldRenderBody && (
           <div className="ml-2 flex flex-col gap-1 border-l border-edge/60 pl-3 pt-1">

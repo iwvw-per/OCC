@@ -85,6 +85,15 @@ export interface MessageWithParts {
     stepCount?: number
     /** 轮次总耗时（ms）：骨架路径由主机 Agent 直接给出 */
     durationMs?: number
+    /** 每轮 timing 聚合（ms / token）：骨架剥掉了中间步，统计只能靠它还原 */
+    timing?: {
+      llmMs?: number
+      toolMs?: number
+      ttftMs?: number
+      ttftSteps?: number
+      decodeMs?: number
+      decodeTokens?: number
+    }
     changedFiles?: Array<{ path: string; additions?: number; deletions?: number }>
   }
 }

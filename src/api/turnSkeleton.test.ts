@@ -90,6 +90,40 @@ describe('adaptTurnSkeleton', () => {
     })
   })
 
+  it('把每轮 timing 聚合透传到 lightweight，供统计面板还原', () => {
+    const { raw } = adaptTurnSkeleton([
+      turn({
+        stats: {
+          reasoningCount: 1,
+          stepCount: 3,
+          timing: {
+            llmMs: 4000,
+            toolMs: 2300,
+            ttftMs: 400,
+            ttftSteps: 2,
+            decodeMs: 1600,
+            decodeTokens: 240,
+          },
+        },
+      }),
+    ])
+
+    expect(raw[1]).toMatchObject({
+      lightweight: {
+        reasoningCount: 1,
+        stepCount: 3,
+        timing: {
+          llmMs: 4000,
+          toolMs: 2300,
+          ttftMs: 400,
+          ttftSteps: 2,
+          decodeMs: 1600,
+          decodeTokens: 240,
+        },
+      },
+    })
+  })
+
   it('整段骨架经 adaptMessagePage 后：助手消息标记为压缩态、idle 变成轮次结论', () => {
     const { raw } = adaptTurnSkeleton([
       turn(),

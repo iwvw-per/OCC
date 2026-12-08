@@ -8,6 +8,7 @@ import { memo, useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckIcon, QuestionIcon, TimerIcon } from '../../components/Icons'
 import { ApprovalCard } from '../../components/ui/ApprovalCard'
+import { Button } from '../../components/ui/Button'
 import { NativeTooltip } from '../../components/ui/Tooltip'
 import type { ApiQuestionRequest, ApiQuestionInfo, QuestionAnswer } from '../../api'
 import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
@@ -169,29 +170,38 @@ export const InlineQuestion = memo(function InlineQuestion({
 
   return (
     <ApprovalCard
-      className="border-edge-strong focus-within:border-accent-main-100/80"
+      className="border-edge-muted/95 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_6px_20px_hsl(var(--always-black)/0.22)] transition-[border-color,box-shadow] duration-200 focus-within:border-accent-main-100/60 focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_6px_22px_hsl(var(--always-black)/0.26),0_0_0_1px_hsl(var(--accent-main-100)/0.18)]"
       header={
         <>
-          <QuestionIcon size={14} className="shrink-0 text-text-400" />
-          <span className="font-medium text-text-300">{t('chat:questionDialog.title')}</span>
+          <QuestionIcon size={15} className="shrink-0 text-info-100" />
+          <span className="font-medium text-text-200">{t('chat:questionDialog.title')}</span>
           {isPaged && (
-            <span className="ml-auto flex items-center gap-1.5">
-              <span className="tabular-nums text-ui-xs text-text-500">
+            <span className="ml-auto flex items-center gap-2">
+              <span className="tabular-nums text-ui-xs text-text-400">
                 {t('chat:questionDialog.pageOf', { current: safePage + 1, total: totalQuestions })}
               </span>
               <span className="flex items-center gap-1">
-                {questions.map((_q, idx) => (
-                  <span
-                    key={idx}
-                    className={`size-1 rounded-full transition-colors ${
-                      idx === safePage
-                        ? 'bg-text-300'
-                        : (answers.get(idx) || new Set()).size > 0
-                          ? 'bg-text-500'
-                          : 'bg-border-300'
-                    }`}
-                  />
-                ))}
+                {questions.map((_q, idx) => {
+                  const hasAnswer =
+                    (answers.get(idx)?.size ?? 0) > 0 ||
+                    (Boolean(customEnabled.get(idx)) && Boolean(customValues.get(idx)?.trim()))
+                  const isCurrent = idx === safePage
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPage(idx)}
+                      aria-label={t('chat:questionDialog.pageOf', { current: idx + 1, total: totalQuestions })}
+                      className={`h-1.5 rounded-full transition-all duration-200 ${
+                        isCurrent
+                          ? 'w-3.5 bg-accent-main-100'
+                          : hasAnswer
+                            ? 'w-1.5 bg-accent-main-100/45 hover:bg-accent-main-100/70'
+                            : 'w-1.5 bg-text-500/35 hover:bg-text-400/60'
+                      }`}
+                    />
+                  )
+                })}
               </span>
             </span>
           )}
@@ -200,48 +210,42 @@ export const InlineQuestion = memo(function InlineQuestion({
       footer={
         <>
           {isPaged && (
-            <button
-              onClick={goPrev}
-              disabled={safePage === 0 || isReplying}
-              className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-hover transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
-            >
+            <Button variant="outline" size="md" onClick={goPrev} disabled={safePage === 0 || isReplying}>
               {t('common:previous')}
-            </button>
+            </Button>
           )}
           {isPaged && !isLastPage ? (
-            <button
-              onClick={goNext}
-              disabled={isReplying}
-              className="px-2.5 h-7 rounded-md text-ui-caption font-medium bg-text-100 text-bg-000 hover:bg-text-200 transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" size="md" onClick={goNext} disabled={isReplying}>
               {t('common:next')}
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
+              variant="primary"
+              size="md"
               onClick={handleSubmit}
               disabled={!canSubmit || isReplying}
               data-haptic="medium"
-              className="px-2.5 h-7 rounded-md text-ui-caption font-medium bg-text-100 text-bg-000 hover:bg-text-200 transition-colors disabled:opacity-50"
             >
               {t('common:submit')}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="ghost"
+            size="md"
             onClick={() => onReject(request.id)}
             disabled={isReplying}
             data-haptic="strong"
-            className="px-2.5 h-7 rounded-md text-ui-caption text-text-400 hover:bg-hover transition-colors disabled:opacity-50"
           >
             {t('common:skip')}
-          </button>
+          </Button>
           {autoSelectRemaining !== null && (
-            <span className="ml-auto inline-flex items-center gap-1 tabular-nums text-ui-xs text-text-500">
+            <span className="ml-auto inline-flex items-center gap-1 tabular-nums text-ui-xs text-text-400">
               <TimerIcon size={12} className="shrink-0" />
               {t('chat:questionDialog.autoSelectIn', { seconds: autoSelectRemaining })}
             </span>
           )}
           {isPaged && (
-            <span className={`${autoSelectRemaining === null ? 'ml-auto' : ''} tabular-nums text-ui-xs text-text-500`}>
+            <span className={`${autoSelectRemaining === null ? 'ml-auto' : ''} tabular-nums text-ui-xs text-text-400`}>
               {t('chat:questionDialog.answeredCount', { done: answeredCount, total: totalQuestions })}
             </span>
           )}
@@ -317,40 +321,53 @@ function InlineQuestionItem({
     }
   }, [])
 
+  const trimmedHeader = question.header?.trim() ?? ''
+  const trimmedQuestion = question.question.trim()
+  const showHeader = trimmedHeader.length > 0 && trimmedHeader.toLowerCase() !== trimmedQuestion.toLowerCase()
+
   return (
-    <div className="space-y-2">
-      {/* 问题文字 */}
+    <div className="space-y-3 py-0.5">
+      {/* 问题文字：header 与 question 同文时去重，避免两行重复标题 */}
       <div>
-        {question.header && <div className="text-ui-sm text-text-400 font-medium mb-0.5">{question.header}</div>}
-        <div className="text-ui-base text-text-100">{question.question}</div>
+        {showHeader && (
+          <div className="mb-1 text-ui-xs font-medium tracking-wide text-text-400">{trimmedHeader}</div>
+        )}
+        <div className="text-ui-base font-medium leading-relaxed text-text-100">{question.question}</div>
       </div>
 
-      {/* 选项 — 紧凑按钮组；勾选框用首行高度容器对齐，不随换行拉伸 */}
-      <div className="flex flex-wrap gap-1.5">
+      {/* 选项 — 带明确边框与选态高光的胶囊按钮 */}
+      <div className="flex flex-wrap gap-2">
         {question.options.map((option, idx) => {
           const isSelected = selected.has(option.label)
           return (
-            <NativeTooltip>
+            <NativeTooltip key={idx}>
               <button
-                key={idx}
+                type="button"
                 onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
                 title={option.description}
-                className={`inline-flex min-h-7 items-start gap-1.5 px-2.5 py-1 text-ui-caption leading-5 rounded-md transition-colors border ${
+                aria-pressed={isSelected}
+                className={`inline-flex min-h-8 items-start gap-2 rounded-lg border px-3 py-1.5 text-ui-sm leading-5 transition-[background-color,border-color,color,box-shadow] duration-150 ${
                   isSelected
-                    ? 'bg-bg-200 text-text-100 border-edge'
-                    : 'text-text-300 hover:bg-hover border-transparent'
+                    ? 'border-accent-main-100/70 bg-accent-main-100/14 text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.08)]'
+                    : 'border-edge-muted/90 bg-text-100/[0.03] text-text-200 hover:border-edge-strong/80 hover:bg-hover/80 hover:text-text-100'
                 }`}
               >
-                {isMultiple && (
+                {isMultiple ? (
                   <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
                     <span
                       className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
-                        isSelected ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
+                        isSelected ? 'border-accent-main-100 bg-accent-main-100 text-oncolor-100' : 'border-edge-strong'
                       }`}
                     >
                       {isSelected && <CheckIcon size={10} className="shrink-0" />}
                     </span>
                   </span>
+                ) : (
+                  isSelected && (
+                    <span className="inline-flex h-5 shrink-0 items-center justify-center text-accent-main-100">
+                      <CheckIcon size={12} className="shrink-0" />
+                    </span>
+                  )
                 )}
                 <span className="min-w-0 whitespace-normal break-words text-left">{option.label}</span>
               </button>
@@ -359,7 +376,7 @@ function InlineQuestionItem({
         })}
       </div>
 
-      {/* 自定义输入 — 与选项同高同边距，勾选框对齐首行 */}
+      {/* 自定义输入 — 内凹边框质感，聚焦时强调色描边与柔和外环 */}
       {allowCustom && (
         <div
           onClick={() => {
@@ -369,15 +386,17 @@ function InlineQuestionItem({
             }
           }}
           data-haptic="light"
-          className={`flex min-h-7 items-start gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
-            isCustomEnabled ? 'bg-bg-200' : 'hover:bg-hover active:bg-selected'
+          className={`flex min-h-9 items-start gap-2 rounded-lg border px-3 py-2 transition-[background-color,border-color,box-shadow] duration-150 ${
+            isCustomEnabled
+              ? 'border-accent-main-100/65 bg-bg-000/80 ring-2 ring-accent-main-100/15'
+              : 'border-edge-muted/85 bg-bg-000/45 hover:border-edge hover:bg-bg-000/65'
           }`}
         >
           {isMultiple && (
             <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
               <span
                 className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
-                  isCustomEnabled ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
+                  isCustomEnabled ? 'border-accent-main-100 bg-accent-main-100 text-oncolor-100' : 'border-edge-strong'
                 }`}
               >
                 {isCustomEnabled && <CheckIcon size={10} className="shrink-0" />}
@@ -400,7 +419,7 @@ function InlineQuestionItem({
             }}
             placeholder={t('questionDialog.typeYourAnswer')}
             rows={1}
-            className="min-h-5 flex-1 resize-none bg-transparent py-0 text-ui-caption leading-5 text-text-100 placeholder:text-text-500 focus:outline-none"
+            className="min-h-5 flex-1 resize-none bg-transparent py-0 text-ui-sm leading-5 text-text-100 placeholder:text-text-500 focus:outline-none"
           />
         </div>
       )}

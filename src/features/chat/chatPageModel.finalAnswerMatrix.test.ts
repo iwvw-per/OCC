@@ -180,7 +180,7 @@ describe('最终回答判据矩阵', () => {
 })
 
 describe('多段执行（后台任务唤醒）', () => {
-  it('两个 stop 的正文都露在壳外，中间过程说明不外露', () => {
+  it('仅最后一条 stop 的正文露在壳外，前段进度播报与过程说明收进折叠块', () => {
     const t = build([
       user('u1'),
       assistant('m1', [text('m1', 't1', '先确认版本号。'), tool('m1', 'c1')], 'tool-calls'),
@@ -190,10 +190,10 @@ describe('多段执行（后台任务唤醒）', () => {
       assistant('m4', [text('m4', 't4', 'Release 已成功完成。'), tool('m4', 'c4')], 'tool-calls'),
       assistant('m5', [text('m5', 't5', '全部完成，且都已核实。')], 'stop'),
     ])
-    expect(outside(t)).toEqual(['CI 还在运行。', '全部完成，且都已核实。'])
+    expect(outside(t)).toEqual(['全部完成，且都已核实。'])
   })
 
-  it('展开/收起的语义等价：壳外内容只由 finish 决定，与 children 无关', () => {
+  it('展开/收起的语义等价：仅最后一条结论留壳外，前段进度以 inline 收进壳内', () => {
     const messages = [
       user('u1'),
       assistant('m1', [text('m1', 't1', '过程一'), tool('m1', 'c1')], 'tool-calls'),
@@ -204,14 +204,12 @@ describe('多段执行（后台任务唤醒）', () => {
     const t = build(messages)
     const shell = t.find(i => i.kind === 'process-shell')
     if (shell?.kind !== 'process-shell') throw new Error('expected shell')
-    // 壳外两条
-    expect(shell.finalMessages?.map(m => m.info.id)).toEqual(['m2', 'm4'])
+    // 壳外仅保留最后一条最终结论
+    expect(shell.finalMessages?.map(m => m.info.id)).toEqual(['m4'])
     expect(shell.finalMessage?.info.id).toBe('m4')
-    // 结论消息一律以 process 作用域进壳（壳内只画过程项，正文只由壳外渲染）
-    for (const idx of ['m2', 'm4']) {
-      const child = shell.children.find(c => c.message.info.id === idx)
-      if (child) expect(child.processContentScope).toBe('process')
-    }
+    // 前段进度播报收进壳内（inline），最后一条结论仅过程部分进壳（process）
+    expect(shell.children.find(c => c.message.info.id === 'm2')?.processContentScope).toBe('inline')
+    expect(shell.children.find(c => c.message.info.id === 'm4')?.processContentScope).toBe('process')
     // 同一消息绝不既以 process 又以 final 出现
     for (const c of shell.children) {
       const dup = shell.children.filter(x => x.message.info.id === c.message.info.id)
@@ -221,16 +219,7 @@ describe('多段执行（后台任务唤醒）', () => {
 })
 
 describe('中断轮里已写出的回答', () => {
-  it('先正常结束若干段、最后才被打断：所有 stop 结论都要保留', () => {
-    /**
-     * 实测 ARM 主机 ses_e754c2c25ffeR6bIwbgwgBmLQ6（user msg_18ab3d621001NF…）：
-     *   [47] finish=stop  text(90)   「`npm run audit:fast` 已在后台运行…」
-     *   [58] finish=stop  text(101)  「`gh run watch` 已在后台监听…」
-     *   [84] finish=error(aborted)   content 只有 reasoning
-     *   IDLE interrupted
-     *
-     * 旧实现用「最后一条以正文收尾的消息」覆盖，把 [47] 丢了（只显示 1 条）。
-     */
+  it('先正常结束若干段、最后才被打断：保留最后一条 stop 结论在壳外', () => {
     const t = build([
       user('u1'),
       assistant('m1', [text('m1', 't1', 'audit:fast 已在后台运行。'), tool('m1', 'c1')], 'tool-calls'),
@@ -239,7 +228,7 @@ describe('中断轮里已写出的回答', () => {
       assistant('m4', [text('m4', 't4', 'gh run watch 已在后台监听 CI。')], 'stop'),
       assistant('m5', [reasoning('m5', 'r5', '被中断')], 'error', aborted()),
     ])
-    expect(outside(t)).toEqual(['audit:fast 已在后台运行，等待其完成。', 'gh run watch 已在后台监听 CI。'])
+    expect(outside(t)).toEqual(['gh run watch 已在后台监听 CI。'])
   })
 
   it('整轮没有正常结论、但已写出正文：露出来', () => {

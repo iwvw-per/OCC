@@ -10,6 +10,7 @@ import { ProcessCollapseBlock } from '../../message'
 import { processActiveLabel, processReasoningCount, processStepCount } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import type { ChangedFile } from '../../message/parts/changedFiles'
+import { sessionKeyToServerId } from '../../../utils/sessionKey'
 import { MessageBody } from './MessageBody'
 import { TurnStepsBody } from './TurnStepsNode'
 
@@ -51,6 +52,10 @@ export const ProcessShellNode = memo(function ProcessShellNode({
     Boolean(item.finalMessage?.isCompressed) ||
     Boolean(item.finalMessages?.some(m => m.isCompressed))
 
+  const hasLocalContent = item.children.some(
+    child => child.message.content.length > 0 || Boolean((child.message.info as { error?: unknown }).error),
+  )
+
   const hasRawAll = item.children.some(child => child.processContentScope === 'all')
 
   const childAssistants = useMemo(() => item.children.map(child => child.message), [item.children])
@@ -59,6 +64,9 @@ export const ProcessShellNode = memo(function ProcessShellNode({
     [item.children],
   )
   const finalMessages = item.finalMessages ?? (item.finalMessage ? [item.finalMessage] : [])
+  const serverId = sessionKeyToServerId(
+    sessionId ?? item.finalMessage?.info.sessionID ?? item.children[0]?.message.info.sessionID ?? '',
+  )
 
   return (
     <div className="flex justify-start">
@@ -69,13 +77,14 @@ export const ProcessShellNode = memo(function ProcessShellNode({
           durationMs={item.durationMs}
           isActive={item.isActive}
           forceExpanded={hasRawAll}
+          serverId={serverId}
           stepCount={processStepCount(item.children)}
           reasoningCount={processReasoningCount(item.children)}
           activeLabel={item.isActive ? processActiveLabel(item.children) : undefined}
           onExpand={item.userMessageId && onHydrateTurn ? () => onHydrateTurn(item.userMessageId!) : undefined}
           needsHydrate={needsHydrate}
         >
-          {item.children.length > 0 && !needsHydrate ? (
+          {item.children.length > 0 && hasLocalContent ? (
             <div className="flex flex-col gap-2">
               <TurnStepsBody
                 assistants={childAssistants}

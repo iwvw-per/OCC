@@ -70,8 +70,8 @@ describe('ReadToolGroupView', () => {
     vi.clearAllMocks()
   })
 
-  it('deduplicates repeated reads of the same file in a single header line', () => {
-    render(
+  it('deduplicates repeated reads of the same file into file chips with material file icons', () => {
+    const { container } = render(
       <SessionNavigationContext.Provider
         value={{ currentSessionId: 'ses-1', currentDirectory: '/repo', navigateToSession: vi.fn() }}
       >
@@ -85,7 +85,9 @@ describe('ReadToolGroupView', () => {
       </SessionNavigationContext.Provider>,
     )
 
-    expect(screen.getByText('App.tsx, format.ts')).toBeInTheDocument()
+    expect(screen.getAllByText('App.tsx')).toHaveLength(1)
+    expect(screen.getAllByText('format.ts')).toHaveLength(1)
+    expect(container.querySelectorAll('img')).toHaveLength(2)
   })
 
   it('shows file count summary when more than 4 unique files are read and expands on click', () => {

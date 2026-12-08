@@ -60,6 +60,16 @@ describe('toApiMessageWithParts preserves lightweight stats', () => {
     expect(back.lightweight).toBeUndefined()
   })
 
+  it('round-trips per-turn timing through the API envelope', () => {
+    const timing = { llmMs: 4000, toolMs: 2300, ttftMs: 400, ttftSteps: 2, decodeMs: 1600, decodeTokens: 240 }
+    const ui = toUIMessage(envelope({ lightweight: { reasoningCount: 1, stepCount: 3, timing } }))
+    expect(ui.compressedStats).toEqual({ reasoningCount: 1, stepCount: 3, timing })
+
+    const back = toApiMessageWithParts(ui) as ApiMessageWithParts & { lightweight?: { timing?: unknown } }
+    expect(back.lightweight?.timing).toEqual(timing)
+    expect(toUIMessage(back).compressedStats).toEqual({ reasoningCount: 1, stepCount: 3, timing })
+  })
+
   it('keeps skeletonChangedFiles across the round trip', () => {
     const ui = toUIMessage(
       envelope({

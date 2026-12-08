@@ -6,10 +6,10 @@
  * - 文件修改卡片组（FileToolGroup）、独立子代理行、过程说明穿插与最终正文
  * - 报错与待审批请求自动破壳直出；进行中隐藏底部复制/分叉操作栏
  */
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Spinner } from '../../../components/ui'
-import { useNow } from '../../../hooks/useNow'
+import { useTurnElapsedMs } from '../../../hooks/useTurnElapsed'
 import { useTheme } from '../../../hooks/useTheme'
 import type { Message, ToolPart } from '../../../types/message'
 import { formatProcessDuration } from '../../../utils/formatUtils'
@@ -41,6 +41,7 @@ import {
   useInlineToolRequests,
 } from '../InlineToolRequestContext'
 import { FolderIcon } from '../../../components/Icons'
+import { sessionKeyToServerId } from '../../../utils/sessionKey'
 
 type TurnStepsItem = Extract<ProcessTimelineItem, { kind: 'turn-steps' }>
 
@@ -67,12 +68,20 @@ const FileStepGroupView = memo(function FileStepGroupView({
 }) {
   const { t } = useTranslation('message')
   const [expanded, setExpanded] = useUiDisclosureState(stateKey, defaultExpanded)
+  const prevDefaultExpandedRef = useRef(defaultExpanded)
+  useEffect(() => {
+    if (prevDefaultExpandedRef.current === defaultExpanded) return
+    prevDefaultExpandedRef.current = defaultExpanded
+    setExpanded(defaultExpanded, { touched: false, respectUser: false })
+  }, [defaultExpanded, setExpanded])
   const { rootRef, headerRef, withScrollLock } = useDisclosureScrollLock()
   const { contentRef, layoutOpen, keepMounted, panelClassName } = useCompositorExpand(expanded)
   const shouldRenderBody = useMessageExpandRender(keepMounted)
 
   if (parts.length === 1) {
-    return <ToolPartView part={parts[0]} descriptive compact defaultExpanded={defaultExpanded} isStreaming={isTurnActive} />
+    return (
+      <ToolPartView part={parts[0]} descriptive compact defaultExpanded={defaultExpanded} isStreaming={isTurnActive} />
+    )
   }
 
   const isActive = parts.some(isToolPartActive)
@@ -98,7 +107,7 @@ const FileStepGroupView = memo(function FileStepGroupView({
         panelClassName={panelClassName}
         contentRef={contentRef}
         clip
-        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden"
+        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
       >
         {shouldRenderBody && (
           <div className="ml-2 flex flex-col gap-1 border-l border-edge/60 pl-3 pt-1">
@@ -122,19 +131,23 @@ const FileStepGroupView = memo(function FileStepGroupView({
 const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
   startedAt,
   activeLabel,
+  serverId,
 }: {
   startedAt?: number
   activeLabel?: string
+  serverId?: string | null
 }) {
   const { t } = useTranslation('message')
-  const now = useNow(1000, startedAt != null)
-  const durationLabel =
-    startedAt != null ? formatProcessDuration(Math.max(0, now - startedAt)) : formatProcessDuration(0)
+  const liveMs = useTurnElapsedMs(startedAt, true, serverId)
 
   return (
     <div className="flex min-w-0 items-center gap-2 py-1 text-ui-caption text-text-400" role="status">
       <Spinner size="sm" tone="accent" variant="spark" />
-      <span className="shrink-0 text-accent-main-100">{t('processingWithDuration', { duration: durationLabel })}</span>
+      <span className="shrink-0 text-accent-main-100">
+        {liveMs != null && liveMs > 0
+          ? t('processingWithDuration', { duration: formatProcessDuration(liveMs) })
+          : t('processing')}
+      </span>
       {activeLabel && <span className="min-w-0 truncate font-mono text-ui-xs text-text-500">{activeLabel}</span>}
     </div>
   )
@@ -155,6 +168,7 @@ export interface TurnStepsBodyProps {
   onFork?: (message: Message, forkMessageId?: string) => void | Promise<void>
   forkMessageId?: string
   sessionId?: string | null
+  serverId?: string | null
 }
 
 export const TurnStepsBody = memo(function TurnStepsBody({
@@ -172,6 +186,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
   onFork,
   forkMessageId,
   sessionId,
+  serverId,
 }: TurnStepsBodyProps) {
   const { t } = useTranslation('message')
   const { stepDetail: rawStepDetail, inlineToolRequests } = useTheme()
@@ -225,9 +240,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
     }
     if (last.kind === 'context-group') {
       const hasVisibleActive = last.items.some(ci =>
-        ci.kind === 'tool'
-          ? isToolPartActive(ci.part) || isBackgroundSubagentRunning(ci.part)
-          : ci.isStreaming,
+        ci.kind === 'tool' ? isToolPartActive(ci.part) || isBackgroundSubagentRunning(ci.part) : ci.isStreaming,
       )
       return !hasVisibleActive
     }
@@ -268,9 +281,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
               />
             )
           case 'subagent':
-            return (
-              <ToolPartView key={block.key} part={block.part} descriptive compact isStreaming={isTurnActive} />
-            )
+            return <ToolPartView key={block.key} part={block.part} descriptive compact isStreaming={isTurnActive} />
           case 'tool':
             return (
               <ToolPartView
@@ -316,7 +327,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
         }
       })}
 
-      {showActiveFallback && <LiveTurnStatusLine startedAt={startedAt} activeLabel={activeLabel} />}
+      {showActiveFallback && <LiveTurnStatusLine startedAt={startedAt} activeLabel={activeLabel} serverId={serverId} />}
 
       {interrupted && !isTurnActive && !hasErrorBlock && (
         <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
@@ -368,6 +379,7 @@ export const TurnStepsNode = memo(function TurnStepsNode({
 
   const anchorId = anchorMessage?.info.id
   const turnDuration = anchorId ? turnDurationMap.get(anchorId) : item.durationMs
+  const serverId = sessionKeyToServerId(sessionId ?? item.assistants[0]?.info.sessionID ?? '')
 
   return (
     <div
@@ -394,6 +406,7 @@ export const TurnStepsNode = memo(function TurnStepsNode({
           onFork={onFork}
           forkMessageId={anchorId ? forkMap.get(anchorId) : undefined}
           sessionId={sessionId}
+          serverId={serverId}
         />
       </div>
     </div>

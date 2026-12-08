@@ -113,6 +113,7 @@ describe('ContextStepGroupView', () => {
 
     fireEvent.click(screen.getAllByRole('button')[0])
     expect(container.querySelector('[data-read-group]')).toBeInTheDocument()
-    expect(screen.getByText('a.ts, b.ts')).toBeInTheDocument()
+    expect(screen.getByText('a.ts')).toBeInTheDocument()
+    expect(screen.getByText('b.ts')).toBeInTheDocument()
   })
 })

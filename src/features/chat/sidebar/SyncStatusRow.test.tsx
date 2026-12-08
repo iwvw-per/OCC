@@ -81,13 +81,11 @@ describe('SyncStatusIcon', () => {
     expect(container.querySelector('[role="status"]')).toBeTruthy()
   })
 
-  it('renders the synced state as a fully lit pixel grid, not a check mark', () => {
+  it('renders the synced state as a static vector svg icon without pixel grid cells', () => {
     seedLoggedInAndEnabled()
     const { container } = render(<SyncStatusIcon />)
-    // 与「正在同步」同款九宫格几何，但静态全亮（不带动画类）
-    const cells = container.querySelectorAll('.grid.grid-cols-3 > span')
-    expect(cells).toHaveLength(9)
-    cells.forEach(cell => expect(cell.className).not.toContain('loader-pixel-cell'))
+    expect(container.querySelector('[role="status"] svg')).not.toBeNull()
+    expect(container.querySelector('.grid.grid-cols-3')).toBeNull()
   })
 
   it('uses the theme accent color for the synced grid', () => {

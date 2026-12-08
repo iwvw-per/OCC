@@ -23,16 +23,27 @@ export function useTurnOutlineEntries(serverId: string, sessionId: string | null
 }
 
 /**
- * 把一批消息里的轮次合并进大纲 store。
- * 只在 messages 引用变化时执行；store 内部按 messageId 去重。
+ * 把一批可见消息里的轮次合并/校正进大纲 store。
+ * `ready: true` 时（会话加载完毕）会同时裁剪尾部已被撤销/重编辑移除的旧轮次。
  */
-export function useMergeTurnOutline(serverId: string, sessionId: string | null, messages: Message[]): void {
+export function useMergeTurnOutline(
+  serverId: string,
+  sessionId: string | null,
+  messages: Message[],
+  options?: { ready?: boolean; fullSession?: boolean },
+): void {
+  const ready = options?.ready === true
+  const fullSession = options?.fullSession === true
   useEffect(() => {
-    if (!sessionId || messages.length === 0) return
+    if (!sessionId) return
     const entries = extractTurnOutlineEntries(messages)
+    if (ready) {
+      turnOutlineStore.reconcileTail(serverId, sessionId, entries, { fullSession })
+      return
+    }
     if (entries.length === 0) return
     turnOutlineStore.merge(serverId, sessionId, entries)
-  }, [serverId, sessionId, messages])
+  }, [serverId, sessionId, messages, ready, fullSession])
 }
 
 // ============================================

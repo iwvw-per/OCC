@@ -1,13 +1,17 @@
-import { memo, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  memo,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useCallback,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { animate } from 'motion/mini'
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  LightbulbIcon,
-  ProcessDoneIcon,
-  UndoIcon,
-} from '../../components/Icons'
+import { ChevronDownIcon, ChevronRightIcon, LightbulbIcon, ProcessDoneIcon, UndoIcon } from '../../components/Icons'
 import { Spinner } from '../../components/ui/Spinner'
 import { NativeTooltip } from '../../components/ui/Tooltip'
 import { CopyButton, SmoothHeight } from '../../components/ui'
@@ -15,7 +19,7 @@ import { DisclosureRow } from '../../components/ui/DisclosureRow'
 import { MarkdownRenderer } from '../../components/MarkdownRenderer'
 import { useCompositorExpand, useDisclosureScrollLock } from '../../hooks'
 import { useRemoteAttachmentImage } from '../../hooks/useRemoteAttachmentImage'
-import { useNow } from '../../hooks/useNow'
+import { useTurnElapsedMs } from '../../hooks/useTurnElapsed'
 import { useTheme } from '../../hooks/useTheme'
 import {
   useInlineToolRequests,
@@ -72,6 +76,7 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
   stepCount = 0,
   reasoningCount = 0,
   activeLabel,
+  serverId,
 }: {
   isActive: boolean
   startedAt?: number
@@ -81,6 +86,11 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
   headerRef: React.RefObject<HTMLButtonElement | null>
   stepCount?: number
   reasoningCount?: number
+  /**
+   * 计时基准所在的服务器；用于取「服务端校准钟」，避免两端时钟不一致时
+   * `now - startedAt` 被 clamp 成 0（表现为「处理中一直 0ms」）。
+   */
+  serverId?: string | null
   /**
    * 运行中时「此刻在做什么」的一句话（如「shell · npx vitest run」）。
    *
@@ -92,15 +102,14 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
   activeLabel?: string
 }) {
   const { t } = useTranslation('message')
-  const now = useNow(1000, isActive && startedAt != null)
-  const liveMs = isActive && startedAt != null ? Math.max(0, now - startedAt) : null
+  const liveMs = useTurnElapsedMs(startedAt, isActive, serverId)
   const lastLiveMsRef = useRef(0)
   // 渲染期写 ref 是有意为之：这是「记住最后一次有效时长」的粘滞值。
   // liveMs 结束时（isActive 变 false）会立刻变 null，若改用 useEffect 记录，
   // 中间会有一帧 displayMs 回落到 durationMs/0，计时标签出现闪跳。
   // 该 ref 不参与并发渲染的结果差异（只做单调记录），故此处显式豁免规则。
   // eslint-disable-next-line react-hooks/refs
-  if (liveMs != null) lastLiveMsRef.current = liveMs
+  if (liveMs != null && liveMs > 0) lastLiveMsRef.current = liveMs
   const displayMs =
     liveMs != null
       ? liveMs
@@ -110,10 +119,13 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
           // eslint-disable-next-line react-hooks/refs
           lastLiveMsRef.current
   // Working/Worked：整秒无小数；超过 1 分钟带 m（如 3m 12s）
-  const durationLabel = formatProcessDuration(displayMs)
+  // 运行中但暂无有效耗时（缺起点、或两端时钟未对齐被 clamp 成 0）时，
+  // 只显示「处理中」而不显示误导性的「0ms」。
   const label = isActive
-    ? t('processingWithDuration', { duration: durationLabel })
-    : t('processedFor', { duration: durationLabel })
+    ? displayMs > 0
+      ? t('processingWithDuration', { duration: formatProcessDuration(displayMs) })
+      : t('processing')
+    : t('processedFor', { duration: formatProcessDuration(displayMs) })
   // 折叠时才显示规模统计（展开后内容本身就是答案）；
   // 但**运行中**例外：即使展开也要显示「此刻在做什么」，
   // 否则长任务展开后同样看不出进展。
@@ -128,6 +140,7 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
       labelTone={isActive ? 'accent' : 'idle'}
       label={<span className="font-medium">{label}</span>}
       growLabel={false}
+      showChevron={false}
       icon={
         isActive ? (
           <Spinner size="sm" tone="accent" variant="spark" />
@@ -191,10 +204,13 @@ export function ProcessCollapseBlock({
   activeLabel,
   onExpand,
   needsHydrate = false,
+  serverId,
 }: {
   children: ReactNode
   durationMs?: number
   startedAt?: number
+  /** 计时基准所在的服务器，见 ProcessCollapseHeader 的说明 */
+  serverId?: string | null
   isActive: boolean
   /**
    * 强制展开（默认展开、且不参与「结束后自动收起」）。
@@ -403,6 +419,7 @@ export function ProcessCollapseBlock({
         stepCount={stepCount}
         reasoningCount={reasoningCount}
         activeLabel={activeLabel}
+        serverId={serverId}
       />
       <MessageExpandPanel
         open={processLayoutOpen}
@@ -1138,9 +1155,7 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
 
   // 后台子代理:父工具 completed,但子会话仍在跑 —— 不能算作「已完成」
   const backgroundRunningParts = new Set(parts.filter(isBackgroundSubagentRunning))
-  const doneCount = parts.filter(
-    p => p.state.status === 'completed' && !backgroundRunningParts.has(p),
-  ).length
+  const doneCount = parts.filter(p => p.state.status === 'completed' && !backgroundRunningParts.has(p)).length
   const totalCount = parts.length
   const isAllDone = doneCount === totalCount
   const hasActiveTools = parts.some(isToolPartActive) || backgroundRunningParts.size > 0

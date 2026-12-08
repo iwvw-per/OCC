@@ -15,6 +15,7 @@ function makeMessage(options: {
   role?: 'user' | 'assistant'
   id?: string
   created?: number
+  firstToken?: number
   streamed?: number
   completed?: number
   output?: number
@@ -47,6 +48,7 @@ function makeMessage(options: {
       role: 'assistant',
       time: {
         created: BASE + (options.created ?? 0),
+        ...(options.firstToken !== undefined ? { firstToken: BASE + options.firstToken } : {}),
         ...(options.streamed !== undefined ? { streamed: BASE + options.streamed } : {}),
         ...(options.completed !== undefined ? { completed: BASE + options.completed } : {}),
       },
@@ -89,6 +91,14 @@ describe('stepGenerationWindow', () => {
   it('prefers streamed-created and marks it authoritative', () => {
     const result = stepGenerationWindow(makeMessage({ created: 0, streamed: 1500, completed: 9000 }))
     expect(result).toEqual({ durationMs: 1500, authoritative: true })
+  })
+
+  it('excludes the first-token wait from the decode window', () => {
+    // created→firstToken = 400ms TTFT，firstToken→streamed = 1100ms 才是解码时间
+    const result = stepGenerationWindow(
+      makeMessage({ created: 0, firstToken: 400, streamed: 1500, completed: 9000 }),
+    )
+    expect(result).toEqual({ durationMs: 1100, authoritative: true })
   })
 
   it('ignores completed-created when streamed is present', () => {
@@ -134,6 +144,19 @@ describe('stepGenerationWindow', () => {
       }),
     )
     expect(result).toEqual({ durationMs: 2000, authoritative: false })
+  })
+
+  it('excludes the first-token wait from the completed fallback when firstToken exists', () => {
+    // completed − firstToken = 4s 解码，再扣 2.5s 工具 → 1.5s
+    const result = stepGenerationWindow(
+      makeMessage({
+        created: 0,
+        firstToken: 1000,
+        completed: 5000,
+        toolWindows: [{ start: BASE + 1500, end: BASE + 4000 }],
+      }),
+    )
+    expect(result).toEqual({ durationMs: 1500, authoritative: false })
   })
 
   it('returns zero duration for an unsettled message', () => {
@@ -193,6 +216,14 @@ describe('turnThroughput', () => {
       makeMessage({ id: 'a2', created: 1000, streamed: 4000, output: 300 }),
     ]
     expect(turnThroughput(messages)).toBe(100)
+  })
+
+  it('uses the decode window so the first-token wait does not dilute the rate', () => {
+    // 解码窗口 1s（firstToken→streamed），200 tok → 200 tok/s（含 TTFT 会是 100）
+    const messages = [
+      makeMessage({ id: 'a1', created: 0, firstToken: 1000, streamed: 2000, output: 200 }),
+    ]
+    expect(turnThroughput(messages)).toBe(200)
   })
 
   it('returns null when any step has no generation window (still streaming)', () => {

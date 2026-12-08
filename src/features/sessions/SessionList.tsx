@@ -6,6 +6,7 @@ import {
   PinIcon,
   ArchiveIcon,
   MenuDotsIcon,
+  QuestionIcon,
 } from '../../components/Icons'
 import { IconButton, Spinner, NativeTooltip } from '../../components/ui'
 import { useLongPress } from '../../hooks/useLongPress'
@@ -90,12 +91,12 @@ function SessionListItemComponent({
   const activeEntry = useSessionActiveEntry(activeQueryKey)
   const activeStatus = activeEntry
     ? activeEntry.pendingAction?.type === 'permission'
-      ? { dot: 'bg-warning-100', label: t('chat:activeSession.awaitingPermission'), pulse: false }
+      ? { kind: 'permission' as const, dot: 'bg-warning-100', label: t('chat:activeSession.awaitingPermission'), pulse: false }
       : activeEntry.pendingAction?.type === 'question'
-        ? { dot: 'bg-info-100', label: t('chat:activeSession.awaitingAnswer'), pulse: false }
+        ? { kind: 'question' as const, dot: 'bg-info-100', label: t('chat:activeSession.awaitingAnswer'), pulse: false }
         : activeEntry.status.type === 'retry'
-          ? { dot: 'bg-warning-100', label: t('chat:activeSession.retrying'), pulse: false }
-          : { dot: 'bg-success-100', label: t('chat:activeSession.working'), pulse: true }
+          ? { kind: 'retry' as const, dot: 'bg-warning-100', label: t('chat:activeSession.retrying'), pulse: false }
+          : { kind: 'working' as const, dot: 'bg-success-100', label: t('chat:activeSession.working'), pulse: true }
     : null
   const hasUnreadCompletedNotification = useHasUnreadCompletedNotification(activeQueryKey)
   const itemRef = useRef<HTMLDivElement>(null)
@@ -432,7 +433,9 @@ function SessionListItemComponent({
               }`}
             >
               {isWorking ? (
-                <Spinner size="xs" tone="accent" variant="grid-orbit" />
+                <Spinner size="xs" tone="accent" variant="spark" />
+              ) : activeStatus?.kind === 'question' ? (
+                <QuestionIcon size={14} className="text-info-100 shrink-0" />
               ) : activeStatus ? (
                 <>
                   <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot}`} />
@@ -652,9 +655,15 @@ function SessionListItemComponent({
             {activeStatus ? (
               <>
                 <span className="relative shrink-0 flex items-center justify-center w-3 h-3">
-                  <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot}`} />
-                  {activeStatus.pulse && (
-                    <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-pulse opacity-50`} />
+                  {activeStatus.kind === 'question' ? (
+                    <QuestionIcon size={12} className="text-info-100 shrink-0" />
+                  ) : (
+                    <>
+                      <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot}`} />
+                      {activeStatus.pulse && (
+                        <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-pulse opacity-50`} />
+                      )}
+                    </>
                   )}
                 </span>
                 <span className="opacity-30 shrink-0">·</span>
