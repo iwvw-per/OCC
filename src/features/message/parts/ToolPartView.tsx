@@ -284,7 +284,7 @@ export const ToolPartView = memo(function ToolPartView({
       className={`
       relative flex items-center justify-center transition-colors duration-200
       ${isActive || backgroundRunning ? 'text-accent-main-100' : ''}
-      ${isError ? 'text-danger-100' : ''}
+      ${isError ? 'text-danger-100/85' : ''}
       ${isInterrupted ? 'text-warning-100' : ''}
       ${isTaskDone ? 'text-success-100' : ''}
       ${neutralColorClass}
@@ -410,7 +410,8 @@ export const ToolPartView = memo(function ToolPartView({
     return (
       <div
         ref={rootRef}
-        className={`group ${MSG_SPACING.item}${elevated && isError ? ' rounded-md border border-danger-100/30 bg-danger-100/[0.04] px-1' : ''}`}
+        data-elevated={elevated ? 'true' : undefined}
+        className={`group ${MSG_SPACING.item}`}
       >
         <DisclosureRow
           ref={headerRef}
@@ -445,9 +446,14 @@ export const ToolPartView = memo(function ToolPartView({
           }
           meta={
             <>
+              {isError && (
+                <span className="rounded-sm bg-danger-100/10 px-1.5 py-0.5 text-ui-xs font-medium leading-none text-danger-100/85">
+                  {t('toolPart.failed')}
+                </span>
+              )}
               {showDuration && (
                 <span
-                  className={`text-ui-xs tabular-nums ${isError ? 'text-danger-100/70' : isActive ? 'reasoning-shimmer-text' : 'text-text-500'}`}
+                  className={`text-ui-xs tabular-nums ${isActive ? 'reasoning-shimmer-text' : 'text-text-500'}`}
                 >
                   {formatDuration(duration!)}
                 </span>

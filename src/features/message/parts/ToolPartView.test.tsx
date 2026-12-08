@@ -355,4 +355,39 @@ describe('ToolPartView parameter chip', () => {
     expect(chip.closest('span[title]')).toBeNull()
     expect(chip.closest('[data-state]')).not.toBeNull()
   })
+
+  it('does not render a file glyph for URL parameters and avoids boxed red border on failed descriptive rows', () => {
+    const failedWebfetch: ToolPart = {
+      id: 'tool-webfetch-err',
+      sessionID: 'session-1',
+      messageID: 'message-1',
+      type: 'tool',
+      callID: 'call-webfetch-err',
+      tool: 'webfetch',
+      state: {
+        status: 'error',
+        error: 'HTTP 404',
+        input: { url: 'https://huggingface.co/HiggsQi/essay-humanizer/raw/main/README.md' },
+        time: { start: 1, end: 2 },
+      },
+    }
+    const { container, rerender } = render(
+      <SessionNavigationContext.Provider value={{ navigateToSession: vi.fn(), currentDirectory: '/repo' }}>
+        <ToolPartView part={failedWebfetch} descriptive elevated />
+      </SessionNavigationContext.Provider>,
+    )
+
+    const root = container.firstElementChild
+    expect(root).toHaveAttribute('data-elevated', 'true')
+    expect(root?.className).not.toContain('border-danger-100')
+    expect(screen.getByText('Failed')).toBeInTheDocument()
+    expect(container.querySelector('img')).toBeNull()
+
+    rerender(
+      <SessionNavigationContext.Provider value={{ navigateToSession: vi.fn(), currentDirectory: '/repo' }}>
+        <ToolPartView part={toolPart('read', { path: '/repo/src/README.md' })} descriptive />
+      </SessionNavigationContext.Provider>,
+    )
+    expect(container.querySelector('img')).not.toBeNull()
+  })
 })

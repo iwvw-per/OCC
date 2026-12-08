@@ -22,7 +22,7 @@ const labelToneStyles = {
   idle: 'text-text-400 group-hover/disclosure:text-text-200',
   active: 'reasoning-shimmer-text',
   accent: 'accent-shimmer-text',
-  error: 'text-danger-100',
+  error: 'text-danger-100/90 group-hover/disclosure:text-danger-100',
   warning: 'text-warning-100',
 } as const
 

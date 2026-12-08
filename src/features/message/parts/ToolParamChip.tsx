@@ -3,8 +3,9 @@ import { getMaterialIconUrl } from '../../../utils/materialIcons'
 import { cn } from '../../../utils/cn'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
 
-/** 看起来像文件路径（含分隔符或扩展名）时展示文件图标 */
+/** 看起来像本地文件路径（含分隔符或扩展名，排除 URL）时展示文件图标 */
 function looksLikePath(text: string): boolean {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text.trim())) return false
   return /[/\\]/.test(text) || /\.[a-z0-9]{1,8}$/i.test(text)
 }
 
@@ -46,7 +47,7 @@ export const ToolParamChip = memo(function ToolParamChip({
           // shimmer 的 text-fill-color 会继承，这里显式恢复为自身文字色
           '[-webkit-text-fill-color:currentColor]',
           'transition-colors duration-150',
-          error ? 'bg-danger-100/10 text-danger-100' : 'bg-bg-200/70 text-text-400',
+          error ? 'bg-bg-200/65 text-text-300' : 'bg-bg-200/70 text-text-400',
           className,
         )}
         title={titleText ?? text}
