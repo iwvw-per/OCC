@@ -10,9 +10,9 @@
 // 数组不做元素级合并是刻意的 —— 配置里的数组（instructions、plugin 列表等）代表
 // 「这一项完整的值」，逐元素合并会让用户无法删除数组中的某一项。
 
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
+import { isRecord as isPlainRecord } from './typeGuards'
+
+export { isPlainRecord }
 
 /**
  * 把 `patch` 深合并进 `base`，返回新对象（不修改入参）。

@@ -17,6 +17,7 @@
 
 import { readAccount, type AiAgentAccount } from './aiagent'
 import { getUnifiedFetch } from '../store/serverStore'
+import { isRecord } from '../utils/typeGuards'
 
 export interface PreferenceChangeEvent {
   type: string
@@ -42,10 +43,6 @@ const RECONNECT_BASE_MS = 1_000
 const RECONNECT_MAX_MS = 30_000
 // 连接存活超过该时长才视为「稳定」，才把重连退避归零（见 connect 的收尾逻辑）。
 const STABLE_CONNECTION_MS = 30_000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 
 /** 解析单条 SSE 事件块（已按空行切分）。返回 null 表示不是可识别的事件。 */
 function parseEventBlock(block: string): { event: string; data: string } | null {

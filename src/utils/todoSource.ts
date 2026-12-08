@@ -29,11 +29,11 @@ function isTodoTool(part: Message['content'][number]): part is ToolContent {
   return !!name && TODO_TOOL_NAMES.has(name)
 }
 
-function isTodoStatus(status: unknown): status is TodoItem['status'] {
+export function isTodoStatus(status: unknown): status is TodoItem['status'] {
   return status === 'pending' || status === 'in_progress' || status === 'completed' || status === 'cancelled'
 }
 
-function isTodoPriority(priority: unknown): priority is TodoItem['priority'] {
+export function isTodoPriority(priority: unknown): priority is TodoItem['priority'] {
   return priority === 'high' || priority === 'medium' || priority === 'low'
 }
 

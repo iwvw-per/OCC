@@ -8,7 +8,7 @@ import { MATH_DELIMITERS, getFootnoteId, isEscapedAt, scanTextSegments } from '.
 import type { MarkdownSegment } from './markdownSegments'
 import i18n from '../i18n'
 
-const LOCAL_FILE_LINK_PREFIX = '#opencode-local-file:'
+export const LOCAL_FILE_LINK_PREFIX = '#opencode-local-file:'
 
 function escapeHtml(value: string): string {
   return value
@@ -31,16 +31,17 @@ function decodeHref(value: string): string {
   }
 }
 
-function getWindowsAbsolutePath(value: string): string | null {
+export function getWindowsAbsolutePath(value?: string): string | null {
+  if (!value) return null
   const decoded = decodeHref(value)
   return /^[A-Za-z]:[\\/]/.test(decoded) ? decoded : null
 }
 
-function encodeLocalFileHref(filePath: string): string {
+export function encodeLocalFileHref(filePath: string): string {
   return `${LOCAL_FILE_LINK_PREFIX}${encodeURIComponent(filePath)}`
 }
 
-function decodeLocalFileHref(href?: string): string | null {
+export function decodeLocalFileHref(href?: string): string | null {
   if (!href?.startsWith(LOCAL_FILE_LINK_PREFIX)) return null
   try {
     return decodeURIComponent(href.slice(LOCAL_FILE_LINK_PREFIX.length))
@@ -49,7 +50,7 @@ function decodeLocalFileHref(href?: string): string | null {
   }
 }
 
-function isUnsafeHref(href?: string): boolean {
+export function isUnsafeHref(href?: string): boolean {
   if (!href) return false
   const normalized = Array.from(href.trim())
     .filter(char => {
@@ -61,7 +62,7 @@ function isUnsafeHref(href?: string): boolean {
   return normalized.startsWith('javascript:') || normalized.startsWith('vbscript:') || normalized.startsWith('data:')
 }
 
-function isUnsafeImageSrc(src?: string): boolean {
+export function isUnsafeImageSrc(src?: string): boolean {
   if (!src) return false
   const trimmed = src.trim()
   if (/^data:/i.test(trimmed)) return true

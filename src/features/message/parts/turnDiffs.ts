@@ -11,12 +11,11 @@
 // 刻意保持纯函数、不引入 React / 渲染器依赖，便于单测与复用。
 // ============================================
 
-import { diffLines } from 'diff'
 import { extractContentFromUnifiedDiff } from '../../../utils/diffUtils'
+import { countLines } from '../../../utils/diffLines'
+import { isRecord } from '../../../utils/typeGuards'
 import type { FileDiff } from '../../../api/types'
 import type { ToolPart } from '../../../types/message'
-
-type UnknownRecord = Record<string, unknown>
 
 /** 结构化的消息形态：UI 的 Message 与 API 的 MessageWithParts 都满足 */
 export interface TurnDiffMessage {
@@ -26,20 +25,6 @@ export interface TurnDiffMessage {
 
 function isToolPart(part: unknown): part is ToolPart {
   return isRecord(part) && part.type === 'tool' && 'state' in part
-}
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function countLines(before: string, after: string): { additions: number; deletions: number } {
-  let additions = 0
-  let deletions = 0
-  for (const change of diffLines(before, after)) {
-    if (change.added) additions += change.count || 0
-    if (change.removed) deletions += change.count || 0
-  }
-  return { additions, deletions }
 }
 
 /** 把统一 diff 字符串转成 before/after（失败时返回 undefined） */

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { NotificationType } from './notificationStore'
+import { writeStorageJson } from '../utils/storageUtils'
 
 export interface NotificationEventConfig {
   systemEnabled: boolean
@@ -75,14 +76,6 @@ function loadSettings(): NotificationEventSettings {
   }
 }
 
-function saveSettings(settings: NotificationEventSettings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-  } catch {
-    // Ignore storage write failures.
-  }
-}
-
 function normalizeSettings(raw: unknown): NotificationEventSettings {
   const defaults = createDefaultSettings()
   const parsed = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : undefined
@@ -154,7 +147,7 @@ class NotificationEventSettingsStore {
   }
 
   private persist() {
-    saveSettings(this.state)
+    writeStorageJson(STORAGE_KEY, this.state)
   }
 
   isSystemEnabled(type: NotificationType): boolean {

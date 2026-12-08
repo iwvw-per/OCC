@@ -24,6 +24,8 @@ vi.mock('../store/serverStore', () => ({
     getServerAuth: () => undefined,
     getActiveAuth: () => undefined,
     getApiVersion: () => 'v2',
+    subscribe: () => () => {},
+    getHealth: () => undefined,
     onServerChange: (fn: (id: string, reason: string) => void) => {
       serverChangeListeners.push(fn)
       return () => {

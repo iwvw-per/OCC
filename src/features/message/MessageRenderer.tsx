@@ -1314,7 +1314,7 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
   const hasPendingInteraction =
     inlineToolRequests &&
     parts.some(part => {
-      const childSessionId = getTaskChildSessionId(part)
+      const childSessionId = getSubagentSessionId(part)
       return (
         findPermissionRequestForTool(pendingPermissions, part.callID, childSessionId) ||
         findQuestionRequestForTool(pendingQuestions, part.callID, childSessionId)
@@ -1700,8 +1700,4 @@ function getToolSummaryCategory(toolName: string): ToolSummaryCategory {
 
 function isToolPartActive(part: ToolPart): boolean {
   return part.state.status === 'running' || part.state.status === 'pending'
-}
-
-function getTaskChildSessionId(part: ToolPart): string | undefined {
-  return getSubagentSessionId(part)
 }

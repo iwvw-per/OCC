@@ -177,6 +177,7 @@ vi.mock('../store', () => ({
     setQueuedInbox: vi.fn(),
     setCompactionBoundary: vi.fn(),
     clearCompactionBoundary: vi.fn(),
+    getCompactionMarker: vi.fn(() => undefined),
     clearContextUsageSnapshot: vi.fn(),
     recordSessionUsage: vi.fn(),
     getSessionState: vi.fn(() => null),

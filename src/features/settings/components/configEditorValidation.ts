@@ -1,6 +1,8 @@
 import type { Config } from '../../../types/api/config'
 import { KNOWN_ROOT_KEYS, MODEL_STATUS, PERMISSION_ACTIONS } from './configEditorMeta'
+import { getObject, tx } from './configEditorUtils'
 import type { JsonRecord, SectionID } from './configEditorTypes'
+import { isRecord } from '../../../utils/typeGuards'
 
 export type ValidationError = { path: string; segments?: string[]; message: string }
 export type ValidationDrillTarget = { section: SectionID; stack: { id: string; title: string }[]; key: string }
@@ -243,16 +245,6 @@ function sectionForValidationPath(path: string, segments: string[]): SectionID {
   return 'general'
 }
 
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function getObject(record: unknown, key: string): JsonRecord {
-  if (!isRecord(record)) return {}
-  const value = record[key]
-  return isRecord(value) ? value : {}
-}
-
 function isPositiveInteger(value: unknown) {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
@@ -263,8 +255,4 @@ function isNonNegativeInteger(value: unknown) {
 
 function isFiniteNumber(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value)
-}
-
-function tx(en: string, zh: string, lang: string) {
-  return lang.startsWith('zh') ? zh : en
 }

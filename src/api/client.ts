@@ -11,11 +11,8 @@ import { serverStore } from '../store/serverStore'
 import { ttlCacheGet, ttlCacheSet } from '../utils/ttlCache'
 import { microCache, invalidateMicroCache } from '../utils/microCache'
 import { singleFlight } from '../utils/singleFlight'
+import { isRecord } from '../utils/typeGuards'
 import type { ModelInfo, ApiProject, ApiPath } from './types'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 
 function requireRecord(value: unknown, message: string): Record<string, unknown> {
   if (isRecord(value)) return value

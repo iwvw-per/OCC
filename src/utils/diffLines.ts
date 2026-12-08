@@ -54,6 +54,16 @@ function diffLinesShared(before: string, after: string): ReturnType<typeof diffL
   return changes
 }
 
+export function countLines(before: string, after: string): { additions: number; deletions: number } {
+  let additions = 0
+  let deletions = 0
+  for (const change of diffLines(before, after)) {
+    if (change.added) additions += change.count || 0
+    if (change.removed) deletions += change.count || 0
+  }
+  return { additions, deletions }
+}
+
 export function computePairedLines(before: string, after: string, skipWordDiff: boolean): PairedLine[] {
   const changes = diffLinesShared(before, after)
   const result: PairedLine[] = []

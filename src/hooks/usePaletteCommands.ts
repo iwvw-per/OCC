@@ -24,15 +24,15 @@ export interface PaletteCommandActions {
 
 /** 当前聚焦 pane 上可执行的会话动作（由 ChatPane 的 pane controller 提供）。 */
 export interface PaletteSessionActions {
-  newSession?: () => void
-  archiveSession?: () => void
-  previousSession?: () => void
-  nextSession?: () => void
-  openModelSelector?: () => void
-  toggleAgent?: () => void
-  copyLastResponse?: () => void
-  cancelMessage?: () => void
-  isStreaming?: boolean
+  newSession: () => void
+  archiveSession: () => void
+  previousSession: () => void
+  nextSession: () => void
+  openModelSelector: () => void
+  toggleAgent: () => void
+  copyLastResponse: () => void
+  cancelMessage: () => void
+  isStreaming: boolean
 }
 
 export interface PalettePaneCapabilities {
@@ -124,7 +124,7 @@ export function usePaletteCommands(
         description: t('commands:newSessionDesc'),
         category: t('commands:categories.session'),
         shortcut: getShortcut('newSession'),
-        action: () => session?.newSession?.(),
+        action: () => session?.newSession(),
       },
       {
         id: 'archiveSession',
@@ -132,7 +132,7 @@ export function usePaletteCommands(
         description: t('commands:archiveSessionDesc'),
         category: t('commands:categories.session'),
         shortcut: getShortcut('archiveSession'),
-        action: () => session?.archiveSession?.(),
+        action: () => session?.archiveSession(),
       },
       {
         id: 'previousSession',
@@ -140,7 +140,7 @@ export function usePaletteCommands(
         description: t('commands:previousSessionDesc'),
         category: t('commands:categories.session'),
         shortcut: getShortcut('previousSession'),
-        action: () => session?.previousSession?.(),
+        action: () => session?.previousSession(),
       },
       {
         id: 'nextSession',
@@ -148,7 +148,7 @@ export function usePaletteCommands(
         description: t('commands:nextSessionDesc'),
         category: t('commands:categories.session'),
         shortcut: getShortcut('nextSession'),
-        action: () => session?.nextSession?.(),
+        action: () => session?.nextSession(),
       },
 
       // ── 终端 ──
@@ -176,7 +176,7 @@ export function usePaletteCommands(
         description: t('commands:selectModelDesc'),
         category: t('commands:categories.model'),
         shortcut: getShortcut('selectModel'),
-        action: () => session?.openModelSelector?.(),
+        action: () => session?.openModelSelector(),
       },
       {
         id: 'toggleAgent',
@@ -184,7 +184,7 @@ export function usePaletteCommands(
         description: t('commands:toggleAgentDesc'),
         category: t('commands:categories.model'),
         shortcut: getShortcut('toggleAgent'),
-        action: () => session?.toggleAgent?.(),
+        action: () => session?.toggleAgent(),
       },
 
       // ── 消息 ──
@@ -194,7 +194,7 @@ export function usePaletteCommands(
         description: t('commands:copyLastResponseDesc'),
         category: t('commands:categories.message'),
         shortcut: getShortcut('copyLastResponse'),
-        action: () => session?.copyLastResponse?.(),
+        action: () => session?.copyLastResponse(),
       },
       {
         id: 'cancelMessage',
@@ -202,7 +202,7 @@ export function usePaletteCommands(
         description: t('commands:cancelMessageDesc'),
         category: t('commands:categories.message'),
         shortcut: getShortcut('cancelMessage'),
-        action: () => session?.cancelMessage?.(),
+        action: () => session?.cancelMessage(),
         when: () => !!session?.isStreaming,
       },
 

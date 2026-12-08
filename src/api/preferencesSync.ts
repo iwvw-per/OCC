@@ -923,7 +923,7 @@ function pickChangedEntries(
   return changed
 }
 
-function fingerprint(entries: Record<string, string>): string {
+export function fingerprint(entries: Record<string, string>): string {
   const keys = Object.keys(entries).sort()
   let hash = 2166136261
   for (const key of keys) {

@@ -1,6 +1,9 @@
 import { useTranslation } from 'react-i18next'
+import { isRecord } from '../../../utils/typeGuards'
 import type { Config } from '../../../types/api/config'
 import type { JsonRecord, Lang } from './configEditorTypes'
+
+export { isRecord }
 
 export function tx(en: string, zh: string, lang: Lang): string {
   return lang.startsWith('zh') ? zh : en
@@ -9,10 +12,6 @@ export function tx(en: string, zh: string, lang: Lang): string {
 export function useLang(): Lang {
   const { i18n } = useTranslation('settings')
   return i18n.language
-}
-
-export function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function hasOwn(value: unknown, key: string): boolean {

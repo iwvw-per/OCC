@@ -10,22 +10,12 @@
 // 本模块只做纯映射（v2 原始结构 → 内部类型），不发请求、不依赖 React。
 // ============================================
 
-type Rec = Record<string, unknown>
+import { rec, str, list } from '../../utils/typeGuards'
 
-export function rec(value: unknown): Rec {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Rec) : {}
-}
-
-export function str(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
+export { rec, str, list }
 
 export function num(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined
-}
-
-export function list(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : []
 }
 
 /**

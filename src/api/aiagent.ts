@@ -8,6 +8,7 @@
 // ============================================
 
 import { getUnifiedFetch, serverStore, type ServerConfig } from '../store/serverStore'
+import { isRecord } from '../utils/typeGuards'
 
 const STORAGE_KEY = 'opencode-aiagent-account'
 
@@ -38,10 +39,6 @@ export interface AiAgentInstance {
     pid?: number
     error?: string
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
 /** 归一化用户输入的域名：补全协议、去掉尾部斜杠 */

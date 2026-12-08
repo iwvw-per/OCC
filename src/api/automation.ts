@@ -11,7 +11,8 @@
 // 兼容性:老服务器、或目录在配置里关闭了 automations 时,会返回 403/404。
 // 这类情况统一抛 AutomationRequestError 且 unsupported=true,由上层降级展示。
 
-import { getUnifiedFetch, serverStore } from '../store/serverStore'
+import { getUnifiedFetch } from '../store/serverStore'
+import { getNormalizedApiBaseUrl, readApiErrorMessage } from './http'
 import { buildHeaders } from './sdk'
 import type {
   AutomationCreateInput,
@@ -36,29 +37,6 @@ export class AutomationRequestError extends Error {
   }
 }
 
-function baseUrl(serverId: string | undefined): string {
-  const sid = serverId ?? serverStore.getActiveServerId()
-  return serverStore.getServerBaseUrl(sid).replace(/\/+$/, '')
-}
-
-async function readErrorMessage(response: Response): Promise<string> {
-  try {
-    const payload: unknown = await response.json()
-    if (payload && typeof payload === 'object') {
-      const record = payload as Record<string, unknown>
-      if (typeof record.message === 'string' && record.message) return record.message
-      const nested = record.error
-      if (nested && typeof nested === 'object') {
-        const inner = nested as Record<string, unknown>
-        if (typeof inner.message === 'string' && inner.message) return inner.message
-      }
-    }
-  } catch {
-    // 非 JSON 响应,退回状态码描述
-  }
-  return `HTTP ${response.status}`
-}
-
 async function request<T>(
   serverId: string | undefined,
   method: 'GET' | 'POST' | 'DELETE',
@@ -69,14 +47,14 @@ async function request<T>(
   const headers: Record<string, string> = { ...buildHeaders(serverId), Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
-  const response = await fetchImpl(`${baseUrl(serverId)}${path}`, {
+  const response = await fetchImpl(`${getNormalizedApiBaseUrl(serverId)}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
   if (!response.ok) {
-    throw new AutomationRequestError(await readErrorMessage(response), response.status)
+    throw new AutomationRequestError(await readApiErrorMessage(response), response.status)
   }
   if (response.status === 204) return undefined as T
 

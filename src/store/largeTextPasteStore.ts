@@ -10,6 +10,7 @@
 // 与 hapticStore 同构：localStorage 持久化 + useSyncExternalStore 订阅。
 
 import { useSyncExternalStore } from 'react'
+import { writeStorageJson } from '../utils/storageUtils'
 
 export type LargeTextPasteBehavior = 'ask' | 'attach' | 'inline'
 
@@ -38,14 +39,6 @@ function loadSettings(): LargeTextPasteSettings {
   }
 }
 
-function saveSettings(settings: LargeTextPasteSettings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-  } catch {
-    // quota exceeded
-  }
-}
-
 class LargeTextPasteStore {
   private settings: LargeTextPasteSettings = loadSettings()
   private subscribers = new Set<Subscriber>()
@@ -60,7 +53,7 @@ class LargeTextPasteStore {
   setBehavior(behavior: LargeTextPasteBehavior) {
     if (this.settings.behavior === behavior) return
     this.settings = { behavior }
-    saveSettings(this.settings)
+    writeStorageJson(STORAGE_KEY, this.settings)
     this.subscribers.forEach(cb => cb())
   }
 

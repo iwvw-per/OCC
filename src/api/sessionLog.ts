@@ -16,7 +16,8 @@
 //
 // 不做实时订阅 —— 实时通道仍走 `/api/event`(见 api/events.ts)。
 
-import { getUnifiedFetch, serverStore } from '../store/serverStore'
+import { getUnifiedFetch } from '../store/serverStore'
+import { getNormalizedApiBaseUrl } from './http'
 import { buildHeaders } from './sdk'
 import { createSseTextParser } from './sse'
 
@@ -50,11 +51,6 @@ export interface SessionLogResult {
   truncated: boolean
 }
 
-function baseUrl(serverId?: string): string {
-  const sid = serverId ?? serverStore.getActiveServerId()
-  return serverStore.getServerBaseUrl(sid).replace(/\/+$/, '')
-}
-
 /**
  * 读取一段会话日志(非 follow 模式,读完即返回)。
  *
@@ -74,7 +70,7 @@ export async function readSessionLog(
 
   const fetchImpl = await getUnifiedFetch()
   const response = await fetchImpl(
-    `${baseUrl(serverId)}/api/experimental/session/${encodeURIComponent(sessionId)}/log?${params.toString()}`,
+    `${getNormalizedApiBaseUrl(serverId)}/api/experimental/session/${encodeURIComponent(sessionId)}/log?${params.toString()}`,
     {
       method: 'GET',
       headers: { ...buildHeaders(serverId), Accept: 'text/event-stream' },

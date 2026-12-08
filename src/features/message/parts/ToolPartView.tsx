@@ -106,7 +106,7 @@ export const ToolPartView = memo(function ToolPartView({
   // 子代理（task/subagent）。v2 支持「后台子代理」：父工具调用已返回（completed），
   // 子会话仍在后台运行。此时按「后台运行中」呈现——保留转圈与停止按钮，
   // 否则用户会以为任务已经结束。子会话 id 从 metadata / 输出解析（含 v2 后台文本格式）。
-  const childSessionId = getTaskChildSessionId(part)
+  const childSessionId = getSubagentSessionId(part)
   const subagentChildKey = useMemo(() => {
     if (!childSessionId) return null
     if (childSessionId.includes('::')) return childSessionId
@@ -675,10 +675,6 @@ const ToolBody = memo(function ToolBody({
 
   return <DefaultRenderer part={part} data={data} onFullscreenChange={onFullscreenChange} />
 })
-
-function getTaskChildSessionId(part: ToolPart): string | undefined {
-  return getSubagentSessionId(part)
-}
 
 // ============================================
 // Helpers

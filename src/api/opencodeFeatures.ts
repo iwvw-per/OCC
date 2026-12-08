@@ -6,7 +6,8 @@
 // 走裸 HTTP(复用统一 fetch / 鉴权 / baseUrl)。所有函数都接受 directory,
 // 用于把请求限定到当前项目(location[directory])。
 
-import { getUnifiedFetch, serverStore } from '../store/serverStore'
+import { getUnifiedFetch } from '../store/serverStore'
+import { getNormalizedApiBaseUrl, readApiErrorMessage } from './http'
 import { buildHeaders } from './sdk'
 
 export class FeatureRequestError extends Error {
@@ -128,35 +129,12 @@ export interface ReferenceInfo {
   source?: unknown
 }
 
-function baseUrl(serverId?: string): string {
-  const sid = serverId ?? serverStore.getActiveServerId()
-  return serverStore.getServerBaseUrl(sid).replace(/\/+$/, '')
-}
-
 function withLocation(path: string, directory?: string): string {
   if (!directory) return path
   const sep = path.includes('?') ? '&' : '?'
   // key 也编码,与服务端 deepObject 解析、以及仓库其它查询串构造保持一致
   const key = encodeURIComponent('location[directory]')
   return `${path}${sep}${key}=${encodeURIComponent(directory)}`
-}
-
-async function readErrorMessage(response: Response): Promise<string> {
-  try {
-    const payload: unknown = await response.json()
-    if (payload && typeof payload === 'object') {
-      const record = payload as Record<string, unknown>
-      if (typeof record.message === 'string' && record.message) return record.message
-      const nested = record.error
-      if (nested && typeof nested === 'object') {
-        const inner = nested as Record<string, unknown>
-        if (typeof inner.message === 'string' && inner.message) return inner.message
-      }
-    }
-  } catch {
-    // ignore non-JSON bodies
-  }
-  return `HTTP ${response.status}`
 }
 
 async function request<T>(
@@ -168,12 +146,12 @@ async function request<T>(
   const fetchImpl = await getUnifiedFetch()
   const headers: Record<string, string> = { ...buildHeaders(serverId), Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const response = await fetchImpl(`${baseUrl(serverId)}${path}`, {
+  const response = await fetchImpl(`${getNormalizedApiBaseUrl(serverId)}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!response.ok) throw new FeatureRequestError(await readErrorMessage(response), response.status)
+  if (!response.ok) throw new FeatureRequestError(await readApiErrorMessage(response), response.status)
   if (response.status === 204) return undefined as T
   const payload: unknown = await response.json()
   if (payload && typeof payload === 'object' && 'data' in payload) {

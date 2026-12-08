@@ -1508,7 +1508,7 @@ onPartDelta: data => {
             message: typeof error?.message === 'string' ? error.message : 'retrying',
             ...(at != null ? { next: at } : {}),
           } as never)
-          scheduleScroll?.(scopedId)
+          scheduleScroll(scopedId)
         },
 
         /**

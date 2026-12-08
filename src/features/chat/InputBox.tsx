@@ -87,47 +87,22 @@ interface DraggedFileInfo {
   name: string
 }
 
-const TEXTAREA_MIN_HEIGHT = 24
-const TEXTAREA_VERTICAL_CHROME = 24
-const INPUT_TOOLBAR_FALLBACK_HEIGHT = 36
-const INPUT_FOOTER_FALLBACK_HEIGHT = 32
-const COMPOSER_MIN_HEIGHT = 144
-const COMPOSER_DESKTOP_MAX_HEIGHT = 420
-const COMPOSER_COMPACT_MAX_HEIGHT = 320
-// 收起态药丸高度（px）：与 ChatFab 收起态等高（--chat-fab-collapsed-size = 36px），
-// 两者并排时视觉上是一组。内容 28px + 上下 padding 3px + 上下边框 1px。
-const COLLAPSED_BOX_HEIGHT = 36
-// 收起态药丸宽度与圆角。必须由 JS 在打开过渡（data-morphing）的同一帧写入，
-// 不能放 CSS [data-collapsed]：否则中间任何一次布局读取触发样式重算时，宽度会在
-// 过渡尚未 armed 时被定型，表现为横向瞬间收窄、纵向才走动画（快速滚动时明显）。
-const COLLAPSED_BOX_WIDTH = 132
-const COLLAPSED_BOX_RADIUS = 24
-// 变形收尾的兜底时长：真正的收尾信号是 transitionend，这个定时器只防
-// 「几何值未变、没有过渡」时状态卡死。必须明显大于 --chat-morph-dur(520ms)，
-// 否则主线程繁忙时会在过渡完成前摘掉 data-morphing，几何直接瞬跳。
-const MORPH_FALLBACK_MS = 900
+import {
+  TEXTAREA_MIN_HEIGHT,
+  TEXTAREA_VERTICAL_CHROME,
+  INPUT_TOOLBAR_FALLBACK_HEIGHT,
+  INPUT_FOOTER_FALLBACK_HEIGHT,
+  COLLAPSED_BOX_HEIGHT,
+  COLLAPSED_BOX_WIDTH,
+  COLLAPSED_BOX_RADIUS,
+  MORPH_FALLBACK_MS,
+  getComposerPaneHeight,
+  getComposerMaxHeight,
+} from './input/inputMetrics'
 
 // 大文本粘贴阈值：超过此字符数时按偏好询问/自动处理
 const LARGE_PASTE_CHAR_THRESHOLD = 2000
 const LARGE_PASTE_LINE_THRESHOLD = 25
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max)
-}
-
-function getComposerPaneHeight(anchor: HTMLElement | null): number {
-  const paneRoot = anchor?.closest<HTMLElement>('[data-chat-pane-root]')
-  const paneHeight = paneRoot?.getBoundingClientRect().height
-  if (paneHeight && paneHeight > 0) return paneHeight
-  return window.innerHeight || 800
-}
-
-function getComposerMaxHeight(paneHeight: number, isCompact: boolean): number {
-  const ratio = isCompact ? 0.44 : 0.4
-  const hardMax = isCompact ? COMPOSER_COMPACT_MAX_HEIGHT : COMPOSER_DESKTOP_MAX_HEIGHT
-  const availableMax = Math.max(COMPOSER_MIN_HEIGHT, paneHeight - 96)
-  return clamp(Math.floor(paneHeight * ratio), COMPOSER_MIN_HEIGHT, Math.min(hardMax, availableMax))
-}
 
 function getMentionPathForDroppedPath(absolutePath: string, rootPath: string): string {
   const normalizedPath = normalizePath(absolutePath)

@@ -24,26 +24,11 @@ import { useSyncExternalStore } from 'react'
 import { sessionKeyToSessionId } from '../utils/sessionKey'
 import { serverStore } from './serverStore'
 import { notifyPerServerStorageChanged } from '../utils/perServerStorage'
+import { loadNumericRecord, shallowEqualRecord } from '../utils/storageUtils'
 
 const STORAGE_KEY = 'opencode-read-watermarks'
 
 type Watermarks = Record<string, number>
-
-function load(): Watermarks {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    const result: Watermarks = {}
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === 'number' && Number.isFinite(value)) result[key] = value
-    }
-    return result
-  } catch {
-    return {}
-  }
-}
 
 /**
  * 当前基准时间：优先校准钟，不可用退回本地钟。
@@ -62,7 +47,7 @@ export function watermarkNow(serverId?: string): number {
 type Subscriber = () => void
 
 class ReadWatermarkStore {
-  private watermarks: Watermarks = load()
+  private watermarks: Watermarks = loadNumericRecord(STORAGE_KEY)
   private subscribers = new Set<Subscriber>()
   private version = 0
 
@@ -84,8 +69,8 @@ class ReadWatermarkStore {
 
   /** 从 localStorage 重新读取（外部写入后调用，如偏好同步 pull） */
   reload() {
-    const next = load()
-    if (sameWatermarks(this.watermarks, next)) return
+    const next = loadNumericRecord(STORAGE_KEY)
+    if (shallowEqualRecord(this.watermarks, next)) return
     this.watermarks = next
     this.version += 1
     this.subscribers.forEach(cb => cb())
@@ -143,16 +128,6 @@ class ReadWatermarkStore {
     if (!changed) return
     this.commit(next)
   }
-}
-
-function sameWatermarks(a: Watermarks, b: Watermarks): boolean {
-  const keysA = Object.keys(a)
-  const keysB = Object.keys(b)
-  if (keysA.length !== keysB.length) return false
-  for (const key of keysA) {
-    if (a[key] !== b[key]) return false
-  }
-  return true
 }
 
 export const readWatermarkStore = new ReadWatermarkStore()

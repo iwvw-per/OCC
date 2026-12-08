@@ -15,6 +15,8 @@
 // （见 useSessionManager.hydrateTurn），结构与压缩态一致，复用同一条路径。
 // ============================================
 
+import { rec, str, finiteNum as num, list } from '../utils/typeGuards'
+
 /**
  * 骨架里的一轮，**已还原成 v2 原生消息形态**。
  *
@@ -91,22 +93,6 @@ export interface SkeletonTurnRecord {
   /** 轮次总耗时（ms），折叠块 header 的「已处理 N 分钟」用它 */
   durationMs?: number
   changedFiles?: Array<{ path: string; additions?: number; deletions?: number }>
-}
-
-function rec(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-}
-
-function str(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
-
-function num(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function list(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : []
 }
 
 /**

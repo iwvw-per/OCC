@@ -4,6 +4,7 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon } fro
 import { Toggle } from './SettingsUI'
 import { DraftErrorContext, JsonDraftErrorContext } from './configEditorJsonDraft'
 import type { Choice, JsonRecord } from './configEditorTypes'
+import { enumChoices } from './configEditorSectionTypes'
 import { asStringArray, hasOwn, isRecord, tx, useLang } from './configEditorUtils'
 import { cn } from '../../../utils/cn'
 import { NativeTooltip } from '../../../components/ui/Tooltip'
@@ -32,10 +33,6 @@ export const fieldClass =
 
 const fieldAreaClass =
   'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-edge-strong focus-visible:bg-bg-000 resize-y leading-relaxed custom-scrollbar'
-
-function enumChoices(values: string[]): Choice[] {
-  return values.map(value => ({ value, label: value }))
-}
 
 export function TextField({
   value,

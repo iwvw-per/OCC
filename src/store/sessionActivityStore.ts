@@ -35,6 +35,7 @@
 
 import { normalizeToForwardSlash, normalizeForComparison } from '../utils/directoryUtils'
 import { notifyPerServerStorageChanged } from '../utils/perServerStorage'
+import { loadNumericRecord, shallowEqualRecord } from '../utils/storageUtils'
 import type { ApiSession } from '../api'
 
 const SEPARATOR = '\x00'
@@ -43,22 +44,6 @@ const SEPARATOR = '\x00'
 const PROJECT_LAST_USED_KEY = 'opencode-project-last-used'
 
 type ProjectLastUsed = Record<string, number>
-
-function loadProjectLastUsed(): ProjectLastUsed {
-  try {
-    const raw = localStorage.getItem(PROJECT_LAST_USED_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    const result: ProjectLastUsed = {}
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === 'number' && Number.isFinite(value)) result[key] = value
-    }
-    return result
-  } catch {
-    return {}
-  }
-}
 
 export interface ActivityChange {
   sessionId?: string
@@ -87,7 +72,7 @@ class SessionActivityStore {
    * 互不干扰），水位是账号级、按裸目录路径存，供跨端 map-number 合并。读取时
    * 两者取 max，因此同一后端无论以 local 还是 aiagent:inst_x 前缀连接都能对齐。
    */
-  private projectLastUsed: ProjectLastUsed = loadProjectLastUsed()
+  private projectLastUsed: ProjectLastUsed = loadNumericRecord(PROJECT_LAST_USED_KEY)
   private subscribers = new Set<(change: ActivityChange) => void>()
   /** 内容版本：每次实际变化递增，供 useSyncExternalStore 判断快照是否变化 */
   private version = 0
@@ -156,8 +141,8 @@ class SessionActivityStore {
 
   /** 从 localStorage 重新读取（偏好同步 pull 到别的端的改动后调用）。 */
   reload(): void {
-    const next = loadProjectLastUsed()
-    if (sameProjectLastUsed(this.projectLastUsed, next)) return
+    const next = loadNumericRecord(PROJECT_LAST_USED_KEY)
+    if (shallowEqualRecord(this.projectLastUsed, next)) return
     const merged: ProjectLastUsed = { ...next }
     // 取 max 合并：本地内存里可能已有更高值（尚未上传），不能被外部较低值压低。
     for (const [path, at] of Object.entries(this.projectLastUsed)) {
@@ -201,16 +186,6 @@ class SessionActivityStore {
     this.directoryAnchors.clear()
     this.projectLastUsed = {}
   }
-}
-
-function sameProjectLastUsed(a: ProjectLastUsed, b: ProjectLastUsed): boolean {
-  const keysA = Object.keys(a)
-  const keysB = Object.keys(b)
-  if (keysA.length !== keysB.length) return false
-  for (const key of keysA) {
-    if (a[key] !== b[key]) return false
-  }
-  return true
 }
 
 export const sessionActivityStore = new SessionActivityStore()

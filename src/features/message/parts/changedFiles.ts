@@ -1,6 +1,7 @@
 import { diffLines } from 'diff'
 import { extractToolData } from '../tools'
 import { extractContentFromUnifiedDiff } from '../../../utils/diffUtils'
+import { countLines } from '../../../utils/diffLines'
 import type { ToolPart } from '../../../types/message'
 
 /** 同一文件的一次修改（一个工具调用产生一段） */
@@ -37,17 +38,6 @@ function resolvePair(diff: DiffLike): { before: string; after: string } | undefi
   if (!diff) return undefined
   if (typeof diff === 'object') return diff
   return extractContentFromUnifiedDiff(diff)
-}
-
-function countLines(before: string, after: string): { additions: number; deletions: number } {
-  const changes = diffLines(before, after)
-  let additions = 0
-  let deletions = 0
-  for (const change of changes) {
-    if (change.added) additions += change.count || 0
-    if (change.removed) deletions += change.count || 0
-  }
-  return { additions, deletions }
 }
 
 function basename(path: string): string {

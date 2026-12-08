@@ -17,12 +17,9 @@
 // ============================================
 
 import type { ApiMessage, ApiMessageWithParts, ApiSession } from './types'
+import { isRecord } from '../utils/typeGuards'
 
 type UnknownRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 
 /**
  * 剥离 message.info.summary.diffs（保留 title/body）。

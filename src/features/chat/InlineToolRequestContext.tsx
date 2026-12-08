@@ -9,7 +9,7 @@
 import { createContext, useContext } from 'react'
 import type { ApiPermissionRequest, ApiQuestionRequest, PermissionReply, QuestionAnswer } from '../../api'
 import { childSessionStore } from '../../store'
-import { isSubagentToolName, parseSubagentSessionId } from '../message/subagentUtils'
+import { getSubagentSessionId } from '../message/subagentUtils'
 import { makeSessionKey, splitSessionKey } from '../../utils/sessionKey'
 
 export interface InlineToolRequestContextValue {
@@ -109,15 +109,6 @@ interface ToolPartLike {
   state: { metadata?: unknown; output?: unknown }
 }
 
-/** 取子代理工具的子会话 id：优先 metadata.sessionId，回退到输出里的 <subagent sessionID="...">。 */
-function subagentChildSessionId(part: ToolPartLike): string | undefined {
-  if (!isSubagentToolName(part.tool)) return undefined
-  const metadata = part.state.metadata as Record<string, unknown> | undefined
-  const fromMetadata = metadata?.sessionId
-  if (typeof fromMetadata === 'string' && fromMetadata) return fromMetadata
-  return parseSubagentSessionId(part.state.output)
-}
-
 /**
  * 挑出没能匹配到任何已渲染工具部件的提问请求。
  *
@@ -135,7 +126,7 @@ export function findUnmatchedQuestions(
     for (const rawPart of message.content) {
       if (rawPart.type !== 'tool') continue
       const part = rawPart as unknown as ToolPartLike
-      const childSessionId = subagentChildSessionId(part)
+      const childSessionId = getSubagentSessionId(part)
       const question = findQuestionRequestForTool(pendingQuestions, part.callID, childSessionId)
       if (question) matched.add(question.id)
     }

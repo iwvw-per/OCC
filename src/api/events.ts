@@ -1233,7 +1233,7 @@ export function subscribeToServerConnectionState(serverId: string, fn: (info: Co
   // 立即发送当前状态
   fn(getServerConnectionInfo(serverId))
   return () => {
-    listeners?.delete(fn)
+    listeners.delete(fn)
   }
 }
 

@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { logger } from '../utils/logger'
 import { isUserUIMessage, toApiMessageWithParts, toUIMessage } from '../utils/messageConversion'
+import { preferCompatibleText } from '../store/messagePartMerge'
 import { activeSessionStore, messageStore, type RevertState, type SessionState } from '../store'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import {
@@ -153,13 +154,6 @@ interface UseSessionManagerOptions {
   onSessionMissing?: (sessionId: string) => void
 }
 
-function preferCompatiblePartText(local: string, incoming: string): string {
-  if (local === incoming) return incoming
-  if (local.startsWith(incoming)) return local
-  if (incoming.startsWith(local)) return incoming
-  return incoming
-}
-
 /**
  * 历史分页的页大小按「本会话实际的每轮消息数」自适应。
  *
@@ -199,7 +193,7 @@ function mergePartsForReload(
     const local = localById.get(part.id)
     if (!local || !('text' in local) || !('text' in part)) return part
     if (typeof local.text !== 'string' || typeof part.text !== 'string') return part
-    const text = preferCompatiblePartText(local.text, part.text)
+    const text = preferCompatibleText(local.text, part.text)
     if (text === part.text) return part
     return { ...part, text: text as typeof part.text }
   })

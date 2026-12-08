@@ -7,6 +7,7 @@
 // 配置项存 localStorage，与 soundStore 同构，便于纳入设置备份。
 
 import { useSyncExternalStore } from 'react'
+import { writeStorageJson } from '../utils/storageUtils'
 
 export type HapticIntensity = 'subtle' | 'standard' | 'strong'
 
@@ -47,14 +48,6 @@ function loadSettings(): HapticSettings {
   }
 }
 
-function saveSettings(settings: HapticSettings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-  } catch {
-    // quota exceeded
-  }
-}
-
 class HapticStore {
   private settings: HapticSettings = loadSettings()
   private subscribers = new Set<Subscriber>()
@@ -69,14 +62,14 @@ class HapticStore {
   setEnabled(enabled: boolean) {
     if (this.settings.enabled === enabled) return
     this.settings = { ...this.settings, enabled }
-    saveSettings(this.settings)
+    writeStorageJson(STORAGE_KEY, this.settings)
     this.subscribers.forEach(cb => cb())
   }
 
   setIntensity(intensity: HapticIntensity) {
     if (this.settings.intensity === intensity) return
     this.settings = { ...this.settings, intensity }
-    saveSettings(this.settings)
+    writeStorageJson(STORAGE_KEY, this.settings)
     this.subscribers.forEach(cb => cb())
   }
 }

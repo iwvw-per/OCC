@@ -1,19 +1,12 @@
 import type { Todo as SDKTodo } from '@opencode-ai/sdk/v2/client'
 import type { TodoItem } from '../types/api/event'
+import { isTodoPriority, isTodoStatus } from '../utils/todoSource'
 
 function buildTodoId(todo: SDKTodo, index: number): string {
   const content = String(todo.content ?? '').slice(0, 32)
   const status = String(todo.status ?? '')
   const priority = String(todo.priority ?? '')
   return `todo-${index}-${content}-${status}-${priority}`
-}
-
-function isTodoStatus(status: string): status is TodoItem['status'] {
-  return status === 'pending' || status === 'in_progress' || status === 'completed' || status === 'cancelled'
-}
-
-function isTodoPriority(priority: string): priority is TodoItem['priority'] {
-  return priority === 'high' || priority === 'medium' || priority === 'low'
 }
 
 function normalizeTodoStatus(status: string): TodoItem['status'] {

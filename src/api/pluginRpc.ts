@@ -13,7 +13,8 @@
 //
 // 兼容性:老服务端没有该 RPC 时返回 4xx,统一抛 PluginRpcError 供上层降级。
 
-import { getUnifiedFetch, serverStore } from '../store/serverStore'
+import { getUnifiedFetch } from '../store/serverStore'
+import { getNormalizedApiBaseUrl } from './http'
 import { buildHeaders } from './sdk'
 import type { GoalStatePayload } from '../types/api/event'
 
@@ -30,11 +31,6 @@ export class PluginRpcError extends Error {
   }
 }
 
-function baseUrl(serverId?: string): string {
-  const sid = serverId ?? serverStore.getActiveServerId()
-  return serverStore.getServerBaseUrl(sid).replace(/\/+$/, '')
-}
-
 /** 调用一个插件 RPC 方法,返回 `output`。 */
 export async function callPluginRpc<T>(
   rpcID: string,
@@ -49,7 +45,7 @@ export async function callPluginRpc<T>(
 
   const fetchImpl = await getUnifiedFetch()
   const response = await fetchImpl(
-    `${baseUrl(serverId)}/api/rpc/${encodeURIComponent(rpcID)}/${encodeURIComponent(method)}${query ? `?${query}` : ''}`,
+    `${getNormalizedApiBaseUrl(serverId)}/api/rpc/${encodeURIComponent(rpcID)}/${encodeURIComponent(method)}${query ? `?${query}` : ''}`,
     {
       method: 'POST',
       headers: { ...buildHeaders(serverId), 'Content-Type': 'application/json', Accept: 'application/json' },

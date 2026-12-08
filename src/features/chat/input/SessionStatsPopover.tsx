@@ -9,7 +9,7 @@
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverTrigger, PopoverContent } from '../../../components/ui'
 import { StatsIcon, GaugeIcon, DatabaseIcon } from '../../../components/Icons'
-import { formatDuration, formatTokenRate } from '../../../utils/formatUtils'
+import { formatDuration, formatNumber as formatTokenCount, formatTokenRate } from '../../../utils/formatUtils'
 import type { SessionTurnStats } from '../../../hooks/useSessionTurnStats'
 import type { SessionStatsDisplayFields } from '../../../store/themeStore'
 
@@ -157,10 +157,4 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
       </PopoverContent>
     </Popover>
   )
-}
-
-function formatTokenCount(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`
-  return String(value)
 }

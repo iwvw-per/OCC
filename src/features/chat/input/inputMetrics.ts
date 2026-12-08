@@ -6,6 +6,8 @@
 // 让「长什么样」和「占多少像素」分开维护。
 // ============================================
 
+import { clamp } from '../../../utils/formatUtils'
+
 export const TEXTAREA_MIN_HEIGHT = 24
 export const TEXTAREA_VERTICAL_CHROME = 24
 export const INPUT_TOOLBAR_FALLBACK_HEIGHT = 36
@@ -34,10 +36,6 @@ export {
   MAX_ATTACHMENT_BYTES as MAX_DROPPED_FILE_SIZE,
   MAX_ATTACHMENT_LABEL as MAX_DROPPED_FILE_SIZE_LABEL,
 } from '../../../constants/requestLimits'
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
 
 /** pane 可视高度：优先取 pane 根节点，退化为窗口高度。 */
 export function getComposerPaneHeight(anchor: HTMLElement | null): number {

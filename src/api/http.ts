@@ -14,6 +14,29 @@ export function getApiBaseUrl(serverId?: string): string {
   return serverId ? serverStore.getServerBaseUrl(serverId) : serverStore.getActiveBaseUrl()
 }
 
+export function getNormalizedApiBaseUrl(serverId?: string): string {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  return serverStore.getServerBaseUrl(sid).replace(/\/+$/, '')
+}
+
+export async function readApiErrorMessage(response: Response): Promise<string> {
+  try {
+    const payload: unknown = await response.json()
+    if (payload && typeof payload === 'object') {
+      const record = payload as Record<string, unknown>
+      if (typeof record.message === 'string' && record.message) return record.message
+      const nested = record.error
+      if (nested && typeof nested === 'object') {
+        const inner = nested as Record<string, unknown>
+        if (typeof inner.message === 'string' && inner.message) return inner.message
+      }
+    }
+  } catch {
+    // 非 JSON 响应，退回状态码描述
+  }
+  return `HTTP ${response.status}`
+}
+
 /**
  * 获取指定服务器的 Authorization header
  * 如果服务器配置了密码则返回 Basic Auth header，否则返回 undefined

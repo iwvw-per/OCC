@@ -6,20 +6,8 @@
 
 import type { FileContent } from '../api/types'
 import { logger } from './logger'
-import { isBinaryContent } from './mimeUtils'
+import { base64ToBytes, isBinaryContent } from './mimeUtils'
 import { isTauri } from './tauri'
-
-/**
- * 将 base64 字符串转为 Uint8Array
- */
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  return bytes
-}
 
 /**
  * 触发浏览器下载（仅浏览器环境）

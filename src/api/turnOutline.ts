@@ -18,6 +18,7 @@
 
 import { buildHeaders } from './sdk'
 import { serverStore } from '../store/serverStore'
+import { rec, str, finiteNum as num } from '../utils/typeGuards'
 
 /**
  * 每页轮次数。
@@ -39,18 +40,6 @@ export interface OutlineTurn {
   /** 用户消息文本（用于生成标题）；不含附件 */
   text: string
   createdAt: number
-}
-
-function rec(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-}
-
-function str(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
-
-function num(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 export interface OutlinePageInfo {

@@ -37,15 +37,15 @@ export interface AppKeybindingPaneState {
 }
 
 export interface AppKeybindingSessionActions {
-  newSession?: () => void
-  archiveSession?: () => void
-  previousSession?: () => void
-  nextSession?: () => void
-  openModelSelector?: () => void
-  toggleAgent?: () => void
-  cancelMessage?: () => void
-  copyLastResponse?: () => void
-  toggleFullAuto?: () => void
+  newSession: () => void
+  archiveSession: () => void
+  previousSession: () => void
+  nextSession: () => void
+  openModelSelector: () => void
+  toggleAgent: () => void
+  cancelMessage: () => void
+  copyLastResponse: () => void
+  toggleFullAuto: () => void
 }
 
 export function useAppKeybindings(
@@ -66,17 +66,17 @@ export function useAppKeybindings(
       toggleSidebar: actions.toggleSidebar,
       toggleRightPanel: actions.toggleRightPanel,
       focusInput: focusChatInput,
-      newSession: () => session?.newSession?.(),
-      archiveSession: () => session?.archiveSession?.(),
-      previousSession: () => session?.previousSession?.(),
-      nextSession: () => session?.nextSession?.(),
+      newSession: () => session?.newSession(),
+      archiveSession: () => session?.archiveSession(),
+      previousSession: () => session?.previousSession(),
+      nextSession: () => session?.nextSession(),
       toggleTerminal: () => layoutStore.toggleBottomPanel(),
       newTerminal: actions.newTerminal,
-      selectModel: () => session?.openModelSelector?.(),
-      toggleAgent: () => session?.toggleAgent?.(),
-      cancelMessage: () => session?.cancelMessage?.(),
-      copyLastResponse: () => session?.copyLastResponse?.(),
-      toggleFullAuto: () => session?.toggleFullAuto?.(),
+      selectModel: () => session?.openModelSelector(),
+      toggleAgent: () => session?.toggleAgent(),
+      cancelMessage: () => session?.cancelMessage(),
+      copyLastResponse: () => session?.copyLastResponse(),
+      toggleFullAuto: () => session?.toggleFullAuto(),
       focusNextPane: () => {
         paneLayoutStore.focusNextPane()
         const paneId = paneLayoutStore.getFocusedPaneId()

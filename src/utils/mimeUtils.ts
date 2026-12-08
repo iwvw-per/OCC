@@ -73,17 +73,21 @@ export function buildTextDataUrl(mimeType: string, text: string): string {
   return `data:${mimeType};charset=utf-8,${encodeURIComponent(text)}`
 }
 
-/**
- * 将 base64 编码的内容解码为 UTF-8 文本
- * 用于 SVG 等虽以 base64 传输但本质是文本的文件
- */
-export function decodeBase64Text(base64: string): string {
+export function base64ToBytes(base64: string): Uint8Array {
   const binary = atob(base64)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i)
   }
-  return new TextDecoder('utf-8').decode(bytes)
+  return bytes
+}
+
+/**
+ * 将 base64 编码的内容解码为 UTF-8 文本
+ * 用于 SVG 等虽以 base64 传输但本质是文本的文件
+ */
+export function decodeBase64Text(base64: string): string {
+  return new TextDecoder('utf-8').decode(base64ToBytes(base64))
 }
 
 /**

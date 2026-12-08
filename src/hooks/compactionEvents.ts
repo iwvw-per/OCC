@@ -142,7 +142,7 @@ export function handleSessionCompacted(
    * 圆环会一直钉在压缩前的高水位(用户报的「压缩后上下文没更新」)。
    * 压缩消息 id 晚于所有压缩前消息、早于所有压缩后消息,才是正确的边界。
    */
-  const existingBoundaryId = messageStore.getCompactionMarker?.(scopedId)?.id
+  const existingBoundaryId = messageStore.getCompactionMarker(scopedId)?.id
   const compactionBoundaryId = data.inputID ?? (existingBoundaryId ? undefined : data.tailStartID)
   if (compactionBoundaryId) {
     messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)

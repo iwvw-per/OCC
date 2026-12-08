@@ -22,6 +22,7 @@ import { activeSessionStore } from '../store/activeSessionStore'
 import { makeSessionKey } from '../utils/sessionKey'
 import { rawSessionIdOfKey } from '../store/messagePartMerge'
 import { logger } from '../utils'
+import { rec, str, finiteNum as num } from '../utils/typeGuards'
 
 /**
  * 恢复时的并发上限。
@@ -31,18 +32,6 @@ import { logger } from '../utils'
  * 请求排在它们后面。分批(每批 3 个)保留覆盖,又不制造突发。
  */
 const RECOVERY_CONCURRENCY = 3
-
-function rec(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-}
-
-function str(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
-
-function num(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
 
 /**
  * 恢复某台服务器上所有「已加载会话」的未投递入队消息。

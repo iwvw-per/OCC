@@ -1294,7 +1294,7 @@ export function useChatSession({
         if (serverId) void recoverPendingInbox(serverId)
       })
     },
-    [routeSessionId, effectiveDirectory, paneServerId, handleError],
+    [routeSessionId, effectiveDirectory, paneServerId],
   )
 
   // Undo with animation

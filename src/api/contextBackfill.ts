@@ -41,6 +41,7 @@ import { rawSessionIdOfKey } from '../store/messagePartMerge'
 import { sessionKeyToServerId } from '../utils/sessionKey'
 import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { logger } from '../utils'
+import { rec, finiteNum as optNum, finiteNumOrZero as num } from '../utils/typeGuards'
 import type { TokenUsage } from '../types/message'
 
 /** 已经补过用量的会话（含失败），避免重复请求 */
@@ -93,18 +94,6 @@ function totalsOfSession(info: Record<string, unknown>): SessionTotals | null {
 export function resetContextBackfill(): void {
   totalsBackfilled.clear()
   contextBackfilled.clear()
-}
-
-function num(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
-}
-
-function optNum(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function rec(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }
 
 /** 单条 assistant 的权威用量快照 */
@@ -370,17 +359,6 @@ export async function backfillSessionUsage(
      */
     messageStore.applyUsageBackfill(sessionKey, perMessage)
   } catch (error) {
-    // 补数据失败不影响任何主流程；该会话的内存状态被淘汰后（onSessionEvicted）
-    // 会重新允许补一次，因此不必在这里立即重试，避免失败抖动放大请求。
-    //
-    // 这里再包一层 try：本函数是从 loadSession 的 .then 里 `void` 调用的，
-    // 一旦 catch 内部抛错（例如日志实现异常、mock 缺失导出），就会变成
-    // unhandled rejection —— 测试里表现为「0 个断言失败但退出码非 0」，
-    // 线上则可能污染错误上报。兜底逻辑自身绝不能成为新的故障源。
-    try {
-      logger.warn('[contextBackfill] failed to backfill session usage', { sessionKey, error })
-    } catch {
-      // 日志本身失败：静默
-    }
+    logger.warn('[contextBackfill] failed to backfill session usage', { sessionKey, error })
   }
 }

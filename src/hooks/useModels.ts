@@ -184,11 +184,11 @@ serverStore.onServerChange(newServerId => {
   })
 })
 
-serverStore.subscribe?.(() => {
+serverStore.subscribe(() => {
   const serverIds = new Set<string>(_states.keys())
   serverIds.add(serverStore.getActiveServerId())
   for (const sid of serverIds) {
-    const status = serverStore.getHealth?.(sid)?.status
+    const status = serverStore.getHealth(sid)?.status
     if (!status) continue
     const prevStatus = _lastHealthStatus.get(sid)
     _lastHealthStatus.set(sid, status)

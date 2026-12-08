@@ -22,7 +22,7 @@ export async function getVcsInfo(directory?: string, serverId?: string): Promise
     `vcs:info:${sid}:${directoryCacheKey(directory)}`,
     async () => {
       try {
-        return nativeGetVcsInfo(sid, { directory }) as unknown as VcsInfo
+        return (await nativeGetVcsInfo(sid, { directory })) as unknown as VcsInfo
       } catch {
         // VCS 不可用时返回 null
         return null

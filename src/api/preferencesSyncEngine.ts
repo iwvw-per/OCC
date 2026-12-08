@@ -27,6 +27,7 @@ import { cleanupDeprecatedSyncKeys } from './syncCleanup'
 import { subscribePreferenceEvents, type PreferenceEventsSubscription } from './preferencesEvents'
 import {
   collectLocalPreferences,
+  fingerprint,
   isSyncEnabled,
   isSyncableKey,
   syncPreferences,
@@ -85,19 +86,8 @@ export function subscribeSyncState(listener: (state: SyncState) => void): () => 
   return () => listeners.delete(listener)
 }
 
-/** 与 preferencesSync 的指纹算法保持一致（键排序 + FNV-1a）。 */
 function fingerprintEntries(): string {
-  const entries = collectLocalPreferences()
-  const keys = Object.keys(entries).sort()
-  let hash = 2166136261
-  for (const key of keys) {
-    const line = `${key}=${entries[key]}`
-    for (let index = 0; index < line.length; index += 1) {
-      hash ^= line.charCodeAt(index)
-      hash = Math.imul(hash, 16777619)
-    }
-  }
-  return `${keys.length}:${(hash >>> 0).toString(16)}`
+  return fingerprint(collectLocalPreferences())
 }
 
 /**
@@ -143,7 +133,7 @@ function scheduleSync(): void {
 
 /** 按 SSE 连接状态调整轮询节奏：在线 60s 兜底，离线 15s 追赶 */
 function syncPollInterval(): void {
-  const interval = eventsSubscription?.isConnected?.() === false ? POLL_INTERVAL_MS : SSE_POLL_INTERVAL_MS
+  const interval = eventsSubscription?.isConnected() === false ? POLL_INTERVAL_MS : SSE_POLL_INTERVAL_MS
   if (pollInterval === interval) return
   pollInterval = interval
   if (pollTimer) {

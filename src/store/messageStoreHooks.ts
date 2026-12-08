@@ -282,7 +282,7 @@ export function useSessionState(sessionId: string | null): SessionStateSnapshot 
       canUndo: messageStore.canUndo(sessionId),
       canRedo: !state.isStreaming && (state.revertState?.history.length ?? 0) > 0,
       redoSteps: state.revertState?.history.length ?? 0,
-      revertedContent: state.revertState?.history?.[0] ?? null,
+      revertedContent: state.revertState?.history[0] ?? null,
       hasMoreHistory: state.hasMoreHistory,
       hasTrimmedHistory: (state.trimmedCount ?? 0) > 0,
       loadedFromSkeleton: state.loadedFromSkeleton === true,

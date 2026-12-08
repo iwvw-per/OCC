@@ -33,6 +33,8 @@ const DOUBLE_TAP_DELAY = 300 // ms
 // 工具函数
 // ============================================
 
+import { clamp } from '../../utils/formatUtils'
+
 function getTouchDistance(t1: React.Touch | Touch, t2: React.Touch | Touch): number {
   const dx = t1.clientX - t2.clientX
   const dy = t1.clientY - t2.clientY
@@ -44,10 +46,6 @@ function getTouchCenter(t1: React.Touch | Touch, t2: React.Touch | Touch): { x: 
     x: (t1.clientX + t2.clientX) / 2,
     y: (t1.clientY + t2.clientY) / 2,
   }
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, v))
 }
 
 // ============================================

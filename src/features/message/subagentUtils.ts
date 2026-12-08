@@ -74,7 +74,10 @@ export function parseSubagentSessionId(output: unknown): string | undefined {
  * 取该工具 part 关联的子会话 id（原始 id，未复合 server 前缀）。
  * 优先 `state.metadata.sessionId`，回退到从输出里解析。
  */
-export function getSubagentSessionId(part: ToolPart): string | undefined {
+export function getSubagentSessionId(part: {
+  tool: string
+  state: { metadata?: unknown; output?: unknown }
+}): string | undefined {
   if (!isSubagentToolName(part.tool)) return undefined
   const metadata = part.state.metadata as Record<string, unknown> | undefined
   const fromMetadata = metadata?.sessionId

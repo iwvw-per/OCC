@@ -13,6 +13,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { logger } from '../utils/logger'
+import { writeStorageJson } from '../utils/storageUtils'
 import type { NotificationType } from './notificationStore'
 import { DEFAULT_SOUNDS } from '../utils/soundPlayer'
 
@@ -115,14 +116,6 @@ function loadSettings(): SoundSettings {
     }
   } catch {
     return createDefaultSettings()
-  }
-}
-
-function saveSettings(settings: SoundSettings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-  } catch {
-    // quota exceeded
   }
 }
 
@@ -257,7 +250,7 @@ class SoundStore {
   }
 
   private persist() {
-    saveSettings(this.settings)
+    writeStorageJson(STORAGE_KEY, this.settings)
   }
 
   subscribe = (cb: Subscriber): (() => void) => {
@@ -548,7 +541,7 @@ export async function importSoundBackup(raw: unknown): Promise<void> {
     }
   }
 
-  saveSettings(settings)
+  writeStorageJson(STORAGE_KEY, settings)
   await soundStore.importCustomAudioFromBackup(customAudio)
 }
 

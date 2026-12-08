@@ -115,3 +115,7 @@ export function formatNumber(num: number): string {
   if (num >= 1000) return (num / 1000).toFixed(1) + 'k'
   return num.toString()
 }
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}

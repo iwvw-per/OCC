@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { themeStore } from '../../store/themeStore'
+import { clamp } from '../../utils/formatUtils'
 
 export type ChatSurfaceVariant = 'desktop' | 'compact'
 export type ChatInteractionMode = 'pointer' | 'touch'
@@ -22,10 +23,6 @@ const SMALL_DESKTOP_BREAKPOINT = 1100
 const RIGHT_PANEL_HARD_MIN_WIDTH = 160
 const RIGHT_PANEL_DEFAULT_WIDTH = 450
 const RIGHT_PANEL_MAX_WIDTH = 1280
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max)
-}
 
 /**
  * 侧栏默认宽度：所有形态统一 288px。

@@ -4,6 +4,7 @@
 
 import { API_BASE_URL } from '../constants'
 import { isTauri } from '../utils/tauri'
+import { isRecord } from '../utils/typeGuards'
 import i18n from '../i18n'
 
 // Tauri plugin-http fetch 缓存（避免重复 dynamic import）
@@ -70,10 +71,6 @@ interface ServerClockCalibration {
 
 type Listener = () => void
 export type ServerChangeReason = 'server-switch' | 'local-runtime-url'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 
 function normalizeConnectionError(err: unknown): string {
   if (err instanceof DOMException && err.name === 'AbortError') return i18n.t('settings:servers.connectionTimedOut')
