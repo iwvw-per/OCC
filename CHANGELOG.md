@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.43] - 2026-12-09
+
+- fix(stats): 骨架轮 TPS 改用每轮 timing 聚合，面板区分平均与最近一轮速度 (3e1a2029)
+
 ## [v2.2.42] - 2026-12-09
 
 - style(message,ui): polish process block layout, inline colored icons, and commentary hierarchy (0d143b3a)
