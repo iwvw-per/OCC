@@ -15,6 +15,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('../../../hooks', () => ({
+  useIsMobile: () => false,
   useDelayedRender: (show: boolean) => show,
   useDisclosureScrollLock: () => ({
     rootRef: () => undefined,

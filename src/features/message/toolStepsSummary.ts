@@ -24,6 +24,29 @@ type ToolSummaryPhase = 'done' | 'active' | 'failed'
 export interface SummarySegment {
   text: string
   type: 'normal' | 'error' | 'active'
+  /** 该片段对应的工具类别；移动端据此把类别图标内联到「对应操作」文字旁 */
+  category?: ToolSummaryCategory
+}
+
+/**
+ * 类别 → 取图标用的代表工具名（交给 `getToolIcon`）。
+ * 桌面端用独立的 ToolIconStrip（按调用逐个图标）；移动端空间紧张，
+ * 改为在每个操作文字旁内联一个类别图标，故需要这个映射。
+ */
+export const SUMMARY_CATEGORY_TOOL: Record<ToolSummaryCategory, string> = {
+  execute: 'execute',
+  write: 'write',
+  edit: 'edit',
+  read: 'read',
+  search: 'grep',
+  list: 'glob',
+  network: 'webfetch',
+  task: 'task',
+  todo: 'todowrite',
+  question: 'question',
+  skill: 'skill',
+  think: 'think',
+  other: 'tool',
 }
 
 export function isToolPartActive(part: ToolPart): boolean {
@@ -83,10 +106,11 @@ function formatToolSummarySegment(
 export function buildDescriptiveToolStepsSummary(
   parts: ToolPart[],
   t: (key: string, opts?: Record<string, unknown>) => string,
+  options?: { maxCategories?: number },
 ): SummarySegment[] {
   const sep = t('toolSteps.separator')
   const segments: SummarySegment[] = []
-  const MAX_CATEGORIES = 3
+  const MAX_CATEGORIES = options?.maxCategories ?? 3
 
   const categoryOrder: ToolSummaryCategory[] = []
   const doneMap = new Map<ToolSummaryCategory, number>()
@@ -119,15 +143,15 @@ export function buildDescriptiveToolStepsSummary(
 
       if (done > 0 && failed > 0) {
         const total = done + failed
-        segments.push({ text: formatToolSummarySegment(cat, total, 'done', t), type: 'normal' })
+        segments.push({ text: formatToolSummarySegment(cat, total, 'done', t), type: 'normal', category: cat })
         segments.push({ text: t('toolSteps.failedSuffix', { count: failed }), type: 'error' })
       } else if (done > 0) {
-        segments.push({ text: formatToolSummarySegment(cat, done, 'done', t), type: 'normal' })
+        segments.push({ text: formatToolSummarySegment(cat, done, 'done', t), type: 'normal', category: cat })
       } else {
         if (failed === 1) {
-          segments.push({ text: formatToolSummarySegment(cat, failed, 'failed', t), type: 'error' })
+          segments.push({ text: formatToolSummarySegment(cat, failed, 'failed', t), type: 'error', category: cat })
         } else {
-          segments.push({ text: formatToolSummarySegment(cat, failed, 'done', t), type: 'error' })
+          segments.push({ text: formatToolSummarySegment(cat, failed, 'done', t), type: 'error', category: cat })
           segments.push({ text: t('toolSteps.failedAllSuffix'), type: 'error' })
         }
       }
@@ -148,7 +172,7 @@ export function buildDescriptiveToolStepsSummary(
   const activeCategories = categoryOrder.filter(cat => (activeMap.get(cat) || 0) > 0)
   for (const cat of activeCategories) {
     if (segments.length > 0) segments.push({ text: sep, type: 'normal' })
-    segments.push({ text: formatToolSummarySegment(cat, activeMap.get(cat) || 0, 'active', t), type: 'active' })
+    segments.push({ text: formatToolSummarySegment(cat, activeMap.get(cat) || 0, 'active', t), type: 'active', category: cat })
   }
 
   if (segments.length === 0) {

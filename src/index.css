@@ -1739,18 +1739,35 @@ body {
  * 按工具类别给图标着色，让消息流里不同工具一眼可辨。
  * 运行中/失败态仍由调用方的语义色（accent/danger）覆盖，这里只管「已完成」的中性态。
  */
-.tool-color-read,
-.tool-color-write,
-.tool-color-exec,
-.tool-color-search,
-.tool-color-network,
-.tool-color-task,
-.tool-color-think,
-.tool-color-todo,
-.tool-color-question,
+.tool-color-read {
+  color: hsl(var(--tool-read));
+}
+.tool-color-write {
+  color: hsl(var(--tool-write));
+}
+.tool-color-exec {
+  color: hsl(var(--tool-exec));
+}
+.tool-color-search {
+  color: hsl(var(--tool-search));
+}
+.tool-color-network {
+  color: hsl(var(--tool-network));
+}
+.tool-color-task {
+  color: hsl(var(--tool-task));
+}
+.tool-color-think {
+  color: hsl(var(--tool-think));
+}
+.tool-color-todo {
+  color: hsl(var(--tool-todo));
+}
+.tool-color-question {
+  color: hsl(var(--tool-question));
+}
 .tool-color-default {
-  /* 颜色表达状态,不表达工具类别:统一中性前景,彩色只留给 running/failed。 */
-  color: hsl(var(--text-300));
+  color: hsl(var(--tool-default));
 }
 
 /* ============================================

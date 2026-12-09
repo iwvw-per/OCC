@@ -22,7 +22,7 @@ export const MSG_SPACING = {
   stack: STACK_GAP,
   /** 与 stack 的 0.5rem 等距；ToolGroup 内无 list gap，用 top 补 */
   finish: 'pt-2',
-  processBody: `ml-[7px] mt-1 mb-1 flex flex-col ${STACK_GAP} border-l border-edge-muted/75 pl-3.5 py-0.5`,
+  processBody: `ml-[7px] mt-1 mb-1 flex flex-col gap-1.5 sm:${STACK_GAP} border-l border-edge-strong/80 pl-2.5 sm:pl-3.5 py-0.5`,
   toolBodyInset: 'pl-2 pr-2.5 pt-1',
   inner: 'pt-2',
 } as const

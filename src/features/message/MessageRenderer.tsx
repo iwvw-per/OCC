@@ -17,7 +17,7 @@ import { NativeTooltip } from '../../components/ui/Tooltip'
 import { CopyButton, SmoothHeight } from '../../components/ui'
 import { DisclosureRow } from '../../components/ui/DisclosureRow'
 import { MarkdownRenderer } from '../../components/MarkdownRenderer'
-import { useCompositorExpand, useDisclosureScrollLock } from '../../hooks'
+import { useCompositorExpand, useDisclosureScrollLock, useIsMobile } from '../../hooks'
 import { useRemoteAttachmentImage } from '../../hooks/useRemoteAttachmentImage'
 import { useTurnElapsedMs } from '../../hooks/useTurnElapsed'
 import { useTheme } from '../../hooks/useTheme'
@@ -28,6 +28,7 @@ import {
 } from '../chat/InlineToolRequestContext'
 import { TextPartView, ReasoningPartView, ToolPartView, SyntheticTextPartView, MessageErrorView } from './parts'
 import { ToolIconStrip } from './parts/ToolIconStrip'
+import { ToolSummaryText } from './parts/ToolSummaryText'
 import { getSubagentSessionId, isBackgroundSubagentRunning } from './subagentUtils'
 import { childSessionStore } from '../../store/childSessionStore'
 import { DiffChips } from './parts/DiffChips'
@@ -102,6 +103,7 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
   activeLabel?: string
 }) {
   const { t } = useTranslation('message')
+  const isMobile = useIsMobile()
   const liveMs = useTurnElapsedMs(startedAt, isActive, serverId)
   const lastLiveMsRef = useRef(0)
   // 渲染期写 ref 是有意为之：这是「记住最后一次有效时长」的粘滞值。
@@ -127,47 +129,63 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
       : t('processing')
     : t('processedFor', { duration: formatProcessDuration(displayMs) })
   // 折叠时才显示规模统计（展开后内容本身就是答案）；
-  // 但**运行中**例外：即使展开也要显示「此刻在做什么」，
-  // 否则长任务展开后同样看不出进展。
-  const hasBreakdown = (!expanded && (stepCount > 0 || reasoningCount > 0)) || (isActive && !!activeLabel)
+  // 但**运行中**例外：桌面端在同行展示「此刻在做什么」，移动端改为收起态独占副行，
+  // 避免 360px 窄屏上把左侧「处理中 12s」挤成「处...」并裁掉右侧步数。
+  const showInlineActiveLabel = !isMobile && isActive && !!activeLabel
+  const showMobileActiveSubtitle = isMobile && isActive && !expanded && !!activeLabel
+  const showCounts = (!expanded || isActive) && (stepCount > 0 || reasoningCount > 0)
+  const hasBreakdown = showInlineActiveLabel || showCounts
 
   return (
-    <DisclosureRow
-      ref={headerRef}
-      expanded={expanded}
-      onClick={onToggle}
-      size="sm"
-      labelTone={isActive ? 'accent' : 'idle'}
-      label={<span className="font-medium">{label}</span>}
-      growLabel={false}
-      showChevron={false}
-      icon={
-        isActive ? (
-          <Spinner size="sm" tone="accent" variant="spark" />
-        ) : (
-          <ProcessDoneIcon size={18} className="text-text-400 shrink-0" />
-        )
-      }
-      meta={
-        hasBreakdown ? (
-          <span className="flex min-w-0 items-center gap-2 overflow-hidden text-ui-xs tabular-nums text-text-500">
-            {/* 运行中优先显示「此刻在做什么」：长任务里它比步数更能说明「还在动」。
-                宽度跟容器走（min-w-0 + truncate），不写死 max-w —— 写死 22rem 在
-                窄屏上会比可用宽度还大，命令文本会顶出屏幕右边缘。 */}
-            {isActive && activeLabel ? (
-              <span className="min-w-0 max-w-full truncate font-mono">{activeLabel}</span>
-            ) : null}
-            {reasoningCount > 0 && (
-              <span className="flex shrink-0 items-center gap-1">
-                <LightbulbIcon size={10} />
-                {reasoningCount}
-              </span>
-            )}
-            {stepCount > 0 && <span className="shrink-0">{t('thinkingStepCount', { count: stepCount })}</span>}
+    <div className="flex min-w-0 flex-col">
+      <DisclosureRow
+        ref={headerRef}
+        expanded={expanded}
+        onClick={onToggle}
+        size="sm"
+        labelTone={isActive ? 'accent' : 'idle'}
+        truncateLabel={false}
+        labelClassName="shrink-0 whitespace-nowrap"
+        label={<span className="inline-flex h-5 items-center font-medium leading-5 tabular-nums">{label}</span>}
+        growLabel={false}
+        showChevron={false}
+        icon={
+          isActive ? (
+            <Spinner size="sm" tone="accent" variant="spark" />
+          ) : (
+            <ProcessDoneIcon size={18} className="text-text-400 shrink-0" />
+          )
+        }
+        meta={
+          hasBreakdown ? (
+            <span className="flex h-5 min-w-0 items-center gap-1.5 sm:gap-2 overflow-hidden text-ui-xs leading-none tabular-nums text-text-500">
+              {/* 桌面端运行中同行显示「此刻在做什么」；移动端放副行避免挤压主状态与步数 */}
+              {showInlineActiveLabel ? (
+                <span className="min-w-0 max-w-full truncate font-mono leading-5">{activeLabel}</span>
+              ) : null}
+              {showCounts && reasoningCount > 0 && (
+                <span className="inline-flex h-5 shrink-0 items-center gap-0.5 leading-none">
+                  <LightbulbIcon size={10} />
+                  {reasoningCount}
+                </span>
+              )}
+              {showCounts && stepCount > 0 && (
+                <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap leading-none">
+                  {t('thinkingStepCount', { count: stepCount })}
+                </span>
+              )}
+            </span>
+          ) : undefined
+        }
+      />
+      {showMobileActiveSubtitle && (
+        <div className="flex min-w-0 items-center pl-[22px] pb-0.5 pr-1">
+          <span className="min-w-0 truncate rounded-sm bg-bg-200/50 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-text-400">
+            {activeLabel}
           </span>
-        ) : undefined
-      }
-    />
+        </div>
+      )}
+    </div>
   )
 })
 
@@ -1281,25 +1299,9 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
             growLabel={false}
             label={
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                <span className="text-ui-caption leading-5">
-                  {stepsSummary?.map((seg, i) => (
-                    <span
-                      key={i}
-                      className={
-                        seg.type === 'error'
-                          ? 'text-danger-100'
-                          : seg.type === 'active'
-                            ? 'reasoning-shimmer-text'
-                            : 'text-text-300'
-                      }
-                    >
-                      {seg.text}
-                    </span>
-                  ))}
-                </span>
-                {!effectiveExpanded && <ToolIconStrip parts={parts} className="shrink-0" />}
+                <ToolSummaryText segments={stepsSummary ?? []} inlineIcons />
                 {totalDiffStats && !hasActiveTools && (
-                  <span className="inline-flex items-center gap-1 text-ui-xs font-medium tabular-nums">
+                  <span className="inline-flex h-5 shrink-0 items-center gap-1 text-ui-xs font-medium leading-none tabular-nums">
                     {totalDiffStats.additions > 0 && (
                       <span className="text-success-100">+{totalDiffStats.additions}</span>
                     )}
@@ -1322,8 +1324,8 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
             icon={effectiveExpanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
             showChevron={false}
             label={
-              <span className="inline-flex items-baseline gap-2 whitespace-nowrap">
-                <span className="text-ui-base font-medium leading-tight">
+              <span className="inline-flex h-5 items-center gap-2 whitespace-nowrap">
+                <span className="text-ui-base font-medium leading-5">
                   {isAllDone
                     ? t('stepsCount', { done: totalCount, total: totalCount })
                     : t('stepsCount', { done: doneCount, total: totalCount })}

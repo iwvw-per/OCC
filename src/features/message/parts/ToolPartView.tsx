@@ -437,7 +437,7 @@ export const ToolPartView = memo(function ToolPartView({
             <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
               {taskTitle ?? (
                 <>
-                  <span className="shrink-0 font-medium text-ui-base leading-tight">
+                  <span className="shrink-0 font-medium text-ui-caption leading-5">
                     {formatToolName(toolDisplayName)}
                   </span>
 
@@ -448,7 +448,7 @@ export const ToolPartView = memo(function ToolPartView({
 
               {/* Diff stats — 紧跟 title，收起时且非失败时显示 */}
               {!effectiveExpanded && !isActive && !isError && (diffStats || hasDiffFiles) && (
-                <span className="shrink-0 flex items-center gap-1 text-ui-xs font-medium tabular-nums">
+                <span className="inline-flex h-5 shrink-0 items-center gap-1 text-ui-xs font-medium leading-none tabular-nums">
                   {(diffStats?.additions ?? 0) > 0 && <span className="text-success-100">+{diffStats!.additions}</span>}
                   {(diffStats?.deletions ?? 0) > 0 && <span className="text-danger-100">-{diffStats!.deletions}</span>}
                 </span>
@@ -458,13 +458,13 @@ export const ToolPartView = memo(function ToolPartView({
           meta={
             <>
               {isError && (
-                <span className="rounded-sm bg-danger-100/10 px-1.5 py-0.5 text-ui-xs font-medium leading-none text-danger-100/85">
+                <span className="inline-flex h-5 items-center rounded-sm bg-danger-100/10 px-1.5 text-ui-xs font-medium leading-none text-danger-100/85">
                   {t('toolPart.failed')}
                 </span>
               )}
               {showDuration && (
                 <span
-                  className={`text-ui-xs tabular-nums ${isActive ? 'reasoning-shimmer-text' : 'text-text-500'}`}
+                  className={`inline-flex h-5 items-center text-ui-xs leading-none tabular-nums ${isActive ? 'reasoning-shimmer-text' : 'text-text-500'}`}
                 >
                   {formatDuration(duration!)}
                 </span>

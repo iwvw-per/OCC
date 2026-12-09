@@ -5,12 +5,18 @@ import type { TextPart } from '../../../types/message'
 interface TextPartViewProps {
   part: TextPart
   isStreaming?: boolean
+  /** 过程折叠块内部的穿插说明传 commentary，与外部正式回复做视觉分层 */
+  variant?: 'default' | 'commentary'
 }
 
 /**
  * TextPartView - 直接渲染后端推送的文本，无缓冲延迟
  */
-export const TextPartView = memo(function TextPartView({ part, isStreaming = false }: TextPartViewProps) {
+export const TextPartView = memo(function TextPartView({
+  part,
+  isStreaming = false,
+  variant = 'default',
+}: TextPartViewProps) {
   const displayText = part.text || ''
 
   // 跳过空文本（除非正在 streaming）
@@ -21,7 +27,7 @@ export const TextPartView = memo(function TextPartView({ part, isStreaming = fal
 
   return (
     <div style={{ contain: 'layout' }}>
-      <MarkdownRenderer content={displayText} isStreaming={isStreaming} />
+      <MarkdownRenderer content={displayText} isStreaming={isStreaming} variant={variant} />
     </div>
   )
 })

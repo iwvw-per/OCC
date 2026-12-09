@@ -8,12 +8,13 @@ export type DisclosureRowSize = 'sm' | 'md' | 'lg'
 
 /**
  * 高度与既有消息流对齐：
- * - sm: py-1（28px）— 思考、过程壳、描述型工具行、子任务行
+ * - sm: py-0.5（24px）— 思考、过程壳、描述型工具行、子任务行
  * - md: h-8（32px）— 卡片头（todo、ContentBlock）
  * - lg: h-9（36px）— 时间线工具行
  */
 const sizeStyles: Record<DisclosureRowSize, string> = {
-  sm: 'py-1 gap-1.5 text-ui-caption',
+  // 避开移动端全局 button min-height: 40px（通过 data-compact），桌面端与移动端统一紧凑行高
+  sm: 'py-0.5 gap-1.5 text-ui-caption',
   md: 'h-8 gap-2 text-ui-caption',
   lg: 'h-9 gap-2.5 text-ui-base',
 }
@@ -36,6 +37,8 @@ interface DisclosureRowProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonE
   label: ReactNode
   /** 关闭标签的单行截断（内部需要自行测量/换行时用） */
   truncateLabel?: boolean
+  /** 主标签外层容器的额外样式（如 shrink-0 防止主状态被右侧 meta 挤压截断） */
+  labelClassName?: string
   /** 标签是否占满剩余空间。false 时标签按内容宽度、chevron 紧贴其后 */
   growLabel?: boolean
   /** 右侧元信息（耗时、计数、状态 chip 等） */
@@ -63,6 +66,7 @@ export const DisclosureRow = forwardRef<HTMLButtonElement, DisclosureRowProps>(
       size = 'md',
       labelTone = 'idle',
       truncateLabel = true,
+      labelClassName,
       growLabel = true,
       showChevron = true,
       reserveChevronSpace = false,
@@ -79,6 +83,7 @@ export const DisclosureRow = forwardRef<HTMLButtonElement, DisclosureRowProps>(
       type={type}
       onClick={onClick}
       aria-expanded={expanded}
+      data-compact={size === 'sm' ? '' : undefined}
       className={cn(
         'group/disclosure flex min-w-0 items-center rounded-md text-left',
         /**
@@ -106,9 +111,12 @@ export const DisclosureRow = forwardRef<HTMLButtonElement, DisclosureRowProps>(
       <span
         className={cn(
           'min-w-0',
-          growLabel ? 'flex-1' : 'flex-none',
+          // growLabel=false 时标签按内容宽度、chevron 紧贴其后；但仍允许收缩（min-w-0 +
+          // flex-shrink），否则长摘要（如「思考 N 次 · … 等 M 项操作」）在窄屏会撑出容器溢出。
+          growLabel ? 'flex-1' : 'flex-initial',
           truncateLabel && 'truncate',
           labelToneStyles[labelTone],
+          labelClassName,
         )}
       >
         {label}

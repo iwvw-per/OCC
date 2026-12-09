@@ -110,7 +110,7 @@ const FileStepGroupView = memo(function FileStepGroupView({
         innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
       >
         {shouldRenderBody && (
-          <div className="ml-2 flex flex-col gap-1 border-l border-edge/60 pl-3 pt-1">
+          <div className="ml-2 flex flex-col gap-0.5 sm:gap-1 border-l border-edge pl-2.5 sm:pl-3.5 pt-0.5 sm:pt-1 [&>*]:pt-0">
             {parts.map(part => (
               <ToolPartView
                 key={part.id}
@@ -305,8 +305,8 @@ export const TurnStepsBody = memo(function TurnStepsBody({
             )
           case 'commentary':
             return (
-              <div key={block.key} data-step-kind="commentary" className="text-text-200/90">
-                <TextPartView part={block.part} isStreaming={block.isStreaming} />
+              <div key={block.key} data-step-kind="commentary" className="py-0.5">
+                <TextPartView part={block.part} isStreaming={block.isStreaming} variant="commentary" />
               </div>
             )
           case 'final-text':

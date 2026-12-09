@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDownIcon, FolderIcon, FileManagerIcon, VscodeIcon, TerminalAppIcon, TerminalIcon } from '../../components/Icons'
+import { ChevronDownIcon, FolderIcon, FileManagerIcon, VscodeIcon, VscodeMonoIcon, TerminalAppIcon, TerminalIcon } from '../../components/Icons'
 import { DropdownMenu, IconButton, MenuItem } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
@@ -140,10 +140,23 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
 
   const showDropdown = nativelyOpenable === true
 
-  /** 顶栏单色触发图标（与单色桌面工具栏融为一体，不混入刺眼的彩色系统图标） */
+  /** 主按钮提示跟随当前选定的打开方式，避免图标与提示对不上。 */
+  const triggerLabel =
+    nativelyOpenable === false
+      ? t('header.openProjectDirectory')
+      : target === 'vscode'
+        ? t('header.openWithVscode')
+        : target === 'terminal'
+          ? t('header.openWithTerminal')
+          : t('header.openWithFileManager')
+
+  /** 顶栏单色触发图标（与单色桌面工具栏融为一体，不混入刺眼的彩色系统图标），
+   *  但图标需跟随选定的默认打开方式（资源管理器 / VS Code / 终端），避免张冠李戴。 */
   const triggerIcon =
     nativelyOpenable === false ? (
       <FolderIcon size={15} />
+    ) : target === 'vscode' ? (
+      <VscodeMonoIcon size={15} />
     ) : target === 'terminal' ? (
       <TerminalIcon size={15} />
     ) : (
@@ -155,7 +168,7 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
       <IconButton
         size="sm"
         aria-label={t('header.openProjectDirectory')}
-        title={t('header.openProjectDirectory')}
+        title={triggerLabel}
         onClick={() => void handlePrimary()}
         className={cn(
           'h-7 w-7 text-text-400 hover:text-text-100',
@@ -193,7 +206,7 @@ export function OpenDirectoryButton({ directory, serverId, onOpenInApp, classNam
             align="right"
             minWidth="180px"
           >
-            <div role="menu" aria-label={t('header.openProjectDirectory')}>
+            <div role="menu" aria-label={t('header.openProjectDirectory')} className="space-y-0.5">
               {options.map(({ target: optionTarget, label }) => (
                 <MenuItem
                   key={optionTarget}

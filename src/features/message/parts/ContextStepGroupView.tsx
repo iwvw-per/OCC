@@ -10,7 +10,7 @@ import { memo, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LayersIcon, LightbulbIcon } from '../../../components/Icons'
 import { DisclosureRow } from '../../../components/ui/DisclosureRow'
-import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
+import { useCompositorExpand, useDisclosureScrollLock, useIsMobile } from '../../../hooks'
 import { useNow } from '../../../hooks/useNow'
 import { childSessionStore } from '../../../store/childSessionStore'
 import type { ToolPart } from '../../../types/message'
@@ -25,8 +25,8 @@ import type { ContextGroupItem } from '../turnStepsProjection'
 import { ReasoningPartView } from './ReasoningPartView'
 import { ReadToolGroupView } from './ReadToolGroupView'
 import { TextPartView } from './TextPartView'
-import { ToolIconStrip } from './ToolIconStrip'
 import { ToolPartView } from './ToolPartView'
+import { ToolSummaryText } from './ToolSummaryText'
 import { collectChangedFiles, sumChangedFiles } from './changedFiles'
 
 export interface ContextStepGroupViewProps {
@@ -45,6 +45,7 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
   isTurnActive,
 }: ContextStepGroupViewProps) {
   const { t } = useTranslation('message')
+  const isMobile = useIsMobile()
 
   useSyncExternalStore(
     useCallback(cb => childSessionStore.subscribe(cb), []),
@@ -96,10 +97,23 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
       ]
     }
     if (toolParts.length > 0) {
-      const toolSummary = buildDescriptiveToolStepsSummary(toolParts, t)
+      // 移动端单行空间有限：同行还有「思考前缀」与右侧 diff/运行状态时，
+      // 动态收敛工具类别数到 1~2 项（其余合并进「等 N 项」），避免折行。
+      const maxCategories = !isMobile
+        ? 3
+        : reasoningItems.length > 0 && (!!totalDiffStats || hasActiveTools)
+          ? 1
+          : reasoningItems.length > 0 || !!totalDiffStats
+            ? 2
+            : 3
+      const toolSummary = buildDescriptiveToolStepsSummary(toolParts, t, { maxCategories })
       if (reasoningItems.length > 0) {
         return [
-          { text: t('contextGroup.thoughtPrefix', { count: reasoningItems.length }), type: 'normal' as const },
+          {
+            text: t('contextGroup.thoughtPrefix', { count: reasoningItems.length }),
+            type: 'normal' as const,
+            category: 'think' as const,
+          },
           ...toolSummary,
         ]
       }
@@ -116,7 +130,18 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
       ]
     }
     return [{ text: t('contextGroup.commentaryCount', { count: items.length }), type: 'normal' as const }]
-  }, [hasStreamingReasoning, isThinkingOnly, items.length, reasoningItems.length, t, thinkingDurationLabel, toolParts])
+  }, [
+    hasActiveTools,
+    hasStreamingReasoning,
+    isMobile,
+    isThinkingOnly,
+    items.length,
+    reasoningItems.length,
+    t,
+    thinkingDurationLabel,
+    toolParts,
+    totalDiffStats,
+  ])
 
   const expandedNodes = useMemo<ExpandedNode[]>(() => {
     if (!shouldRenderBody) return []
@@ -167,25 +192,9 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
         icon={icon}
         label={
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="text-ui-caption leading-5">
-              {summarySegments.map((seg, i) => (
-                <span
-                  key={i}
-                  className={
-                    seg.type === 'error'
-                      ? 'text-danger-100'
-                      : seg.type === 'active'
-                        ? 'reasoning-shimmer-text'
-                        : 'text-text-300'
-                  }
-                >
-                  {seg.text}
-                </span>
-              ))}
-            </span>
-            {!expanded && toolParts.length > 0 && <ToolIconStrip parts={toolParts} className="shrink-0" />}
+            <ToolSummaryText segments={summarySegments} inlineIcons />
             {!expanded && !hasActiveTools && totalDiffStats && (
-              <span className="inline-flex items-center gap-1 text-ui-xs font-medium tabular-nums">
+              <span className="inline-flex h-5 shrink-0 items-center gap-1 text-ui-xs font-medium leading-none tabular-nums">
                 {totalDiffStats.additions > 0 && <span className="text-success-100">+{totalDiffStats.additions}</span>}
                 {totalDiffStats.deletions > 0 && <span className="text-danger-100">-{totalDiffStats.deletions}</span>}
               </span>
@@ -202,7 +211,7 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
         innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
       >
         {shouldRenderBody && (
-          <div className="ml-2 flex flex-col gap-1 border-l border-edge/60 pl-3 pt-1">
+          <div className="ml-2 flex flex-col gap-0.5 sm:gap-1 border-l border-edge pl-2.5 sm:pl-3.5 pt-0.5 sm:pt-1 [&>*]:pt-0">
             {expandedNodes.map(node => {
               if (node.kind === 'read-group') {
                 return <ReadToolGroupView key={node.key} parts={node.parts} isStreaming={isTurnActive} />
@@ -231,8 +240,8 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
                 )
               }
               return (
-                <div key={node.key} className="text-ui-sm text-text-300">
-                  <TextPartView part={item.part} isStreaming={item.isStreaming} />
+                <div key={node.key} className="py-0.5">
+                  <TextPartView part={item.part} isStreaming={item.isStreaming} variant="commentary" />
                 </div>
               )
             })}

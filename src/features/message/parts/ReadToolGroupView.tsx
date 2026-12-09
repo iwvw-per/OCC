@@ -10,7 +10,7 @@ import { memo, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DisclosureRow } from '../../../components/ui/DisclosureRow'
 import { useSessionNavigation } from '../../../contexts/SessionNavigationContext'
-import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
+import { useCompositorExpand, useDisclosureScrollLock, useIsMobile } from '../../../hooks'
 import type { ToolPart } from '../../../types/message'
 import { formatProcessDuration } from '../../../utils/formatUtils'
 import { isRecord } from '../../../utils/typeGuards'
@@ -54,6 +54,7 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
 }: ReadToolGroupViewProps) {
   const { t } = useTranslation('message')
   const { currentDirectory } = useSessionNavigation()
+  const isMobile = useIsMobile()
 
   const firstPart = parts[0]
   const stateKey = `read-group:${firstPart?.messageID || 'unknown'}:${firstPart?.id || 'empty'}`
@@ -87,11 +88,18 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
     return total > 0 ? total : null
   }, [parts])
 
-  const showInlineChips = uniqueFiles.length <= MAX_INLINE_FILES
+  const maxInlineFiles = isMobile ? 2 : MAX_INLINE_FILES
+  const visibleInlineFiles = uniqueFiles.slice(0, maxInlineFiles)
+  const hiddenInlineCount = Math.max(0, uniqueFiles.length - maxInlineFiles)
+  const showInlineChips = isMobile ? uniqueFiles.length > 0 : uniqueFiles.length <= MAX_INLINE_FILES
   const countSummaryText = t('readGroup.filesCount', { count: uniqueFiles.length })
 
   const icon = (
-    <span className={isActive ? 'text-accent-main-100' : getToolColorClass('read')}>{getToolIcon('read')}</span>
+    <span
+      className={`inline-flex items-center justify-center ${isActive ? 'text-accent-main-100' : getToolColorClass('read')}`}
+    >
+      {getToolIcon('read')}
+    </span>
   )
 
   return (
@@ -111,9 +119,17 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
             </span>
             {showInlineChips ? (
               <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                {uniqueFiles.map(file => (
+                {visibleInlineFiles.map(file => (
                   <ToolParamChip key={file.key} text={file.name} titleText={file.fullPath} />
                 ))}
+                {hiddenInlineCount > 0 && (
+                  <span
+                    className="inline-flex h-5 shrink-0 items-center rounded-sm bg-bg-200/60 px-1.5 font-mono text-[11px] leading-none tabular-nums text-text-400"
+                    title={uniqueFiles.map(f => f.name).join(', ')}
+                  >
+                    +{hiddenInlineCount}
+                  </span>
+                )}
               </span>
             ) : (
               <span
@@ -127,7 +143,9 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
         }
         meta={
           !isActive && totalDurationMs != null ? (
-            <span className="text-ui-xs tabular-nums text-text-500">{formatProcessDuration(totalDurationMs)}</span>
+            <span className="inline-flex h-5 items-center text-ui-xs leading-none tabular-nums text-text-500">
+              {formatProcessDuration(totalDurationMs)}
+            </span>
           ) : undefined
         }
       />
@@ -141,11 +159,11 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
       >
         {shouldRenderBody &&
           (parts.length === 1 ? (
-            <div className="ml-2 border-l border-edge/60 pl-3 pt-1">
+            <div className="ml-2 border-l border-edge pl-2.5 sm:pl-3.5 pt-0.5 sm:pt-1 [&>*]:pt-0">
               <ToolPartView part={parts[0]} descriptive compact defaultExpanded isStreaming={isStreaming} />
             </div>
           ) : (
-            <div className="ml-2 flex flex-col border-l border-edge/60 pl-3 pt-1">
+            <div className="ml-2 flex flex-col gap-0.5 sm:gap-1 border-l border-edge pl-2.5 sm:pl-3.5 pt-0.5 sm:pt-1 [&>*]:pt-0">
               {parts.map(part => (
                 <ToolPartView
                   key={part.id}

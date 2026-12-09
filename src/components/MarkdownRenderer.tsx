@@ -49,7 +49,7 @@ interface MarkdownRendererProps {
   content: string
   className?: string
   isStreaming?: boolean
-  variant?: 'default' | 'reasoning'
+  variant?: 'default' | 'commentary' | 'reasoning'
 }
 
 const MERMAID_MIN_SCALE = 0.5
@@ -1845,6 +1845,12 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   variant = 'default',
 }: MarkdownRendererProps) {
   const isReasoning = variant === 'reasoning'
+  const isCommentary = variant === 'commentary'
+  const variantClass = isReasoning
+    ? 'text-ui-caption leading-5 text-text-500'
+    : isCommentary
+      ? 'text-ui-sm leading-[1.6] text-text-300 [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0'
+      : 'text-ui-base leading-relaxed text-text-100'
   const projectionKey = useId()
   const renderHtmlImmediately = isStreaming && STREAMING_HTML_CONTENT_PATTERN.test(content)
   const smoothedContent = useSmoothMarkdownStream(content, isStreaming && !renderHtmlImmediately)
@@ -1863,7 +1869,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 
   return (
     <div
-      className={`markdown-content ${isReasoning ? 'text-ui-caption leading-5 text-text-500' : 'text-ui-base leading-relaxed text-text-100'} break-words min-w-0 ${className}`}
+      className={`markdown-content ${variantClass} break-words min-w-0 ${className}`}
       onClick={handleInlineCodeClick}
     >
       {streamBlocks.map(block => (

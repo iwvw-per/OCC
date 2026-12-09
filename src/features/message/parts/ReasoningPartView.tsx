@@ -604,7 +604,13 @@ export const ReasoningPartView = memo(function ReasoningPartView({
           className="group/reasoning"
           truncateLabel={false}
           labelTone="idle"
-          icon={isPartStreaming ? <LightbulbIcon size={13} className="animate-pulse text-text-300" /> : <LightbulbIcon size={13} />}
+          icon={
+            isPartStreaming ? (
+              <LightbulbIcon size={13} className="animate-pulse tool-color-think" />
+            ) : (
+              <LightbulbIcon size={13} className="tool-color-think" />
+            )
+          }
           label={
             <span ref={summaryContainerRef} className="relative block min-w-0 max-w-full overflow-hidden">
               <span className="relative block min-w-0 max-w-full">
@@ -669,7 +675,11 @@ export const ReasoningPartView = memo(function ReasoningPartView({
       <div className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-1.5 items-start">
         {/* 静态单行：无可折叠内容。mt-1 让 h-5 图标盒与右侧 py-1 + leading-5 的首行行盒同心 */}
         <span className="mt-1 inline-flex h-5 w-4 shrink-0 items-center justify-center text-text-500">
-          {isPartStreaming ? <LightbulbIcon size={13} className="animate-pulse text-text-300" /> : <LightbulbIcon size={13} />}
+          {isPartStreaming ? (
+            <LightbulbIcon size={13} className="animate-pulse tool-color-think" />
+          ) : (
+            <LightbulbIcon size={13} className="tool-color-think" />
+          )}
         </span>
         <div
           ref={summaryContainerRef}

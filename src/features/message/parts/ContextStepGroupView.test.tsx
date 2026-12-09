@@ -9,10 +9,10 @@ vi.mock('react-i18next', () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       if (key === 'reasoning.thinking') return '思考中...'
       if (key === 'reasoning.thinkingWithDuration') return `思考中 ${opts?.duration ?? ''}`
-      if (key === 'contextGroup.thoughtPrefix') return `思考 ${opts?.count ?? 0} 次 · `
-      if (key === 'toolSteps.separator') return '，'
-      if (key === 'toolSteps.readDone') return `读取了 ${opts?.count ?? 0} 个文件`
-      if (key === 'toolSteps.executeDone') return `执行了 ${opts?.count ?? 0} 条命令`
+      if (key === 'contextGroup.thoughtPrefix') return `思考 ${opts?.count ?? 0} · `
+      if (key === 'toolSteps.separator') return ' · '
+      if (key === 'toolSteps.readDone') return `读取 ${opts?.count ?? 0}`
+      if (key === 'toolSteps.executeDone') return `执行 ${opts?.count ?? 0}`
       if (key === 'readGroup.label') return '读取'
       if (key === 'readGroup.filesCount') return `${opts?.count ?? 0} 个文件`
       return key
@@ -22,6 +22,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('../../../hooks', () => ({
   useDelayedRender: (show: boolean) => show,
+  useIsMobile: () => false,
   useDisclosureScrollLock: () => ({
     rootRef: () => undefined,
     headerRef: () => undefined,
@@ -108,8 +109,8 @@ describe('ContextStepGroupView', () => {
     ]
 
     const { container } = render(<ContextStepGroupView items={items} stateKey="ctx:mixed" isTurnActive={false} />)
-    expect(screen.getByText('思考 1 次 ·')).toBeInTheDocument()
-    expect(screen.getByText('读取了 2 个文件')).toBeInTheDocument()
+    expect(screen.getByText('思考 1')).toBeInTheDocument()
+    expect(screen.getByText('读取 2')).toBeInTheDocument()
 
     fireEvent.click(screen.getAllByRole('button')[0])
     expect(container.querySelector('[data-read-group]')).toBeInTheDocument()

@@ -34,7 +34,7 @@ export const ToolIconStrip = memo(function ToolIconStrip({ parts, className }: T
   const overflow = parts.length - visible.length
 
   return (
-    <span className={cn('inline-flex items-center align-middle', className)} aria-hidden="true">
+    <span className={cn('inline-flex h-5 items-center', className)} aria-hidden="true">
       <span className="flex items-center gap-0.5">
         {visible.map(part => {
           const isError = part.state.status === 'error'
