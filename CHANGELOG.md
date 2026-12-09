@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.42] - 2026-12-09
+
+- style(message,ui): polish process block layout, inline colored icons, and commentary hierarchy (0d143b3a)
+
 ## [v2.2.41] - 2026-12-08
 
 - fix(mobile,router): prevent back swipe from reverting to previous sessions (d2750c78)
