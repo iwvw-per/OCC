@@ -207,6 +207,19 @@ export function turnThroughput(messages: Message[]): number | null {
   let tokens = 0
   let durationMs = 0
   for (const step of steps) {
+    /**
+     * 骨架轮：中间步已被投影折叠，逐条解码窗口只剩回复那一步。
+     *
+     * 此时 `Σ(streamed − firstToken)` 只覆盖回复本身，而 token 却是整轮
+     * （含思考 + 中间步）的，比值必然虚高数倍 —— 正是底栏 TPS「有时候过高」。
+     * 每轮 timing 聚合里两者同源，优先用它。
+     */
+    const aggregated = step.isCompressed ? step.compressedStats?.timing : undefined
+    if (aggregated) {
+      tokens += aggregated.decodeTokens
+      durationMs += aggregated.decodeMs
+      continue
+    }
     const window = stepGenerationWindow(step)
     if (window.durationMs <= 0) continue
     const info = step.info as { tokens?: { output?: number; reasoning?: number } }

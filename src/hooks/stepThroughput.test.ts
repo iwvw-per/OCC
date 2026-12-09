@@ -299,6 +299,43 @@ describe('turnThroughput', () => {
     ]
     expect(turnThroughput(messages)).toBe(100)
   })
+
+  it('uses the per-turn timing aggregate for skeleton turns instead of the reply-only window', () => {
+    // 骨架轮：整轮 token 靠回填、解码窗口靠 Agent 聚合（10s）。
+    // 若只拿回复那一步的窗口（1s）去除整轮 token，会虚高 10 倍。
+    const skeletonTurn: Message = {
+      info: {
+        id: 'skel-turn',
+        role: 'assistant',
+        time: { created: BASE + 1000, completed: BASE + 2000 },
+        tokens: { input: 0, output: 800, reasoning: 200, cache: { read: 0, write: 0 } },
+        finish: 'stop',
+      },
+      content: [{ id: 't1', type: 'text', text: 'done' }],
+      isCompressed: true,
+      compressedStats: {
+        reasoningCount: 2,
+        stepCount: 8,
+        timing: {
+          llmMs: 12_000,
+          toolMs: 30_000,
+          ttftMs: 400,
+          ttftSteps: 2,
+          decodeMs: 10_000,
+          decodeTokens: 1_000,
+        },
+      },
+    } as unknown as Message
+
+    // 没有 timing 时：单步窗口 1s → 1000/1 = 1000（明显偏高）
+    const withoutTiming: Message = {
+      ...skeletonTurn,
+      compressedStats: { reasoningCount: 2, stepCount: 8 },
+    } as unknown as Message
+    expect(turnThroughput([withoutTiming])).toBe(1000)
+    // 有 timing 时：1000 tok / 10s = 100
+    expect(turnThroughput([skeletonTurn])).toBe(100)
+  })
 })
 
 describe('splitTurns', () => {

@@ -28,12 +28,14 @@ interface PartSpec {
 /**
  * 构造一条 assistant 消息。
  *
- * 口径对齐官方 turnTokensPerSecond：
- *   速度 = Σ(output + reasoning) / Σ(streamed − created)
+ * 口径对齐官方 SessionTurn.tokensPerSecond：
+ *   速度 = Σ(output + reasoning) / Σ(streamed − (firstToken ?? created))
  */
 function makeAssistantMessage(options: {
   id?: string
   createdOffset: number
+  /** 首 token 时刻；存在时解码窗口从它算起（排除 TTFT） */
+  firstTokenOffset?: number
   /** 流式结束时刻；不填则退回 completed / part 窗口 */
   streamedOffset?: number
   completedOffset?: number
@@ -47,6 +49,7 @@ function makeAssistantMessage(options: {
       role: 'assistant',
       time: {
         created: BASE + options.createdOffset,
+        ...(options.firstTokenOffset !== undefined ? { firstToken: BASE + options.firstTokenOffset } : {}),
         ...(options.streamedOffset !== undefined ? { streamed: BASE + options.streamedOffset } : {}),
         ...(options.completedOffset !== undefined ? { completed: BASE + options.completedOffset } : {}),
       },
@@ -108,9 +111,28 @@ describe('useTokenRate', () => {
     expect(result.current).toEqual({ tokensPerSec: 0, hasData: false })
   })
 
-  it('uses streamed-created as the denominator (official口径)', () => {
-    // streamed−created = 1000ms → 100 / 1s = 100 tok/s。
-    // 若错用 completed−created（2000ms）会得到 50。
+  it('uses the decode window (firstToken→streamed) as the denominator', () => {
+    // 解码窗口 = 3000−1000 = 2000ms → 200 / 2s = 100 tok/s。
+    // 若含 TTFT（streamed−created = 3000ms）会得到 66.7。
+    getVisibleMessagesMock.mockReturnValue([
+      makeUserMessage(0),
+      makeAssistantMessage({
+        createdOffset: 0,
+        firstTokenOffset: 1000,
+        streamedOffset: 3000,
+        completedOffset: 9000,
+        output: 200,
+      }),
+    ])
+
+    const { result } = renderHook(() => useTokenRate('session-1'))
+
+    expect(result.current.tokensPerSec).toBe(100)
+    expect(result.current.hasData).toBe(true)
+  })
+
+  it('falls back to created when firstToken is absent (legacy 数据)', () => {
+    // 无 firstToken：streamed−created = 1000ms → 100 / 1s = 100 tok/s
     getVisibleMessagesMock.mockReturnValue([
       makeUserMessage(0),
       makeAssistantMessage({ createdOffset: 0, streamedOffset: 1000, completedOffset: 2000, output: 100 }),
@@ -119,7 +141,6 @@ describe('useTokenRate', () => {
     const { result } = renderHook(() => useTokenRate('session-1'))
 
     expect(result.current.tokensPerSec).toBe(100)
-    expect(result.current.hasData).toBe(true)
   })
 
   it('counts reasoning tokens in the numerator (official口径)', () => {

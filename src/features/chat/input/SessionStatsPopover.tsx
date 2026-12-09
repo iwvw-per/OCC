@@ -37,6 +37,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
       value: stats.ttftMs !== null ? formatDuration(stats.ttftMs) : '—',
     },
     { label: t('sessionStats.tps'), value: averageRate },
+    { label: t('sessionStats.latestTps'), value: tokensPerSec > 0 ? formatTokenRate(tokensPerSec) : '—' },
     {
       label: t('sessionStats.cacheHit'),
       value: stats.cacheHitPercent !== null ? `${Math.round(stats.cacheHitPercent)}%` : '—',
