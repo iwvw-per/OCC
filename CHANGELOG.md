@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.44] - 2026-12-10
+
+- fix(message): keep failed tools collapsible with normal category placement (faacd93b)
+
 ## [v2.2.43] - 2026-12-09
 
 - fix(stats): 骨架轮 TPS 改用每轮 timing 聚合，面板区分平均与最近一轮速度 (3e1a2029)
