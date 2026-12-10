@@ -237,7 +237,7 @@ export const ToolPartView = memo(function ToolPartView({
     let frameId: number | null = null
 
     if (defaultExpanded !== undefined) {
-      if (hasPendingInteraction || permissionResolved || (defaultExpanded && (isActive || isError))) {
+      if (hasPendingInteraction || permissionResolved || (defaultExpanded && isActive)) {
         frameId = requestAnimationFrame(() => {
           setExpanded(true, { touched: false, respectUser: true })
         })

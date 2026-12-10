@@ -153,23 +153,21 @@ describe('placeContentPart', () => {
     expect(placeContentPart(makeTool('todowrite'), everything, { isCommentary: false }).bucket).toBe('hidden')
   })
 
-  it('breaks out failed tools and pending interactions even in minimal/grouped presets', () => {
+  it('keeps failed tools following normal category placement while still breaking out pending interactions', () => {
     const minimal = presetById('minimal')
     const compact = presetById('compact')
 
     const failedShell = makeTool('bash', 'error', { command: 'npm test' })
     expect(placeContentPart(failedShell as Content, minimal, { isCommentary: false })).toEqual({
       category: 'shell',
-      bucket: 'part',
-      defaultExpanded: true,
-      elevated: true,
+      bucket: 'hidden',
     })
 
     const groupedShell = cloneStepDetail(compact)
     groupedShell.shell.placement = 'grouped'
     const failedGrouped = placeContentPart(failedShell as Content, groupedShell, { isCommentary: false })
-    expect(failedGrouped.bucket).toBe('part')
-    expect(failedGrouped.elevated).toBe(true)
+    expect(failedGrouped.bucket).toBe('context')
+    expect(failedGrouped.elevated).toBeUndefined()
 
     const pendingEdit = makeTool('edit', 'pending', { path: 'src/a.ts' })
     expect(

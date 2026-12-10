@@ -242,15 +242,6 @@ export function placeContentPart(
     }
   }
 
-  if (isToolErrorBreakout(content)) {
-    return {
-      category,
-      bucket: category === 'subagents' ? 'subagent' : 'part',
-      defaultExpanded: detail[category].placement === 'hidden' ? true : undefined,
-      elevated: true,
-    }
-  }
-
   const placement = detail[category].placement
   if (placement === 'hidden') return { category, bucket: 'hidden' }
 

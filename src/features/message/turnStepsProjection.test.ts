@@ -162,7 +162,7 @@ describe('projectTurnSteps', () => {
     }
   })
 
-  it('breaks out failed tools in minimal preset while flagging hasHiddenActivity for skipped items', () => {
+  it('folds failed tools with normal placement rules in minimal and compact presets', () => {
     const a1 = makeAssistant('a1', [
       makeTool('a1', 't1', 'read', 'completed', { path: 'src/a.ts' }),
       makeTool('a1', 't2', 'bash', 'error', { command: 'npm test' }),
@@ -171,18 +171,44 @@ describe('projectTurnSteps', () => {
       { type: 'text', id: 'txt1', sessionID: 'ses-1', messageID: 'a2', text: 'Tests failed.' },
     ], { finish: 'stop', completed: 1060 })
 
-    const { blocks, hasHiddenActivity } = projectTurnSteps({
+    const minimalResult = projectTurnSteps({
       assistants: [a1, a2],
       stepDetail: preset('minimal'),
       finalMessageIds: new Set(['a2']),
       isTurnActive: false,
     })
 
-    expect(hasHiddenActivity).toBe(true)
-    expect(blocks.map(b => b.kind)).toEqual(['tool', 'final-text'])
-    if (blocks[0].kind === 'tool') {
-      expect(blocks[0].elevated).toBe(true)
-      expect(blocks[0].defaultExpanded).toBe(true)
+    expect(minimalResult.hasHiddenActivity).toBe(true)
+    expect(minimalResult.blocks.map(b => b.kind)).toEqual(['final-text'])
+
+    const compactResult = projectTurnSteps({
+      assistants: [a1, a2],
+      stepDetail: preset('compact'),
+      finalMessageIds: new Set(['a2']),
+      isTurnActive: false,
+    })
+
+    expect(compactResult.blocks.map(b => b.kind)).toEqual(['read-group', 'tool', 'final-text'])
+    if (compactResult.blocks[1].kind === 'tool') {
+      expect(compactResult.blocks[1].elevated).toBeUndefined()
+      expect(compactResult.blocks[1].defaultExpanded).toBe(false)
+    }
+
+    const groupedDetail = {
+      ...preset('compact'),
+      tools: { placement: 'grouped' as const },
+      shell: { placement: 'grouped' as const, details: 'collapsed' as const },
+    }
+    const groupedResult = projectTurnSteps({
+      assistants: [a1, a2],
+      stepDetail: groupedDetail,
+      finalMessageIds: new Set(['a2']),
+      isTurnActive: false,
+    })
+
+    expect(groupedResult.blocks.map(b => b.kind)).toEqual(['context-group', 'final-text'])
+    if (groupedResult.blocks[0].kind === 'context-group') {
+      expect(groupedResult.blocks[0].items.map(i => i.part.id)).toEqual(['t1', 't2'])
     }
   })
 
