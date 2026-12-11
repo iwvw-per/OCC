@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.45] - 2026-12-11
+
+- fix(sse,mobile): recover streaming SSE promptly after background resume (6bb57a81)
+
 ## [v2.2.44] - 2026-12-10
 
 - fix(message): keep failed tools collapsible with normal category placement (faacd93b)
