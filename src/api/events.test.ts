@@ -194,14 +194,14 @@ describe('subscribeToEvents (v2 stream)', () => {
   })
 
   it('reports connection state while the stream is open', async () => {
-    // 一条永不结束的流：订阅保持 connected。
-    subscribeMock.mockReturnValue({
-      // 永不产出、也永不结束：模拟连接建立后一直待命。
+    // 一条永不结束的流：首包到达（onActivity）后进入 connected 并保持。
+    subscribeMock.mockImplementation((options?: { onActivity?: () => void }) => ({
       async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        options?.onActivity?.()
         await new Promise(() => {})
         yield* []
       },
-    })
+    }))
 
     const { subscribeToEvents, getConnectionInfo } = await import('./events')
     const unsubscribe = subscribeToEvents({})
@@ -216,15 +216,16 @@ describe('心跳活性（onActivity 含注释心跳帧）', () => {
     /**
      * 回归：服务端空闲期只发 `: heartbeat` 注释帧（实测约 15s 一次），
      * 而 SDK 的 SSE 解析器只在 data 非空时 yield —— 注释帧不进 for-await。
-     * 若订阅时不传 onActivity，空闲会话会在 HEARTBEAT_TIMEOUT(60s) 后被
-     * 误判为断连并重连，白白打断连接、触发一轮全量对账。
+     * 若订阅时不传 onActivity，空闲会话会在心跳超时后被误判为断连并重连，
+     * 白白打断连接、触发一轮全量对账。
      */
-    subscribeMock.mockReturnValue({
+    subscribeMock.mockImplementation((options?: { onActivity?: () => void }) => ({
       async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        options?.onActivity?.()
         await new Promise(() => {})
         yield* []
       },
-    })
+    }))
 
     const { subscribeToEvents } = await import('./events')
     const unsubscribe = subscribeToEvents({})
@@ -235,38 +236,42 @@ describe('心跳活性（onActivity 含注释心跳帧）', () => {
     unsubscribe()
   })
 
-  it('onActivity 可安全重复调用（不会抛错、不会重复建连接）', async () => {
-    subscribeMock.mockReturnValue({
+  it('onActivity 可安全重复调用（不会抛错、不会重复建连接，且不污染 lastEventTime）', async () => {
+    subscribeMock.mockImplementation((options?: { onActivity?: () => void }) => ({
       async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        options?.onActivity?.()
         await new Promise(() => {})
         yield* []
       },
-    })
+    }))
 
     const { subscribeToEvents, getConnectionInfo } = await import('./events')
     const unsubscribe = subscribeToEvents({})
 
     await vi.waitFor(() => expect(getConnectionInfo().state).toBe('connected'))
+    const lastEventBefore = getConnectionInfo().lastEventTime
     const options = subscribeMock.mock.calls[0][0] as { onActivity: () => void }
-    // 模拟连续多帧心跳
+    // 模拟连续多帧注释心跳
     expect(() => {
       options.onActivity()
       options.onActivity()
       options.onActivity()
     }).not.toThrow()
-    // 状态仍应是 connected，且没有额外建立订阅
+    // 状态仍应是 connected，没有额外建立订阅，且 lastEventTime 未被注释心跳覆写
     expect(getConnectionInfo().state).toBe('connected')
+    expect(getConnectionInfo().lastEventTime).toBe(lastEventBefore)
     expect(subscribeMock).toHaveBeenCalledTimes(1)
     unsubscribe()
   })
 
   it('取消订阅后旧代次的 onActivity 不再影响连接状态', async () => {
-    subscribeMock.mockReturnValue({
+    subscribeMock.mockImplementation((options?: { onActivity?: () => void }) => ({
       async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        options?.onActivity?.()
         await new Promise(() => {})
         yield* []
       },
-    })
+    }))
 
     const { subscribeToEvents, getConnectionInfo } = await import('./events')
     const unsubscribe = subscribeToEvents({})
@@ -515,6 +520,186 @@ describe('背压溢出（subscriber 队列满）', () => {
     await vi.waitFor(() => expect(errors.length).toBe(1))
     expect(errors[0]).toContain('Network connection lost')
     expect(backpressure).toEqual([])
+    unsubscribe()
+  })
+})
+
+describe('移动端前后台切换与半开连接恢复', () => {
+  function setVisibility(state: 'hidden' | 'visible') {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => state,
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  function hangingLiveStream() {
+    return (options?: { onActivity?: () => void }) => ({
+      async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        options?.onActivity?.()
+        await new Promise(() => {})
+        yield* []
+      },
+    })
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+    setVisibility('visible')
+  })
+
+  it('后台停留 30s（> 25s 但 < 旧 60s）回前台立即强制重连', async () => {
+    vi.useFakeTimers()
+    subscribeMock.mockImplementation(hangingLiveStream())
+
+    const { subscribeToEvents, getConnectionInfo } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(getConnectionInfo().state).toBe('connected')
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    // 后台经过 30s 且无任何传输活动
+    vi.advanceTimersByTime(30_000)
+
+    setVisibility('visible')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    expect(getConnectionInfo().state).toBe('connected')
+    unsubscribe()
+  })
+
+  it('后台停留 20s 回前台后收紧探活窗口（5s 内无心跳即重连），且不续命 lastEventTime', async () => {
+    vi.useFakeTimers()
+    subscribeMock.mockImplementation(hangingLiveStream())
+
+    const { subscribeToEvents, getConnectionInfo } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(getConnectionInfo().state).toBe('connected')
+
+    setVisibility('hidden')
+    vi.advanceTimersByTime(20_000)
+
+    // 回前台时未满 25s：暂不立刻断开，但剩余探活窗口为 5s
+    setVisibility('visible')
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    // 5s 探活窗口内没有任何心跳/数据 → 触发超时并走 1s 重连
+    vi.advanceTimersByTime(5_000)
+    expect(getConnectionInfo().state).toBe('disconnected')
+    vi.advanceTimersByTime(1_000)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
+  it('多次短时间切后台再回前台不会无限续命僵尸连接', async () => {
+    vi.useFakeTimers()
+    subscribeMock.mockImplementation(hangingLiveStream())
+
+    const { subscribeToEvents } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // 每次 10s，累计静默 30s（> 25s）
+    setVisibility('hidden')
+    vi.advanceTimersByTime(10_000)
+    setVisibility('visible')
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    vi.advanceTimersByTime(10_000)
+    setVisibility('visible')
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    vi.advanceTimersByTime(10_000)
+    setVisibility('visible')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // 第三次回前台累计已静默 30s，必须立即重连
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
+  it('建连握手无首包时保持 connecting，15s 超时后中止并重连', async () => {
+    vi.useFakeTimers()
+    // 永不回调 onActivity 也不产出事件：模拟移动端握手挂起
+    subscribeMock.mockImplementation(() => ({
+      async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        await new Promise(() => {})
+        yield* []
+      },
+    }))
+
+    const { subscribeToEvents, getConnectionInfo } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+
+    expect(getConnectionInfo().state).toBe('connecting')
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(15_000)
+    expect(getConnectionInfo().state).toBe('disconnected')
+
+    // 退避 1s 后发起第二次尝试
+    vi.advanceTimersByTime(1_000)
+    await Promise.resolve()
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
+  it('ensureFreshServerSSE 在 2s 内有活动时跳过，静默 >= 2s 时强制重连', async () => {
+    vi.useFakeTimers()
+    subscribeMock.mockImplementation(hangingLiveStream())
+
+    const { subscribeToEvents, ensureFreshServerSSE } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    // 刚收到活动 1s：不打断
+    vi.advanceTimersByTime(1_000)
+    ensureFreshServerSSE('local')
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    // 静默达到 2.5s：立即强制重连（且不会被 connectServer 的 isConnectionFresh 短路）
+    vi.advanceTimersByTime(1_500)
+    ensureFreshServerSSE('local')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
+  it('pageshow (persisted=true) 恢复时对过期连接触发重连', async () => {
+    vi.useFakeTimers()
+    subscribeMock.mockImplementation(hangingLiveStream())
+
+    const { subscribeToEvents } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(26_000)
+    const event = new Event('pageshow') as PageTransitionEvent
+    Object.defineProperty(event, 'persisted', { value: true })
+    window.dispatchEvent(event)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
     unsubscribe()
   })
 })

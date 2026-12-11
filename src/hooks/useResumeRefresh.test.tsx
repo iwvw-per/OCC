@@ -79,4 +79,27 @@ describe('useResumeRefresh', () => {
 
     expect(onResume).not.toHaveBeenCalled()
   })
+
+  it('bfcache 恢复（pageshow persisted=true）即使没有前置 hidden 也触发补拉', async () => {
+    const onResume = vi.fn(async (mark: () => void) => {
+      mark()
+      return true
+    })
+    const { result } = renderHook(() => useResumeRefresh({ onResume, thresholdMs: 60_000 }))
+
+    const nonPersisted = new Event('pageshow') as PageTransitionEvent
+    Object.defineProperty(nonPersisted, 'persisted', { value: false })
+    await act(async () => {
+      window.dispatchEvent(nonPersisted)
+    })
+    expect(onResume).not.toHaveBeenCalled()
+
+    const persisted = new Event('pageshow') as PageTransitionEvent
+    Object.defineProperty(persisted, 'persisted', { value: true })
+    await act(async () => {
+      window.dispatchEvent(persisted)
+    })
+    expect(onResume).toHaveBeenCalledTimes(1)
+    expect(result.current.updated).toBe(true)
+  })
 })

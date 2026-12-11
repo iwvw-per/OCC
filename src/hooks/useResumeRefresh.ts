@@ -88,19 +88,7 @@ export function useResumeRefresh({
     if (!enabled) return
     if (typeof document === 'undefined') return
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAtRef.current = Date.now()
-        return
-      }
-
-      // 回到前台
-      const hiddenAt = hiddenAtRef.current
-      hiddenAtRef.current = 0
-      if (hiddenAt === 0) return
-      // 离开太短：不值得补拉（桌面频繁切窗口）
-      if (Date.now() - hiddenAt < thresholdMs) return
-
+    const triggerResume = () => {
       const runId = ++runIdRef.current
       // 只有真正开始全量拉取时才会被调用（轻量校验判定「无需补拉」则不显示状态）
       let pulling = false
@@ -123,8 +111,35 @@ export function useResumeRefresh({
       })()
     }
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now()
+        return
+      }
+
+      // 回到前台
+      const hiddenAt = hiddenAtRef.current
+      hiddenAtRef.current = 0
+      if (hiddenAt === 0) return
+      // 离开太短：不值得补拉（桌面频繁切窗口）
+      if (Date.now() - hiddenAt < thresholdMs) return
+
+      triggerResume()
+    }
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      // bfcache 恢复可能不经过成对的 hidden → visible，直接触发一次回前台校验
+      hiddenAtRef.current = 0
+      triggerResume()
+    }
+
     document.addEventListener('visibilitychange', handleVisibility)
-    return () => document.removeEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('pageshow', handlePageShow)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('pageshow', handlePageShow)
+    }
   }, [enabled, thresholdMs])
 
   return { ...state, clearUpdated }

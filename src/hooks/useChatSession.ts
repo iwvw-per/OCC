@@ -36,6 +36,7 @@ import {
   getSessionChildren,
   getSessionStatus,
   getSessionFresh,
+  ensureFreshServerSSE,
   executeCommand,
   executeSkill,
   findSkillId,
@@ -1527,7 +1528,13 @@ export function useChatSession({
       )
 
       // 本地还在流式时不必再问服务端；否则先做一次轻量元数据校验。
-      let stale = Boolean(state?.isStreaming)
+      const isStreaming = Boolean(state?.isStreaming)
+      if (isStreaming) {
+        // 正在流式输出的会话回前台：同步确认底层 SSE 活性（静默 ≥ 2s 即重建连接），
+        // 避免快照拉完后仍挂在半开僵尸 TCP 上、后续增量继续冻结。
+        ensureFreshServerSSE(paneServerId)
+      }
+      let stale = isStreaming
       if (!stale) {
         const server = await getSessionFresh(routeSessionId, paneServerId)
         stale = isResumeDataStale(

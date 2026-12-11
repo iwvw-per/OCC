@@ -58,6 +58,10 @@ interface ServerConnection {
   controller: AbortController | null
   heartbeatTimer: ReturnType<typeof setTimeout> | null
   reconnectTimer: ReturnType<typeof setTimeout> | null
+  /** 建连阶段首包超时定时器（防止移动端切回瞬间 TCP 握手挂死却长时间无感知） */
+  connectTimer: ReturnType<typeof setTimeout> | null
+  /** 最近一次发起建连的时间戳（用于合并紧挨触发的 visibilitychange / pageshow / online） */
+  connectStartedAt: number
   isConnecting: boolean
   /** 连接代次，每次 reconnect 递增，旧代次的事件会被丢弃 */
   generation: number
@@ -107,6 +111,8 @@ function getOrCreateConnection(serverId: string): ServerConnection {
       controller: null,
       heartbeatTimer: null,
       reconnectTimer: null,
+      connectTimer: null,
+      connectStartedAt: 0,
       isConnecting: false,
       generation: 0,
       lastReconnectedBroadcast: 0,
@@ -134,7 +140,16 @@ function updateConnectionState(serverId: string, update: Partial<ConnectionInfo>
 const RECONNECT_DELAYS = [1000, 2000, 3000, 5000, 10000, 30000]
 /** 后台时使用更激进的重连延迟，确保尽快恢复连接 */
 const BACKGROUND_RECONNECT_DELAYS = [500, 1000, 2000, 3000, 5000, 10000]
-const HEARTBEAT_TIMEOUT = 60000
+/** 前台心跳超时：服务端空闲期约每 15s 发一次 `: heartbeat`，35s 覆盖两个心跳周期 + 抖动 */
+const HEARTBEAT_TIMEOUT = 35_000
+/** 建连首包超时：移动端回前台瞬间握手若卡住，15s 内无首包即中止重连 */
+const CONNECT_TIMEOUT_MS = 15_000
+/** 回前台时的老化重连阈值：超过 25s 无任何传输活动即判定已死并立即重连 */
+const RESUME_STALE_RECONNECT_MS = 25_000
+/** 回前台探活最短等待窗口：未达 25s 时收紧下一次心跳超时，避免僵尸连接继续等满额周期 */
+const RESUME_PROBE_MIN_MS = 5_000
+/** 近期活动 / 刚建连宽限期：合并紧挨触发的恢复事件，避免重复打断正常连接 */
+const FRESH_ACTIVITY_GRACE_MS = 2_000
 /** 后台时的心跳超时（更宽松，因为后台 timer 可能不准） */
 const BACKGROUND_HEARTBEAT_TIMEOUT = 120000
 /** 后台 keepalive 间隔：定期检查连接是否还活着 */
@@ -205,6 +220,10 @@ function disconnectTauri(bridgeId: string): Promise<void> {
 
 /** 断开并清理连接的传输层（Tauri bridge / browser fetch），不更新状态 */
 function teardownConnectionTransport(conn: ServerConnection): void {
+  if (conn.connectTimer) {
+    clearTimeout(conn.connectTimer)
+    conn.connectTimer = null
+  }
   void disconnectTauri(bridgeIdFor(conn.serverId))
   if (conn.controller) {
     conn.controller.abort()
@@ -219,7 +238,7 @@ function teardownConnectionTransport(conn: ServerConnection): void {
  * 为什么必须单独有这个入口：服务端空闲期只发 `: heartbeat` 注释帧（实测约
  * 15s 一次），而 SDK 的 SSE 解析器**只在 data 非空时才 yield** —— 注释帧
  * 不会进入 for-await 循环。旧实现只在收到真实事件时 resetHeartbeat，于是
- * 一个长时间没新消息的会话（等用户输入、长任务无输出）会在 60s 后误判为
+ * 一个长时间没新消息的会话（等用户输入、长任务无输出）会在超时后误判为
  * 断连并重连，白白打断连接、触发一轮全量对账。
  *
  * SDK 提供了 `onActivity`：每读到一个网络 chunk 就回调一次，注释帧也算。
@@ -227,26 +246,30 @@ function teardownConnectionTransport(conn: ServerConnection): void {
  */
 function touchConnection(conn: ServerConnection) {
   conn.lastActivityAt = Date.now()
-  resetHeartbeat(conn)
+  resetHeartbeat(conn, true)
 }
 
 /**
  * 顺延心跳超时。
  *
- * @param activityOnly 仅由传输层活动触发（含注释心跳）。此时不更新
- *   `info.lastEventTime` —— 那个字段的语义是「最后一次收到真实事件」，
- *   被注释帧刷新会让「多久没数据」失真（例如后台 keepalive 的日志与判定）。
+ * @param activityOnly 仅由传输层活动或前后台切换触发（不代表收到真实事件）。
+ *   此时不更新 `info.lastEventTime` —— 那个字段的语义是「最后一次收到真实事件」，
+ *   被注释帧或切后台刷新会让「多久没数据」失真，进而掩盖半开僵尸连接。
+ * @param customTimeoutMs 可选覆盖超时时长（如回前台时的短窗口探活）。
  */
-function resetHeartbeat(conn: ServerConnection, activityOnly = false) {
+function resetHeartbeat(conn: ServerConnection, activityOnly = false, customTimeoutMs?: number) {
   if (conn.heartbeatTimer) clearTimeout(conn.heartbeatTimer)
 
   if (!activityOnly) updateConnectionState(conn.serverId, { lastEventTime: Date.now() })
 
   // 后台时使用更宽松的超时，因为移动端后台 timer 可能被冻结/延迟
-  const timeout = isInBackground ? BACKGROUND_HEARTBEAT_TIMEOUT : HEARTBEAT_TIMEOUT
+  const timeout = customTimeoutMs ?? (isInBackground ? BACKGROUND_HEARTBEAT_TIMEOUT : HEARTBEAT_TIMEOUT)
 
   conn.heartbeatTimer = setTimeout(() => {
     logger.warn(`[SSE] No events received for ${timeout / 1000}s, reconnecting...`)
+    // 超时后立即撕掉半开僵尸传输，避免在重连退避期间残留旧流
+    conn.generation++
+    teardownConnectionTransport(conn)
     updateConnectionState(conn.serverId, { state: 'disconnected', error: 'Heartbeat timeout' })
     scheduleReconnect(conn)
   }, timeout)
@@ -342,9 +365,50 @@ function connectServer(serverId: string) {
 
 function connectViaV2(conn: ServerConnection) {
   conn.controller = new AbortController()
+  conn.connectStartedAt = Date.now()
   const myGeneration = conn.generation
   const serverId = conn.serverId
   const client = getV2Client(serverId)
+  let connected = false
+
+  const clearConnectTimer = () => {
+    if (conn.connectTimer) {
+      clearTimeout(conn.connectTimer)
+      conn.connectTimer = null
+    }
+  }
+
+  /**
+   * 真正收到首个传输 chunk（`onActivity`）或首条事件时才标记 `connected`。
+   *
+   * `client.event.subscribe()` 返回惰性 `AsyncIterable`，真正发起 fetch 是在
+   * `for await` 之后。此前在进入循环前就乐观标为 `connected`，会导致移动端回前台
+   * 瞬间握手挂死时状态点显示在线且必须干等整段心跳超时。
+   */
+  const markConnected = (hasEvent: boolean) => {
+    if (connected || myGeneration !== conn.generation) return
+    connected = true
+    clearConnectTimer()
+    finalizeConnectionAttempt(conn, myGeneration)
+    conn.lastActivityAt = Date.now()
+    updateConnectionState(serverId, { state: 'connected', reconnectAttempt: 0, error: undefined })
+    resetHeartbeat(conn, !hasEvent)
+    if (import.meta.env.DEV) logger.log(`[SSE/v2] ${serverId} connected`)
+
+    const reason = serverSwitchFlags.get(serverId) ? ('server-switch' as const) : ('network' as const)
+    serverSwitchFlags.delete(serverId)
+    broadcastReconnected(conn, reason)
+  }
+
+  // 建连首包超时：15s 内未收到任何响应数据，主动中止并走重连，防止握手永久挂起
+  conn.connectTimer = setTimeout(() => {
+    if (connected || myGeneration !== conn.generation) return
+    logger.warn(`[SSE/v2] ${serverId} connect timeout (${CONNECT_TIMEOUT_MS / 1000}s), reconnecting...`)
+    conn.generation++
+    teardownConnectionTransport(conn)
+    updateConnectionState(serverId, { state: 'disconnected', error: 'Connect timeout' })
+    scheduleReconnect(conn)
+  }, CONNECT_TIMEOUT_MS)
 
   ;(async () => {
     try {
@@ -353,29 +417,27 @@ function connectViaV2(conn: ServerConnection) {
        *
        * 这是「连接还活着」的唯一可靠信号：SDK 的 SSE 解析器只在 data 非空时
        * yield，所以注释帧不会进入下面的 for-await。只靠事件重置心跳的话，
-       * 空闲会话 60s 后必被误判断连（实测服务端心跳间隔约 15s）。
+       * 空闲会话会在超时后被误判断连（实测服务端心跳间隔约 15s）。
        */
       const stream = client.event.subscribe({
         signal: conn.controller?.signal,
         onActivity: () => {
           if (myGeneration !== conn.generation) return
+          if (!connected) {
+            markConnected(false)
+            return
+          }
           touchConnection(conn)
         },
       })
 
-      finalizeConnectionAttempt(conn, myGeneration)
-      updateConnectionState(serverId, { state: 'connected', reconnectAttempt: 0, error: undefined })
-      conn.lastActivityAt = Date.now()
-      resetHeartbeat(conn)
-      if (import.meta.env.DEV) logger.log(`[SSE/v2] ${serverId} connected`)
-
-      const reason = serverSwitchFlags.get(serverId) ? ('server-switch' as const) : ('network' as const)
-      serverSwitchFlags.delete(serverId)
-      broadcastReconnected(conn, reason)
-
       for await (const event of stream) {
         if (myGeneration !== conn.generation) break
-        resetHeartbeat(conn)
+        if (!connected) {
+          markConnected(true)
+        } else {
+          resetHeartbeat(conn)
+        }
         // 缺口检测必须在映射之前：seq 只在原始事件上，映射后就丢了。
         // (缺口事件照常应用,只通知观察者去重拉快照。)
         // 返回 true 只代表「重复投递」→ 丢弃;缺口本身不走这里(见 checkSeqGap),
@@ -386,10 +448,13 @@ function connectViaV2(conn: ServerConnection) {
 
       // 流正常结束：按断连处理并重连。
       if (myGeneration === conn.generation) {
+        clearConnectTimer()
+        finalizeConnectionAttempt(conn, myGeneration)
         updateConnectionState(serverId, { state: 'disconnected' })
         scheduleReconnect(conn)
       }
     } catch (error) {
+      if (myGeneration === conn.generation) clearConnectTimer()
       if (!finalizeConnectionAttempt(conn, myGeneration)) return
       if (error instanceof Error && error.name === 'AbortError') return
       const errorMsg = error instanceof Error ? error.message : String(error)
@@ -530,39 +595,55 @@ function disconnectServerConnection(conn: ServerConnection) {
 // Lifecycle Listeners (Visibility + Network)
 // ============================================
 
-function handleVisibilityChange() {
-  if (document.visibilityState === 'visible') {
-    // 页面恢复前台
-    isInBackground = false
-    // 回到前台后不再需要后台轮询，keepalive 只服务于「存在活跃连接」的后台场景
-    stopBackgroundKeepalive()
+function handleForegroundResume() {
+  // 页面恢复前台
+  isInBackground = false
+  // 回到前台后不再需要后台轮询，keepalive 只服务于「存在活跃连接」的后台场景
+  stopBackgroundKeepalive()
 
-    for (const conn of connections.values()) {
-      if (conn.subscribers.size === 0) continue
+  const now = Date.now()
 
-      if (conn.info.state !== 'connected') {
-        // 明确断连，立即重连
-        if (import.meta.env.DEV) {
-          logger.log(`[SSE] Page visible: ${conn.serverId} not connected, forcing reconnect...`)
-        }
+  for (const conn of connections.values()) {
+    if (conn.subscribers.size === 0) continue
+
+    if (conn.info.state === 'connecting') {
+      // 刚发起的建连（例如 visibilitychange 与 pageshow / online 紧挨触发）不重复打断；
+      // 后台期间挂起较久的建连直接重置重来。
+      if (now - conn.connectStartedAt < FRESH_ACTIVITY_GRACE_MS) continue
+      forceReconnectNow(conn)
+      continue
+    }
+
+    if (conn.info.state !== 'connected') {
+      // 明确断连，立即重连
+      if (import.meta.env.DEV) {
+        logger.log(`[SSE] Page visible: ${conn.serverId} not connected, forcing reconnect...`)
+      }
+      forceReconnectNow(conn)
+    } else {
+      // 状态是 connected，但连接可能已经在后台静默断开。
+      // 判据用「最后一次传输层活动」：后台冻结期间连注释心跳也收不到，
+      // 所以这里的老化程度才是可信的断连信号。
+      const staleFor = now - Math.max(conn.info.lastEventTime, conn.lastActivityAt)
+      if (staleFor >= RESUME_STALE_RECONNECT_MS) {
+        // 超过服务端心跳宽限窗口（25s）没有任何活动，连接大概率已死
+        logger.warn(
+          `[SSE] Page visible: ${conn.serverId} may be stale (last activity ${Math.round(staleFor / 1000)}s ago), forcing reconnect`,
+        )
         forceReconnectNow(conn)
       } else {
-        // 状态是 connected，但连接可能已经在后台静默断开。
-        // 判据用「最后一次传输层活动」：后台冻结期间连注释心跳也收不到，
-        // 所以这里的老化程度才是可信的断连信号。
-        const staleFor = Date.now() - Math.max(conn.info.lastEventTime, conn.lastActivityAt)
-        if (staleFor > HEARTBEAT_TIMEOUT) {
-          // 太久没有任何活动了，连接大概率已死
-          logger.warn(
-            `[SSE] Page visible: ${conn.serverId} may be stale (last activity ${Math.round(staleFor / 1000)}s ago), forcing reconnect`,
-          )
-          forceReconnectNow(conn)
-        } else {
-          // 连接看起来还活着，重置心跳为前台模式
-          resetHeartbeat(conn)
-        }
+        // 连接看起来可能还活着：收紧下一次心跳探活窗口，且绝不刷新 lastEventTime
+        // （否则每次切后台再回来都会给半开僵尸连接续命）。
+        const remainingProbeMs = Math.max(RESUME_PROBE_MIN_MS, RESUME_STALE_RECONNECT_MS - staleFor)
+        resetHeartbeat(conn, true, remainingProbeMs)
       }
     }
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    handleForegroundResume()
   } else {
     // 页面进入后台
     isInBackground = true
@@ -571,9 +652,12 @@ function handleVisibilityChange() {
       logger.log('[SSE] Page entering background, switching to background mode')
     }
 
-    // 保持心跳运行，但切换为后台模式（更长超时）
+    // 保持心跳运行，但切换为后台模式（更长超时）。
+    // 必须传 activityOnly=true：切后台不是传输活动，绝不能刷新 lastEventTime。
     for (const conn of connections.values()) {
-      resetHeartbeat(conn)
+      if (conn.info.state === 'connected') {
+        resetHeartbeat(conn, true)
+      }
     }
 
     // 启动后台 keepalive 轮询
@@ -583,17 +667,31 @@ function handleVisibilityChange() {
   }
 }
 
+function handlePageShow(event: PageTransitionEvent) {
+  if (event.persisted) {
+    handleForegroundResume()
+  }
+}
+
 /**
- * 强制立即重连：断开旧连接、重置计数器、立即发起新连接
+ * 强制立即重连：断开旧连接、重置状态与计数器、立即发起新连接
  */
 function forceReconnectNow(conn: ServerConnection) {
-  if (conn.reconnectTimer) clearTimeout(conn.reconnectTimer)
-  conn.reconnectTimer = null
-  updateConnectionState(conn.serverId, { reconnectAttempt: 0 })
+  if (conn.heartbeatTimer) {
+    clearTimeout(conn.heartbeatTimer)
+    conn.heartbeatTimer = null
+  }
+  if (conn.reconnectTimer) {
+    clearTimeout(conn.reconnectTimer)
+    conn.reconnectTimer = null
+  }
 
-  // 断开旧连接
+  // 断开旧连接（内部会清 connectTimer 与 controller）
   conn.generation++
   teardownConnectionTransport(conn)
+
+  // 必须把 state 置为 disconnected：否则 connectServer 会按 state==='connected' && isConnectionFresh 短路返回
+  updateConnectionState(conn.serverId, { state: 'disconnected', reconnectAttempt: 0 })
 
   connectServer(conn.serverId)
 }
@@ -602,8 +700,12 @@ function handleOnline() {
   if (import.meta.env.DEV) {
     logger.log('[SSE] Network online, forcing reconnect...')
   }
+  const now = Date.now()
   for (const conn of connections.values()) {
-    if (conn.info.state !== 'connected' && conn.subscribers.size > 0) {
+    if (conn.subscribers.size === 0) continue
+    if (conn.info.state === 'connecting' && now - conn.connectStartedAt < FRESH_ACTIVITY_GRACE_MS) continue
+    const lastSeen = Math.max(conn.info.lastEventTime, conn.lastActivityAt)
+    if (conn.info.state !== 'connected' || now - lastSeen >= FRESH_ACTIVITY_GRACE_MS) {
       forceReconnectNow(conn)
     }
   }
@@ -632,6 +734,7 @@ function registerLifecycleListeners() {
   lifecycleListenersRegistered = true
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pageshow', handlePageShow)
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
 }
@@ -641,6 +744,7 @@ function unregisterLifecycleListeners() {
   lifecycleListenersRegistered = false
 
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pageshow', handlePageShow)
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
 }
@@ -1174,6 +1278,28 @@ export function reconnectServerSSE(serverId: string) {
  */
 export function ensureServerSSE(serverId: string) {
   connectServer(serverId)
+}
+
+/**
+ * 主动确认指定服务器的 SSE 连接处于活跃状态（供流式会话回前台时联动调用）。
+ *
+ * 场景：用户离开后回到正在流式输出的会话。此时 `refreshOnResume` 会拉取一次快照，
+ * 但如果底层 TCP 已成半开僵尸态，快照之后的增量仍会卡死。
+ * - 若刚在 2s 内发起建连或收到真实传输活动 → 跳过（避免重复打断正常流）；
+ * - 否则立即强制重连，让流式增量零等待接上。
+ */
+export function ensureFreshServerSSE(serverId: string): void {
+  const conn = connections.get(serverId)
+  if (!conn || conn.subscribers.size === 0) return
+
+  const now = Date.now()
+  if (conn.info.state === 'connecting' && now - conn.connectStartedAt < FRESH_ACTIVITY_GRACE_MS) return
+  if (conn.info.state === 'connected') {
+    const lastSeen = Math.max(conn.info.lastEventTime, conn.lastActivityAt)
+    if (now - lastSeen < FRESH_ACTIVITY_GRACE_MS) return
+  }
+
+  forceReconnectNow(conn)
 }
 
 /**
