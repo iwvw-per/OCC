@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.46] - 2026-12-12
+
+- fix(mobile): close workbench and settings on back gesture instead of exiting app (8ceefa3c)
+- refactor(update): remove GitHub mirror routes and always use direct connection (e5d40867)
+
 ## [v2.2.45] - 2026-12-11
 
 - fix(sse,mobile): recover streaming SSE promptly after background resume (6bb57a81)
