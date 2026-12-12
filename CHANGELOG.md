@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.48] - 2026-12-12
+
+- perf(ci): speed up Actions with Vitest split, parallel checks, ThinLTO, and shared release caches (fed719ca)
+- fix(mobile): vertically center option text in InlineQuestion buttons (b2d1cbe4)
+
 ## [v2.2.47] - 2026-12-12
 
 - feat(ui,panel,perf): polish sidebar/split/file tabs, Alt+Z word wrap, and fix session list & PTY bridge races (98786f13)
