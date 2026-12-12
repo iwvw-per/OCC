@@ -1,5 +1,5 @@
 import { defaultKeymap } from '@codemirror/commands'
-import { EditorState, StateEffect, StateField, type Extension, type Range } from '@codemirror/state'
+import { Compartment, EditorState, StateEffect, StateField, type Extension, type Range } from '@codemirror/state'
 import {
   closeSearchPanel,
   findNext,
@@ -24,6 +24,8 @@ import {
   type Panel,
 } from '@codemirror/view'
 import type { HighlightTokens } from '../hooks/useSyntaxHighlight'
+
+const wordWrapCompartment = new Compartment()
 
 export function codeLineHeight(offset: number): number {
   return 24 + offset * 2
@@ -61,9 +63,25 @@ export function createReadonlyCodeMirrorExtensions({
   ]
 
   if (showLineNumbers) extensions.unshift(lineNumbers())
-  if (wordWrap) extensions.push(EditorView.lineWrapping)
+  extensions.push(wordWrapCompartment.of(wordWrap ? EditorView.lineWrapping : []))
 
   return extensions
+}
+
+export function dispatchWordWrap(view: EditorView, wordWrap: boolean) {
+  const prevScrollTop = view.scrollDOM.scrollTop
+  const anchorPos = prevScrollTop > 0 ? view.lineBlockAtHeight(prevScrollTop).from : null
+  view.dispatch({
+    effects: wordWrapCompartment.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+  })
+  if (anchorPos !== null) {
+    view.requestMeasure({
+      read: currentView => currentView.lineBlockAt(anchorPos).top,
+      write: (top, currentView) => {
+        currentView.scrollDOM.scrollTop = top
+      },
+    })
+  }
 }
 
 export function dispatchShikiTokens(view: EditorView, tokens: HighlightTokens | null) {

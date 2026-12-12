@@ -12,6 +12,7 @@ export type KeybindingAction =
   | 'commandPalette'
   | 'toggleSidebar'
   | 'toggleRightPanel'
+  | 'toggleCodeWordWrap'
   | 'focusInput'
   // Session
   | 'newSession'
@@ -121,6 +122,15 @@ const DEFAULT_KEYBINDINGS: KeybindingConfig[] = [
     description: 'Show/hide right panel',
     defaultKey: 'Alt+\\',
     currentKey: 'Alt+\\',
+    category: 'general',
+    scope: 'global',
+  },
+  {
+    action: 'toggleCodeWordWrap',
+    label: 'Toggle Word Wrap',
+    description: 'Toggle word wrap in file and code viewers',
+    defaultKey: 'Alt+Z',
+    currentKey: 'Alt+Z',
     category: 'general',
     scope: 'global',
   },

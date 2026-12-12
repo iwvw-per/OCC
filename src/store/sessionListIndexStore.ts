@@ -376,23 +376,43 @@ class SessionListIndexStore {
     const existing = this.buckets.get(bucketId(key))
     if (existing && existing.loaded && existing.fetchedAt > 1) return
 
-    const bucket = this.getOrCreate(key)
+    const tombstones = existing?.tombstones
     const stripped = sessions
-      .filter(session => !isEphemeralSession(session.id) && !bucket.tombstones.has(session.id))
+      .filter(session => !isEphemeralSession(session.id) && !tombstones?.has(session.id))
       .map(stripSessionListDetails)
 
-    // 空种子不覆盖已有种子（避免被全局 200 条窗口截断的目录把本地持久化的标题清掉）
-    if (stripped.length === 0 && bucket.items.length > 0 && !options.fresh) return
+    // 非权威空种子直接跳过（避免被全局 200 条窗口截断的目录建出空桶或清掉已有标题）
+    if (stripped.length === 0 && !options.fresh) return
 
-    bucket.items = sortSessionsByAnchor(stripped)
-    bucket.loadedLimit = Math.max(options.limit, stripped.length > 0 ? Math.min(stripped.length, options.limit) : options.limit)
-    bucket.hasMore = options.hasMore
+    const bucket = this.getOrCreate(key)
+
+    if (!options.fresh && bucket.items.length > 0) {
+      // 非权威种子（如全局 200 条截断窗口）遇到已有陈旧条目（如 localStorage 水合）时做按 id 合并，
+      // 绝不拿截断子集覆盖已有标题或把 hasMore 降为 false。
+      const mergedById = new Map<string, ApiSession>()
+      for (const item of bucket.items) mergedById.set(item.id, item)
+      for (const item of stripped) {
+        const prev = mergedById.get(item.id)
+        const prevTime = prev?.time?.updated ?? prev?.time?.created ?? 0
+        const nextTime = item.time?.updated ?? item.time?.created ?? 0
+        if (!prev || nextTime >= prevTime) {
+          mergedById.set(item.id, item)
+        }
+      }
+      bucket.items = sortSessionsByAnchor([...mergedById.values()])
+      bucket.loadedLimit = Math.max(bucket.loadedLimit, options.limit)
+      bucket.hasMore = bucket.hasMore || options.hasMore
+    } else {
+      bucket.items = sortSessionsByAnchor(stripped)
+      bucket.loadedLimit = Math.max(options.limit, stripped.length > 0 ? Math.min(stripped.length, options.limit) : options.limit)
+      bucket.hasMore = options.hasMore
+    }
     bucket.fetchedAt = options.fresh ? Date.now() : 1
     bucket.loaded = true
     bucket.contentRevision++
     bucket.touchedAt = Date.now()
     this.pruneBucketSize(bucket)
-    if (key.scope === 'sidebar' && key.view === 'active' && key.directory && stripped.length > 0) {
+    if (key.scope === 'sidebar' && key.view === 'active' && key.directory && bucket.items.length > 0) {
       this.schedulePersist()
     }
     this.emit()

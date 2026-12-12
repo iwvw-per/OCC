@@ -77,6 +77,7 @@ function renderSessionChangesPanel() {
 
 describe('SessionChangesPanel', () => {
   beforeEach(() => {
+    localStorage.clear()
     changeScopeStore.clearAll()
     vi.useFakeTimers()
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb =>
@@ -467,5 +468,47 @@ describe('SessionChangesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open in Files' }))
 
     expect(openFilePreview).toHaveBeenCalledWith({ path: 'src/turn.ts', name: 'turn.ts' }, 'bottom')
+  })
+
+  it('persists list mode, diff view mode, and scope selection across remounts', async () => {
+    const first = renderSessionChangesPanel()
+
+    await act(async () => {
+      vi.runAllTimers()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // 切换到列表视图 + 分栏模式 + 本轮变更（Radix Tabs 在 mousedown 激活）
+    const listTab = screen.getByRole('tab', { name: 'List' })
+    fireEvent.mouseDown(listTab)
+    fireEvent.click(listTab)
+    const splitTab = screen.getByRole('tab', { name: 'Split' })
+    fireEvent.mouseDown(splitTab)
+    fireEvent.click(splitTab)
+    await switchScope('Last turn changes')
+
+    expect(localStorage.getItem('occ:changes-list-mode')).toBe('flat')
+    expect(localStorage.getItem('occ:changes-view-mode')).toBe('split')
+    expect(localStorage.getItem('occ:changes-scope-mode')).toBe('turn')
+
+    first.unmount()
+
+    // 新会话重新挂载后默认沿用上次设置
+    render(
+      <FullscreenProvider>
+        <SessionChangesPanel sessionId="session-2" directory="/repo" />
+      </FullscreenProvider>,
+    )
+
+    await act(async () => {
+      vi.runAllTimers()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(screen.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true')
+    expect(changeScopeStore.getMode('session-2')).toBe('turn')
   })
 })

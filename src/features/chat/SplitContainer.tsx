@@ -20,7 +20,7 @@
  *   cover the entire container. This avoids costly unmount/remount cycles.
  */
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { PaneNode, PaneSplit } from '../../store/paneLayoutStore'
 import { paneLayoutStore } from '../../store/paneLayoutStore'
 
@@ -38,7 +38,9 @@ const SPLIT_GAP = 1
  *  tick trigger (8px wide, 5px from the pane's right edge). OutlineIndex is
  *  not present on the top/bottom panes of a vertical split, so 4px is safe. */
 const HIT_EXTEND_VERTICAL = 4
-const HIT_EXTEND_HORIZONTAL = 1
+const HIT_EXTEND_HORIZONTAL = 3
+/** 指针位移超过该阈值才视为拖拽，避免单击/双击切割线误改比例 */
+const DRAG_THRESHOLD_PX = 3
 /** Minimum ratio to prevent a pane from collapsing to zero.
  *  与 paneLayoutStore.setRatio 的钳制范围保持一致，否则拖到边缘预览会被
  *  夹在 0.1/0.9、提交时又被夹到 0.15/0.85，松手瞬间出现跳动。 */
@@ -79,31 +81,57 @@ function buildGridTemplate(ratio: number): string {
 function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
   const isHorizontal = split.direction === 'horizontal'
   const containerRef = useRef<HTMLDivElement>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const isFullscreen = !!fullscreenPaneId
+
+  const applyRatioToDom = useCallback(
+    (ratio: number) => {
+      const container = containerRef.current
+      if (!container) return
+      const tpl = buildGridTemplate(ratio)
+      if (isHorizontal) {
+        container.style.gridTemplateColumns = tpl
+      } else {
+        container.style.gridTemplateRows = tpl
+      }
+    },
+    [isHorizontal],
+  )
+
+  const handleEqualize = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      paneLayoutStore.setRatio(split.id, 0.5)
+      applyRatioToDom(0.5)
+    },
+    [split.id, applyRatioToDom],
+  )
 
   const handleDrag = useCallback(
     (e: React.PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) return
       e.preventDefault()
       const container = containerRef.current
       if (!container) return
 
       const rect = container.getBoundingClientRect()
+      const startX = e.clientX
+      const startY = e.clientY
+      let hasMoved = false
       let pendingRatio: number | null = null
       let rafId: number | null = null
 
-      // Notify listeners (e.g. CodePreview) that a resize is in progress
-      window.dispatchEvent(new CustomEvent('panel-resize-start'))
-
-      const applyRatio = (ratio: number) => {
-        const tpl = buildGridTemplate(ratio)
-        if (isHorizontal) {
-          container.style.gridTemplateColumns = tpl
-        } else {
-          container.style.gridTemplateRows = tpl
-        }
-      }
-
       const onMove = (ev: PointerEvent) => {
+        if (!hasMoved) {
+          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD_PX) return
+          hasMoved = true
+          setIsDragging(true)
+          document.body.style.cursor = isHorizontal ? 'col-resize' : 'row-resize'
+          document.body.style.userSelect = 'none'
+          window.dispatchEvent(new CustomEvent('panel-resize-start'))
+        }
+
         const raw = isHorizontal ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height
         pendingRatio = Math.max(MIN_RATIO, Math.min(MAX_RATIO, raw))
 
@@ -112,7 +140,7 @@ function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
           rafId = requestAnimationFrame(() => {
             rafId = null
             if (pendingRatio !== null) {
-              applyRatio(pendingRatio)
+              applyRatioToDom(pendingRatio)
             }
           })
         }
@@ -121,30 +149,28 @@ function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
       const onUp = (ev: PointerEvent) => {
         document.removeEventListener('pointermove', onMove)
         document.removeEventListener('pointerup', onUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+        document.removeEventListener('pointercancel', onUp)
         if (rafId !== null) cancelAnimationFrame(rafId)
 
-        // 提交最终 ratio，并把模板显式写回 DOM。
-        //
-        // 不能只清空 inline 样式后指望 React 重写：提交的 ratio 可能与 store 里
-        // 当前值相同（单击、或双击拖拽柄而不移动时必然如此），React 认为 style
-        // 没变、跳过写入，容器就停在「无 grid-template」状态 —— 三个子元素退化成
-        // auto-flow 排成三行，表现为「双击后变成上下分屏、拖拽柄被拉变形消失」。
+        if (!hasMoved) return
+
+        setIsDragging(false)
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+
         const raw = isHorizontal ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height
         const committed = Math.max(MIN_RATIO, Math.min(MAX_RATIO, raw))
         paneLayoutStore.setRatio(split.id, committed)
-        applyRatio(committed)
+        applyRatioToDom(committed)
 
         window.dispatchEvent(new CustomEvent('panel-resize-end'))
       }
 
-      document.body.style.cursor = isHorizontal ? 'col-resize' : 'row-resize'
-      document.body.style.userSelect = 'none'
       document.addEventListener('pointermove', onMove)
       document.addEventListener('pointerup', onUp)
+      document.addEventListener('pointercancel', onUp)
     },
-    [split.id, isHorizontal],
+    [split.id, isHorizontal, applyRatioToDom],
   )
 
   // ---- Static layout (React-controlled, used when not dragging) ----
@@ -196,7 +222,7 @@ function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
         <SplitContainer node={split.first} renderLeaf={renderLeaf} />
       </div>
 
-      {/* Divider — invisible hit area overlapping the grid gap, with a 1px hairline + 2px hover indicator */}
+      {/* Divider — 1px 静态分割线 + 悬停/拖拽 2px 柔和高亮；双击自动 50/50 等分 */}
       <div
         className={`group/split relative z-10 ${isHorizontal ? 'cursor-col-resize' : 'cursor-row-resize'}`}
         style={{
@@ -205,17 +231,22 @@ function SplitNode({ split, renderLeaf, fullscreenPaneId }: SplitNodeProps) {
           [isHorizontal ? 'marginRight' : 'marginBottom']: negMargin,
         }}
         onPointerDown={handleDrag}
+        onDoubleClick={handleEqualize}
       >
         <div
           className="absolute inset-0 flex items-center justify-center"
           style={{ pointerEvents: 'none' }}
         >
+          <div className={isHorizontal ? 'w-px h-full bg-edge-muted' : 'h-px w-full bg-edge-muted'} />
           <div
-            className={
-              isHorizontal
-                ? 'w-px h-full bg-edge-muted transition-all duration-150 group-hover/split:w-[2px] group-hover/split:bg-text-100/25'
-                : 'h-px w-full bg-edge-muted transition-all duration-150 group-hover/split:h-[2px] group-hover/split:bg-text-100/25'
-            }
+            aria-hidden="true"
+            className={`absolute transition-[opacity,background-color] duration-200 ease-out ${
+              isHorizontal ? 'top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px]' : 'left-0 right-0 top-1/2 -translate-y-1/2 h-[2px]'
+            } ${
+              isDragging
+                ? 'opacity-100 bg-text-100/45'
+                : 'opacity-0 bg-text-100/32 group-hover/split:opacity-100'
+            }`}
           />
         </div>
       </div>

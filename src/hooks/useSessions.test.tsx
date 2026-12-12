@@ -562,5 +562,66 @@ describe('useSessions', () => {
 
       expect(result.current.sessions.map(session => session.id)).toEqual(['wt-a'])
     })
+
+    it('still fetches unfetched directories when another directory is already seeded', async () => {
+      sessionListIndexStore.seed(
+        { serverId: 'local', directory: '/repo/root', view: 'active', scope: 'sidebar' },
+        [{ ...makeSession('root-cached'), directory: '/repo/root', time: { created: 1, updated: 30 } }],
+        { limit: 5, hasMore: false, fresh: true },
+      )
+      getSessionsMock.mockImplementation((params: { directory?: string }) => {
+        if (params.directory === '/repo/root') {
+          return Promise.resolve([
+            { ...makeSession('root-cached'), directory: '/repo/root', time: { created: 1, updated: 30 } },
+          ])
+        }
+        return Promise.resolve([
+          { ...makeSession('wt-a-1'), directory: '/repo/worktree-a', time: { created: 2, updated: 40 } },
+        ])
+      })
+
+      const { result } = renderHook(() => useSessions({ directories: ['/repo/root', '/repo/worktree-a'] }))
+
+      await act(async () => {
+        vi.runAllTimers()
+        await Promise.resolve()
+      })
+
+      expect(result.current.sessions.map(session => session.id)).toEqual(['wt-a-1', 'root-cached'])
+    })
+
+    it('does not drop slower worktree responses when faster worktree resolves first', async () => {
+      const slowDeferred = createDeferred<ReturnType<typeof makeSession>[]>()
+
+      getSessionsMock.mockImplementation((params: { directory?: string }) => {
+        if (params.directory === '/repo/root') {
+          return Promise.resolve([
+            { ...makeSession('fast-1'), directory: '/repo/root', time: { created: 1, updated: 20 } },
+          ])
+        }
+        return slowDeferred.promise
+      })
+
+      const { result } = renderHook(() => useSessions({ directories: ['/repo/root', '/repo/worktree-a'] }))
+
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      // 第一个目录先上屏
+      expect(result.current.sessions.map(session => session.id)).toEqual(['fast-1'])
+
+      // 较慢的目录随后返回，不能被 hasIndexContent 翻转导致重跑 effect 而丢弃
+      await act(async () => {
+        slowDeferred.resolve([
+          { ...makeSession('slow-1'), directory: '/repo/worktree-a', time: { created: 2, updated: 30 } },
+        ])
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(result.current.sessions.map(session => session.id)).toEqual(['slow-1', 'fast-1'])
+      expect(getSessionsMock).toHaveBeenCalledTimes(2)
+    })
   })
 })

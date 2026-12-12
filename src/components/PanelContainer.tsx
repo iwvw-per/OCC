@@ -13,12 +13,14 @@ import {
   ChevronRightIcon,
   TerminalIcon,
   FolderIcon,
+  FileManagerIcon,
   GitCommitIcon,
   PlugIcon,
   TeachIcon,
   GitWorktreeIcon,
   PlusIcon,
 } from './Icons'
+import { getMaterialIconUrl } from '../utils/materialIcons'
 import { layoutStore, useLayoutStore, type PanelTab, type PanelPosition, type PanelTabType } from '../store/layoutStore'
 import { updatePtySession } from '../api/pty'
 import { useIsMobile, useTheme } from '../hooks'
@@ -51,6 +53,7 @@ interface PanelContainerProps {
 const TAB_ICONS: Record<PanelTabType, React.ReactNode> = {
   terminal: <TerminalIcon size={12} />,
   files: <FolderIcon size={12} />,
+  file: <FileManagerIcon size={12} />,
   changes: <GitCommitIcon size={12} />,
   mcp: <PlugIcon size={12} />,
   skill: <TeachIcon size={12} />,
@@ -63,6 +66,8 @@ function getTabLabel(tab: PanelTab, tabs: PanelTab[], t: (key: string) => string
     return tab.title ?? t('terminal.terminal')
   }
   switch (tab.type) {
+    case 'file':
+      return tab.previewFile?.name ?? tab.title ?? t('panelContainer.files')
     case 'files': {
       if (tab.title) return tab.title
       const fileTabs = tabs.filter(item => item.type === 'files')
@@ -574,8 +579,8 @@ const PanelTabButton = memo(function PanelTabButton({
       data-tab-id={tab.id}
       data-panel-tab-id={tab.id}
       data-haptic="light"
-      title={tab.type === 'terminal' ? label : undefined}
-      aria-label={tab.type === 'terminal' ? label : undefined}
+      title={tab.type === 'file' ? (tab.previewFile?.path ?? label) : tab.type === 'terminal' ? label : undefined}
+      aria-label={tab.type === 'file' || tab.type === 'terminal' ? label : undefined}
       onPointerDown={handlePointerDragStart}
       onMouseDown={handleMiddleClose}
       onClick={onClick}
@@ -595,7 +600,21 @@ const PanelTabButton = memo(function PanelTabButton({
       {statusColor && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusColor}`} />}
 
       {/* Icon */}
-      <span className="opacity-60 shrink-0">{TAB_ICONS[tab.type]}</span>
+      {tab.type === 'file' && tab.previewFile?.path ? (
+        <img
+          src={getMaterialIconUrl(tab.previewFile.path, 'file', false)}
+          alt=""
+          width={13}
+          height={13}
+          draggable={false}
+          className="shrink-0"
+          onError={e => {
+            e.currentTarget.style.visibility = 'hidden'
+          }}
+        />
+      ) : (
+        <span className="opacity-60 shrink-0">{TAB_ICONS[tab.type]}</span>
+      )}
 
       {/* Label */}
       {isEditing ? (
@@ -620,7 +639,7 @@ const PanelTabButton = memo(function PanelTabButton({
           className="truncate max-w-[140px] bg-transparent border-none outline-none text-ui-caption text-text-100"
         />
       ) : (
-        <span className="truncate max-w-[100px]">{label}</span>
+        <span className={tab.type === 'file' ? 'truncate max-w-[140px]' : 'truncate max-w-[100px]'}>{label}</span>
       )}
 
       {/* Close Button (only for closeable tabs like terminal) */}

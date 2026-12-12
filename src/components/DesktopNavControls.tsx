@@ -63,8 +63,8 @@ export const DesktopNavControls = memo(function DesktopNavControls({
 
   // 与 36px 桌面顶栏匹配：28px 高、15px 图标、低存在感默认色（hover 再点亮）。
   // 侧栏开关保留 w-8(32px) 以与下方收起态图标中心（24px）精确对齐。
-  const btnClass = cn('h-7 w-7 text-text-400 hover:text-text-100', interactive.subtle)
-  const toggleBtnClass = cn('h-7 w-8 text-text-400 hover:text-text-100', interactive.subtle)
+  const btnClass = cn('h-7 w-7 text-text-200 hover:text-text-100', interactive.subtle)
+  const toggleBtnClass = cn('h-7 w-8 text-text-200 hover:text-text-100', interactive.subtle)
 
   return (
     <>
@@ -74,7 +74,7 @@ export const DesktopNavControls = memo(function DesktopNavControls({
           title={t(sidebarOpen ? 'desktopTitlebar.collapseSidebar' : 'desktopTitlebar.expandSidebar')}
           onClick={onToggleSidebar}
           aria-pressed={sidebarOpen}
-          className={cn(toggleBtnClass, sidebarOpen ? 'text-text-200' : undefined)}
+          className={cn(toggleBtnClass, sidebarOpen ? 'text-text-100' : undefined)}
         >
           <SidebarIcon size={15} />
         </IconButton>

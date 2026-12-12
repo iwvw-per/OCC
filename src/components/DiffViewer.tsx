@@ -35,7 +35,7 @@ import { codeLineHeight } from './codeMirrorReadonlyExtensions'
 import { useDynamicVirtualScroll } from '../hooks/useDynamicVirtualScroll'
 import { themeStore } from '../store/themeStore'
 import type { DiffStyle } from '../store/themeStore'
-import { getLineCount, getLineNumberColumnWidth } from '../utils/lineNumberUtils'
+import { getLineCount } from '../utils/lineNumberUtils'
 import { useUiState } from '../utils/uiDisclosureState'
 import { Spinner } from './ui/Spinner'
 
@@ -301,15 +301,46 @@ function getWrappedPairContent(pair: PairedLine): string {
   return pair.left.content.length >= pair.right.content.length ? pair.left.content : pair.right.content
 }
 
+const DIFF_MARKER_WIDTH = 16
+
+function getDiffLineNumberColumnWidth(maxLineNo: number): number {
+  const digits = String(Math.max(1, maxLineNo)).length
+  // pl-2 (8px) + pr-1.5 (6px) = 14px，按实际加载出的可见行号位数紧贴计算，不按整文件最大行数预留
+  return Math.ceil(digits * 7.5) + 14
+}
+
+function getMaxPairedLineNo(displayLines: ReturnType<typeof collapseContextPaired>): number {
+  let max = 1
+  for (const item of displayLines) {
+    if (isCollapsed(item)) continue
+    if (item.left.lineNo && item.left.lineNo > max) max = item.left.lineNo
+    if (item.right.lineNo && item.right.lineNo > max) max = item.right.lineNo
+  }
+  return max
+}
+
+function getMaxUnifiedLineNo(displayLines: ReturnType<typeof collapseContextUnified>): number {
+  let max = 1
+  for (const item of displayLines) {
+    if (isCollapsed(item)) continue
+    if (item.oldLineNo && item.oldLineNo > max) max = item.oldLineNo
+    if (item.newLineNo && item.newLineNo > max) max = item.newLineNo
+  }
+  return max
+}
+
 function useDiffLineNumberWidth(before: string, after: string): number {
-  return useMemo(() => getLineNumberColumnWidth(Math.max(getLineCount(before), getLineCount(after))), [before, after])
+  return useMemo(
+    () => getDiffLineNumberColumnWidth(Math.max(getLineCount(before), getLineCount(after))),
+    [before, after],
+  )
 }
 
 function LineNumberCell({ lineNo, width, type }: { lineNo?: number; width: number; type?: LineType }) {
   const toneClass = type === 'add' || type === 'delete' ? 'text-text-300' : 'text-text-400'
   return (
     <div
-      className={`shrink-0 pl-4 pr-3 text-right text-[length:var(--fs-code)] leading-[var(--fs-code-line-height)] select-none ${toneClass}`}
+      className={`shrink-0 pl-2 pr-1.5 text-right tabular-nums text-[length:var(--fs-code)] leading-[var(--fs-code-line-height)] select-none ${toneClass}`}
       style={{ width }}
     >
       {lineNo}
@@ -319,7 +350,7 @@ function LineNumberCell({ lineNo, width, type }: { lineNo?: number; width: numbe
 
 function DiffMarkerCell({ type }: { type: LineType }) {
   return (
-    <div className="w-5 shrink-0 text-center text-[length:var(--fs-code)] leading-[var(--fs-code-line-height)] select-none">
+    <div className="w-4 shrink-0 text-center text-[length:var(--fs-code)] leading-[var(--fs-code-line-height)] select-none">
       {type === 'add' && <span className="text-success-100">+</span>}
       {type === 'delete' && <span className="text-danger-100">−</span>}
     </div>
@@ -711,7 +742,6 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
   beforeTokens,
   afterTokens,
   pairedLines,
-  lineNumberWidth,
   isResizing,
   maxHeight,
   diffStyle,
@@ -734,6 +764,10 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
     () => collapseContextPaired(pairedLines, expandedRegions),
     [pairedLines, expandedRegions],
   )
+  const lineNumberWidth = useMemo(
+    () => getDiffLineNumberColumnWidth(getMaxPairedLineNo(displayLines)),
+    [displayLines],
+  )
   const handleExpand = useCallback(
     (id: number, direction: ExpandDirection) => {
       setExpandedRegions(prev => expandRegion(prev, id, direction))
@@ -742,7 +776,7 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
   )
 
   const useChangeBars = diffStyle === 'changeBars'
-  const gutterWidth = useChangeBars ? lineNumberWidth + 4 : lineNumberWidth + 20
+  const gutterWidth = useChangeBars ? lineNumberWidth + 4 : lineNumberWidth + DIFF_MARKER_WIDTH
   const estimateRowHeight = useCallback(
     (index: number, containerWidth: number) => {
       const item = displayLines[index]
@@ -904,7 +938,6 @@ const SplitDiffView = memo(function SplitDiffView({
   beforeTokens,
   afterTokens,
   pairedLines,
-  lineNumberWidth,
   isResizing,
   maxHeight,
   diffStyle,
@@ -944,6 +977,10 @@ const SplitDiffView = memo(function SplitDiffView({
   const displayLines = useMemo(
     () => collapseContextPaired(pairedLines, expandedRegions),
     [pairedLines, expandedRegions],
+  )
+  const lineNumberWidth = useMemo(
+    () => getDiffLineNumberColumnWidth(getMaxPairedLineNo(displayLines)),
+    [displayLines],
   )
   const handleExpand = useCallback(
     (id: number, direction: ExpandDirection) => {
@@ -1083,7 +1120,7 @@ const SplitDiffView = memo(function SplitDiffView({
 
   // 渲染可见行 — 分别生成 gutter 和 content
   const useChangeBars = diffStyle === 'changeBars'
-  const gutterWidth = useChangeBars ? lineNumberWidth + 4 : lineNumberWidth + 20
+  const gutterWidth = useChangeBars ? lineNumberWidth + 4 : lineNumberWidth + DIFF_MARKER_WIDTH
 
   const leftGutterRows: React.ReactNode[] = []
   const leftContentRows: React.ReactNode[] = []
@@ -1318,7 +1355,6 @@ const UnifiedDiffView = memo(function UnifiedDiffView({
   beforeTokens,
   afterTokens,
   lines,
-  lineNumberWidth,
   isResizing,
   maxHeight,
   diffStyle,
@@ -1348,6 +1384,10 @@ const UnifiedDiffView = memo(function UnifiedDiffView({
 
   const [expandedRegions, setExpandedRegions] = useUiState<Map<number, ExpansionRegion>>(stateKey, new Map())
   const displayLines = useMemo(() => collapseContextUnified(lines, expandedRegions), [lines, expandedRegions])
+  const lineNumberWidth = useMemo(
+    () => getDiffLineNumberColumnWidth(getMaxUnifiedLineNo(displayLines)),
+    [displayLines],
+  )
   const handleExpand = useCallback(
     (id: number, direction: ExpandDirection) => {
       setExpandedRegions(prev => expandRegion(prev, id, direction))
@@ -1449,7 +1489,7 @@ const UnifiedDiffView = memo(function UnifiedDiffView({
   }
 
   const useChangeBars = diffStyle === 'changeBars'
-  const GUTTER_WIDTH = useChangeBars ? lineNumberWidth * 2 + 4 : lineNumberWidth * 2 + 20
+  const GUTTER_WIDTH = useChangeBars ? lineNumberWidth * 2 + 4 : lineNumberWidth * 2 + DIFF_MARKER_WIDTH
 
   const gutterRows: React.ReactNode[] = []
   const contentRows: React.ReactNode[] = []
@@ -1578,7 +1618,6 @@ const WrappedUnifiedDiffView = memo(function WrappedUnifiedDiffView({
   beforeTokens,
   afterTokens,
   lines,
-  lineNumberWidth,
   isResizing,
   maxHeight,
   diffStyle,
@@ -1598,6 +1637,10 @@ const WrappedUnifiedDiffView = memo(function WrappedUnifiedDiffView({
   const { t } = useTranslation(['components', 'common'])
   const [expandedRegions, setExpandedRegions] = useUiState<Map<number, ExpansionRegion>>(stateKey, new Map())
   const displayLines = useMemo(() => collapseContextUnified(lines, expandedRegions), [lines, expandedRegions])
+  const lineNumberWidth = useMemo(
+    () => getDiffLineNumberColumnWidth(getMaxUnifiedLineNo(displayLines)),
+    [displayLines],
+  )
   const handleExpand = useCallback(
     (id: number, direction: ExpandDirection) => {
       setExpandedRegions(prev => expandRegion(prev, id, direction))
@@ -1606,7 +1649,7 @@ const WrappedUnifiedDiffView = memo(function WrappedUnifiedDiffView({
   )
 
   const useChangeBars = diffStyle === 'changeBars'
-  const gutterWidth = useChangeBars ? lineNumberWidth * 2 + 4 : lineNumberWidth * 2 + 20
+  const gutterWidth = useChangeBars ? lineNumberWidth * 2 + 4 : lineNumberWidth * 2 + DIFF_MARKER_WIDTH
   const estimateRowHeight = useCallback(
     (index: number, containerWidth: number) => {
       const item = displayLines[index]

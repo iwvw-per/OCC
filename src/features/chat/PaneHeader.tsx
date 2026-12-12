@@ -166,17 +166,23 @@ export function PaneHeader({
     })
   }, [paneId])
 
+  const actionBtnClass = cn('h-7 w-7 text-text-300 hover:text-text-100', interactive.subtle)
+
   return (
     <div
       ref={headerRef}
-      className={`relative ${alignHeaderWithSidebar ? 'pane-header' : 'mobile-safe-topbar-10'} flex items-center justify-between px-2 select-none transition-colors duration-200 shrink-0 z-20 border-b border-edge ${
-        isDragOver ? 'bg-accent-main-100/10' : 'bg-header'
-      }`}
+      className={cn(
+        'relative flex items-center justify-between gap-1.5 select-none transition-colors duration-150 shrink-0 z-20 border-b border-edge-muted',
+        // 与右侧 PanelContainer 顶栏（p-1.5 + h-7 = 41px）保持像素级等高与统一底色，
+        // 避免分屏标题栏与右侧面板标签栏接缝出现台阶或色差。
+        alignHeaderWithSidebar ? 'pane-header px-2' : 'p-1.5',
+        isDragOver ? 'bg-accent-main-100/10' : 'bg-bg-100',
+      )}
       onClick={onFocus}
       onPointerDown={handlePointerDragStart}
     >
       {/* Left: Title */}
-      <div className="flex items-center min-w-0 flex-1">
+      <div className="flex items-center min-w-0 flex-1 pl-0.5">
         {isEditing ? (
           <input
             ref={inputRef}
@@ -188,13 +194,17 @@ export function PaneHeader({
               if (e.key === 'Enter') handleRename()
               if (e.key === 'Escape') setIsEditing(false)
             }}
-            className="px-1.5 py-0.5 text-ui-caption font-medium text-text-100 bg-transparent border-none outline-none w-[140px]"
+            className="h-7 px-2 text-ui-caption font-medium text-text-100 bg-bg-000 rounded-md border border-edge outline-none w-[160px]"
           />
         ) : (
           <NativeTooltip>
             <button
               onClick={handleStartEdit}
-              className="px-1.5 py-0.5 text-ui-caption font-medium text-text-200 hover:bg-hover hover:border-edge border border-transparent rounded transition-colors truncate max-w-[200px] cursor-text select-none"
+              className={cn(
+                'h-7 px-2 text-ui-caption font-medium rounded-md transition-colors truncate max-w-full cursor-text select-none',
+                interactive.subtle,
+                isFocused ? 'text-text-100' : 'text-text-300',
+              )}
               title={t('header.clickToRename')}
             >
               {title}
@@ -203,103 +213,75 @@ export function PaneHeader({
         )}
       </div>
 
-      {/* Right: Actions */}
-      <div className="flex items-center gap-1 shrink-0">
-        <div className="flex items-center gap-0.5 shrink-0">
-          {paneCount > 1 && (
+      {/* Right: Actions（布局/分屏按钮居中偏左，关闭按钮收在最右端并加细竖线分隔） */}
+      <div className="flex items-center gap-0.5 shrink-0">
+        {onTogglePaneFullscreen && (
+          <IconButton
+            aria-label={isPaneFullscreen ? t('header.exitFullscreenPane') : t('header.enterFullscreenPane')}
+            onClick={e => {
+              e.stopPropagation()
+              onTogglePaneFullscreen()
+            }}
+            className={cn(
+              'h-7 w-7',
+              isPaneFullscreen ? interactive.toggleActive : 'text-text-300 hover:text-text-100',
+              interactive.subtle,
+            )}
+          >
+            {isPaneFullscreen ? <MinimizeIcon size={14} /> : <MaximizeIcon size={14} />}
+          </IconButton>
+        )}
+
+        {splitEnabled && (
+          <>
             <IconButton
-              size="sm"
-              aria-label={t('header.closePane')}
+              aria-label={t('header.splitHorizontal')}
               onClick={e => {
                 e.stopPropagation()
-                handleClose()
+                handleSplitH()
               }}
-              className={cn('text-text-300 hover:text-danger-100', interactive.danger)}
+              className={actionBtnClass}
             >
-              <CloseIcon size={14} />
+              <SplitHorizontalIcon size={14} />
             </IconButton>
-          )}
 
-          {/* 全屏按钮属于本 pane 自身，不随焦点隐藏：子代理分屏打开时焦点仍留在
-              原 pane（见 ChatPane.openSessionInSplit），若按焦点隐藏会导致新 pane
-              的顶部按钮全部消失。 */}
-          {onTogglePaneFullscreen && (
             <IconButton
-              size="sm"
-              aria-label={isPaneFullscreen ? t('header.exitFullscreenPane') : t('header.enterFullscreenPane')}
+              aria-label={t('header.splitVertical')}
               onClick={e => {
                 e.stopPropagation()
-                onTogglePaneFullscreen()
+                handleSplitV()
               }}
-              className={cn(
-                isPaneFullscreen
-                  ? interactive.toggleActive
-                  : 'text-text-300 hover:text-text-100 border border-transparent',
-                interactive.subtle,
-              )}
+              className={actionBtnClass}
             >
-              {isPaneFullscreen ? <MinimizeIcon size={14} /> : <MaximizeIcon size={14} />}
+              <SplitVerticalIcon size={14} />
             </IconButton>
-          )}
+          </>
+        )}
 
-          {splitEnabled && (
-            <>
-              <IconButton
-                size="sm"
-                aria-label={t('header.splitHorizontal')}
-                onClick={e => {
-                  e.stopPropagation()
-                  handleSplitH()
-                }}
-                className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
-              >
-                <SplitHorizontalIcon size={14} />
-              </IconButton>
-
-              <IconButton
-                size="sm"
-                aria-label={t('header.splitVertical')}
-                onClick={e => {
-                  e.stopPropagation()
-                  handleSplitV()
-                }}
-                className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
-              >
-                <SplitVerticalIcon size={14} />
-              </IconButton>
-            </>
-          )}
-        </div>
-
-        {/* 面板类按钮作用于整个布局而非当前 pane，此前按焦点隐藏：
-            子代理分屏是「后台打开」的，焦点留在原 pane，新 pane 就一个按钮都不剩。
-            改为始终渲染，未聚焦时降低不透明度以保留层级提示。 */}
-        <div className={cn('flex items-center gap-1 shrink-0', !isFocused && 'opacity-60')}>
+        {/* 面板类按钮作用于整个布局而非当前 pane，未聚焦时降低不透明度以保留层级提示 */}
+        <div className={cn('flex items-center gap-0.5 shrink-0', !isFocused && 'opacity-55')}>
           {showSidebarButton && onOpenSidebar && (
             <IconButton
-              size="sm"
               aria-label={t('header.openSidebar')}
               onClick={e => {
                 e.stopPropagation()
                 onOpenSidebar()
               }}
-              className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
+              className={actionBtnClass}
             >
               <SidebarIcon size={14} />
             </IconButton>
           )}
 
           <IconButton
-            size="sm"
             aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
             onClick={e => {
               e.stopPropagation()
               layoutStore.toggleBottomPanel()
             }}
             className={cn(
-              bottomPanelOpen
-                ? interactive.toggleActive
-                : 'text-text-300 hover:text-text-100 border border-transparent',
+              'h-7 w-7',
+              bottomPanelOpen ? interactive.toggleActive : 'text-text-300 hover:text-text-100',
               interactive.subtle,
             )}
           >
@@ -307,7 +289,6 @@ export function PaneHeader({
           </IconButton>
 
           <IconButton
-            size="sm"
             aria-label={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
             onClick={e => {
               e.stopPropagation()
@@ -318,13 +299,30 @@ export function PaneHeader({
               }
             }}
             className={cn(
-              rightPanelOpen ? interactive.toggleActive : 'text-text-300 hover:text-text-100 border border-transparent',
+              'h-7 w-7',
+              rightPanelOpen ? interactive.toggleActive : 'text-text-300 hover:text-text-100',
               interactive.subtle,
             )}
           >
             <PanelRightIcon size={14} />
           </IconButton>
         </div>
+
+        {paneCount > 1 && (
+          <>
+            <span className="w-px h-3.5 bg-edge-muted mx-0.5" aria-hidden="true" />
+            <IconButton
+              aria-label={t('header.closePane')}
+              onClick={e => {
+                e.stopPropagation()
+                handleClose()
+              }}
+              className={cn('h-7 w-7 text-text-300 hover:text-danger-100', interactive.danger)}
+            >
+              <CloseIcon size={14} />
+            </IconButton>
+          </>
+        )}
       </div>
 
       <div data-chat-header-shadow className="absolute top-full left-0 right-0 h-8 pointer-events-none" />

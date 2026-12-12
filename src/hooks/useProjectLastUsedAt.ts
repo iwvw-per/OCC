@@ -151,12 +151,15 @@ async function fetchDirectoryLastUsed(serverId: string, worktree: string): Promi
   try {
     const sessions = await getSessions({ directory: worktree, limit: 50 }, serverId)
     const activeRoots = sessions.filter(s => !s.time?.archived && !s.parentID)
-    // 该目录已做过完整按目录拉取（limit=50），直接作为新鲜种子写入侧栏桶，展开时免二次请求
-    sessionListIndexStore.seed(
-      { serverId, directory: worktree, view: 'active', scope: 'sidebar' },
-      activeRoots,
-      { limit: 5, hasMore: activeRoots.length > 5, fresh: true },
-    )
+    // 注意：此处查询未带 roots:true，子代理/已归档会话会占掉 limit=50 额度，结果可能不完整。
+    // 仅在非空时作为陈旧种子（fresh:false）写入供首帧预览，展开后由 useSessions 后台拉取权威 roots 列表。
+    if (activeRoots.length > 0) {
+      sessionListIndexStore.seed(
+        { serverId, directory: worktree, view: 'active', scope: 'sidebar' },
+        activeRoots,
+        { limit: 5, hasMore: activeRoots.length > 5, fresh: false },
+      )
+    }
     let max = 0
     for (const session of sessions) {
       const time = sessionLastActivity(session)

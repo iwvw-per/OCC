@@ -86,14 +86,17 @@ export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult
   // 标准化 directory 路径 (移除末尾斜杠，统一正斜杠)
   const normalizedDirectory = directory ? directory.replace(/\\/g, '/').replace(/\/$/, '') : undefined
 
-  // 多目录聚合：规范化 + 去重 + 稳定排序，作为依赖键避免每帧重算。
-  const normalizedDirectories = useMemo(() => {
-    if (!directories || directories.length === 0) return null
-    const set = new Set(directories.map(dir => dir.replace(/\\/g, '/').replace(/\/$/, '')))
-    return Array.from(set).sort()
-  }, [directories])
+  // 多目录聚合：先规范化 + 去重 + 稳定排序得到原始字符串键，再按字符串键派生稳定数组引用，
+  // 避免调用方每次渲染传入新数组实例时重建 normalizedDirectories / fetchSessions 导致重复拉取或死循环。
+  const directoriesKey =
+    directories && directories.length > 0
+      ? Array.from(new Set(directories.map(dir => dir.replace(/\\/g, '/').replace(/\/$/, '')))).sort().join('\u0001')
+      : ''
+  const normalizedDirectories = useMemo(
+    () => (directoriesKey ? directoriesKey.split('\u0001') : null),
+    [directoriesKey],
+  )
   const isAggregate = normalizedDirectories !== null
-  const directoriesKey = normalizedDirectories ? normalizedDirectories.join('\u0001') : ''
 
   const [search, setSearch] = useState(initialSearch)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
@@ -181,6 +184,8 @@ export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult
     return directoryBuckets.some(dirBucket => sessionListIndexStore.has(dirBucket))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indexable, isAggregate, directoryBuckets, bucketIdKey, indexVersion])
+  const hasIndexContentRef = useRef(hasIndexContent)
+  hasIndexContentRef.current = hasIndexContent
 
   const [isLoading, setIsLoading] = useState(enabled && !hasIndexContent)
 
@@ -222,9 +227,9 @@ export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult
       // 静默刷新（回前台/重连）不动 loading，也不清已有内容。
       if (append) {
         setIsLoadingMore(true)
-      } else if (!silent && (!isSearch || !hasIndexContent)) {
+      } else if (!silent && (!isSearch || !hasIndexContentRef.current)) {
         if (isSearch) setSearchState(prev => ({ ...prev, isLoading: true, error: null }))
-        else if (!hasIndexContent) setIsLoading(true)
+        else if (!hasIndexContentRef.current) setIsLoading(true)
       }
 
 try {
@@ -359,8 +364,10 @@ try {
       }
     },
     // bucket 是每帧新建对象，用它做依赖会无限重跑；用稳定的 id 字符串代替。
+    // hasIndexContent 走 ref 读取：避免流式回包或 seed() 把 hasIndexContent 从 false 翻成 true
+    // 时重建 fetchSessions、重触发初始化 effect 并取消其它 worktree 的在途请求。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rootsOnly, normalizedDirectory, normalizedDirectories, enabled, serverId, bucketIdKey, hasIndexContent],
+    [rootsOnly, normalizedDirectory, normalizedDirectories, enabled, serverId, bucketIdKey],
   )
 
   fetchSessionsRef.current = fetchSessions
@@ -402,7 +409,7 @@ try {
           }
           if (at < oldest) oldest = at
         }
-        if (oldest > 0 && Date.now() - oldest > SESSION_LIST_TTL_MS) {
+        if (oldest === 0 || Date.now() - oldest > SESSION_LIST_TTL_MS) {
           void fetchSessionsRef.current({ search: undefined, skipCache: true, silent: true })
         }
         return

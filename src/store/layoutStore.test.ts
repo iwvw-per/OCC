@@ -417,4 +417,28 @@ describe('LayoutStore reloadFromStorage', () => {
     store.reloadFromStorage()
     expect(notified).toBe(1)
   })
+
+  it('opens file previews as dedicated panel tabs without persisting them', () => {
+    const store = new LayoutStore()
+    store.openFilePreview({ path: 'src/app.ts', name: 'app.ts' }, 'right')
+
+    const state1 = store.getState()
+    const fileTabs1 = state1.panelTabs.filter(t => t.type === 'file' && t.position === 'right')
+    expect(fileTabs1).toHaveLength(1)
+    expect(fileTabs1[0].title).toBe('app.ts')
+    expect(fileTabs1[0].previewFile?.path).toBe('src/app.ts')
+    expect(state1.activeTabId.right).toBe(fileTabs1[0].id)
+    expect(state1.rightPanelOpen).toBe(true)
+
+    // 同一文件复用已有 tab 并更新定位信息
+    store.openFilePreview({ path: 'src/app.ts', name: 'app.ts', targetLine: 42 }, 'right')
+    const state2 = store.getState()
+    const fileTabs2 = state2.panelTabs.filter(t => t.type === 'file' && t.position === 'right')
+    expect(fileTabs2).toHaveLength(1)
+    expect(fileTabs2[0].previewFile?.targetLine).toBe(42)
+
+    // file tab 不持久化到 localStorage
+    const restored = new LayoutStore()
+    expect(restored.getState().panelTabs.some(t => t.type === 'file')).toBe(false)
+  })
 })

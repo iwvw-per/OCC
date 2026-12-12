@@ -33,6 +33,29 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 // 常量
 const MIN_LIST_HEIGHT = 80
 const MIN_PREVIEW_HEIGHT = 120
+const STORAGE_KEY_CHANGES_VIEW_MODE = 'occ:changes-view-mode'
+const STORAGE_KEY_CHANGES_LIST_MODE = 'occ:changes-list-mode'
+const STORAGE_KEY_CHANGES_LIST_HEIGHT = 'occ:changes-list-height'
+
+function readStoredViewMode(): ViewMode {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_CHANGES_VIEW_MODE) : null
+    if (raw === 'unified' || raw === 'split') return raw
+  } catch {
+    // ignore storage errors
+  }
+  return 'unified'
+}
+
+function readStoredListMode(): 'flat' | 'tree' {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_CHANGES_LIST_MODE) : null
+    if (raw === 'flat' || raw === 'tree') return raw
+  } catch {
+    // ignore storage errors
+  }
+  return 'tree'
+}
 
 type ChangeMode = ChangeScopeMode
 
@@ -98,7 +121,6 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   const {
     splitHeight: listHeight,
     isResizing,
-    resetSplitHeight,
     handleResizeStart,
     handleTouchResizeStart,
   } = useVerticalSplitResize({
@@ -107,6 +129,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     cssVariableName: '--list-height',
     minPrimaryHeight: MIN_LIST_HEIGHT,
     minSecondaryHeight: MIN_PREVIEW_HEIGHT,
+    storageKey: STORAGE_KEY_CHANGES_LIST_HEIGHT,
   })
 
   const [project, setProject] = useState<ApiProject | null>(null)
@@ -127,8 +150,24 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   const [sessionDiffs, setSessionDiffs] = useState<FileDiff[]>([])
   const [turnDiffs, setTurnDiffs] = useState<FileDiff[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [viewMode, setViewMode] = useState<ViewMode>('unified')
-  const [listMode, setListMode] = useState<'flat' | 'tree'>('tree')
+  const [viewMode, setViewModeState] = useState<ViewMode>(readStoredViewMode)
+  const [listMode, setListModeState] = useState<'flat' | 'tree'>(readStoredListMode)
+  const setViewMode = useCallback((mode: ViewMode) => {
+    setViewModeState(mode)
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_CHANGES_VIEW_MODE, mode)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+  const setListMode = useCallback((mode: 'flat' | 'tree') => {
+    setListModeState(mode)
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_CHANGES_LIST_MODE, mode)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
   const [changeMenuOpen, setChangeMenuOpen] = useState(false)
   const changeMode = useSessionChangeScope(sessionId)
 
@@ -154,8 +193,8 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
 
   const isAnyResizing = isPanelResizing || isResizing
   const setChangeMode = useCallback(
-    (mode: ChangeMode) => {
-      changeScopeStore.setMode(sessionId, mode)
+    (mode: ChangeMode, options?: { persist?: boolean }) => {
+      changeScopeStore.setMode(sessionId, mode, options)
     },
     [sessionId],
   )
@@ -359,39 +398,46 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     [changeOptions, focusChangeMenuOption, focusRelativeToChangeTrigger],
   )
 
-  const loadProjectState = useCallback(async () => {
-    if (!sessionId) return null
+  const loadProjectState = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!sessionId) return null
 
-    const requestId = ++projectRequestIdRef.current
-    setProjectLoading(true)
-    setError(null)
+      const requestId = ++projectRequestIdRef.current
+      if (!options?.silent) {
+        setProjectLoading(true)
+      }
+      setError(null)
 
-    try {
-      const nextProject = await getCurrentProject(directory, serverId)
-      if (requestId !== projectRequestIdRef.current) return null
-      setProject(nextProject)
-      if (nextProject.vcs) {
-        const nextVcsInfo = await getVcsInfo(directory, serverId).catch(() => null)
+      try {
+        const nextProject = await getCurrentProject(directory, serverId)
         if (requestId !== projectRequestIdRef.current) return null
-        setVcsInfo(nextVcsInfo)
-      } else {
-        setVcsInfo(null)
+        setProject(nextProject)
+        if (nextProject.vcs) {
+          const nextVcsInfo = await getVcsInfo(directory, serverId).catch(() => null)
+          if (requestId !== projectRequestIdRef.current) return null
+          setVcsInfo(nextVcsInfo)
+        } else {
+          setVcsInfo(null)
+        }
+        return nextProject
+      } catch (err) {
+        if (requestId !== projectRequestIdRef.current) return null
+        sessionErrorHandler('load current project', err)
+        if (!options?.silent) {
+          setProject(null)
+          setVcsInfo(null)
+          setError(t('sessionChanges.failedToLoad'))
+        }
+        return null
+      } finally {
+        if (requestId === projectRequestIdRef.current) {
+          setProjectLoading(false)
+        }
       }
-      return nextProject
-    } catch (err) {
-      if (requestId !== projectRequestIdRef.current) return null
-      sessionErrorHandler('load current project', err)
-      setProject(null)
-      setVcsInfo(null)
-      setError(t('sessionChanges.failedToLoad'))
-      return null
-    } finally {
-      if (requestId === projectRequestIdRef.current) {
-        setProjectLoading(false)
-      }
-    }
-    // serverId 入依赖：不同主机上的同一目录是不同仓库，切换后必须重取
-  }, [directory, sessionId, t, serverId])
+      // serverId 入依赖：不同主机上的同一目录是不同仓库，切换后必须重取
+    },
+    [directory, sessionId, t, serverId],
+  )
 
   const loadDiffMode = useCallback(
     async (mode: ChangeMode, options?: { force?: boolean; project?: ApiProject | null }) => {
@@ -465,10 +511,9 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     setNonGitChildren(new Map())
     setNonGitExpanded(new Set())
     setNonGitError(null)
-    resetSplitHeight()
 
     void loadProjectState()
-  }, [directory, sessionId, loadProjectState, resetSplitHeight])
+  }, [directory, sessionId, loadProjectState])
 
   // 非 git 项目：加载工作区根目录文件列表（变更面板降级为文件浏览器）
   useEffect(() => {
@@ -522,7 +567,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   useEffect(() => {
     if (changeOptions.length === 0) return
     if (changeOptions.includes(changeMode)) return
-    setChangeMode(preferredChangeMode)
+    setChangeMode(preferredChangeMode, { persist: false })
   }, [changeMode, changeOptions, preferredChangeMode, setChangeMode])
 
   useEffect(() => {
@@ -541,21 +586,25 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     )
     setOpenDiffFiles(nextOpenFiles)
     setSelectedFile(nextActiveFile)
-    if (diffs.length === 0) {
-      resetSplitHeight()
-    }
-  }, [diffs, resetSplitHeight])
+  }, [diffs])
 
-  // 刷新
+  // 手动刷新
   const handleRefresh = useCallback(async () => {
-    const nextProject = await loadProjectState()
+    const nextProject = await loadProjectState({ silent: Boolean(project) })
+    if (!nextProject) return
+    if ((changeMode === 'git' || changeMode === 'branch') && !nextProject.vcs) return
+    await loadDiffMode(changeMode, { force: true, project: nextProject })
+  }, [changeMode, loadDiffMode, loadProjectState, project])
+
+  // 自动刷新：session idle / 窗口聚焦 / SSE 重连（静默更新，不闪「加载变更中...」）
+  const handleAutoRefresh = useCallback(async () => {
+    const nextProject = await loadProjectState({ silent: true })
     if (!nextProject) return
     if ((changeMode === 'git' || changeMode === 'branch') && !nextProject.vcs) return
     await loadDiffMode(changeMode, { force: true, project: nextProject })
   }, [changeMode, loadDiffMode, loadProjectState])
 
-  // 自动刷新：session idle / 窗口聚焦 / SSE 重连
-  useAutoRefresh(consumerId, sessionId ?? null, handleRefresh, !!sessionId)
+  useAutoRefresh(consumerId, sessionId ?? null, handleAutoRefresh, !!sessionId)
 
   const handleInitGit = useCallback(async () => {
     setInitializingGit(true)
@@ -650,12 +699,11 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   // 构建树形结构
   const changesTree = useMemo(() => buildChangesTree(diffs), [diffs])
 
-  // 关闭预览
+  // 关闭预览（保留用户上次拖拽的分隔高度）
   const handleClosePreview = useCallback(() => {
     setOpenDiffFiles([])
     setSelectedFile(null)
-    resetSplitHeight()
-  }, [resetSplitHeight])
+  }, [])
 
   const handleActivatePreview = useCallback((file: string) => {
     setSelectedFile(prev => (prev === file ? prev : file))
@@ -966,7 +1014,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
 
         {/* File List */}
         <div className="flex-1 overflow-auto panel-scrollbar-y">
-          {loading ? (
+          {loading && !loadedModes[changeMode] && diffs.length === 0 ? (
             <div className="p-4 text-center text-text-400 text-ui-caption">{t('sessionChanges.loadingChanges')}</div>
           ) : error && diffs.length === 0 ? (
             <div className="p-4 text-center text-danger-100 text-ui-caption">{error}</div>

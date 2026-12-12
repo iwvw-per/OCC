@@ -337,15 +337,24 @@ export function useChatViewportController({
       setSurfaceWidth(surfaceElement.getBoundingClientRect().width)
     })
 
+    // 防抖 ResizeObserver：侧栏/右栏展开收起动画期间宽度每帧都在变，
+    // 此前每帧 setSurfaceWidth 会触发根级 ChatViewportProvider 整树重渲染 20~30 次导致明显掉帧。
+    // surfaceWidth 仅用于响应式断点判定，合并到动画稳定后一次性提交即可。
+    let debounceTimer: number | null = null
     const ro = new ResizeObserver(entries => {
-      for (const entry of entries) {
-        setSurfaceWidth(entry.contentRect.width)
-      }
+      const nextWidth = entries[entries.length - 1]?.contentRect.width
+      if (nextWidth === undefined) return
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer)
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null
+        setSurfaceWidth(nextWidth)
+      }, 150)
     })
 
     ro.observe(surfaceElement)
     return () => {
       window.cancelAnimationFrame(frameId)
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer)
       ro.disconnect()
     }
   }, [surfaceElement])

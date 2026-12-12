@@ -24,6 +24,7 @@ import {
   Image,
   Copy,
   Code2,
+  WrapText,
   Brain,
   ExternalLink,
   X,
@@ -388,3 +389,4 @@ export const ProcessDoneIcon = ({ size = 16, className, style, ...props }: IconP
 export const Settings2Icon = wrap(Settings2)
 export const FoldersIcon = wrap(Folders)
 export const UsageIcon = wrap(BarChart3)
+export const WrapTextIcon = wrap(WrapText)

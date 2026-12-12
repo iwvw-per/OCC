@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react'
 import type { KeybindingHandlers } from './useKeybindings'
-import { layoutStore, paneLayoutStore } from '../store'
+import { layoutStore, paneLayoutStore, themeStore } from '../store'
 
 /** 聚焦某个 pane 的输入框（分屏切换焦点后把光标带过去）。 */
 function focusPaneInput(paneId: string) {
@@ -65,6 +65,7 @@ export function useAppKeybindings(
       commandPalette: actions.openCommandPalette,
       toggleSidebar: actions.toggleSidebar,
       toggleRightPanel: actions.toggleRightPanel,
+      toggleCodeWordWrap: () => themeStore.setCodeWordWrap(!themeStore.codeWordWrap),
       focusInput: focusChatInput,
       newSession: () => session?.newSession(),
       archiveSession: () => session?.archiveSession(),

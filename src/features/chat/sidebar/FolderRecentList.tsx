@@ -915,7 +915,8 @@ function FolderRecentSection({
     if (isExpanded || hasActivated || !project.worktree) return
     const targetServerId = serverId ?? serverStore.getActiveServerId()
     const dirs = hasWorkspaceTree && workspaceDirectories ? workspaceDirectories : [project.worktree]
-    for (const dir of dirs) {
+    for (const rawDir of dirs) {
+      const dir = rawDir.replace(/\\/g, '/').replace(/\/$/, '')
       const bucket = { serverId: targetServerId, directory: dir, view: 'active' as const, scope: 'sidebar' }
       // 已有新鲜数据则跳过
       if (sessionListIndexStore.getFetchedAt(bucket) > 1) continue
@@ -1018,7 +1019,7 @@ function FolderRecentSection({
               </span>
               <ProjectNameTitle
                 text={projectName}
-                className={isProjectActive || isExpanded ? 'text-text-100' : 'text-text-200'}
+                className={isProjectActive || isExpanded ? 'text-text-200' : 'text-text-300'}
                 reserveRightPx={projectActionsWidth}
               />
             </button>
@@ -1158,7 +1159,7 @@ function FolderRecentSection({
           ) : lastUsedAt ? (
             <NativeTooltip>
               <span
-                className="shrink-0 pl-1 pr-1 text-ui-xs text-text-400/80 tabular-nums md:group-hover/folder:hidden"
+                className="shrink-0 pl-1 pr-1 text-ui-xs text-text-400 tabular-nums md:group-hover/folder:hidden"
                 title={new Date(lastUsedAt).toLocaleString()}
               >
                 {formatRelativeDay(lastUsedAt)}

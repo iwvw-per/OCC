@@ -8,6 +8,7 @@ import {
   createReadonlyCodeMirrorExtensions,
   dispatchShikiTokens,
   dispatchTargetLine,
+  dispatchWordWrap,
   type TargetLineRange,
 } from './codeMirrorReadonlyExtensions'
 import { getLineCount, getLineNumberColumnWidth } from '../utils/lineNumberUtils'
@@ -61,7 +62,7 @@ export function CodeMirrorReadonly({
   const extensions = useMemo(
     () =>
       createReadonlyCodeMirrorExtensions({
-        wordWrap,
+        wordWrap: false,
         lineHeight,
         showLineNumbers,
         maxHeight,
@@ -69,7 +70,7 @@ export function CodeMirrorReadonly({
         lineNumberWidth,
         extraExtensions,
       }),
-    [wordWrap, lineHeight, showLineNumbers, maxHeight, constrainedHeight, lineNumberWidth, extraExtensions],
+    [lineHeight, showLineNumbers, maxHeight, constrainedHeight, lineNumberWidth, extraExtensions],
   )
 
   useLayoutEffect(() => {
@@ -89,6 +90,12 @@ export function CodeMirrorReadonly({
       if (viewRef.current === view) viewRef.current = null
     }
   }, [source, extensions, tokensRef])
+
+  useLayoutEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    dispatchWordWrap(view, wordWrap)
+  }, [wordWrap, source, extensions])
 
   useEffect(() => {
     const view = viewRef.current

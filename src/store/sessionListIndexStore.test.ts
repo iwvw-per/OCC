@@ -410,4 +410,27 @@ describe('sessionListIndexStore', () => {
       Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: originalStorage })
     }
   })
+
+  it('非权威 seed 不会拿截断子集覆盖已有陈旧条目或清除 hasMore', () => {
+    const sidebarKey = { serverId: 'srv-a', directory: '/repo', view: 'active' as const, scope: 'sidebar' }
+    sessionListIndexStore.seed(
+      sidebarKey,
+      [
+        makeSession('s1', { time: { created: 100, updated: 100 } }),
+        makeSession('s2', { time: { created: 200, updated: 200 } }),
+        makeSession('s3', { time: { created: 300, updated: 300 } }),
+      ],
+      { limit: 5, hasMore: true, fresh: false },
+    )
+
+    // 模拟全局 200 条窗口只截到其中 1 条
+    sessionListIndexStore.seed(sidebarKey, [makeSession('s3', { time: { created: 300, updated: 350 } })], {
+      limit: 5,
+      hasMore: false,
+      fresh: false,
+    })
+
+    expect(sessionListIndexStore.getSnapshot(sidebarKey).map(s => s.id)).toEqual(['s3', 's2', 's1'])
+    expect(sessionListIndexStore.getHasMore(sidebarKey)).toBe(true)
+  })
 })

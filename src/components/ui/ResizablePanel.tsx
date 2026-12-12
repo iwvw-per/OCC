@@ -4,8 +4,8 @@ import { useOverlayDialogA11y } from '../../hooks/useOverlayDialogA11y'
 import { isInsideHorizontalScroller } from '../../hooks/useMainSwipe'
 import { LAYER_PANEL } from '../../constants/layers'
 
-const ANIMATION_EASE = 'ease-[cubic-bezier(0.25,1,0.5,1)]'
-const ANIMATION_DURATION = 'duration-300'
+const ANIMATION_EASE = 'ease-[cubic-bezier(0.22,1,0.36,1)]'
+const ANIMATION_DURATION = 'duration-[220ms]'
 /** 右侧 overlay 面板右滑关闭：轴锁定 / 横向偏置 / 触发阈值（与左侧栏手势一致） */
 const OVERLAY_SWIPE_LOCK_PX = 10
 const OVERLAY_SWIPE_HORIZONTAL_BIAS = 1.25
@@ -347,16 +347,17 @@ export const ResizablePanel = memo(function ResizablePanel({
 
   const transitionProp = position === 'right' ? 'transition-[width]' : 'transition-[height]'
   const transitionClass = isResizing ? 'transition-none' : `${transitionProp} ${ANIMATION_DURATION} ${ANIMATION_EASE}`
+  const desktopOverflowClass = isOpen && !inset ? 'overflow-visible' : 'overflow-hidden'
   const desktopLayoutClass =
     position === 'right'
-      ? `relative h-full min-w-0 ${
+      ? `relative h-full min-w-0 ${desktopOverflowClass} ${
           isOpen
             ? inset
-              ? 'ml-2 rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)] overflow-hidden'
+              ? 'ml-2 rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
               : 'border-l border-edge-muted'
             : ''
         }`
-      : `relative w-full ${isOpen ? 'border-t border-edge-muted' : ''}`
+      : `relative w-full ${desktopOverflowClass} ${isOpen ? 'border-t border-edge-muted' : ''}`
   const activeSizeStyle =
     position === 'right' ? { width: isOpen ? `${effectiveSize}px` : 0 } : { height: isOpen ? `${effectiveSize}px` : 0 }
 
@@ -364,49 +365,50 @@ export const ResizablePanel = memo(function ResizablePanel({
     <div
       ref={panelRef}
       style={activeSizeStyle}
-      className={`${containerClass} ${desktopLayoutClass} ${transitionClass}`}
+      className={`flex flex-col bg-bg-100 min-w-0 ${className} ${desktopLayoutClass} ${transitionClass}`}
     >
-      {position === 'right' ? (
-        <div
-          className={`group/resize absolute left-0 ${inset ? 'top-3 bottom-3' : 'top-0 bottom-0'} ${
-            touchCapable ? 'w-4 touch-none' : 'w-2'
-          } cursor-col-resize z-50 bg-transparent`}
-          onPointerDown={startResizing}
-        >
+      {isOpen &&
+        (position === 'right' ? (
           <div
-            aria-hidden="true"
-            className={`absolute top-0 bottom-0 left-0 rounded-full transition-colors duration-150 ${
-              touchCapable ? 'w-1' : 'w-[2px]'
-            } ${
-              isResizing
-                ? 'bg-accent-main-100'
-                : 'bg-transparent group-hover/resize:bg-text-100/25'
-            }`}
-          />
-        </div>
-      ) : (
-        <div
-          className={`group/resize absolute top-0 left-3 right-3 ${
-            touchCapable ? 'h-4 touch-none' : 'h-2'
-          } cursor-row-resize z-50 bg-transparent`}
-          onPointerDown={startResizing}
-        >
+            className={`group/resize absolute ${
+              inset
+                ? `left-0 top-3 bottom-3 ${touchCapable ? 'w-4 touch-none' : 'w-2'}`
+                : `${touchCapable ? '-left-[9px] w-[17px] touch-none' : '-left-[5px] w-[9px]'} top-0 bottom-0`
+            } cursor-col-resize z-50 bg-transparent`}
+            onPointerDown={startResizing}
+          >
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-0 bottom-0 w-[2px] transition-[opacity,background-color] duration-200 ease-out ${
+                inset ? 'left-0' : 'left-1/2 -translate-x-1/2'
+              } ${
+                isResizing
+                  ? 'opacity-100 bg-text-100/45'
+                  : 'opacity-0 bg-text-100/32 group-hover/resize:opacity-100'
+              }`}
+            />
+          </div>
+        ) : (
           <div
-            aria-hidden="true"
-            className={`absolute left-0 right-0 top-0 rounded-full transition-colors duration-150 ${
-              touchCapable ? 'h-1' : 'h-[2px]'
-            } ${
-              isResizing
-                ? 'bg-accent-main-100'
-                : 'bg-transparent group-hover/resize:bg-text-100/25'
-            }`}
-          />
-        </div>
-      )}
+            className={`group/resize absolute ${
+              touchCapable ? '-top-[9px] h-[17px] touch-none' : '-top-[5px] h-[9px]'
+            } left-0 right-0 cursor-row-resize z-50 bg-transparent`}
+            onPointerDown={startResizing}
+          >
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute left-0 right-0 h-[2px] top-1/2 -translate-y-1/2 transition-[opacity,background-color] duration-200 ease-out ${
+                isResizing
+                  ? 'opacity-100 bg-text-100/45'
+                  : 'opacity-0 bg-text-100/32 group-hover/resize:opacity-100'
+              }`}
+            />
+          </div>
+        ))}
 
       {isResizing && <div className="absolute inset-0 z-40 bg-transparent pointer-events-auto" />}
 
-      <div ref={contentRef} className="absolute inset-0 flex flex-col min-h-0 min-w-0 w-full h-full pb-[var(--safe-area-inset-bottom)]">
+      <div ref={contentRef} className="absolute inset-0 flex flex-col min-h-0 min-w-0 w-full h-full overflow-hidden pb-[var(--safe-area-inset-bottom)]">
         {children}
       </div>
     </div>

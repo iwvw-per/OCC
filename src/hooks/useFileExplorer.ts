@@ -248,7 +248,7 @@ export function useFileExplorer(options: UseFileExplorerOptions = {}): UseFileEx
     [effectiveDirectory],
   )
 
-  // 切换展开/折叠
+  // 切换展开/折叠（子目录拉取由下方 expandedPaths effect 统一触发，避免在 setState updater 内产生副作用）
   const toggleExpand = useCallback(
     (path: string) => {
       updateExpandedPaths(prev => {
@@ -257,16 +257,11 @@ export function useFileExplorer(options: UseFileExplorerOptions = {}): UseFileEx
           next.delete(path)
         } else {
           next.add(path)
-          // 如果该目录尚未加载，触发加载
-          const node = findTreeNode(tree, path)
-          if (node && node.type === 'directory' && !node.isLoaded && !node.isLoading) {
-            loadChildren(path)
-          }
         }
         return next
       })
     },
-    [tree, loadChildren, updateExpandedPaths],
+    [updateExpandedPaths],
   )
 
   const expandPath = useCallback(

@@ -175,4 +175,76 @@ describe('FileExplorer', () => {
       expect(writeText).toHaveBeenCalledWith('src/app.ts')
     })
   })
+
+  it('updates nested subdirectory expansion when expandedPaths changes on an already-expanded parent', () => {
+    const nestedTree = [
+      {
+        name: 'parent',
+        path: 'parent',
+        absolute: 'C:/repo/parent',
+        type: 'directory' as const,
+        ignored: false,
+        isLoaded: true,
+        children: [
+          {
+            name: 'child',
+            path: 'parent/child',
+            absolute: 'C:/repo/parent/child',
+            type: 'directory' as const,
+            ignored: false,
+            isLoaded: true,
+            children: [
+              {
+                name: 'leaf.ts',
+                path: 'parent/child/leaf.ts',
+                absolute: 'C:/repo/parent/child/leaf.ts',
+                type: 'file' as const,
+                ignored: false,
+              },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const baseReturn = {
+      tree: nestedTree,
+      isLoading: false,
+      error: null,
+      toggleExpand: vi.fn(),
+      refresh: vi.fn(),
+      previewContent: null,
+      previewLoading: false,
+      previewError: null,
+      loadPreview: vi.fn(),
+      clearPreview: vi.fn(),
+      fileStatus: new Map(),
+    }
+
+    useFileExplorerMock.mockReturnValue({
+      ...baseReturn,
+      expandedPaths: new Set(['parent']),
+    })
+
+    const { rerender } = renderExplorer()
+    expect(screen.getByRole('button', { name: 'child' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'leaf.ts' })).not.toBeInTheDocument()
+
+    useFileExplorerMock.mockReturnValue({
+      ...baseReturn,
+      expandedPaths: new Set(['parent', 'parent/child']),
+    })
+
+    rerender(
+      <FileExplorer
+        panelTabId="files-1"
+        directory="C:/repo"
+        previewFile={null}
+        previewFiles={[]}
+        position="right"
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'leaf.ts' })).toBeInTheDocument()
+  })
 })

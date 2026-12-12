@@ -442,12 +442,19 @@ export const Sidebar = memo(function Sidebar({
     <>
       <div
         ref={sidebarRef}
-        style={{ width: `${layout.sidebar.dockedWidth}px` }}
+        style={
+          {
+            width: `${layout.sidebar.dockedWidth}px`,
+            '--sidebar-open-width': `${layout.sidebar.openWidth}px`,
+          } as React.CSSProperties
+        }
         className={`
-          relative flex flex-col h-full bg-sidebar overflow-hidden shrink-0 min-w-0
-          ${isResizing ? 'transition-none' : 'transition-[width] duration-300 ease-out'}
+          relative flex flex-col h-full bg-sidebar shrink-0 min-w-0
+          ${isOpen ? 'overflow-visible' : 'overflow-hidden'}
+          ${isResizing ? 'transition-none' : 'transition-[width] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'}
         `}
       >
+        <div className="flex flex-col h-full w-full overflow-hidden">
         {/* Windows 桌面与 Web 宽屏：侧边栏顶部 36px 工具栏 —— 承载侧栏开关 + 导航控件，
             与右侧顶托栏同高无缝衔接（无硬横线）。 */}
         {(getDesktopPlatform() === 'windows' || !usesCustomDesktopTitlebar()) && (
@@ -476,29 +483,34 @@ export const Sidebar = memo(function Sidebar({
           hideHeader={getDesktopPlatform() === 'windows' || !usesCustomDesktopTitlebar()}
           headerContent={<DesktopNavControls sidebarOpen={isOpen} onToggleSidebar={handleToggle} showExtra={isOpen} />}
         />
+        </div>
 
         {isOpen && (
           <div
             className={`
-              group/resize absolute right-0 cursor-col-resize z-50 touch-none bg-transparent
-              ${touchCapable ? 'w-4' : 'w-2'}
+              group/resize absolute cursor-col-resize z-50 touch-none bg-transparent
+              ${touchCapable ? '-right-[9px] w-[17px]' : '-right-[5px] w-[9px]'}
             `}
             style={{
-              top: DESKTOP_TITLEBAR_HEIGHT + 12,
-              bottom: 20,
+              top: DESKTOP_TITLEBAR_HEIGHT,
+              bottom: 8,
             }}
             onMouseDown={startResizing}
             onTouchStart={startTouchResizing}
           >
             <div
               aria-hidden="true"
-              className={`absolute top-0 bottom-0 right-0 rounded-full transition-colors duration-150 ${
-                touchCapable ? 'w-1' : 'w-[2px]'
+              className={`pointer-events-none absolute top-0 bottom-0 w-3.5 rounded-l-xl border-y-2 border-l-2 transition-[opacity,border-color] duration-200 ease-out ${
+                touchCapable ? 'left-[8px]' : 'left-[4px]'
               } ${
                 isResizing
-                  ? 'bg-accent-main-100'
-                  : 'bg-transparent group-hover/resize:bg-text-100/25'
+                  ? 'opacity-100 border-text-100/45'
+                  : 'opacity-0 border-text-100/32 group-hover/resize:opacity-100'
               }`}
+              style={{
+                maskImage: 'linear-gradient(to right, black 0px, black 3px, transparent 12px)',
+                WebkitMaskImage: 'linear-gradient(to right, black 0px, black 3px, transparent 12px)',
+              }}
             />
           </div>
         )}

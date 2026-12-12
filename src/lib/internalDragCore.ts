@@ -63,7 +63,7 @@ export interface InternalDropEvent {
   point: InternalDragPoint
 }
 
-const DEFAULT_THRESHOLD = 2
+const DEFAULT_THRESHOLD = 6
 const PREVIEW_MAX_WIDTH = 360
 const subscribers = new Set<() => void>()
 const dropSubscribers = new Set<(event: InternalDropEvent) => void>()
@@ -104,14 +104,22 @@ function armClickSuppressor() {
   if (clickSuppressorArmed) return
   clickSuppressorArmed = true
 
-  const suppressClick = (event: MouseEvent) => {
-    event.preventDefault()
-    event.stopPropagation()
+  const disarm = () => {
+    if (!clickSuppressorArmed) return
     clickSuppressorArmed = false
     document.removeEventListener('click', suppressClick, true)
   }
 
+  const suppressClick = (event: MouseEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    disarm()
+  }
+
   document.addEventListener('click', suppressClick, true)
+  // 若拖拽松手未触发紧随的 click（例如拖到其它元素上松手），下一轮事件循环自动解除，
+  // 避免吞掉用户之后的下一次正常点击。
+  setTimeout(disarm, 0)
 }
 
 function lockSelection() {

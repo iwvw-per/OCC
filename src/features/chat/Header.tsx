@@ -85,7 +85,7 @@ function SessionTitleControl({
     compact ? 'py-1 px-1.5 text-ui-caption' : 'py-1.5 px-3 text-ui-base',
   )
   const buttonClass = cn(
-    'font-medium text-text-200 transition-colors truncate max-w-full text-left cursor-text select-none',
+    'font-medium text-text-100 transition-colors truncate max-w-full text-left cursor-text select-none',
     compact ? 'py-1 px-1.5 text-ui-caption' : 'py-1.5 px-3 text-ui-base',
   )
 
@@ -243,7 +243,7 @@ export function Header({
   // data-chat-header-shadow 锚点由 ChatPane 在 pane 内保留占位（斜杠/提及菜单按 pane root 查找）。
   if (embedded) {
     const projectBreadcrumb = targetDirectory ? getDirectoryName(targetDirectory) : null
-    const embeddedBtnClass = cn('h-7 w-7 text-text-400 hover:text-text-100', interactive.subtle)
+    const embeddedBtnClass = cn('h-7 w-7 text-text-200 hover:text-text-100', interactive.subtle)
 
     return (
       <div className="flex h-full w-full items-center min-w-0">
@@ -262,7 +262,7 @@ export function Header({
             </IconButton>
           )}
           {projectBreadcrumb && (
-            <span className="hidden sm:inline-flex items-center gap-0.5 text-ui-caption font-medium text-text-400 shrink-0 max-w-[180px] select-none">
+            <span className="hidden sm:inline-flex items-center gap-0.5 text-ui-caption font-medium text-text-300 shrink-0 max-w-[180px] select-none">
               {onNewSession ? (
                 <NativeTooltip>
                   <button
@@ -282,7 +282,7 @@ export function Header({
               ) : (
                 <span className="truncate pl-1.5 pr-0.5">{projectBreadcrumb}</span>
               )}
-              <span className="text-text-500 font-normal px-0.5" aria-hidden="true">
+              <span className="text-text-400 font-normal px-0.5" aria-hidden="true">
                 /
               </span>
             </span>
@@ -309,7 +309,7 @@ export function Header({
               onClick={onTogglePaneFullscreen}
               className={cn(
                 'h-7 w-7',
-                isPaneFullscreen ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
+                isPaneFullscreen ? interactive.toggleActive : 'text-text-200 hover:text-text-100',
                 interactive.subtle,
               )}
             >
@@ -332,7 +332,7 @@ export function Header({
             onClick={handleToggleBottomPanel}
             className={cn(
               'h-7 w-7',
-              bottomPanelOpen ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
+              bottomPanelOpen ? interactive.toggleActive : 'text-text-200 hover:text-text-100',
               interactive.subtle,
             )}
           >
@@ -344,7 +344,7 @@ export function Header({
             onClick={onToggleRightPanel ?? (() => layoutStore.toggleRightPanel())}
             className={cn(
               'h-7 w-7',
-              rightPanelOpen ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
+              rightPanelOpen ? interactive.toggleActive : 'text-text-200 hover:text-text-100',
               interactive.subtle,
             )}
           >
@@ -358,7 +358,7 @@ export function Header({
             onClick={() => workStatusStore.toggleEnabled()}
             className={cn(
               'h-7 w-7',
-              workStatus.enabled ? interactive.toggleActive : 'text-text-400 hover:text-text-100',
+              workStatus.enabled ? interactive.toggleActive : 'text-text-200 hover:text-text-100',
               interactive.subtle,
             )}
           >

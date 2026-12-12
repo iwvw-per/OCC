@@ -633,8 +633,48 @@ function App() {
   // 通过 --right-drawer-width 下发给对话区与底部面板；Windows/macOS 桌面走 docked，
   // 移动端右栏是覆盖式 overlay（不挤压主区），二者都恒为 0。
   // 宽屏内嵌画布模式（桌面客户端 + Web 宽屏同步）：侧栏与 36px 顶托栏组成连续 bg-sidebar 底托，
-  // 主对话区与右侧面板以独立 rounded-xl 圆角大卡片并排浮在底托内（移动端保持全屏铺满）。
+  // 主对话区与右侧面板融合在同一张 rounded-xl 圆角大卡片内（中间用 1px 分割线分隔、无空隙）。
   const isDesktopInsetShell = !isMobileLayout
+
+  const chatSurfaceNode = (
+    <div
+      ref={surfaceRef}
+      className={`relative flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''} ${
+        isDesktopInsetShell && !desktopFullHeightSidebar
+          ? 'rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
+          : ''
+      }`}
+      style={{ minWidth: `${CHAT_SURFACE_MIN_WIDTH}px` }}
+    >
+      <div className="flex-1 min-h-0">
+        <SplitContainer
+          node={paneLayout.root}
+          renderLeaf={renderPaneLeaf}
+          fullscreenPaneId={paneLayout.fullscreenPaneId}
+        />
+      </div>
+
+      <BottomPanel
+        directory={focusedDirectory}
+        serverId={focusedServerId}
+        className="transition-[padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]"
+        style={{ paddingRight: 'var(--right-drawer-width, 0px)' }}
+      />
+
+      {/* 承载页:盖住聊天主区(不含侧栏/标题栏/右侧面板),承载自动化、
+          后台任务等大块功能。 */}
+      {surfaceMounted ? (
+        <Suspense fallback={null}>
+          <SurfacePage
+            active={activeSurface}
+            onClose={closeSurface}
+            automationsDirectory={routeDirectory || currentDirectory || ''}
+            automationsSessionId={currentSessionId}
+          />
+        </Suspense>
+      ) : null}
+    </div>
+  )
 
   const desktopMainArea = (
     <div
@@ -649,85 +689,62 @@ function App() {
           style={{ height: 'var(--chat-header-height, 2.75rem)' }}
         />
       )}
-      <div
-        ref={surfaceRef}
-        className={`relative flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''} ${
-          isDesktopInsetShell
-            ? 'rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
-            : ''
-        }`}
-        style={{ minWidth: `${CHAT_SURFACE_MIN_WIDTH}px` }}
-      >
-        <div className="flex-1 min-h-0">
-          <SplitContainer
-            node={paneLayout.root}
-            renderLeaf={renderPaneLeaf}
-            fullscreenPaneId={paneLayout.fullscreenPaneId}
-          />
-        </div>
-
-        <BottomPanel
-          directory={focusedDirectory}
-          serverId={focusedServerId}
-          className="transition-[padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]"
-          style={{ paddingRight: 'var(--right-drawer-width, 0px)' }}
-        />
-
-        {/* 承载页:盖住聊天主区(不含侧栏/标题栏/右侧面板),承载自动化、
-            后台任务等大块功能。 */}
-        {surfaceMounted ? (
-          <Suspense fallback={null}>
-            <SurfacePage
-              active={activeSurface}
-              onClose={closeSurface}
-              automationsDirectory={routeDirectory || currentDirectory || ''}
-              automationsSessionId={currentSessionId}
-            />
-          </Suspense>
-        ) : null}
-      </div>
 
       {desktopFullHeightSidebar ? (
-        <RightPanel
-          directory={focusedDirectory}
-          sessionId={paneLayout.focusedSessionId}
-          serverId={focusedServerId}
-          inset={isDesktopInsetShell}
-        />
-      ) : usesCustomDesktopTitlebar() ? (
-        // Windows/macOS 桌面：标题栏已横跨面板上方且固定，面板 docked 在其下方
-        <div className="flex flex-col min-w-0 h-full" style={{ paddingTop: 'var(--chat-header-height, 2.75rem)' }}>
-          <div className="flex-1 min-h-0 min-w-0">
-            <RightPanel
-              directory={focusedDirectory}
-              sessionId={paneLayout.focusedSessionId}
-              serverId={focusedServerId}
-              inset={isDesktopInsetShell}
-            />
-          </div>
+        <div
+          className={`flex-1 flex min-w-0 h-full overflow-hidden ${
+            isDesktopInsetShell
+              ? 'rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
+              : ''
+          }`}
+        >
+          {chatSurfaceNode}
+          <RightPanel
+            directory={focusedDirectory}
+            sessionId={paneLayout.focusedSessionId}
+            serverId={focusedServerId}
+            inset={false}
+          />
         </div>
       ) : (
-        // 网页/Linux：没有固定的全宽顶栏，右侧面板作为浮层从右边滑入顶栏下方，
-        // 顶栏（对话区 Header）保持全宽不动，主区宽度也不被面板挤压。
-        <div
-          className={`absolute top-0 bottom-0 right-0 z-30 flex flex-col pointer-events-none ${
-            isDesktopInsetShell ? 'pr-2 pb-2' : ''
-          }`}
-          style={{
-            paddingTop: isDesktopInsetShell
-              ? 'calc(var(--chat-header-height, 2.75rem) + 0.5rem)'
-              : 'var(--chat-header-height, 2.75rem)',
-          }}
-        >
-          <div className="flex-1 min-h-0 min-w-0 pointer-events-auto">
-            <RightPanel
-              directory={focusedDirectory}
-              sessionId={paneLayout.focusedSessionId}
-              serverId={focusedServerId}
-              inset={isDesktopInsetShell}
-            />
-          </div>
-        </div>
+        <>
+          {chatSurfaceNode}
+          {usesCustomDesktopTitlebar() ? (
+            // Windows/macOS 桌面：标题栏已横跨面板上方且固定，面板 docked 在其下方
+            <div className="flex flex-col min-w-0 h-full" style={{ paddingTop: 'var(--chat-header-height, 2.75rem)' }}>
+              <div className="flex-1 min-h-0 min-w-0">
+                <RightPanel
+                  directory={focusedDirectory}
+                  sessionId={paneLayout.focusedSessionId}
+                  serverId={focusedServerId}
+                  inset={false}
+                />
+              </div>
+            </div>
+          ) : (
+            // 网页/Linux：没有固定的全宽顶栏，右侧面板作为浮层从右边滑入顶栏下方，
+            // 顶栏（对话区 Header）保持全宽不动，主区宽度也不被面板挤压。
+            <div
+              className={`absolute top-0 bottom-0 right-0 z-30 flex flex-col pointer-events-none ${
+                isDesktopInsetShell ? 'pr-2 pb-2' : ''
+              }`}
+              style={{
+                paddingTop: isDesktopInsetShell
+                  ? 'calc(var(--chat-header-height, 2.75rem) + 0.5rem)'
+                  : 'var(--chat-header-height, 2.75rem)',
+              }}
+            >
+              <div className="flex-1 min-h-0 min-w-0 pointer-events-auto">
+                <RightPanel
+                  directory={focusedDirectory}
+                  sessionId={paneLayout.focusedSessionId}
+                  serverId={focusedServerId}
+                  inset={false}
+                />
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

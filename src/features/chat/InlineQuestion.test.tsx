@@ -58,6 +58,7 @@ describe('InlineQuestion', () => {
     expect(opt).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(opt)
     expect(opt).toHaveAttribute('aria-pressed', 'true')
+    expect(opt.querySelector('svg')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '2/2' }))
     expect(screen.getByText('补充偏好')).toBeInTheDocument()

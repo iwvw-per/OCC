@@ -14,7 +14,7 @@ import { NativeTooltip } from './ui/Tooltip'
      最大化时鼠标甩到屏幕最右上角 (x=max, y=0) 一键关闭的费茨定律判定区；
    - 视觉外框画在内层 <span> 上（28×32px rounded-md），与左侧工具栏同高、与下方卡片右缘对齐。 */
 export const DESKTOP_TITLEBAR_BUTTON =
-  'group inline-flex h-full items-center justify-center px-0.5 text-text-300'
+  'group inline-flex h-full items-center justify-center px-0.5 text-text-200'
 
 const DESKTOP_TITLEBAR_PILL_BASE =
   'inline-flex h-7 w-8 items-center justify-center rounded-md transition-colors duration-100'

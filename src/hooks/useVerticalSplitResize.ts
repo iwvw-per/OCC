@@ -16,6 +16,21 @@ interface UseVerticalSplitResizeOptions {
   minPrimaryHeight: number
   minSecondaryHeight: number
   defaultPrimaryHeightRatio?: number
+  /** 持久化键：传入后自动从 localStorage 恢复并在拖拽结束时保存 */
+  storageKey?: string
+}
+
+function readStoredSplitHeight(storageKey: string | undefined, minHeight: number): number | null {
+  if (!storageKey || typeof localStorage === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return null
+    const parsed = Number(raw)
+    if (!Number.isFinite(parsed) || parsed < minHeight) return null
+    return parsed
+  } catch {
+    return null
+  }
 }
 
 interface UseVerticalSplitResizeResult {
@@ -33,11 +48,14 @@ export function useVerticalSplitResize({
   minPrimaryHeight,
   minSecondaryHeight,
   defaultPrimaryHeightRatio = 0.4,
+  storageKey,
 }: UseVerticalSplitResizeOptions): UseVerticalSplitResizeResult {
-  const [splitHeight, setSplitHeight] = useState<number | null>(null)
+  const [splitHeight, setSplitHeight] = useState<number | null>(() =>
+    readStoredSplitHeight(storageKey, minPrimaryHeight),
+  )
   const [isResizing, setIsResizing] = useState(false)
   const rafRef = useRef<number>(0)
-  const currentHeightRef = useRef<number | null>(null)
+  const currentHeightRef = useRef<number | null>(splitHeight)
 
   useLayoutEffect(() => {
     if (!isResizing && primaryRef.current && splitHeight !== null) {
@@ -85,9 +103,17 @@ export function useVerticalSplitResize({
     document.body.style.userSelect = ''
 
     if (currentHeightRef.current !== null) {
-      setSplitHeight(currentHeightRef.current)
+      const rounded = Math.round(currentHeightRef.current)
+      setSplitHeight(rounded)
+      if (storageKey && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(storageKey, String(rounded))
+        } catch {
+          // ignore storage errors
+        }
+      }
     }
-  }, [])
+  }, [storageKey])
 
   const handleResizeStart = useCallback(
     (event: ReactMouseEvent) => {

@@ -22,8 +22,8 @@ export function isChildSessionsDisplayMode(value: unknown): value is ChildSessio
 }
 
 // 面板内容类型
-export type PanelTabType = 'terminal' | 'files' | 'changes' | 'mcp' | 'skill' | 'worktree'
-type PersistedPanelTabType = Exclude<PanelTabType, 'terminal'>
+export type PanelTabType = 'terminal' | 'files' | 'file' | 'changes' | 'mcp' | 'skill' | 'worktree'
+type PersistedPanelTabType = Exclude<PanelTabType, 'terminal' | 'file'>
 
 // 统一的面板标签
 export interface PanelTab {
@@ -453,7 +453,10 @@ export class LayoutStore {
       const persisted: PersistedPanelLayout = {
         version: 1,
         panelTabs: this.state.panelTabs
-          .filter((tab): tab is PanelTab & { type: PersistedPanelTabType } => tab.type !== 'terminal')
+          .filter(
+            (tab): tab is PanelTab & { type: PersistedPanelTabType } =>
+              tab.type !== 'terminal' && tab.type !== 'file',
+          )
           .map(tab => ({
             id: tab.id,
             type: tab.type,
@@ -1122,18 +1125,37 @@ export class LayoutStore {
   // ============================================
 
   openFilePreview(file: PreviewFile, position?: PanelPosition) {
-    const targetTab = this.getTargetFilesTab(position)
-    if (!targetTab) return
+    const targetPosition: PanelPosition =
+      position ??
+      (['right', 'bottom'] as const).find(pos => {
+        const active = this.state.panelTabs.find(t => t.id === this.state.activeTabId[pos] && t.position === pos)
+        return active?.type === 'files' || active?.type === 'file'
+      }) ??
+      'right'
 
-    const previewFiles = targetTab.previewFiles ?? []
-    const existingIndex = previewFiles.findIndex(item => item.path === file.path)
-    const nextPreviewFiles =
-      existingIndex === -1 ? [...previewFiles, file] : previewFiles.map(item => (item.path === file.path ? file : item))
+    const existing = this.state.panelTabs.find(
+      t => t.position === targetPosition && t.type === 'file' && t.previewFile?.path === file.path,
+    )
+    if (existing) {
+      existing.previewFile = file
+      existing.title = file.name
+      this.state.activeTabId[targetPosition] = existing.id
+      this.setPanelOpen(targetPosition, true)
+      this.notify()
+      return
+    }
 
-    targetTab.previewFiles = nextPreviewFiles
-    targetTab.previewFile = file
-    this.state.activeTabId[targetTab.position] = targetTab.id
-    this.setPanelOpen(targetTab.position, true)
+    const id = `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const newTab: PanelTab = {
+      id,
+      type: 'file',
+      position: targetPosition,
+      title: file.name,
+      previewFile: file,
+    }
+    this.state.panelTabs = [...this.state.panelTabs, newTab]
+    this.state.activeTabId[targetPosition] = id
+    this.setPanelOpen(targetPosition, true)
     this.notify()
   }
 
@@ -1245,33 +1267,6 @@ export class LayoutStore {
     nextPreviewFiles.splice(targetIndex, 0, dragged)
     tab.previewFiles = nextPreviewFiles
     this.notify()
-  }
-
-  private getTargetFilesTab(position?: PanelPosition): PanelTab | null {
-    if (position) {
-      const activeId = this.state.activeTabId[position]
-      const activeFilesTab = this.state.panelTabs.find(
-        t => t.id === activeId && t.type === 'files' && t.position === position,
-      )
-      if (activeFilesTab) return activeFilesTab
-
-      const filesTab = this.state.panelTabs.find(t => t.type === 'files' && t.position === position)
-      if (filesTab) return filesTab
-
-      const id = this.addFilesTab(position)
-      return this.state.panelTabs.find(t => t.id === id) ?? null
-    }
-
-    const preferred = (['right', 'bottom'] as const)
-      .map(pos =>
-        this.state.panelTabs.find(
-          t => t.id === this.state.activeTabId[pos] && t.type === 'files' && t.position === pos,
-        ),
-      )
-      .find(Boolean)
-    if (preferred) return preferred
-
-    return this.state.panelTabs.find(t => t.type === 'files') ?? null
   }
 
   // ============================================
@@ -1553,7 +1548,10 @@ function buildPersistedPanelLayout(state: LayoutState): PersistedPanelLayout {
   return {
     version: 1,
     panelTabs: state.panelTabs
-      .filter((tab): tab is PanelTab & { type: PersistedPanelTabType } => tab.type !== 'terminal')
+      .filter(
+        (tab): tab is PanelTab & { type: PersistedPanelTabType } =>
+          tab.type !== 'terminal' && tab.type !== 'file',
+      )
       .map(tab => ({
         id: tab.id,
         type: tab.type,

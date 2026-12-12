@@ -9,6 +9,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Spinner } from '../../../components/ui'
+import { AlertCircleIcon } from '../../../components/Icons'
 import { useTurnElapsedMs } from '../../../hooks/useTurnElapsed'
 import { useTheme } from '../../../hooks/useTheme'
 import type { Message, ToolPart } from '../../../types/message'
@@ -330,9 +331,12 @@ export const TurnStepsBody = memo(function TurnStepsBody({
       {showActiveFallback && <LiveTurnStatusLine startedAt={startedAt} activeLabel={activeLabel} serverId={serverId} />}
 
       {interrupted && !isTurnActive && !hasErrorBlock && (
-        <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
-          {t('process.interrupted')}
-        </p>
+        <div className="py-1" data-step-kind="interrupted">
+          <div className="inline-flex items-center gap-2 rounded-lg border border-warning-100/20 bg-warning-bg/50 px-2.5 py-1.5 text-ui-xs text-warning-100/90">
+            <AlertCircleIcon size={13} className="shrink-0 text-warning-100" />
+            <span>{t('process.interrupted')}</span>
+          </div>
+        </div>
       )}
 
       {showFooter && !isTurnActive && anchorMessage && (

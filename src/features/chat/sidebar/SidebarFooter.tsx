@@ -5,7 +5,7 @@ import { NativeTooltip } from '../../../components/ui/Tooltip'
 import { BottomSheet } from '../../../components/ui/BottomSheet'
 import { ContextDetailsDialog } from './ContextDetailsDialog'
 import { ArchivedSessionsDialog } from './ArchivedSessionsDialog'
-import { CogIcon, SunIcon, MoonIcon, SystemIcon, MinimizeIcon, ArchiveIcon } from '../../../components/Icons'
+import { CogIcon, SunIcon, MoonIcon, SystemIcon, ArchiveIcon } from '../../../components/Icons'
 import { CircularProgress } from '../../../components/CircularProgress'
 import { SegmentedControl } from '../../settings/components/SettingsUI'
 import { formatTokens, formatCost, useTheme, useSessionStats, useIsMobile } from '../../../hooks'
@@ -47,7 +47,7 @@ export interface SidebarFooterProps {
 export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: SidebarFooterProps) {
   const { t } = useTranslation(['chat', 'common'])
   const isMobile = useIsMobile()
-  const { mode: themeMode, setThemeWithAnimation: onThemeChange, chatContentWidth, resetChatContentWidth } = useTheme()
+  const { mode: themeMode, setThemeWithAnimation: onThemeChange } = useTheme()
   // 统计留在 footer：流式时不让整个 SidePanel 跟着 messages 重渲
   const stats = useSessionStats(contextLimit)
   const [isOpen, setIsOpen] = useState(false)
@@ -210,45 +210,25 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
           </span>
           <span>{formatCost(stats.totalCost)}</span>
         </div>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Theme Selector */}
-      <div className="relative p-2.5">
-        <div className="text-ui-xs font-medium text-text-400 uppercase tracking-wider px-1 mb-1.5">
-          {t('sidebar.appearance')}
-        </div>
+      <div className="px-2.5 pb-1.5">
         <SegmentedControl
           value={themeMode}
-          size="lg"
+          size="md"
           fullWidth
           options={[
-            { value: 'system' as const, label: t('sidebar.themeAuto'), icon: <SystemIcon size={14} /> },
-            { value: 'light' as const, label: t('sidebar.themeLight'), icon: <SunIcon size={14} /> },
-            { value: 'dark' as const, label: t('sidebar.themeDark'), icon: <MoonIcon size={14} /> },
+            { value: 'system' as const, label: t('sidebar.themeAuto'), icon: <SystemIcon size={13} /> },
+            { value: 'light' as const, label: t('sidebar.themeLight'), icon: <SunIcon size={13} /> },
+            { value: 'dark' as const, label: t('sidebar.themeDark'), icon: <MoonIcon size={13} /> },
           ]}
           onChange={(mode, e) => onThemeChange(mode, e)}
         />
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Menu Items */}
       <div className="flex flex-col gap-0.5 p-1.5">
-        {!isMobile && (
-          <button
-            type="button"
-            onClick={() => {
-              resetChatContentWidth()
-              closeMenu()
-            }}
-            disabled={chatContentWidth === null}
-            className="w-full flex h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors text-left disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <MinimizeIcon size={14} />
-            <span>{t('sidebar.resetWidth')}</span>
-          </button>
-        )}
-
         <button
           type="button"
           onClick={() => {

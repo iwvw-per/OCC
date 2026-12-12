@@ -16,6 +16,7 @@ const SessionChangesPanel = lazy(() =>
   import('./SessionChangesPanel').then(module => ({ default: module.SessionChangesPanel })),
 )
 const FileExplorer = lazy(() => import('./FileExplorer').then(module => ({ default: module.FileExplorer })))
+const FilePreviewTab = lazy(() => import('./FileExplorer').then(module => ({ default: module.FilePreviewTab })))
 const McpPanel = lazy(() => import('./McpPanel').then(module => ({ default: module.McpPanel })))
 const SkillPanel = lazy(() => import('./SkillPanel').then(module => ({ default: module.SkillPanel })))
 const WorktreePanel = lazy(() => import('./WorktreePanel').then(module => ({ default: module.WorktreePanel })))
@@ -196,6 +197,19 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
             <div className="flex items-center justify-center h-full text-text-400 text-ui-caption">
               {t('rightPanel.noActiveSession')}
             </div>
+          ) : null}
+
+          {activeTab.type === 'file' && activeTab.previewFile ? (
+            <Suspense fallback={<PanelFallback />}>
+              <FilePreviewTab
+                key={`${serverId ?? 'default'}:${activeTab.id}`}
+                file={activeTab.previewFile}
+                directory={directory ?? ''}
+                serverId={serverId}
+                sessionId={sessionId}
+                isPanelResizing={isPanelResizing}
+              />
+            </Suspense>
           ) : null}
 
           {activeTab.type === 'terminal' ? (

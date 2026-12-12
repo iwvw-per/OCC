@@ -13,6 +13,8 @@
   "toggleSidebarDesc": "Show or hide sidebar",
   "toggleRightPanel": "Toggle Right Panel",
   "toggleRightPanelDesc": "Show or hide right panel",
+  "toggleCodeWordWrap": "Toggle Word Wrap",
+  "toggleCodeWordWrapDesc": "Toggle word wrap in file and code viewers",
   "focusInput": "Focus Input",
   "focusInputDesc": "Focus message input",
   "newSession": "New Session",

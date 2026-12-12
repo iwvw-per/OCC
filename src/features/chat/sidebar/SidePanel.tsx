@@ -811,7 +811,7 @@ export function SidePanel({
                 'h-8 rounded-lg flex items-center group overflow-hidden cursor-pointer select-none',
                 showLabels
                   ? 'bg-bg-000/85 border border-edge-muted/85 text-text-100 font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_2px_hsl(var(--always-black)/0.12)] hover:bg-bg-000 hover:border-edge active:bg-selected active:shadow-none'
-                  : cn('text-text-300', interactive.row),
+                  : cn('text-text-200 font-medium', interactive.row),
                 'transition-[width,background-color,border-color,box-shadow] duration-200',
               )}
               style={{
@@ -846,7 +846,7 @@ export function SidePanel({
               onClick={onAddProject}
               aria-label={t('sidebar.newProject')}
               className={cn(
-                'h-8 rounded-lg flex items-center text-text-300 hover:text-text-100 group overflow-hidden',
+                'h-8 rounded-lg flex items-center text-text-200 font-medium hover:text-text-100 group overflow-hidden',
                 interactive.row,
                 'transition-[width,background-color,color] duration-200',
               )}
@@ -857,7 +857,7 @@ export function SidePanel({
               }}
               title={t('sidebar.newProject')}
             >
-              <span className="size-5 flex items-center justify-center shrink-0 text-text-400 group-hover:text-text-200 transition-colors">
+              <span className="size-5 flex items-center justify-center shrink-0 text-text-300 group-hover:text-text-100 transition-colors">
                 <PlusIcon size={15} />
               </span>
               <span
@@ -879,7 +879,7 @@ export function SidePanel({
                 }}
                 aria-label={t('sidebar.automations')}
                 className={cn(
-                  'h-8 rounded-lg flex items-center text-text-300 hover:text-text-100 group overflow-hidden',
+                  'h-8 rounded-lg flex items-center text-text-200 font-medium hover:text-text-100 group overflow-hidden',
                   interactive.row,
                   'transition-[width,background-color,color] duration-200',
                 )}
@@ -890,7 +890,7 @@ export function SidePanel({
                 }}
                 title={t('sidebar.automations')}
               >
-                <span className="size-5 flex items-center justify-center shrink-0 text-text-400 group-hover:text-text-200 transition-colors">
+                <span className="size-5 flex items-center justify-center shrink-0 text-text-300 group-hover:text-text-100 transition-colors">
                   <AppWindowIcon size={15} />
                 </span>
                 <span
@@ -936,7 +936,7 @@ export function SidePanel({
                 style={{ width: 32, paddingLeft: 6, paddingRight: 6 }}
                 title={t('sidebar.searchChats')}
               >
-                <span className="size-5 flex items-center justify-center shrink-0 text-text-400 group-hover:text-text-200 transition-colors">
+                <span className="size-5 flex items-center justify-center shrink-0 text-text-300 group-hover:text-text-100 transition-colors">
                   <SearchIcon size={15} />
                 </span>
               </button>
@@ -949,8 +949,10 @@ export function SidePanel({
 
       {/* ===== Main Content ===== */}
       <div
-        className="flex-1 flex flex-col min-h-0 overflow-hidden border-t border-edge-muted/45 transition-opacity duration-300 ease-out"
+        className="flex-1 flex flex-col min-h-0 overflow-hidden border-t border-edge-muted/45 transition-opacity duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{
+          width: isMobile ? undefined : 'var(--sidebar-open-width, 100%)',
+          contain: 'layout paint',
           opacity: showLabels ? 1 : 0,
           visibility: showLabels ? 'visible' : 'hidden',
         }}
@@ -1043,7 +1045,7 @@ export function SidePanel({
                   )}
                   <NativeTooltip>
                     <span
-                      className="min-w-0 truncate text-ui-xs font-medium text-text-300"
+                      className="min-w-0 truncate text-ui-xs font-medium text-text-200"
                       title={activeServer?.name}
                     >
                       {activeServer?.name}
@@ -1115,7 +1117,7 @@ export function SidePanel({
               >
                 <div className="flex items-center gap-1.5 rounded-full border border-popover-border bg-menu/95 px-2.5 py-1 shadow-sm backdrop-blur-md">
                   <Spinner size="xs" tone={isPullRefreshing || pullDistance >= 44 ? 'accent' : 'muted'} variant="spark" />
-                  <span className="text-ui-xs font-medium text-text-300">
+                  <span className="text-ui-xs font-medium text-text-200">
                     {isPullRefreshing ? '正在刷新…' : pullDistance >= 44 ? '松开刷新' : '下拉刷新'}
                   </span>
                 </div>
@@ -1149,8 +1151,18 @@ export function SidePanel({
       {/* Spacer for collapsed */}
       {!showLabels && <div className="flex-1" />}
 
-      {/* ===== 当前主机资源监控与主机快速切换条（统一卡片，仅展开显示） ===== */}
-      {showLabels && <HostQuickSwitcher topSlot={<HostMetricsBar embedded />} />}
+      {/* ===== 当前主机资源监控与主机快速切换条（统一卡片，仅展开显示；固定展开宽度避免动画期间逐帧重排） ===== */}
+      {showLabels && (
+        <div
+          className="shrink-0"
+          style={{
+            width: isMobile ? undefined : 'var(--sidebar-open-width, 100%)',
+            contain: 'layout paint',
+          }}
+        >
+          <HostQuickSwitcher topSlot={<HostMetricsBar embedded />} />
+        </div>
+      )}
 
       {/* ===== Footer ===== */}
       <SidebarFooter

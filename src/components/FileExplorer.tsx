@@ -4,11 +4,13 @@
 // 性能优化：使用 CSS 变量 + requestAnimationFrame 处理 resize
 // ============================================
 
-import { memo, useCallback, useMemo, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileExplorer, type FileTreeNode } from '../hooks/useFileExplorer'
-import { useVerticalSplitResize } from '../hooks/useVerticalSplitResize'
+import { activeSessionStore } from '../store/activeSessionStore'
 import { layoutStore, type PreviewFile } from '../store/layoutStore'
+import { themeStore } from '../store/themeStore'
+import { useKeybindingLabel } from '../hooks'
 import {
   ChevronRightIcon,
   ChevronDownIcon,
@@ -18,13 +20,13 @@ import {
   MaximizeIcon,
   SearchIcon,
   CloseIcon,
+  WrapTextIcon,
 } from './Icons'
 import { CodePreview } from './CodePreview'
 import { IconButton } from './ui/IconButton'
 import { Spinner } from './ui/Spinner'
 import { FileContextMenu, type FileContextMenuTarget } from './FileContextMenu'
 import { HtmlFilePreviewFrame } from './HtmlFilePreviewFrame'
-import { PreviewTabsBar, type PreviewTabsBarItem } from './PreviewTabsBar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from './ui/Breadcrumb'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { useFullscreenLayer } from '../contexts'
@@ -66,10 +68,6 @@ async function revealPathInSystemExplorer(absolutePath: string) {
   const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
   await revealItemInDir(absolutePath)
 }
-
-// 常量
-const MIN_TREE_HEIGHT = 100
-const MIN_PREVIEW_HEIGHT = 150
 
 const MARKDOWN_MIME_TYPES = new Set(['text/markdown', 'text/x-markdown', 'text/md', 'application/markdown'])
 const HTML_MIME_TYPES = new Set(['text/html', 'application/xhtml+xml'])
@@ -120,8 +118,8 @@ interface FileExplorerProps {
   directory?: string
   /** 数据所属服务器（右侧面板跟随焦点 session 时传入；缺省用活动服务器） */
   serverId?: string
-  previewFile: PreviewFile | null
-  previewFiles: PreviewFile[]
+  previewFile?: PreviewFile | null
+  previewFiles?: PreviewFile[]
   position?: 'bottom' | 'right'
   isPanelResizing?: boolean
   sessionId?: string | null
@@ -131,16 +129,11 @@ export const FileExplorer = memo(function FileExplorer({
   panelTabId,
   directory,
   serverId,
-  previewFile,
-  previewFiles,
   position = 'right',
-  isPanelResizing = false,
   sessionId,
 }: FileExplorerProps) {
   const { t } = useTranslation(['components', 'common'])
   const { preferTouchUi } = useInputCapabilities()
-  const containerRef = useRef<HTMLDivElement>(null)
-  const treeRef = useRef<HTMLDivElement>(null)
   const searchRequestIdRef = useRef(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<TextSearchMatch[]>([])
@@ -158,22 +151,6 @@ export const FileExplorer = memo(function FileExplorer({
   const canRevealFiles = canUseNativeFileIntegration(serverId)
   const revealInSystemExplorerLabel = useMemo(() => getRevealInSystemExplorerLabel(t), [t])
   const [searchError, setSearchError] = useState<string | null>(null)
-  const {
-    splitHeight: treeHeight,
-    isResizing,
-    resetSplitHeight,
-    handleResizeStart,
-    handleTouchResizeStart,
-  } = useVerticalSplitResize({
-    containerRef,
-    primaryRef: treeRef,
-    cssVariableName: '--tree-height',
-    minPrimaryHeight: MIN_TREE_HEIGHT,
-    minSecondaryHeight: MIN_PREVIEW_HEIGHT,
-  })
-
-  // 综合 resize 状态 - 外部面板 resize 或内部 resize
-  const isAnyResizing = isPanelResizing || isResizing
 
   const {
     tree,
@@ -181,11 +158,6 @@ export const FileExplorer = memo(function FileExplorer({
     error,
     expandedPaths,
     toggleExpand,
-    previewContent,
-    previewLoading,
-    previewError,
-    loadPreview,
-    clearPreview,
     fileStatus,
     refresh,
   } = useFileExplorer({
@@ -196,21 +168,9 @@ export const FileExplorer = memo(function FileExplorer({
     consumerId: `file-explorer-${panelTabId}`,
   })
 
-  // 当 previewFile 改变时加载预览
-  useEffect(() => {
-    if (previewFile) {
-      loadPreview(previewFile.path)
-    } else {
-      clearPreview()
-    }
-  }, [previewFile, loadPreview, clearPreview])
-
   const handleRefresh = useCallback(async () => {
     await refresh()
-    if (previewFile) {
-      await loadPreview(previewFile.path)
-    }
-  }, [loadPreview, previewFile, refresh])
+  }, [refresh])
 
   // 处理文件点击
   const handleFileClick = useCallback(
@@ -324,35 +284,6 @@ export const FileExplorer = memo(function FileExplorer({
     />
   ) : null
 
-  // 关闭预览
-  const handleClosePreview = useCallback(() => {
-    layoutStore.closeAllFilePreviews(panelTabId)
-    resetSplitHeight()
-  }, [panelTabId, resetSplitHeight])
-
-  const handleActivatePreview = useCallback(
-    (path: string) => {
-      layoutStore.activateFilePreview(panelTabId, path)
-    },
-    [panelTabId],
-  )
-
-  const handleClosePreviewTab = useCallback(
-    (path: string) => {
-      layoutStore.closeFilePreview(panelTabId, path)
-    },
-    [panelTabId],
-  )
-
-  const handleReorderPreviewTabs = useCallback(
-    (draggedPath: string, targetPath: string) => {
-      layoutStore.reorderFilePreviews(panelTabId, draggedPath, targetPath)
-    },
-    [panelTabId],
-  )
-
-  // 是否显示预览
-  const showPreview = Boolean(previewFile) || previewLoading || Boolean(previewError)
   const trimmedSearchQuery = searchQuery.trim()
   const isSearchingText = trimmedSearchQuery.length > 0
 
@@ -469,19 +400,9 @@ export const FileExplorer = memo(function FileExplorer({
   }
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full">
-      {/* File Tree - 使用 CSS 变量控制高度 */}
-      <div
-        ref={treeRef}
-        className="overflow-hidden flex flex-col shrink-0"
-        style={
-          {
-            '--tree-height': treeHeight !== null ? `${treeHeight}px` : '40%',
-            height: showPreview ? 'var(--tree-height)' : '100%',
-            minHeight: showPreview ? MIN_TREE_HEIGHT : undefined,
-          } as React.CSSProperties
-        }
-      >
+    <div className="flex flex-col h-full">
+      {/* File Tree — 全高展示，点击文件在面板新 Tab 打开预览 */}
+      <div className="overflow-hidden flex flex-col flex-1 min-h-0">
         {/* Tree Header */}
         <div className="relative flex h-10 items-center gap-2 px-3 shrink-0">
           <div className="relative group min-w-0 flex-1">
@@ -574,44 +495,6 @@ export const FileExplorer = memo(function FileExplorer({
       </div>
 
       {fileContextMenuNode}
-
-      {/* Resize Handle：隐形热区依托 PreviewTabsBar 顶边，仅悬停/拖拽浮现 2px 细指示条 */}
-      {showPreview && (
-        <div
-          className="group/resize relative z-20 h-0 shrink-0 cursor-row-resize after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5 after:content-['']"
-          onMouseDown={handleResizeStart}
-          onTouchStart={handleTouchResizeStart}
-        >
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-3 -top-px h-[2px] rounded-full transition-colors duration-150 ${
-              isResizing ? 'bg-accent-main-100' : 'bg-transparent group-hover/resize:bg-text-100/25'
-            }`}
-          />
-        </div>
-      )}
-
-      {/* Preview Area */}
-      {showPreview && (
-        <div className="flex-1 flex flex-col min-h-0" style={{ minHeight: MIN_PREVIEW_HEIGHT }}>
-          <FilePreview
-            previewFiles={previewFiles}
-            path={previewFile?.path ?? null}
-            targetLine={previewFile?.targetLine}
-            targetKey={previewFile?.targetKey}
-            targetRanges={previewFile?.targetRanges}
-            content={previewContent}
-            isLoading={previewLoading}
-            error={previewError}
-            onClose={handleClosePreview}
-            onActivatePreview={handleActivatePreview}
-            onClosePreview={handleClosePreviewTab}
-            onReorderPreview={handleReorderPreviewTabs}
-            isResizing={isAnyResizing}
-            directory={directory}
-          />
-        </div>
-      )}
     </div>
   )
 })
@@ -963,7 +846,15 @@ function areFileTreeItemPropsEqual(prev: FileTreeItemProps, next: FileTreeItemPr
     return false
   }
   const path = next.node.path
-  if (prev.expandedPaths.has(path) !== next.expandedPaths.has(path)) return false
+  const prevExpanded = prev.expandedPaths.has(path)
+  const nextExpanded = next.expandedPaths.has(path)
+  if (prevExpanded !== nextExpanded) return false
+  // 已展开的目录需要把新的 expandedPaths / fileStatus 传递给子节点，不能在此短路
+  if (next.node.type === 'directory' && nextExpanded) {
+    if (prev.expandedPaths !== next.expandedPaths || prev.fileStatus !== next.fileStatus) {
+      return false
+    }
+  }
   const normalized = path.replace(/\\/g, '/')
   const prevStatus = prev.fileStatus.get(path) || prev.fileStatus.get(normalized)
   const nextStatus = next.fileStatus.get(path) || next.fileStatus.get(normalized)
@@ -972,11 +863,83 @@ function areFileTreeItemPropsEqual(prev: FileTreeItemProps, next: FileTreeItemPr
 }
 
 // ============================================
+// File Preview Tab (独立面板 Tab 渲染单个文件预览)
+// ============================================
+
+interface FilePreviewTabProps {
+  file: PreviewFile
+  directory?: string
+  serverId?: string
+  sessionId?: string | null
+  isPanelResizing?: boolean
+}
+
+export const FilePreviewTab = memo(function FilePreviewTab({
+  file,
+  directory,
+  serverId,
+  sessionId,
+  isPanelResizing = false,
+}: FilePreviewTabProps) {
+  const { t } = useTranslation(['components'])
+  const sessionDirectory = useSyncExternalStore(
+    cb => activeSessionStore.subscribe(cb),
+    () => (sessionId ? activeSessionStore.getSessionMeta(sessionId)?.directory : undefined),
+    () => (sessionId ? activeSessionStore.getSessionMeta(sessionId)?.directory : undefined),
+  )
+  const effectiveDirectory = sessionId && sessionDirectory ? sessionDirectory : directory
+  const requestKey = effectiveDirectory ? `${serverId ?? ''}\0${effectiveDirectory}\0${file.path}` : null
+  const [loadState, setLoadState] = useState<{
+    key: string | null
+    content: FileContent | null
+    error: string | null
+  }>({ key: null, content: null, error: null })
+
+  useEffect(() => {
+    if (!effectiveDirectory || !requestKey) return
+    let cancelled = false
+    getFileContent(file.path, effectiveDirectory, serverId)
+      .then(result => {
+        if (cancelled) return
+        setLoadState({ key: requestKey, content: result, error: null })
+      })
+      .catch(e => {
+        if (cancelled) return
+        setLoadState({
+          key: requestKey,
+          content: null,
+          error: e instanceof Error ? e.message : t('fileExplorer.failedToLoadFile'),
+        })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [effectiveDirectory, file.path, requestKey, serverId, t])
+
+  const isLoading = Boolean(requestKey) && loadState.key !== requestKey
+  const content = requestKey && loadState.key === requestKey ? loadState.content : null
+  const error = requestKey && loadState.key === requestKey ? loadState.error : null
+
+  return (
+    <FilePreview
+      path={file.path}
+      targetLine={file.targetLine}
+      targetKey={file.targetKey}
+      targetRanges={file.targetRanges}
+      content={content}
+      isLoading={isLoading}
+      error={error}
+      isResizing={isPanelResizing}
+      directory={effectiveDirectory}
+    />
+  )
+})
+
+// ============================================
 // File Preview
 // ============================================
 
 interface FilePreviewProps {
-  previewFiles: PreviewFile[]
   path: string | null
   targetLine?: number
   targetKey?: string
@@ -984,16 +947,11 @@ interface FilePreviewProps {
   content: FileContent | null
   isLoading: boolean
   error: string | null
-  onClose: () => void
-  onActivatePreview: (path: string) => void
-  onClosePreview: (path: string) => void
-  onReorderPreview: (draggedPath: string, targetPath: string) => void
   isResizing?: boolean
   directory?: string
 }
 
 function FilePreview({
-  previewFiles,
   path,
   targetLine,
   targetKey,
@@ -1001,15 +959,16 @@ function FilePreview({
   content,
   isLoading,
   error,
-  onClose,
-  onActivatePreview,
-  onClosePreview,
-  onReorderPreview,
   isResizing = false,
   directory,
 }: FilePreviewProps) {
-  const { t } = useTranslation(['components', 'common'])
+  const { t } = useTranslation(['components', 'common', 'commands'])
   const scrollRef = useRef<HTMLDivElement>(null)
+  const { codeWordWrap } = useSyncExternalStore(themeStore.subscribe, themeStore.getSnapshot)
+  const wordWrapShortcut = useKeybindingLabel('toggleCodeWordWrap')
+  const toggleWordWrap = useCallback(() => {
+    themeStore.setCodeWordWrap(!themeStore.codeWordWrap)
+  }, [])
 
   // 获取文件名
   const fileName = path?.split(/[/\\]/).pop() || t('fileExplorer.untitled')
@@ -1021,18 +980,6 @@ function FilePreview({
       downloadFileContent(content, fileName)
     }
   }, [content, fileName])
-
-  const previewTabItems = useMemo<PreviewTabsBarItem[]>(
-    () =>
-      previewFiles.map(file => ({
-        id: file.path,
-        title: file.path,
-        closeTitle: `${t('common:close')} ${file.name}`,
-        iconPath: file.path,
-        label: <span className="block whitespace-nowrap text-ui-sm font-mono">{file.name}</span>,
-      })),
-    [previewFiles, t],
-  )
 
   // 处理内容类型分发
   const displayContent = useMemo(() => {
@@ -1206,18 +1153,58 @@ function FilePreview({
 
   return (
     <div className="flex flex-col h-full relative">
-      <PreviewTabsBar
-        items={previewTabItems}
-        activeId={path}
-        closeAllTitle={t('common:closeAllTabs')}
-        onActivate={onActivatePreview}
-        onClose={onClosePreview}
-        onCloseAll={onClose}
-        onReorder={onReorderPreview}
-        tabWidthClassName="w-auto max-w-none min-w-max"
-        rightActions={
-          content ? (
-            <>
+      {/* 路径面包屑 + 全屏/下载操作（合并为单行顶栏，避免与面板 Tab 栏叠出双层标签） */}
+      {path && (
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-edge-muted px-3 py-1">
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <Breadcrumb>
+              <BreadcrumbList maxItems={4} overflowLabel={t('fileExplorer.showHiddenPaths')}>
+                {path
+                  .split(/[/\\]/)
+                  .filter(Boolean)
+                  .map((segment, index, segments) => {
+                    const isLast = index === segments.length - 1
+                    return (
+                      <BreadcrumbItem key={`${index}:${segment}`}>
+                        {index > 0 && <BreadcrumbSeparator />}
+                        {isLast ? (
+                          <BreadcrumbPage>{segment}</BreadcrumbPage>
+                        ) : (
+                          <span className="inline-flex min-h-7 min-w-0 items-center px-1.5 font-medium text-text-400">
+                            {segment}
+                          </span>
+                        )}
+                      </BreadcrumbItem>
+                    )
+                  })}
+              </BreadcrumbList>
+            </Breadcrumb>
+          </div>
+          {content && (
+            <div className="flex items-center gap-0.5 shrink-0">
+              {(displayContent?.type === 'text' ||
+                displayContent?.type === 'markdown' ||
+                displayContent?.type === 'html' ||
+                displayContent?.type === 'textMedia') && (
+                <IconButton
+                  size="sm"
+                  onClick={toggleWordWrap}
+                  aria-pressed={codeWordWrap}
+                  title={
+                    wordWrapShortcut
+                      ? `${t('commands:toggleCodeWordWrap')} (${wordWrapShortcut})`
+                      : t('commands:toggleCodeWordWrap')
+                  }
+                  aria-label={t('commands:toggleCodeWordWrap')}
+                  className={
+                    codeWordWrap
+                      ? 'h-7 w-7 rounded-md bg-selected text-text-100'
+                      : 'h-7 w-7 rounded-md text-text-400 hover:text-text-100'
+                  }
+                >
+                  <WrapTextIcon size={14} />
+                </IconButton>
+              )}
               <IconButton
                 size="sm"
                 onClick={openFullscreen}
@@ -1236,36 +1223,8 @@ function FilePreview({
               >
                 <DownloadIcon size={14} />
               </IconButton>
-            </>
-          ) : null
-        }
-      />
-
-      {/* 路径面包屑：文件路径天然分层，折叠中间段、突出当前文件。 */}
-      {path && (
-        <div className="shrink-0 border-b border-edge-muted px-3 py-1">
-          <Breadcrumb>
-            <BreadcrumbList maxItems={4} overflowLabel={t('fileExplorer.showHiddenPaths')}>
-              {path
-                .split(/[/\\]/)
-                .filter(Boolean)
-                .map((segment, index, segments) => {
-                  const isLast = index === segments.length - 1
-                  return (
-                    <BreadcrumbItem key={`${index}:${segment}`}>
-                      {index > 0 && <BreadcrumbSeparator />}
-                      {isLast ? (
-                        <BreadcrumbPage>{segment}</BreadcrumbPage>
-                      ) : (
-                        <span className="inline-flex min-h-8 min-w-0 items-center px-2 font-medium text-text-400">
-                          {segment}
-                        </span>
-                      )}
-                    </BreadcrumbItem>
-                  )
-                })}
-            </BreadcrumbList>
-          </Breadcrumb>
+            </div>
+          )}
         </div>
       )}
 

@@ -20,6 +20,7 @@ const ACTION_TRANSLATION_KEYS: Record<KeybindingAction, { label: string; descrip
   commandPalette: { label: 'commandPalette', description: 'commandPaletteDesc' },
   toggleSidebar: { label: 'toggleSidebar', description: 'toggleSidebarDesc' },
   toggleRightPanel: { label: 'toggleRightPanel', description: 'toggleRightPanelDesc' },
+  toggleCodeWordWrap: { label: 'toggleCodeWordWrap', description: 'toggleCodeWordWrapDesc' },
   focusInput: { label: 'focusInput', description: 'focusInputDesc' },
   newSession: { label: 'newSession', description: 'newSessionDesc' },
   archiveSession: { label: 'archiveSession', description: 'archiveSessionDesc' },

@@ -7,6 +7,7 @@
 import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProcessCollapseBlock } from '../../message'
+import { AlertCircleIcon } from '../../../components/Icons'
 import { processActiveLabel, processReasoningCount, processStepCount } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import type { ChangedFile } from '../../message/parts/changedFiles'
@@ -115,9 +116,12 @@ export const ProcessShellNode = memo(function ProcessShellNode({
         ))}
 
         {item.interrupted && !item.isActive && finalMessages.length === 0 && (
-          <p className="py-1 text-ui-xs text-warning-100" data-step-kind="interrupted">
-            {t('process.interrupted')}
-          </p>
+          <div className="py-1" data-step-kind="interrupted">
+            <div className="inline-flex items-center gap-2 rounded-lg border border-warning-100/20 bg-warning-bg/50 px-2.5 py-1.5 text-ui-xs text-warning-100/90">
+              <AlertCircleIcon size={13} className="shrink-0 text-warning-100" />
+              <span>{t('process.interrupted')}</span>
+            </div>
+          </div>
         )}
       </div>
     </div>

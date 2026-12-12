@@ -2099,54 +2099,56 @@ body {
  * ============================================ */
 :root:root[data-contrast='high-light'] {
   --bg-000: 0 0% 100%;
-  --bg-100: 0 0% 98%;
-  --bg-200: 0 0% 91%;
+  --bg-100: 0 0% 99%;
+  --bg-200: 0 0% 92%;
   --bg-300: 0 0% 85%;
-  --surface-background: 0 0% 98%;
-  --surface-background-alt: 0 0% 91%;
-  --surface-sidebar: 0 0% 91%;
-  --surface-header: 0 0% 91%;
-  --surface-panel: 0 0% 91%;
+  --surface-background: 0 0% 99%;
+  --surface-background-alt: 0 0% 92%;
+  --surface-sidebar: 0 0% 92%;
+  --surface-header: 0 0% 92%;
+  --surface-panel: 0 0% 92%;
   --surface-card: 0 0% 100%;
   --surface-raised: 0 0% 100%;
   --surface-popover: 0 0% 100%;
   --surface-menu: 0 0% 100%;
   --surface-input: 0 0% 100%;
 
-  --text-100: 0 0% 3%;
-  --text-200: 0 0% 12%;
-  --text-300: 0 0% 24%;
-  --text-400: 0 0% 34%;
-  --text-500: 0 0% 45%;
+  --text-100: 0 0% 0%;
+  --text-200: 0 0% 6%;
+  --text-300: 0 0% 15%;
+  --text-400: 0 0% 24%;
+  --text-500: 0 0% 34%;
+  --text-600: 0 0% 46%;
 
-  --surface-hover: var(--text-100) / 0.095;
-  --surface-selected: var(--text-100) / 0.14;
+  --surface-hover: var(--text-100) / 0.065;
+  --surface-selected: var(--text-100) / 0.10;
 }
 
 :root:root[data-contrast='high-dark'] {
-  --bg-000: 0 0% 11%;
-  --bg-100: 0 0% 4%;
-  --bg-200: 0 0% 8%;
-  --bg-300: 0 0% 18%;
-  --surface-background: 0 0% 4%;
-  --surface-background-alt: 0 0% 8%;
-  --surface-sidebar: 0 0% 7%;
-  --surface-header: 0 0% 7%;
-  --surface-panel: 0 0% 7%;
-  --surface-card: 0 0% 10%;
-  --surface-raised: 0 0% 12%;
-  --surface-popover: 0 0% 9%;
-  --surface-menu: 0 0% 9%;
-  --surface-input: 0 0% 9%;
+  --bg-000: 0 0% 9%;
+  --bg-100: 0 0% 2%;
+  --bg-200: 0 0% 6%;
+  --bg-300: 0 0% 16%;
+  --surface-background: 0 0% 2%;
+  --surface-background-alt: 0 0% 6%;
+  --surface-sidebar: 0 0% 6%;
+  --surface-header: 0 0% 6%;
+  --surface-panel: 0 0% 6%;
+  --surface-card: 0 0% 9%;
+  --surface-raised: 0 0% 11%;
+  --surface-popover: 0 0% 8%;
+  --surface-menu: 0 0% 8%;
+  --surface-input: 0 0% 8%;
 
-  --text-100: 0 0% 98%;
-  --text-200: 0 0% 89%;
-  --text-300: 0 0% 76%;
-  --text-400: 0 0% 64%;
-  --text-500: 0 0% 52%;
+  --text-100: 0 0% 100%;
+  --text-200: 0 0% 95%;
+  --text-300: 0 0% 86%;
+  --text-400: 0 0% 76%;
+  --text-500: 0 0% 66%;
+  --text-600: 0 0% 54%;
 
-  --surface-hover: var(--text-100) / 0.11;
-  --surface-selected: var(--text-100) / 0.17;
+  --surface-hover: var(--text-100) / 0.075;
+  --surface-selected: var(--text-100) / 0.12;
 }
 
 /* -- data-glass 开启时：半透明 + blur -- */

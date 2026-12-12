@@ -421,8 +421,8 @@ function SessionListItemComponent({
           onTouchEnd={!isEditMode ? handleTouchEnd : undefined}
           onTouchCancel={!isEditMode ? handleTouchCancel : undefined}
           className={cn(
-            // 与项目行保持同一套紧凑行高（h-9 md:h-8）；普通态仅作外层排版，高亮卡片只包住右侧对话本体
-            'group relative flex h-9 md:h-8 items-center gap-1 pl-1.5 select-none',
+            // 紧凑行高（h-9 md:h-7）；普通态仅作外层排版，高亮卡片只包住右侧对话本体
+            'group relative flex h-9 md:h-7 items-center gap-0.5 pl-1 select-none',
             isEditMode && [
               'rounded-lg',
               interactive.rowPress,
@@ -493,11 +493,13 @@ function SessionListItemComponent({
           <div
             onClick={!isEditMode ? handleClick : undefined}
             className={cn(
-              'relative flex h-full min-w-0 flex-1 items-center pl-2 pr-2.5',
+              'relative flex h-full min-w-0 flex-1 items-center pl-1.5 pr-2',
               !isEditMode && [
                 'rounded-lg',
                 interactive.rowPress,
-                isSelected ? interactive.rowSelected : 'text-text-300 hover:text-text-100',
+                isSelected
+                  ? 'bg-text-100/[0.08] text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),inset_0_0_0_1px_hsl(var(--text-100)/0.08)] hover:bg-text-100/[0.11]'
+                  : 'text-text-100/85 hover:text-text-100',
                 showActions && 'bg-selected',
               ],
             )}
@@ -522,12 +524,12 @@ function SessionListItemComponent({
             >
               <AutoScrollTitle
                 text={session.title || t('sessions.untitledChat')}
-                className={cn('text-ui-sm', isSelected && !isEditMode && 'font-medium text-text-100')}
+                className={cn('text-ui-caption', isSelected && !isEditMode && 'text-text-100')}
               />
 
               {((hasSummaryStats && session.summary) || session.time?.updated) && (
                 <span
-                  className={`shrink-0 flex items-center gap-1.5 text-ui-xs text-text-400/80 transition-opacity duration-150 ${
+                  className={`shrink-0 flex items-center gap-1.5 text-ui-xs text-text-400 transition-opacity duration-150 ${
                     !isEditMode && onArchive
                       ? isArchiving || actionsVisible
                         ? 'hidden'
@@ -648,7 +650,7 @@ function SessionListItemComponent({
           <NativeTooltip>
             <p
               className={`${isCompact ? 'text-ui-base' : 'text-ui-base'} truncate font-medium ${
-                (isEditMode ? isChecked : isSelected) ? 'text-text-100' : 'text-text-200'
+                (isEditMode ? isChecked : isSelected) ? 'text-text-100' : 'text-text-100/85'
               }`}
               title={session.title || t('sessions.untitledChat')}
             >

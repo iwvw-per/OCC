@@ -10,10 +10,27 @@ export type ChangeScopeMode = 'git' | 'branch' | 'session' | 'turn'
  */
 export const DEFAULT_CHANGE_SCOPE_MODE: ChangeScopeMode = 'git'
 
+const STORAGE_KEY_CHANGE_SCOPE = 'occ:changes-scope-mode'
+const VALID_CHANGE_SCOPE_MODES: readonly ChangeScopeMode[] = ['git', 'branch', 'session', 'turn']
+
+function readStoredChangeScope(): ChangeScopeMode {
+  if (typeof localStorage === 'undefined') return DEFAULT_CHANGE_SCOPE_MODE
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CHANGE_SCOPE)
+    if (raw && (VALID_CHANGE_SCOPE_MODES as readonly string[]).includes(raw)) {
+      return raw as ChangeScopeMode
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_CHANGE_SCOPE_MODE
+}
+
 type Subscriber = () => void
 
 class ChangeScopeStore {
   private modes = new Map<string, ChangeScopeMode>()
+  private defaultMode: ChangeScopeMode = readStoredChangeScope()
   private subscribers = new Set<Subscriber>()
 
   subscribe = (fn: Subscriber): (() => void) => {
@@ -22,14 +39,26 @@ class ChangeScopeStore {
   }
 
   getMode(sessionId: string | null): ChangeScopeMode {
-    if (!sessionId) return DEFAULT_CHANGE_SCOPE_MODE
-    return this.modes.get(sessionId) ?? DEFAULT_CHANGE_SCOPE_MODE
+    if (!sessionId) return this.defaultMode
+    return this.modes.get(sessionId) ?? this.defaultMode
   }
 
-  setMode(sessionId: string | null, mode: ChangeScopeMode) {
+  setMode(sessionId: string | null, mode: ChangeScopeMode, options?: { persist?: boolean }) {
     if (!sessionId) return
-    if (this.modes.get(sessionId) === mode) return
+    const shouldPersist = options?.persist !== false
+    const changed = this.modes.get(sessionId) !== mode || (shouldPersist && this.defaultMode !== mode)
+    if (!changed) return
     this.modes.set(sessionId, mode)
+    if (shouldPersist) {
+      this.defaultMode = mode
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_CHANGE_SCOPE, mode)
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
     this.subscribers.forEach(fn => fn())
   }
 
@@ -40,8 +69,17 @@ class ChangeScopeStore {
   }
 
   clearAll() {
-    if (this.modes.size === 0) return
+    const hadState = this.modes.size > 0 || this.defaultMode !== DEFAULT_CHANGE_SCOPE_MODE
     this.modes.clear()
+    this.defaultMode = DEFAULT_CHANGE_SCOPE_MODE
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEY_CHANGE_SCOPE)
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (!hadState) return
     this.subscribers.forEach(fn => fn())
   }
 }
