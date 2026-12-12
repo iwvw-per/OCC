@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.49] - 2026-12-12
+
+- perf(ci): skip cache warmup on version bump commits to avoid runner contention (223b37b6)
+- feat(servers): support custom server ordering with multi-device sync (59ce1f67)
+
 ## [v2.2.48] - 2026-12-12
 
 - perf(ci): speed up Actions with Vitest split, parallel checks, ThinLTO, and shared release caches (fed719ca)
