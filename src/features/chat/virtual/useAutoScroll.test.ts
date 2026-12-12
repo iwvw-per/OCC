@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * 回归：已在顶部时上滚必须置 userScrolled。
  *

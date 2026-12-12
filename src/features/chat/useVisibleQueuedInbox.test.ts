@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QUEUED_INBOX_REVEAL_DELAY_MS, useVisibleQueuedInbox } from './useVisibleQueuedInbox'

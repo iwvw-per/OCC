@@ -2,7 +2,6 @@ import { availableParallelism } from 'node:os'
 import { env } from 'node:process'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { bundledLanguagesInfo } from 'shiki/langs'
 
 const shikiSupportedLangs = bundledLanguagesInfo.flatMap(info => [info.id, ...(info.aliases ?? [])])
@@ -19,15 +18,32 @@ export default defineConfig({
   define: {
     __SHIKI_SUPPORTED_LANGS__: JSON.stringify(shikiSupportedLangs),
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   test: {
-    environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
-    css: true,
+    css: false,
     maxWorkers: resolveMaxWorkers(),
     coverage: {
       reporter: ['text', 'html'],
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          include: ['src/**/*.test.tsx'],
+          environment: 'jsdom',
+        },
+      },
+    ],
   },
 })

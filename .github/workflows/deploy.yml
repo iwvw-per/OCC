@@ -25,9 +25,10 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      - run: npm ci --prefer-offline --no-audit --no-fund
 
-      - run: npm run build
+      # 类型检查已由 Build Validation 覆盖，此处直接跑 vite build 省去重复 tsc -b
+      - run: npx vite build
         env:
           VITE_BASE_PATH: /OCC/
 

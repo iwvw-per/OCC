@@ -43,9 +43,9 @@ opt-level = 2
 
 [profile.release]
 strip = true
-lto = true
+lto = "thin"
 panic = "abort"
-codegen-units = 1
+codegen-units = 4
 opt-level = "s"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // 验证「导出消息为图片」的懒加载与保存行为。
 //
 // html-to-image 改为在动作发生时 `await import(...)`(此前静态导入会让它

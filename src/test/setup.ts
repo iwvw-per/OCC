@@ -1,7 +1,14 @@
 import '@testing-library/jest-dom/vitest'
 import '../i18n'
 
-if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localStorage.getItem !== 'function') {
+// Node 25+ 访问 globalThis.localStorage getter 会触发 ExperimentalWarning；
+// 在纯 node 测试环境下（typeof window === 'undefined'）直接注入内存实现，避免触发警告。
+const needsFallbackStorage =
+  typeof window === 'undefined' ||
+  typeof globalThis.localStorage === 'undefined' ||
+  typeof globalThis.localStorage.getItem !== 'function'
+
+if (needsFallbackStorage) {
   const storageBuckets = new WeakMap<object, Map<string, string>>()
   const fallbackBucket = new Map<string, string>()
 
@@ -14,8 +21,32 @@ if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localSto
     return bucket
   }
 
+  const createFallbackStorage = (): Storage => ({
+    getItem: (key: string) => fallbackBucket.get(String(key)) ?? null,
+    setItem: (key: string, value: string) => {
+      fallbackBucket.set(String(key), String(value))
+    },
+    removeItem: (key: string) => {
+      fallbackBucket.delete(String(key))
+    },
+    clear: () => {
+      fallbackBucket.clear()
+    },
+    // 供「枚举全部键」的代码使用（备份导出、偏好同步等）；
+    // 真实 localStorage 会把这些键作为属性暴露，缺失时那些功能无法被测试覆盖。
+    key: (index: number) => Array.from(fallbackBucket.keys())[index] ?? null,
+    get length() {
+      return fallbackBucket.size
+    },
+  })
+
   let fallbackStorage: Storage
-  if (typeof Storage !== 'undefined' && Storage.prototype) {
+  const canPatchStoragePrototype =
+    typeof Storage !== 'undefined' &&
+    Boolean(Storage.prototype) &&
+    Object.getOwnPropertyDescriptor(Storage.prototype, 'length')?.configurable !== false
+
+  if (canPatchStoragePrototype) {
     Object.defineProperties(Storage.prototype, {
       getItem: {
         configurable: true,
@@ -63,24 +94,7 @@ if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localSto
     })
     fallbackStorage = Object.create(Storage.prototype) as Storage
   } else {
-    fallbackStorage = {
-      getItem: (key: string) => fallbackBucket.get(String(key)) ?? null,
-      setItem: (key: string, value: string) => {
-        fallbackBucket.set(String(key), String(value))
-      },
-      removeItem: (key: string) => {
-        fallbackBucket.delete(String(key))
-      },
-      clear: () => {
-        fallbackBucket.clear()
-      },
-      // 供「枚举全部键」的代码使用（备份导出、偏好同步等）；
-      // 真实 localStorage 会把这些键作为属性暴露，缺失时那些功能无法被测试覆盖。
-      key: (index: number) => Array.from(fallbackBucket.keys())[index] ?? null,
-      get length() {
-        return fallbackBucket.size
-      },
-    }
+    fallbackStorage = createFallbackStorage()
   }
 
   Object.defineProperty(globalThis, 'localStorage', {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Android 一键更新：安装阶段的桥调用。
  *

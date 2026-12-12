@@ -11,12 +11,37 @@ concurrency:
 
 jobs:
   # ============================================
+  # Frontend build (构建一次，供桌面 4 平台 + Android 2 架构复用)
+  # ============================================
+  build-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+
+      - run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: dist
+          retention-days: 1
+
+  # ============================================
   # Desktop builds (Windows, macOS, Linux)
   # ============================================
   build-desktop:
+    needs: [build-frontend]
     permissions:
       contents: write
-    # 兜底：正常情况下单平台构建 8~10 分钟。没有上限时，apt/网络类 hang 会让
+    # 兜底：正常情况下单平台构建 3~8 分钟。没有上限时，apt/网络类 hang 会让
     # 任务空转到 GitHub 的 6 小时上限（实测卡在 apt 安装 50 分钟仍未结束）。
     timeout-minutes: 45
     strategy:
@@ -24,19 +49,23 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: '--target aarch64-apple-darwin'
+            args: '--target aarch64-apple-darwin --config src-tauri/tauri.ci.conf.json'
+            rust_target: aarch64-apple-darwin
             arch: aarch64
             os: macos
           - platform: macos-latest
-            args: '--target x86_64-apple-darwin'
+            args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
+            rust_target: x86_64-apple-darwin
             arch: x86_64
             os: macos
           - platform: ubuntu-22.04
-            args: ''
+            args: '--config src-tauri/tauri.ci.conf.json'
+            rust_target: ''
             arch: x86_64
             os: linux
           - platform: windows-latest
-            args: ''
+            args: '--config src-tauri/tauri.ci.conf.json'
+            rust_target: ''
             arch: x86_64
             os: windows
 
@@ -44,21 +73,29 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
+
       - uses: actions/setup-node@v6
         with:
-          node-version: lts/*
-          cache: 'npm'
+          node-version: 22
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.rust_target }}
 
+      # GitHub Actions 缓存按 ref 隔离，tag 之间无法互读，但可继承默认分支(main)缓存。
+      # 由 release-cache.yml 在 main 分支预热写入，tag 构建仅恢复不回写（save-if: false），
+      # 省去每次 30~46s 的无效上传并避免挤爆 10GB 仓库缓存配额。
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
-          key: ${{ matrix.os }}-${{ matrix.arch }}
+          shared-key: desktop-${{ matrix.os }}-${{ matrix.arch }}
+          save-if: false
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -82,7 +119,11 @@ jobs:
             -o Acquire::https::Timeout=15 \
             libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      - run: npm ci
+      - name: Install Tauri CLI
+        shell: bash
+        run: |
+          CLI_VERSION=$(node -p "require('./package.json').devDependencies['@tauri-apps/cli']")
+          npm install --no-save --no-audit --no-fund --ignore-scripts "@tauri-apps/cli@${CLI_VERSION}"
 
       - name: Extract changelog
         id: changelog
@@ -145,6 +186,7 @@ jobs:
   # Android builds (arm64 + armv7 并行)
   # ============================================
   build-android:
+    needs: [build-frontend]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -159,10 +201,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
+
       - uses: actions/setup-node@v6
         with:
-          node-version: lts/*
-          cache: 'npm'
+          node-version: 22
 
       - uses: actions/setup-java@v5
         with:
@@ -187,19 +233,26 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
-          key: android-${{ matrix.target }}
+          shared-key: android-${{ matrix.target }}
+          save-if: false
 
       - name: Gradle cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
             src-tauri/gen/android/.gradle
           key: gradle-${{ matrix.target }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/**/gradle-wrapper.properties') }}
-          restore-keys: gradle-
+          restore-keys: |
+            gradle-${{ matrix.target }}-
+            gradle-
 
-      - run: npm ci
+      - name: Install Tauri CLI
+        shell: bash
+        run: |
+          CLI_VERSION=$(node -p "require('./package.json').devDependencies['@tauri-apps/cli']")
+          npm install --no-save --no-audit --no-fund --ignore-scripts "@tauri-apps/cli@${CLI_VERSION}"
 
       - name: Setup Android signing
         run: |
@@ -214,7 +267,7 @@ jobs:
           VERSION=${{ github.ref_name }}
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools/ | tail -1)"
 
-          npx tauri android build --apk --target ${{ matrix.target }}
+          npx tauri android build --apk --target ${{ matrix.target }} --config src-tauri/tauri.ci.conf.json
 
           SIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-signed*' -name '*.apk' -type f 2>/dev/null | head -1)
           RELEASE_APK=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*.apk' -name '*.apk' -type f 2>/dev/null | head -1)

@@ -1,0 +1,163 @@
+name: Warm Release Caches
+
+# GitHub Actions 缓存按 ref 隔离：不同 tag 之间无法互读缓存，只能继承默认分支 (main) 的缓存。
+# 本 workflow 在 Rust 依赖 (Cargo.lock) 或 Android Gradle 配置变更时运行于 main 分支，
+# 将 4 个桌面平台与 2 个 Android 架构的 Rust/Gradle 缓存写入 main 作用域，
+# 使后续所有 v* tag 发版都能直接命中缓存，避免每次从零全量编译。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src-tauri/Cargo.lock'
+      - 'src-tauri/gen/android/**/*.gradle*'
+      - 'src-tauri/gen/android/**/gradle-wrapper.properties'
+      - '.github/workflows/release-cache.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: release-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  warm-desktop:
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin --config src-tauri/tauri.ci.conf.json'
+            rust_target: aarch64-apple-darwin
+            arch: aarch64
+            os: macos
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
+            rust_target: x86_64-apple-darwin
+            arch: x86_64
+            os: macos
+          - platform: ubuntu-22.04
+            args: '--config src-tauri/tauri.ci.conf.json'
+            rust_target: ''
+            arch: x86_64
+            os: linux
+          - platform: windows-latest
+            args: '--config src-tauri/tauri.ci.conf.json'
+            rust_target: ''
+            arch: x86_64
+            os: windows
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: desktop-${{ matrix.os }}-${{ matrix.arch }}
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        timeout-minutes: 15
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=15 \
+            -o Acquire::https::Timeout=15
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            --no-install-recommends \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=15 \
+            -o Acquire::https::Timeout=15 \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Prepare placeholder frontendDist and Tauri CLI
+        shell: bash
+        run: |
+          mkdir -p dist
+          printf '<!doctype html><html></html>\n' > dist/index.html
+          CLI_VERSION=$(node -p "require('./package.json').devDependencies['@tauri-apps/cli']")
+          npm install --no-save --no-audit --no-fund --ignore-scripts "@tauri-apps/cli@${CLI_VERSION}"
+
+      - name: Warm Rust release artifacts
+        shell: bash
+        run: npx tauri build --no-bundle ${{ matrix.args }}
+
+  warm-android:
+    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64
+            rust_target: aarch64-linux-android
+          - target: armv7
+            rust_target: armv7-linux-androideabi
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - run: sdkmanager "ndk;29.0.14206865"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: android-${{ matrix.target }}
+
+      - name: Gradle cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            src-tauri/gen/android/.gradle
+          key: gradle-${{ matrix.target }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ matrix.target }}-
+            gradle-
+
+      - name: Prepare placeholder frontendDist and Tauri CLI
+        shell: bash
+        run: |
+          mkdir -p dist
+          printf '<!doctype html><html></html>\n' > dist/index.html
+          CLI_VERSION=$(node -p "require('./package.json').devDependencies['@tauri-apps/cli']")
+          npm install --no-save --no-audit --no-fund --ignore-scripts "@tauri-apps/cli@${CLI_VERSION}"
+
+      - name: Warm Android Rust & Gradle caches
+        run: npx tauri android build --apk --target ${{ matrix.target }} --config src-tauri/tauri.ci.conf.json
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865

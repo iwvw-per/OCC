@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hapticStore } from '../store/hapticStore'
 import { hapticTap, hapticsSupported } from './haptics'

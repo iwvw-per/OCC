@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { CHAT_SURFACE_MIN_WIDTH, useChatViewportController } from './chatViewport'
