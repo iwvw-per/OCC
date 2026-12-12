@@ -23,6 +23,8 @@ permissions:
 
 jobs:
   warm-desktop:
+    # 发版 bump commit 只改 occ 自身版本号，跳过预热以免与同刻触发的 Release 争抢 runner 并发配额
+    if: ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore: bump version') }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -98,6 +100,7 @@ jobs:
         run: npx tauri build --no-bundle ${{ matrix.args }}
 
   warm-android:
+    if: ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore: bump version') }}
     timeout-minutes: 35
     runs-on: ubuntu-latest
     strategy:
