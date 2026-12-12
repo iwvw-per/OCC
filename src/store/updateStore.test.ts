@@ -167,10 +167,10 @@ describe('UpdateStore', () => {
     expect(hasUpdateAvailable(store.getSnapshot())).toBe(false)
   })
 
-  it('直连失败时自动回退到内置加速代理（更新总出错的修复）', async () => {
-    // 模拟：api.github.com 直连被墙（抛网络错误），代理可用。
+  it('检查更新只发一次直连请求', async () => {
+    const requestedUrls: string[] = []
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.startsWith('https://api.github.com/')) throw new Error('network error')
+      requestedUrls.push(url)
       return {
         ok: true,
         json: async () => [
@@ -183,14 +183,12 @@ describe('UpdateStore', () => {
     const store = new UpdateStore('2.2.17')
     await store.checkForUpdates({ force: true })
 
-    // 第一次直连失败，后续请求必须带上某个代理前缀
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(1)
-    expect(String(fetchMock.mock.calls[1][0])).toMatch(/^https:\/\/(gh-proxy\.com|gh-proxy\.org|ghfast\.top)\//)
+    expect(requestedUrls).toEqual(['https://api.github.com/repos/iwvw-per/OCC/releases?per_page=20'])
     expect(store.getSnapshot().latestRelease?.version).toBe('2.2.18')
     expect(store.getSnapshot().error).toBeNull()
   })
 
-  it('所有线路都失败时，错误信息列出每条线路', async () => {
+  it('直连失败时给出错误信息', async () => {
     const fetchMock = vi.fn(async () => {
       throw new Error('blocked')
     })
@@ -200,8 +198,7 @@ describe('UpdateStore', () => {
     await store.checkForUpdates({ force: true })
 
     const error = store.getSnapshot().error ?? ''
-    expect(error).toContain('direct')
-    expect(error).toContain('gh-proxy.com')
+    expect(error).toBe('blocked')
   })
 
   it('canary 版本走列表接口并取语义最大的 prerelease', async () => {    const fetchMock = vi.fn().mockResolvedValue({
