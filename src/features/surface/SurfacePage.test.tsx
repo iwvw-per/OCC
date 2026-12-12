@@ -12,6 +12,7 @@ const {
   tryGetShellOutputMock,
   restoreWorkspaceMock,
   jobSnapshotRef,
+  backCloseMock,
 } = vi.hoisted(() => ({
   openSurfaceMock: vi.fn(),
   setActiveServerMock: vi.fn(),
@@ -19,6 +20,7 @@ const {
   tryGetShellOutputMock: vi.fn().mockResolvedValue({ output: 'hello world', truncated: false }),
   restoreWorkspaceMock: vi.fn(),
   jobSnapshotRef: { current: new Map<string, LiveBackgroundJob>() },
+  backCloseMock: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -34,6 +36,10 @@ vi.mock('../../hooks/useIsMobile', () => ({
 
 vi.mock('../../hooks/useCaptureEscape', () => ({
   useCaptureEscape: vi.fn(),
+}))
+
+vi.mock('../../hooks/useBackClose', () => ({
+  useBackClose: (...args: unknown[]) => backCloseMock(...args),
 }))
 
 vi.mock('../../hooks/useServerStore', () => ({
@@ -123,6 +129,7 @@ describe('Surface components', () => {
     refreshAutomationMock.mockClear()
     tryGetShellOutputMock.mockClear()
     restoreWorkspaceMock.mockReset()
+    backCloseMock.mockReset()
     jobSnapshotRef.current = new Map()
   })
 
@@ -137,6 +144,25 @@ describe('Surface components', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'surface.close' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  /**
+   * 回归：移动端返回手势 / 系统返回键要能关闭工作台。
+   * Android 侧 Tauri 的返回键是「WebView 能回退就 goBack，否则退出应用」，
+   * 承载页必须压入守卫历史项，否则返回会直接退出 App。
+   */
+  it('SurfacePage registers a back-close guard while open', () => {
+    const onClose = vi.fn()
+
+    render(<SurfacePage active="automations" onClose={onClose} automationsDirectory="/repo/occ" />)
+
+    expect(backCloseMock).toHaveBeenCalledWith(true, onClose)
+  })
+
+  it('SurfacePage does not register the back-close guard when closed', () => {
+    render(<SurfacePage active={null} onClose={vi.fn()} automationsDirectory="/repo/occ" />)
+
+    expect(backCloseMock).toHaveBeenCalledWith(false, expect.any(Function))
   })
 
   it('AutomationsSurface shows empty state and toggles editor card on New / Cancel', () => {

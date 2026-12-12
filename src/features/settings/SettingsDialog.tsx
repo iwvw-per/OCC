@@ -19,6 +19,7 @@ import {
 } from '../../components/Icons'
 import { useIsMobile } from '../../hooks'
 import { useCaptureEscape } from '../../hooks/useCaptureEscape'
+import { useBackClose } from '../../hooks/useBackClose'
 import { isTauri } from '../../utils/tauri'
 import { KeybindingsSection } from './KeybindingsSection'
 import { AgentSettings } from './components/AgentSettings'
@@ -553,6 +554,10 @@ export function SettingsSurface({ isOpen, onClose, initialTab = 'servers' }: Set
   // Esc 关闭(实现见 useCaptureEscape:必须挂 window 捕获阶段,否则会被
   // 全局快捷键层在 document 捕获阶段吞掉)。
   useCaptureEscape(isOpen, onClose)
+
+  // 移动端返回手势/系统返回键关闭设置(与 SurfacePage 同理:没有守卫历史项时,
+  // Android 返回键会直接退出应用)。
+  useBackClose(isOpen, onClose)
 
   if (!isOpen) return null
 

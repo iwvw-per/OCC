@@ -26,6 +26,7 @@ import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useCaptureEscape } from '../../hooks/useCaptureEscape'
+import { useBackClose } from '../../hooks/useBackClose'
 import { useServerStore } from '../../hooks/useServerStore'
 import { serverStore } from '../../store/serverStore'
 import type { SurfaceId } from '../../store/surfaceStore'
@@ -66,6 +67,11 @@ export function SurfacePage({
   // Esc 关闭承载页(实现见 useCaptureEscape:必须挂 window 捕获阶段,
   // 否则会被全局快捷键层在 document 捕获阶段吞掉)。
   useCaptureEscape(active !== null, onClose)
+
+  // 移动端返回手势/系统返回键关闭承载页:Android 侧 Tauri 的返回键是
+  // 「WebView 能回退就 goBack,否则退出应用」,所以必须压入一个守卫历史项,
+  // 否则返回会直接把 App 退掉(见 useBackClose)。
+  useBackClose(active !== null, onClose)
 
   if (!active) return null
 
