@@ -48,12 +48,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS arm64 用 macos-latest（= macos-26-arm64 池），保持既有可用的选择。
           - platform: macos-latest
             args: '--target aarch64-apple-darwin --config src-tauri/tauri.ci.conf.json'
             rust_target: aarch64-apple-darwin
             arch: aarch64
             os: macos
-          - platform: macos-latest
+          # ⚠️ Intel 任务必须用 macos-15-intel（Intel 原生池），不能用 macos-latest
+          # 交叉编译：macos-latest 是 arm64 池，官方明确提示 arm64 macOS 容量紧张，
+          # 实测 v2.2.50 的 x86_64 任务因 "The job was not acquired by Runner of type
+          # hosted" 排队超时被取消，导致晚一小时才补跑、latest.json 一度缺 darwin-x86_64。
+          # 走 Intel 原生池既不与该池争抢，也省掉一次交叉编译。
+          - platform: macos-15-intel
             args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
             rust_target: x86_64-apple-darwin
             arch: x86_64
