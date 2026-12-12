@@ -212,7 +212,7 @@ export function SidePanel({
   headerContent,
 }: SidePanelProps) {
   const { t } = useTranslation(['chat', 'common'])
-  const { currentDirectory, setCurrentDirectory, removeDirectory, reorderDirectories } = useDirectory()
+  const { currentDirectory, setCurrentDirectory, removeDirectory, reorderDirectories, pathInfo } = useDirectory()
   // 项目 tab 数据源 = 活动服务器（per-server 存储）里用户显式保存的项目。
   // 不做服务器侧自动发现：项目列表完全由同步的 saved-directories 决定，
   // 这样多端看到的是同一份，用户不必在每台设备上重复隐藏噪音目录。
@@ -618,8 +618,13 @@ export function SidePanel({
         removeDirectory(directory)
         removed = true
       }
-      // 派生项目（服务器当前 worktree）不在已保存列表里：持久隐藏它
-      if (!removed && project.worktree) hideProjectDirectory(project.worktree)
+      // 派生项目（服务器当前 worktree 或当前目录）不在已保存列表里，或与服务器默认 worktree 重合：
+      // 必须同步持久隐藏，否则从 savedDirectories 删掉后下一帧立刻又会被 serverCurrentProject 顶回第一行。
+      const isServerWorktree = Boolean(project.worktree && isSameDirectory(project.worktree, pathInfo?.worktree))
+      if ((!removed || isServerWorktree) && project.worktree) hideProjectDirectory(project.worktree)
+      if (currentDirectory && project.worktree && isSameDirectory(currentDirectory, project.worktree)) {
+        setCurrentDirectory(undefined)
+      }
     }
     clearProjectSelection()
     setBatchRemoveProjectConfirm(false)
@@ -630,14 +635,16 @@ export function SidePanel({
     removeDirectory,
     clearProjectSelection,
     hideProjectDirectory,
+    pathInfo?.worktree,
+    currentDirectory,
+    setCurrentDirectory,
   ])
 
   // 单个项目移除：二次点击防误触（按钮层），这里直接执行。
   //
   // 两种语义，按项目是否真的「已保存」分流：
   //   - 在 saved-directories 里 → 从列表移除（不动磁盘文件、不动会话）；
-  //   - 不在（服务器当前 worktree 自动置顶的派生项目）→ 持久隐藏。
-  //     后者以前只是内存状态，刷新就回来 —— 用户报的「删了又出现」正是这个。
+  //   - 不在（或同时命中服务器当前 worktree）→ 持久隐藏，并在当前目录重合时清空。
   const handleRemoveProjectClick = useCallback(
     (project: FolderRecentProject) => {
       const targets = resolveSavedProjectPaths(project, savedDirectoryPaths)
@@ -646,9 +653,13 @@ export function SidePanel({
         removeDirectory(directory)
         removed = true
       }
-      if (!removed && project.worktree) hideProjectDirectory(project.worktree)
+      const isServerWorktree = Boolean(project.worktree && isSameDirectory(project.worktree, pathInfo?.worktree))
+      if ((!removed || isServerWorktree) && project.worktree) hideProjectDirectory(project.worktree)
+      if (currentDirectory && project.worktree && isSameDirectory(currentDirectory, project.worktree)) {
+        setCurrentDirectory(undefined)
+      }
     },
-    [removeDirectory, savedDirectoryPaths, hideProjectDirectory],
+    [removeDirectory, savedDirectoryPaths, hideProjectDirectory, pathInfo?.worktree, currentDirectory, setCurrentDirectory],
   )
 
   // 需求 4：在指定项目目录下新建会话。

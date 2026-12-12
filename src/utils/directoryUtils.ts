@@ -367,6 +367,21 @@ export function isWindowsAbsolutePath(path: string): boolean {
   return /^[a-zA-Z]:/.test(path)
 }
 
+/**
+ * 判断路径是否属于系统服务默认 cwd 噪音目录（不适合作为自动派生的项目工作区）。
+ *
+ * Windows 上后端作为系统服务 / 计划任务启动时，进程默认工作目录通常是
+ * `C:\Windows\system32` 或 `C:\Windows\SysWOW64`。前端不应将其自动置顶为
+ * 侧栏项目，也不应在「无项目」开聊时跳转到此类系统目录。
+ */
+export function isSystemNoiseDirectory(dir: string | undefined | null): boolean {
+  const normalized = normalizeForComparison(dir)
+  if (!normalized || normalized === '/') return true
+  if (/^[a-z]:$/.test(normalized)) return true
+  if (/^[a-z]:\/windows(\/(system32|syswow64))?$/.test(normalized)) return true
+  return false
+}
+
 // ============================================
 // Re-export from stringUtils for compatibility
 // ============================================

@@ -3,6 +3,7 @@ import {
   collapseDotSegments,
   formatPathForApi,
   isAbsoluteDirectory,
+  isSystemNoiseDirectory,
   resetPathModeCache,
   setPathMode,
 } from './directoryUtils'
@@ -61,5 +62,24 @@ describe('formatPathForApi', () => {
 
   it('keeps windows absolute paths intact', () => {
     expect(formatPathForApi('E:/dev/project/')).toBe('E:\\dev\\project')
+  })
+})
+
+describe('isSystemNoiseDirectory', () => {
+  it('identifies Windows system service default cwd directories and roots', () => {
+    expect(isSystemNoiseDirectory('C:/Windows/system32')).toBe(true)
+    expect(isSystemNoiseDirectory('C:\\Windows\\System32\\')).toBe(true)
+    expect(isSystemNoiseDirectory('c:/windows/syswow64')).toBe(true)
+    expect(isSystemNoiseDirectory('C:/Windows')).toBe(true)
+    expect(isSystemNoiseDirectory('C:/')).toBe(true)
+    expect(isSystemNoiseDirectory('/')).toBe(true)
+    expect(isSystemNoiseDirectory('')).toBe(true)
+    expect(isSystemNoiseDirectory(undefined)).toBe(true)
+  })
+
+  it('allows normal user and project directories', () => {
+    expect(isSystemNoiseDirectory('E:/Code/OCC')).toBe(false)
+    expect(isSystemNoiseDirectory('C:/Users/DSUK')).toBe(false)
+    expect(isSystemNoiseDirectory('/home/user/project')).toBe(false)
   })
 })

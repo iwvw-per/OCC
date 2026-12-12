@@ -15,7 +15,14 @@ import {
   hiddenProjectsStore,
   unhideProject as persistUnhideProject,
 } from '../../../storage/appData'
-import { getDirectoryName, isSameDirectory, makeProjectExpandKey, normalizeToForwardSlash } from '../../../utils'
+import {
+  getDirectoryName,
+  isSameDirectory,
+  isSystemNoiseDirectory,
+  makeProjectExpandKey,
+  normalizeForComparison,
+  normalizeToForwardSlash,
+} from '../../../utils'
 import { getProjectGroupIdentity, sortProjects, mergeProjectLastUsed } from './projectGrouping'
 import { mergeExpandedProjectNames } from './expandedProjects'
 import { useProjectLastUsedAt } from '../../../hooks/useProjectLastUsedAt'
@@ -120,7 +127,7 @@ export function useProjectGroups({
     () => hiddenProjectsStore.get(),
   )
   const hiddenProjectSet = useMemo(
-    () => new Set(hiddenProjectPaths.map(path => normalizeToForwardSlash(path))),
+    () => new Set(hiddenProjectPaths.map(path => normalizeForComparison(path))),
     [hiddenProjectPaths],
   )
   const catalogDirectories = useMemo(
@@ -238,13 +245,13 @@ export function useProjectGroups({
     }
   }, [currentDirectory, folderProjectGroups, gitWorkspaceCatalog, globalProject, normalizedCurrentDirectory])
 
-  // 当前激活项目 = 服务器当前 worktree（pathInfo）。仅当是真实目录时自动置顶；
-  // 根 worktree（global 项目）不展示 —— 用户明确不要「全局」文件夹。
+  // 当前激活项目 = 服务器当前 worktree（pathInfo）。仅当是真实项目目录时自动置顶；
+  // 根 worktree 与系统服务默认 cwd（如 C:/Windows/system32）不展示。
   const serverCurrentProject = useMemo<ProjectItem | null>(() => {
     const raw = pathInfo?.worktree
     if (!raw) return null
     const worktree = normalizeToForwardSlash(raw)
-    if (!worktree || worktree === '/') return null
+    if (!worktree || isSystemNoiseDirectory(worktree)) return null
     return {
       id: worktree,
       worktree,
@@ -270,8 +277,8 @@ export function useProjectGroups({
     // 不展示「全局」文件夹：全局把所有会话堆在一起条目多且卡，用户只按项目打开会话。
     // 也不展示用户主动隐藏的目录（服务器当前 worktree 那类删不掉的派生项目）。
     return list.filter(project => {
-      const worktree = normalizeToForwardSlash(project.worktree || '')
-      const id = normalizeToForwardSlash(project.id || '')
+      const worktree = normalizeForComparison(project.worktree)
+      const id = normalizeForComparison(project.id)
       return !hiddenProjectSet.has(worktree) && !hiddenProjectSet.has(id)
     })
   }, [serverCurrentProject, folderProjectGroups, currentDirectory, currentProject, hiddenProjectSet])

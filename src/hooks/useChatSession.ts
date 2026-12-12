@@ -55,7 +55,7 @@ import { describeSendFailure } from '../api/sendFailure'
 import { recoverPendingInbox } from '../api/inboxRecovery'
 import { getMessageText, isUserMessage, type AssistantMessageInfo, type Message as UIMessage } from '../types/message'
 import type { CompactionRow } from '../types/api/message'
-import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler } from '../utils'
+import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler, isSystemNoiseDirectory } from '../utils'
 import { logger } from '../utils/logger'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
 import { isResumeDataStale } from '../utils/resumeStaleness'
@@ -866,7 +866,11 @@ export function useChatSession({
           // 消息跑到新服务器、旧服务器没发出去」的根因。
           const newSession = await createSession(undefined, input.directory, paneServerId)
           sessionId = newSession.id
-          navigateToSession(sessionId, newSession.directory)
+          // 「无项目」下创建会话时，Windows 后台服务的默认 cwd 可能是 C:/Windows/system32；
+          // 不应把路由和侧栏切到此类系统噪音目录，保持无项目状态即可。
+          const targetDirectory =
+            !input.directory && isSystemNoiseDirectory(newSession.directory) ? undefined : newSession.directory
+          navigateToSession(sessionId, targetDirectory)
         }
 
         // 「发新消息 = 终止旧轮次」。
@@ -1220,7 +1224,9 @@ export function useChatSession({
           // 同 sendMessageNow：带上 pane 的目录与服务器，避免建到活动服务器上。
           const newSession = await createSession(undefined, effectiveDirectory || undefined, paneServerId)
           sessionId = newSession.id
-          navigateToSession(sessionId, newSession.directory)
+          const targetDirectory =
+            !effectiveDirectory && isSystemNoiseDirectory(newSession.directory) ? undefined : newSession.directory
+          navigateToSession(sessionId, targetDirectory)
           // 与普通发送一致：真正执行命令后把工作目录登记进侧栏，
           // 免得「欢迎页临时选目录 → /命令」这条路同样丢项目行。
           if (effectiveDirectory && onWorkDirectoryUsed) onWorkDirectoryUsed(effectiveDirectory)

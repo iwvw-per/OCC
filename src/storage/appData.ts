@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { createStore } from '../storage/createStore'
 import { subscribePerServerStorageVersion } from '../utils/perServerStorage'
-import { isAbsoluteDirectory, normalizeToForwardSlash } from '../utils'
+import { isAbsoluteDirectory, isSameDirectory, normalizeToForwardSlash } from '../utils'
 import { serverStore } from '../store/serverStore'
 import type { SavedDirectory } from '../contexts/DirectoryContext.shared'
 
@@ -177,11 +177,11 @@ export const hiddenProjectsStore = {
   },
 }
 
-/** 隐藏一个项目目录（幂等）。 */
+/** 隐藏一个项目目录（幂等，Windows 下大小写不敏感）。 */
 export function hideProject(directory: string): void {
   const normalized = normalizeToForwardSlash(directory)
   if (!normalized) return
-  hiddenProjectsStore.commit(prev => (prev.includes(normalized) ? prev : [...prev, normalized]))
+  hiddenProjectsStore.commit(prev => (prev.some(item => isSameDirectory(item, normalized)) ? prev : [...prev, normalized]))
 }
 
 /** 取消隐藏（用户重新添加该项目时调用，避免「加了却看不见」）。 */
@@ -189,7 +189,7 @@ export function unhideProject(directory: string): void {
   const normalized = normalizeToForwardSlash(directory)
   if (!normalized) return
   hiddenProjectsStore.commit(prev => {
-    const next = prev.filter(item => item !== normalized)
+    const next = prev.filter(item => !isSameDirectory(item, normalized))
     return next.length === prev.length ? prev : next
   })
 }
