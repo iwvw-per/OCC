@@ -35,6 +35,11 @@ vi.mock('../api/file', () => ({
   listDirectory,
 }))
 
+vi.mock('../hooks/useModels', () => ({
+  useModels: () => ({ models: [], isLoading: false, error: null, refetch: async () => {} }),
+  refreshModels: vi.fn(),
+}))
+
 vi.mock('./DiffViewer', () => ({
   DiffViewer: () => <div data-testid="diff-viewer">diff viewer</div>,
   useDiffViewerData: () => ({
