@@ -64,4 +64,12 @@ describe('InlineQuestion', () => {
     expect(screen.getByText('补充偏好')).toBeInTheDocument()
     expect(screen.getByText('希望我如何输出？')).toBeInTheDocument()
   })
+
+  it('vertically centers option label inside option buttons for mobile touch target height', () => {
+    render(<InlineQuestion request={createRequest()} onReply={vi.fn()} onReject={vi.fn()} isReplying={false} />)
+
+    const opt = screen.getByRole('button', { name: '部署与运维' })
+    expect(opt.className).toContain('items-center')
+    expect(opt.className).not.toContain('items-start')
+  })
 })

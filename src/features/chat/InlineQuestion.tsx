@@ -346,24 +346,26 @@ function InlineQuestionItem({
                 onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
                 title={option.description}
                 aria-pressed={isSelected}
-                className={`inline-flex min-h-8 items-start gap-2 rounded-lg border px-3 py-1.5 text-ui-sm leading-5 transition-[background-color,border-color,color,box-shadow] duration-150 ${
+                className={`inline-flex min-h-8 items-center rounded-lg border px-3 py-1.5 text-ui-sm leading-5 transition-[background-color,border-color,color,box-shadow] duration-150 ${
                   isSelected
                     ? 'border-accent-main-100/70 bg-accent-main-100/14 text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.08)]'
                     : 'border-edge-muted/90 bg-text-100/[0.03] text-text-200 hover:border-edge-strong/80 hover:bg-hover/80 hover:text-text-100'
                 }`}
               >
-                {isMultiple && (
-                  <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
-                    <span
-                      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
-                        isSelected ? 'border-accent-main-100 bg-accent-main-100 text-oncolor-100' : 'border-edge-strong'
-                      }`}
-                    >
-                      {isSelected && <CheckIcon size={10} className="shrink-0" />}
+                <span className="inline-flex min-w-0 items-start gap-2">
+                  {isMultiple && (
+                    <span className="inline-flex h-5 w-3.5 shrink-0 items-center justify-center">
+                      <span
+                        className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
+                          isSelected ? 'border-accent-main-100 bg-accent-main-100 text-oncolor-100' : 'border-edge-strong'
+                        }`}
+                      >
+                        {isSelected && <CheckIcon size={10} className="shrink-0" />}
+                      </span>
                     </span>
-                  </span>
-                )}
-                <span className="min-w-0 whitespace-normal break-words text-left">{option.label}</span>
+                  )}
+                  <span className="min-w-0 whitespace-normal break-words text-left">{option.label}</span>
+                </span>
               </button>
             </NativeTooltip>
           )
