@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.50] - 2026-12-12
+
+- fix(sidebar): filter Windows system noise dirs and allow removing server default worktree (83f2a5c4)
+- fix(ci): quote job if-expression in release-cache.yml (19b4ec05)
+
 ## [v2.2.49] - 2026-12-12
 
 - perf(ci): skip cache warmup on version bump commits to avoid runner contention (223b37b6)
