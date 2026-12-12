@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.47] - 2026-12-12
+
+- feat(ui,panel,perf): polish sidebar/split/file tabs, Alt+Z word wrap, and fix session list & PTY bridge races (98786f13)
+- feat(perf,ui): optimize state machines, loading/reconnect speed, UI polish, high-contrast mode, and notification sounds (d662019a)
+
 ## [v2.2.46] - 2026-12-12
 
 - fix(mobile): close workbench and settings on back gesture instead of exiting app (8ceefa3c)
