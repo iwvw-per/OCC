@@ -242,6 +242,7 @@ describe('preferences sync', () => {
     expect(isSyncableKey('opencode-preferences-sync-tombstones')).toBe(false)
 
     expect(isSyncableKey('opencode-servers')).toBe(false)
+    expect(isSyncableKey('opencode-server-order')).toBe(true)
     expect(isSyncableKey('opencode-active-server')).toBe(false)
     expect(isSyncableKey('opencode-binary-path')).toBe(false)
     expect(isSyncableKey('opencode-auto-start-service')).toBe(false)

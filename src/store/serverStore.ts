@@ -133,7 +133,78 @@ function formatExceptionDiagnostics(url: string, err: unknown): string {
 
 const STORAGE_KEY = 'opencode-servers'
 const ACTIVE_SERVER_KEY = 'opencode-active-server'
+export const SERVER_ORDER_KEY = 'opencode-server-order'
 export const LOCAL_SERVER_ID = 'local'
+
+function normalizeServerOrder(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string' || !item || seen.has(item)) continue
+    seen.add(item)
+    result.push(item)
+  }
+  return result
+}
+
+function readStoredServerOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(SERVER_ORDER_KEY)
+    if (!raw) return []
+    return normalizeServerOrder(JSON.parse(raw))
+  } catch {
+    return []
+  }
+}
+
+function writeStoredServerOrder(order: string[]): void {
+  try {
+    localStorage.setItem(SERVER_ORDER_KEY, JSON.stringify(order))
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+}
+
+export function applyServerOrder(servers: ServerConfig[], order: readonly string[]): ServerConfig[] {
+  if (order.length === 0 || servers.length <= 1) return servers
+  const rank = new Map<string, number>()
+  order.forEach((id, idx) => {
+    if (!rank.has(id)) rank.set(id, idx)
+  })
+  const ordered: ServerConfig[] = []
+  const rest: ServerConfig[] = []
+  for (const server of servers) {
+    if (rank.has(server.id)) ordered.push(server)
+    else rest.push(server)
+  }
+  ordered.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+  return [...ordered, ...rest]
+}
+
+function mergeServerOrder(existingOrder: readonly string[], currentIds: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const merged: string[] = []
+  for (const id of currentIds) {
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    merged.push(id)
+  }
+  for (const id of existingOrder) {
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    merged.push(id)
+  }
+  return merged
+}
+
+function sameServerIdOrder(a: readonly ServerConfig[], b: readonly ServerConfig[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].id !== b[i].id) return false
+  }
+  return true
+}
 
 /**
  * 网络层失败需要连续出现多少次才判离线。
@@ -213,6 +284,8 @@ class ServerStore {
             isDefault: true,
           },
         ]
+      } else {
+        this.servers = applyServerOrder(this.servers, readStoredServerOrder())
       }
 
       // 加载当前选中的服务器
@@ -371,9 +444,54 @@ class ServerStore {
    * 只写 localStorage 会让 UI 与再次导出继续读到旧值。
    */
   replaceServers(servers: ServerConfig[], activeServerId: string | null): void {
-    this.servers = servers
+    this.servers = applyServerOrder(servers, readStoredServerOrder())
     this.activeServerId = activeServerId
     this.notify()
+  }
+
+  /**
+   * 按指定 ID 顺序重排服务器并持久化排序键（opencode-server-order），供多端同步。
+   * 未出现在 orderedIds 中的服务器顺延保留在末尾；远端排序表里本机尚未连接的 ID 也会保留。
+   */
+  reorderServers(orderedIds: string[]): boolean {
+    const normalized = normalizeServerOrder(orderedIds)
+    const nextServers = applyServerOrder(this.servers, normalized)
+    if (sameServerIdOrder(this.servers, nextServers)) return false
+
+    this.servers = nextServers
+    writeStoredServerOrder(mergeServerOrder(readStoredServerOrder(), this.servers.map(s => s.id)))
+    this.saveToStorage()
+    this.notify()
+    return true
+  }
+
+  /**
+   * 将指定服务器在列表中上移或下移一位。
+   */
+  moveServer(id: string, direction: 'up' | 'down'): boolean {
+    const index = this.servers.findIndex(s => s.id === id)
+    if (index === -1) return false
+    const targetIndex = direction === 'up' ? index - 1 : index + 1
+    if (targetIndex < 0 || targetIndex >= this.servers.length) return false
+
+    const nextIds = this.servers.map(s => s.id)
+    const [moved] = nextIds.splice(index, 1)
+    nextIds.splice(targetIndex, 0, moved)
+    return this.reorderServers(nextIds)
+  }
+
+  /**
+   * 从 localStorage 重新读取 opencode-server-order 并应用到当前列表。
+   * 供偏好同步拉取远端顺序后立即刷新 UI。
+   */
+  reloadOrderFromStorage(): boolean {
+    const nextServers = applyServerOrder(this.servers, readStoredServerOrder())
+    if (sameServerIdOrder(this.servers, nextServers)) return false
+
+    this.servers = nextServers
+    this.saveToStorage()
+    this.notify()
+    return true
   }
 
   /**
@@ -514,7 +632,7 @@ class ServerStore {
       id,
       url: normalizedUrl, // 移除尾部斜杠
     }
-    this.servers.push(server)
+    this.servers = applyServerOrder([...this.servers, server], readStoredServerOrder())
     this.saveToStorage()
     this.notify()
     return server

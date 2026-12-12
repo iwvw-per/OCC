@@ -49,6 +49,14 @@ export function useServerStore() {
     return serverStore.setServerEnabled(id, enabled)
   }, [])
 
+  const reorderServers = useCallback((orderedIds: string[]) => {
+    return serverStore.reorderServers(orderedIds)
+  }, [])
+
+  const moveServer = useCallback((id: string, direction: 'up' | 'down') => {
+    return serverStore.moveServer(id, direction)
+  }, [])
+
   const checkHealth = useCallback((serverId: string, options?: { silent?: boolean }) => {
     return serverStore.checkHealth(serverId, options)
   }, [])
@@ -73,6 +81,8 @@ export function useServerStore() {
     removeServer,
     setActiveServer,
     setServerEnabled,
+    reorderServers,
+    moveServer,
     checkHealth,
     checkAllHealth,
     getHealth,

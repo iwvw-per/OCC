@@ -249,6 +249,8 @@ const SYNCABLE_PATTERNS: RegExp[] = [
   /^reasoning-display-mode$/,
   /^opencode-send-on-enter$/,
   /^opencode:large-text-paste$/,
+  // 服务器显示顺序（仅存服务器 ID 数组，不含 URL 与凭据），按 LWW 跨端同步
+  /^opencode-server-order$/,
 ]
 
 /**
@@ -1357,6 +1359,8 @@ export async function pullPreferences(account?: AiAgentAccount | null): Promise<
     modelVisibilityStore.reloadFromStorage()
     // 大段粘贴方式(裸键 opencode:large-text-paste)同理。
     largeTextPasteStore.reloadFromStorage()
+    // 服务器顺序(opencode-server-order)由 serverStore 内存快照驱动，拉取后立即重排。
+    serverStore.reloadOrderFromStorage()
   }
   return written
 }

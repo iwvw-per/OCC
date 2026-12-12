@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton, Switch, NativeTooltip } from '../../../components/ui'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
@@ -10,6 +10,9 @@ import {
   KeyIcon,
   PencilIcon,
   RetryIcon,
+  ChevronUpIcon,
+  ChevronDownIcon,
+  GripVerticalIcon,
 } from '../../../components/Icons'
 import { useServerStore, useRouter } from '../../../hooks'
 import { messageStore } from '../../../store'
@@ -41,20 +44,42 @@ function ServerItem({
   server,
   health,
   isActive,
+  canReorder,
+  canMoveUp,
+  canMoveDown,
+  isDragging,
+  isDragOver,
   onSelect,
   onDelete,
   onEdit,
   onCheckHealth,
   onToggleEnabled,
+  onMoveUp,
+  onMoveDown,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
 }: {
   server: ServerConfig
   health: ServerHealth | null
   isActive: boolean
+  canReorder: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
+  isDragging: boolean
+  isDragOver: boolean
   onSelect: () => void
   onDelete: () => void
   onEdit: (updates: { name: string; url: string; username?: string; password?: string }) => void
   onCheckHealth: () => void
   onToggleEnabled: (enabled: boolean) => void
+  onMoveUp: () => void
+  onMoveDown: () => void
+  onDragStart: () => void
+  onDragOver: (e: React.DragEvent) => void
+  onDrop: (e: React.DragEvent) => void
+  onDragEnd: () => void
 }) {
   const { t } = useTranslation(['settings', 'common'])
   const [editing, setEditing] = useState(false)
@@ -102,14 +127,62 @@ function ServerItem({
     <>
       <div
         onClick={onSelect}
+        draggable={canReorder}
+        onDragStart={canReorder ? onDragStart : undefined}
+        onDragOver={canReorder ? onDragOver : undefined}
+        onDrop={canReorder ? onDrop : undefined}
+        onDragEnd={canReorder ? onDragEnd : undefined}
         data-haptic="light"
         className={`group flex items-center gap-1.5 p-2.5 rounded-lg border transition-colors min-w-0
           ${
-            isActive
-              ? 'border-edge-strong bg-selected'
-              : 'border-edge hover:border-edge-strong hover:bg-hover active:bg-selected'
-          }`}
+            isDragOver
+              ? 'border-accent-main-100 bg-accent-main-100/10'
+              : isActive
+                ? 'border-edge-strong bg-selected'
+                : 'border-edge hover:border-edge-strong hover:bg-hover active:bg-selected'
+          }
+          ${isDragging ? 'opacity-50' : ''}`}
       >
+        {canReorder && (
+          <div className="shrink-0 flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
+            <span
+              className="hidden sm:inline-flex items-center text-text-500/80 cursor-grab active:cursor-grabbing"
+              aria-hidden="true"
+            >
+              <GripVerticalIcon size={13} />
+            </span>
+            <div className="flex flex-col">
+              <button
+                type="button"
+                data-compact=""
+                disabled={!canMoveUp}
+                onClick={e => {
+                  e.stopPropagation()
+                  onMoveUp()
+                }}
+                title={t('servers.moveUp', { name: server.name })}
+                aria-label={t('servers.moveUp', { name: server.name })}
+                className="inline-flex h-4 w-5 items-center justify-center rounded text-text-400 hover:bg-hover hover:text-text-100 disabled:opacity-30 disabled:pointer-events-none"
+              >
+                <ChevronUpIcon size={12} />
+              </button>
+              <button
+                type="button"
+                data-compact=""
+                disabled={!canMoveDown}
+                onClick={e => {
+                  e.stopPropagation()
+                  onMoveDown()
+                }}
+                title={t('servers.moveDown', { name: server.name })}
+                aria-label={t('servers.moveDown', { name: server.name })}
+                className="inline-flex h-4 w-5 items-center justify-center rounded text-text-400 hover:bg-hover hover:text-text-100 disabled:opacity-30 disabled:pointer-events-none"
+              >
+                <ChevronDownIcon size={12} />
+              </button>
+            </div>
+          </div>
+        )}
         <button
           type="button"
           onClick={e => {
@@ -522,6 +595,8 @@ function AddServerForm({
 export function ServersSettings() {
   const { t } = useTranslation(['settings', 'common'])
   const [addingServer, setAddingServer] = useState(false)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
   const {
     servers,
     activeServer,
@@ -533,21 +608,31 @@ export function ServersSettings() {
     checkAllHealth,
     getHealth,
     setServerEnabled,
+    reorderServers,
+    moveServer,
   } = useServerStore()
   const { restoreWorkspace, sessionId: routeSessionId, directory } = useRouter()
-  /**
-   * 连接清单的显示顺序：Local 固定第一，其余保持配置顺序。
-   *
-   * 此前把「当前活动服务器」提到最前，导致每次切换主机整列表重排
-   * ——用户正在点的行会跳走，也会误以为列表顺序"一直在变"。
-   * 用固定的 Local 优先顺序，活动状态由行内高亮表达即可。
-   */
-  const orderedServers = useMemo(() => {
-    const isLocal = (s: ServerConfig) => s.isDefault === true || s.id === 'local'
-    const locals = servers.filter(isLocal)
-    const rest = servers.filter(s => !isLocal(s))
-    return [...locals, ...rest]
-  }, [servers])
+
+  const handleDropOnServer = useCallback(
+    (targetId: string) => {
+      if (!draggingId || draggingId === targetId) {
+        setDraggingId(null)
+        setDragOverId(null)
+        return
+      }
+      const ids = servers.map(s => s.id)
+      const fromIdx = ids.indexOf(draggingId)
+      const toIdx = ids.indexOf(targetId)
+      if (fromIdx !== -1 && toIdx !== -1) {
+        ids.splice(fromIdx, 1)
+        ids.splice(toIdx, 0, draggingId)
+        reorderServers(ids)
+      }
+      setDraggingId(null)
+      setDragOverId(null)
+    },
+    [draggingId, reorderServers, servers],
+  )
 
   useEffect(() => {
     checkAllHealth()
@@ -604,12 +689,17 @@ export function ServersSettings() {
         }
       >
         <div className="space-y-1.5">
-          {orderedServers.map(s => (
+          {servers.map((s, idx) => (
             <ServerItem
               key={s.id}
               server={s}
               health={getHealth(s.id)}
               isActive={activeServer?.id === s.id}
+              canReorder={servers.length > 1}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < servers.length - 1}
+              isDragging={draggingId === s.id}
+              isDragOver={dragOverId === s.id && draggingId !== s.id}
               onSelect={() => handleSelectServer(s.id)}
               onDelete={() => removeServer(s.id)}
               onEdit={updates => {
@@ -621,6 +711,21 @@ export function ServersSettings() {
               }}
               onCheckHealth={() => void checkHealth(s.id)}
               onToggleEnabled={next => setServerEnabled(s.id, next)}
+              onMoveUp={() => moveServer(s.id, 'up')}
+              onMoveDown={() => moveServer(s.id, 'down')}
+              onDragStart={() => setDraggingId(s.id)}
+              onDragOver={e => {
+                e.preventDefault()
+                if (dragOverId !== s.id) setDragOverId(s.id)
+              }}
+              onDrop={e => {
+                e.preventDefault()
+                handleDropOnServer(s.id)
+              }}
+              onDragEnd={() => {
+                setDraggingId(null)
+                setDragOverId(null)
+              }}
             />
           ))}
 

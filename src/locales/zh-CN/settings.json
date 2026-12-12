@@ -75,7 +75,9 @@
     "editServer": "编辑服务器",
     "deleteServer": "删除服务器",
     "deleteServerConfirm": "确定从列表中移除「{{name}}」？此操作无法撤销。",
-    "enableServer": "启用/停用 {{name}}"
+    "enableServer": "启用/停用 {{name}}",
+    "moveUp": "上移 {{name}}",
+    "moveDown": "下移 {{name}}"
   },
   "chat": {
     "pathsFormatting": "路径和格式",

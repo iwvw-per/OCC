@@ -10,7 +10,6 @@ const needsFallbackStorage =
 
 if (needsFallbackStorage) {
   const storageBuckets = new WeakMap<object, Map<string, string>>()
-  const fallbackBucket = new Map<string, string>()
 
   const getBucket = (target: object): Map<string, string> => {
     let bucket = storageBuckets.get(target)
@@ -21,24 +20,27 @@ if (needsFallbackStorage) {
     return bucket
   }
 
-  const createFallbackStorage = (): Storage => ({
-    getItem: (key: string) => fallbackBucket.get(String(key)) ?? null,
-    setItem: (key: string, value: string) => {
-      fallbackBucket.set(String(key), String(value))
-    },
-    removeItem: (key: string) => {
-      fallbackBucket.delete(String(key))
-    },
-    clear: () => {
-      fallbackBucket.clear()
-    },
-    // 供「枚举全部键」的代码使用（备份导出、偏好同步等）；
-    // 真实 localStorage 会把这些键作为属性暴露，缺失时那些功能无法被测试覆盖。
-    key: (index: number) => Array.from(fallbackBucket.keys())[index] ?? null,
-    get length() {
-      return fallbackBucket.size
-    },
-  })
+  const createFallbackStorage = (): Storage => {
+    const bucket = new Map<string, string>()
+    return {
+      getItem: (key: string) => bucket.get(String(key)) ?? null,
+      setItem: (key: string, value: string) => {
+        bucket.set(String(key), String(value))
+      },
+      removeItem: (key: string) => {
+        bucket.delete(String(key))
+      },
+      clear: () => {
+        bucket.clear()
+      },
+      // 供「枚举全部键」的代码使用（备份导出、偏好同步等）；
+      // 真实 localStorage 会把这些键作为属性暴露，缺失时那些功能无法被测试覆盖。
+      key: (index: number) => Array.from(bucket.keys())[index] ?? null,
+      get length() {
+        return bucket.size
+      },
+    }
+  }
 
   let fallbackStorage: Storage
   const canPatchStoragePrototype =
@@ -101,6 +103,14 @@ if (needsFallbackStorage) {
     configurable: true,
     value: fallbackStorage,
   })
+
+  // Node 22 的纯 node 测试环境没有内置 sessionStorage，统一补齐独立内存实现。
+  if (typeof window === 'undefined' || typeof globalThis.sessionStorage === 'undefined') {
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      configurable: true,
+      value: createFallbackStorage(),
+    })
+  }
 }
 
 if (typeof globalThis.ResizeObserver === 'undefined') {

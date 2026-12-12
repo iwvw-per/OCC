@@ -75,7 +75,9 @@
     "editServer": "Edit server",
     "deleteServer": "Delete Server",
     "deleteServerConfirm": "Remove \"{{name}}\" from the server list? This cannot be undone.",
-    "enableServer": "Enable/disable {{name}}"
+    "enableServer": "Enable/disable {{name}}",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down"
   },
   "chat": {
     "pathsFormatting": "Paths & Formatting",

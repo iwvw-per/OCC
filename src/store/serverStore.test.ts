@@ -477,4 +477,49 @@ describe('serverStore enable/disable', () => {
     expect(serverStore.setServerEnabled(extra.id, true)).toBe(true)
     expect(serverStore.isServerEnabled(extra.id)).toBe(true)
   })
+
+  it('reorders servers with moveServer and persists opencode-server-order', async () => {
+    const { serverStore, SERVER_ORDER_KEY } = await import('./serverStore')
+    const a = serverStore.addServerWithId('aiagent:a', { name: 'A', url: 'http://a.test' })
+    const b = serverStore.addServerWithId('aiagent:b', { name: 'B', url: 'http://b.test' })
+
+    expect(serverStore.getServers().map(s => s.id)).toEqual(['local', a.id, b.id])
+    expect(serverStore.moveServer('local', 'up')).toBe(false)
+    expect(serverStore.moveServer(b.id, 'down')).toBe(false)
+
+    expect(serverStore.moveServer(b.id, 'up')).toBe(true)
+    expect(serverStore.getServers().map(s => s.id)).toEqual(['local', b.id, a.id])
+    expect(JSON.parse(localStorage.getItem(SERVER_ORDER_KEY) ?? '[]')).toEqual(['local', b.id, a.id])
+
+    expect(serverStore.moveServer(b.id, 'up')).toBe(true)
+    expect(serverStore.getServers().map(s => s.id)).toEqual([b.id, 'local', a.id])
+    expect(JSON.parse(localStorage.getItem(SERVER_ORDER_KEY) ?? '[]')).toEqual([b.id, 'local', a.id])
+  })
+
+  it('applies synced opencode-server-order on reloadOrderFromStorage and addServerWithId', async () => {
+    const { serverStore, SERVER_ORDER_KEY } = await import('./serverStore')
+    serverStore.addServerWithId('aiagent:a', { name: 'A', url: 'http://a.test' })
+
+    // 模拟另一端同步下来的顺序（包含本机尚未添加的 aiagent:b）
+    localStorage.setItem(SERVER_ORDER_KEY, JSON.stringify(['aiagent:b', 'aiagent:a', 'local']))
+    expect(serverStore.reloadOrderFromStorage()).toBe(true)
+    expect(serverStore.getServers().map(s => s.id)).toEqual(['aiagent:a', 'local'])
+
+    // 之后发现并加入 aiagent:b 时自动按同步顺序落到首位
+    serverStore.addServerWithId('aiagent:b', { name: 'B', url: 'http://b.test' })
+    expect(serverStore.getServers().map(s => s.id)).toEqual(['aiagent:b', 'aiagent:a', 'local'])
+  })
+
+  it('preserves unknown remote server IDs in opencode-server-order when reordering locally', async () => {
+    const { serverStore, SERVER_ORDER_KEY } = await import('./serverStore')
+    serverStore.addServerWithId('aiagent:a', { name: 'A', url: 'http://a.test' })
+    localStorage.setItem(SERVER_ORDER_KEY, JSON.stringify(['aiagent:remote-only', 'local', 'aiagent:a']))
+
+    expect(serverStore.reorderServers(['aiagent:a', 'local'])).toBe(true)
+    expect(JSON.parse(localStorage.getItem(SERVER_ORDER_KEY) ?? '[]')).toEqual([
+      'aiagent:a',
+      'local',
+      'aiagent:remote-only',
+    ])
+  })
 })
