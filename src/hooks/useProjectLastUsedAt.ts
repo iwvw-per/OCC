@@ -11,8 +11,9 @@
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react'
-import { getSessions } from '../api'
+import { getSessions, type ApiSession } from '../api'
 import { subscribeToServerEvents } from '../api/events'
+import { sessionListIndexStore } from '../store/sessionListIndexStore'
 import { normalizeToForwardSlash } from '../utils'
 
 const CACHE_TTL_MS = 60_000
@@ -81,12 +82,30 @@ async function fetchAllDirectoryLastUsed(
       // 不需要全量历史。
       const sessions = await getSessions({ roots: true, limit: 200 }, serverId)
       byDirectory = new Map()
+      const grouped = new Map<string, ApiSession[]>()
       for (const session of sessions) {
         const dir = normalizeToForwardSlash(session.directory ?? '')
         if (!dir) continue
+        if (!session.time?.archived && !session.parentID) {
+          let bucketList = grouped.get(dir)
+          if (!bucketList) {
+            bucketList = []
+            grouped.set(dir, bucketList)
+          }
+          bucketList.push(session)
+        }
         const time = sessionLastActivity(session)
         if (!time) continue
         if (time > (byDirectory.get(dir) ?? 0)) byDirectory.set(dir, time)
+      }
+      // 顺手把这 200 条完整会话按目录预填进侧栏索引：展开/点击任意项目时 0ms 直接出标题，
+      // 避免把已拉回的标题丢弃后又让每个项目再发一条按目录请求。
+      for (const [dir, list] of grouped) {
+        sessionListIndexStore.seed(
+          { serverId, directory: dir, view: 'active', scope: 'sidebar' },
+          list,
+          { limit: 5, hasMore: list.length > 5, fresh: false },
+        )
       }
       allSessionsCache.set(cacheKey, { at: Date.now(), sessions: byDirectory })
     } catch {
@@ -131,6 +150,13 @@ async function fetchDirectoryLastUsed(serverId: string, worktree: string): Promi
 
   try {
     const sessions = await getSessions({ directory: worktree, limit: 50 }, serverId)
+    const activeRoots = sessions.filter(s => !s.time?.archived && !s.parentID)
+    // 该目录已做过完整按目录拉取（limit=50），直接作为新鲜种子写入侧栏桶，展开时免二次请求
+    sessionListIndexStore.seed(
+      { serverId, directory: worktree, view: 'active', scope: 'sidebar' },
+      activeRoots,
+      { limit: 5, hasMore: activeRoots.length > 5, fresh: true },
+    )
     let max = 0
     for (const session of sessions) {
       const time = sessionLastActivity(session)

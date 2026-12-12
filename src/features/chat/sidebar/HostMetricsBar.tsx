@@ -4,7 +4,7 @@
 // 只显示**当前活动主机**的整机 CPU / 内存，用于观察编译等重负载时的主机压力。
 //
 // 交互（与下方 HostQuickSwitcher 复用同一排主机按钮，不另起一行主机列表）：
-//   - 点别的某台主机 → 切换到那台，并自动展开本块；
+//   - 点别的某台主机 → 切换到那台，保持当前折叠/展开状态；
 //   - 重复点当前主机 → 收起 / 展开本块。
 //   折叠状态通过 hostMetricsUi 共享，HostQuickSwitcher 与这里读同一个开关。
 //
@@ -76,13 +76,12 @@ function MetricRow({ label, percent, detail }: { label: string; percent: number;
       {/* 百分比交给进度条本身表达；右列只显示绝对值（负载 / 已用总量），
           侧栏宽度有限，再堆一个百分号会把两行挤乱 */}
       <div className="flex items-baseline justify-between gap-2 leading-none">
-        <span className="text-[11px] font-medium tracking-wide text-text-400">{label}</span>
+        <span className="text-[11px] font-medium tracking-wide text-text-300">{label}</span>
         {detail && <span className="font-mono text-[11px] tabular-nums">{detail}</span>}
       </div>
       {/* 轨道用「与平面无关的半透明浮层」而不是固定的 bg-bg-300:
-          侧栏已下沉到 bg-300,固定灰阶会和侧栏同色而彻底看不见。
-          用 text-100/9 做叠加,暗色下变亮、亮色下变暗,任何平面都能读到轨道。 */}
-      <div className="h-[3px] w-full rounded-full bg-text-100/[0.09] overflow-hidden">
+          用 text-100/11 做叠加,暗色下变亮、亮色下变暗,任何平面都能读到清晰轨道。 */}
+      <div className="h-1 w-full rounded-full bg-text-100/[0.11] overflow-hidden">
         <div
           className={`h-full rounded-full ${barColor(clamped)} transition-[width] duration-500 ease-out`}
           style={{ width: `${clamped}%` }}
@@ -311,11 +310,10 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
       id="host-metrics-panel"
       aria-hidden={!visible}
       data-state={visible ? 'expanded' : 'collapsed'}
-      className="shrink-0 grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+      className="shrink-0 grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
       style={{
-        // 0fr 完全收起、1fr 按内容撑开 —— 能平滑过渡且不必预知内容高度
+        // 0fr 完全收起、1fr 按内容撑开 —— 不叠加 opacity 过渡，避免展开结束时文字合成层抖动
         gridTemplateRows: visible ? '1fr' : '0fr',
-        opacity: visible ? 1 : 0,
         // 收起后不该再占据高度与交互（否则会挡住下方主机按钮的点击）
         pointerEvents: visible ? undefined : 'none',
       }}
@@ -324,7 +322,7 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
         <div
           className={cn(
             'flex flex-col gap-2.5',
-            embedded ? 'border-b border-edge-muted/45 bg-bg-000/25 px-2.5 pt-2.5 pb-2' : 'px-3 pt-2 pb-2',
+            embedded ? 'border-b border-edge-muted/75 px-2.5 pt-2.5 pb-2.5' : 'px-3 pt-2 pb-2',
           )}
         >
           {shown?.cpuPercent != null && (
@@ -336,8 +334,8 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
                   <span className="text-warning-100">{warnText}</span>
                 ) : shown.cpuLoad != null ? (
                   <>
-                    <span className="text-text-500">{t('sidebar.hostMetricsLoad')}</span>{' '}
-                    <span className="text-text-200">{shown.cpuLoad.toFixed(2)}</span>
+                    <span className="text-text-400">{t('sidebar.hostMetricsLoad')}</span>{' '}
+                    <span className="font-medium text-text-100">{shown.cpuLoad.toFixed(2)}</span>
                   </>
                 ) : undefined
               }
@@ -352,8 +350,8 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
                   <span className="text-warning-100">{warnText}</span>
                 ) : shown.memUsed != null && shown.memTotal != null ? (
                   <>
-                    <span className="text-text-200">{formatMegabytes(shown.memUsed)}</span>
-                    <span className="text-text-500">/{formatMegabytes(shown.memTotal)}</span>
+                    <span className="font-medium text-text-100">{formatMegabytes(shown.memUsed)}</span>
+                    <span className="text-text-400">/{formatMegabytes(shown.memTotal)}</span>
                   </>
                 ) : undefined
               }

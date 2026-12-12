@@ -337,6 +337,8 @@ describe('useSessions', () => {
 
     await act(async () => {
       latestEventCallbacks.onReconnected?.('network')
+      vi.runAllTimers()
+      await Promise.resolve()
       await Promise.resolve()
     })
 
@@ -448,6 +450,8 @@ describe('useSessions', () => {
 
     await act(async () => {
       latestEventCallbacks.onReconnected?.('network')
+      vi.runAllTimers()
+      await Promise.resolve()
       await Promise.resolve()
     })
 

@@ -398,6 +398,28 @@ describe('messageStore', () => {
     expect(messageStore.getSessionState('session-does-not-exist')).toBeUndefined()
   })
 
+  it('setMessages 合并服务端 completed 压缩行后同步复位 compactionRunning', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    messageStore.setCompactionRunning('session-1', true)
+    messageStore.upsertCompactionRow('session-1', {
+      id: 'msg_guess_1',
+      at: 1000,
+      status: 'running',
+      reason: 'manual',
+    })
+
+    // 模拟断线错过 compaction.completed 后重拉快照，服务端返回真实 completed 行
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')], {
+      compactions: [{ id: 'msg_real_2', at: 5000, status: 'completed', reason: 'manual', summaryChars: 200 }],
+    })
+
+    const state = messageStore.getSessionState('session-1')
+    expect(state?.compactionRunning).toBe(false)
+    expect(state?.compactions).toEqual([
+      { id: 'msg_real_2', at: 5000, status: 'completed', reason: 'manual', summaryChars: 200 },
+    ])
+  })
+
   it('records server cumulative usage and ignores unknown sessions', () => {
     messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hello')])
     const tokens = { input: 4000, output: 800, reasoning: 0, cache: { read: 100, write: 20 } }

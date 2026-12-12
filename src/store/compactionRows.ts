@@ -20,18 +20,36 @@ export type CompactionUpsertInput = {
   summaryChars?: number
 }
 
+/** 允许客户端与服务端时钟轻微偏差（10s） */
+const COMPACTION_CLOCK_SKEW_MS = 10_000
+
 /**
  * 合并两组压缩行:按 id 去重(后者覆盖前者),再按时间升序。
  *
  * 「后者覆盖前者」是有意为之:调用方总是把**更新的来源**(事件期插入的行或新拉的页)
  * 放在 `incoming`,这样同一 id 的 running 行会被 completed/failed 覆盖。
+ *
+ * 另外：自动压缩 started 阶段可能用 `evt_`→`msg_` 推导 id 或回退 `compaction:<ts>`，
+ * 与服务端落库后的真实消息 id 存在差异；当 `incoming` 包含不早于该 running 行的
+ * `completed` 行时，淘汰这条已被取代的 running 临时行，避免时间线出现重复压缩行。
  */
 export function mergeCompactionRows(
   existing: CompactionRow[] | undefined,
   incoming: CompactionRow[],
 ): CompactionRow[] {
   const byId = new Map<string, CompactionRow>()
-  for (const row of existing ?? []) byId.set(row.id, row)
+  let latestIncomingCompletedAt = -Infinity
+  for (const row of incoming) {
+    if (row.status === 'completed' && row.at > latestIncomingCompletedAt) {
+      latestIncomingCompletedAt = row.at
+    }
+  }
+  for (const row of existing ?? []) {
+    if (row.status === 'running' && latestIncomingCompletedAt >= row.at - COMPACTION_CLOCK_SKEW_MS) {
+      continue
+    }
+    byId.set(row.id, row)
+  }
   for (const row of incoming) byId.set(row.id, row)
   return [...byId.values()].sort((a, b) => a.at - b.at)
 }
@@ -58,20 +76,25 @@ export function upsertCompactionRow(
 }
 
 /**
- * 收敛**最近一条** running 行(完成 / 失败)。
+ * 收敛一条 running 行(完成 / 失败)：提供 `id` 时优先精确匹配，否则收敛最近一条 running 行。
  *
  * 没有 running 行时返回 `null`(调用方据此跳过通知,与旧行为一致:无变化不 notify)。
  */
 export function finishCompactionRow(
   rows: CompactionRow[] | undefined,
-  patch: { status: 'completed' | 'failed'; error?: string; summaryChars?: number },
+  patch: { id?: string; status: 'completed' | 'failed'; error?: string; summaryChars?: number },
 ): CompactionRow[] | null {
   if (!rows || rows.length === 0) return null
   let index = -1
-  for (let k = rows.length - 1; k >= 0; k--) {
-    if (rows[k].status === 'running') {
-      index = k
-      break
+  if (patch.id) {
+    index = rows.findIndex(r => r.id === patch.id && r.status === 'running')
+  }
+  if (index < 0) {
+    for (let k = rows.length - 1; k >= 0; k--) {
+      if (rows[k].status === 'running') {
+        index = k
+        break
+      }
     }
   }
   if (index < 0) return null

@@ -266,7 +266,7 @@ const VirtualRow = memo(
         ref={setRef}
         data-timeline-key={item.key}
         data-index={virtualItem.index}
-        style={{ position: 'absolute', top: 0, left: 0, width: '100%' }}
+        style={{ position: 'absolute', left: 0, width: '100%' }}
       >
         <div
           className={`w-full mx-auto ${paddingClass} ${rowYClass} chat-content-width-transition`}
@@ -330,7 +330,8 @@ const VirtualRow = memo(
     /**
      * ⚠️ 刻意**不比较** `virtualItem.start` / `size`。
      *
-     * 行位置由 `transform: translateY(start)` 直接写在 DOM 上（directDomUpdates），
+     * 行位置由 `top: start` 直接写在 DOM 上（directDomUpdates position 模式），
+     * 既不触发 React 重渲染，也避免 `translate3d` 把每行消息抬到 3D 合成层导致首帧字体发糊。
      * 与 React 渲染无关。而 `start` 在滚动/上方插入/行高重测时**每一行都会变**——
      * 把它放进 memo 比较，等于让「滚动一帧 = 所有已挂载行全部重渲染」，长会话里
      * 就是主对话卡顿的直接原因（一屏十几行 × 每行整棵 Markdown 子树）。
@@ -689,7 +690,7 @@ export const ChatArea = memo(
       const stableScrollToFn = useCallback<typeof elementScroll>((offset, options, instance) => {
         if (contentRef.current) contentRef.current.style.height = `${instance.getTotalSize()}px`
         autoMarkAutoRef.current(scrollRef.current)
-        elementScroll(offset, options, instance)
+        elementScroll(Math.round(offset), options, instance)
       }, [])
       const stableRangeExtractor = useCallback((range: Range) => {
         const indexes = defaultRangeExtractor({ ...range, overscan: effectiveOverscanRef.current })
@@ -733,7 +734,10 @@ export const ChatArea = memo(
         // 这里与之一致，避免出现「配置写着 50、实际按 15 渲染」的误导。
         overscan: 15,
         directDomUpdates: true,
-        directDomUpdatesMode: 'transform',
+        // 用 position（style.top）替代 transform（translate3d）：
+        // translate3d 会把每条消息提升为 GPU 3D 合成层，首帧容易按低清/次像素偏移纹理光栅化导致文字发糊，
+        // 直到手动滚动重绘才恢复清晰；position 模式同样零 React 重渲染且保持原生 ClearType 清晰度。
+        directDomUpdatesMode: 'position',
         rangeExtractor: stableRangeExtractor,
       })
 

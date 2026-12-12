@@ -18,6 +18,7 @@ import {
 import { autoDetectPathStyle } from '../utils'
 import { normalizeForComparison } from '../utils/directoryUtils'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
+import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { sortSessionsByAnchor } from '../store/sessionActivityStore'
 import i18n from '../i18n'
 
@@ -250,26 +251,38 @@ try {
                 )
               : null
           if (isAggregate && normalizedDirectories) {
-            // 聚合：每个目录各拉一次（多取一条判 hasMore），合并去重后按时间排序。
+            // 聚合：每个目录并发拉取，非搜索态每个目录一返回就立刻写回各自桶（先到先上屏），
+            // 不再被最慢的 worktree 拖住整组项目的渲染。
             const perDirectory = await Promise.all(
-              normalizedDirectories.map(dir =>
+              normalizedDirectories.map((dir, i) =>
                 getSessions(
                   { roots: rootsOnly, limit: requestedLimit + 1, directory: dir, ...queryParams },
                   serverId,
-                ).catch(() => [] as ApiSession[]),
+                )
+                  .then(list => {
+                    if (!isSearch && requestId === requestIdRef.current) {
+                      sessionListIndexStore.replace(
+                        { serverId: resolvedServerId, directory: dir, view: 'active', scope: 'sidebar' },
+                        list,
+                        {
+                          limit: requestedLimit,
+                          hasMore: list.length > requestedLimit,
+                          expectedMembershipRevision: expectedPerDirectory?.[i],
+                        },
+                      )
+                    }
+                    return list
+                  })
+                  .catch(() => [] as ApiSession[]),
               ),
             )
             const seen = new Set<string>()
             const merged: ApiSession[] = []
             let anyHasMore = false
-            perDirectoryLists = []
-            normalizedDirectories.forEach((dir, i) => {
+            perDirectoryLists = isSearch ? null : []
+            normalizedDirectories.forEach((_dir, i) => {
               const list = perDirectory[i]
               if (list.length > requestedLimit) anyHasMore = true
-              perDirectoryLists!.push({
-                bucket: { serverId: resolvedServerId, directory: dir, view: 'active', scope: 'sidebar' },
-                list,
-              })
               for (const session of list) {
                 if (seen.has(session.id)) continue
                 seen.add(session.id)
@@ -302,15 +315,7 @@ try {
           if (isSearch) {
             setSearchState({ sessions: sortSessionsByAnchor(data.slice(0, requestedLimit)), isLoading: false, error: null, hasMore })
           } else if (perDirectoryLists) {
-            // 每个目录写回自己的桶；loadedLimit 记为 requestedLimit（与单目录语义一致，
-            // 空目录也算「已加载」），否则 SSE 增量会因 loadedLimit===0 被丢弃。
-            perDirectoryLists.forEach(({ bucket: dirBucket, list }, i) => {
-              sessionListIndexStore.replace(dirBucket, list, {
-                limit: requestedLimit,
-                hasMore: list.length > requestedLimit,
-                expectedMembershipRevision: expectedPerDirectory?.[i],
-              })
-            })
+            // 聚合模式下各目录已在各自返回时流式写入 sessionListIndexStore
             setListError(null)
           } else {
             // 索引存全量页数据（含多取的那条），由读取侧按 loadedLimit 切片
@@ -405,7 +410,11 @@ try {
       void fetchSessionsRef.current({ search: undefined })
     }
 
-    searchTimerRef.current = window.setTimeout(run, searching ? 300 : 0) // 有搜索词时延迟 300ms
+    if (searching) {
+      searchTimerRef.current = window.setTimeout(run, 300) // 有搜索词时防抖 300ms
+    } else {
+      run()
+    }
 
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
@@ -463,8 +472,11 @@ try {
           queuedReconnectRefreshRef.current = true
           return
         }
-        // 网络重连/回前台：保留屏上旧列表，静默拉最新覆盖（stale-while-revalidate）
-        void fetchSessionsRef.current({ search: searchRef.current || undefined, skipCache: true, silent: true })
+        // 网络重连/回前台：保留屏上旧列表，收进低优先级队列静默刷新（stale-while-revalidate），
+        // 避免侧栏 N 个已展开项目在重连第 0ms 并发打满连接池、挤占当前主对话 loadSession。
+        enqueueLowPriority(() =>
+          fetchSessionsRef.current({ search: searchRef.current || undefined, skipCache: true, silent: true }),
+        )
       },
     })
 

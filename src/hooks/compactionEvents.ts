@@ -74,6 +74,7 @@ export function handleSessionCompacted(
   if (data.status === 'failed') {
     messageStore.setCompactionRunning(scopedId, false)
     const finished = messageStore.finishCompactionRow(scopedId, {
+      ...(data.inputID ? { id: data.inputID } : {}),
       status: 'failed',
       ...(data.error ? { error: data.error } : {}),
     })
@@ -148,6 +149,7 @@ export function handleSessionCompacted(
     messageStore.setCompactionBoundary(scopedId, compactionBoundaryId)
   }
   const finished = messageStore.finishCompactionRow(scopedId, {
+    ...(data.inputID ? { id: data.inputID } : {}),
     status: 'completed',
     ...(data.summaryChars !== undefined ? { summaryChars: data.summaryChars } : {}),
   })

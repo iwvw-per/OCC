@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getSessionMock, getSessionTurnPageMock, messageStoreMock } = vi.hoisted(() => ({
+const {
+  getSessionMock,
+  getSessionTurnPageMock,
+  getSessionLightweightMessagesMock,
+  peekLightweightSupportMock,
+  messageStoreMock,
+} = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
   getSessionTurnPageMock: vi.fn(),
+  getSessionLightweightMessagesMock: vi.fn(),
+  peekLightweightSupportMock: vi.fn(),
   messageStoreMock: {
     getSessionState: vi.fn(),
     setMessages: vi.fn(),
+    setTurnSkeleton: vi.fn(),
     getRevertGeneration: vi.fn(() => 0),
   },
 }))
@@ -13,6 +22,8 @@ const { getSessionMock, getSessionTurnPageMock, messageStoreMock } = vi.hoisted(
 vi.mock('../api', () => ({
   getSession: (...args: unknown[]) => getSessionMock(...args),
   getSessionTurnPage: (...args: unknown[]) => getSessionTurnPageMock(...args),
+  getSessionLightweightMessages: (...args: unknown[]) => getSessionLightweightMessagesMock(...args),
+  peekLightweightSupport: (...args: unknown[]) => peekLightweightSupportMock(...args),
 }))
 
 vi.mock('../store/messageStore', () => ({
@@ -26,8 +37,12 @@ describe('sessionPrefetch', () => {
     resetSessionPrefetch()
     getSessionMock.mockReset()
     getSessionTurnPageMock.mockReset()
+    getSessionLightweightMessagesMock.mockReset()
+    peekLightweightSupportMock.mockReset()
+    peekLightweightSupportMock.mockReturnValue(false)
     messageStoreMock.getSessionState.mockReset()
     messageStoreMock.setMessages.mockReset()
+    messageStoreMock.setTurnSkeleton.mockReset()
     messageStoreMock.getRevertGeneration.mockReset()
     messageStoreMock.getRevertGeneration.mockReturnValue(0)
 
@@ -90,6 +105,36 @@ describe('sessionPrefetch', () => {
     getSessionTurnPageMock.mockRejectedValue(new Error('network down'))
     prefetchSessionMessages('session-1', '/workspace/demo', 'server-1')
     await vi.waitFor(() => expect(getSessionTurnPageMock).toHaveBeenCalledTimes(1))
+    expect(messageStoreMock.setMessages).not.toHaveBeenCalled()
+  })
+
+  it('prefers lightweight skeleton when server supports it', async () => {
+    peekLightweightSupportMock.mockReturnValue(true)
+    const turns = new Map([['u1', { userMessageId: 'u1', processCount: 2 }]])
+    getSessionLightweightMessagesMock.mockResolvedValue({
+      messages: [{ info: { id: 'u1' } }],
+      nextCursor: 'sk-cursor-1',
+      turns,
+      unsettledTurns: [],
+    })
+
+    prefetchSessionMessages('session-1', '/workspace/demo', 'server-1')
+    await vi.waitFor(() => expect(messageStoreMock.setMessages).toHaveBeenCalledTimes(1))
+
+    expect(getSessionTurnPageMock).not.toHaveBeenCalled()
+    expect(getSessionLightweightMessagesMock).toHaveBeenCalledWith('server-1::session-1', '/workspace/demo', 'server-1')
+    expect(messageStoreMock.setTurnSkeleton).toHaveBeenCalledWith('server-1::session-1', turns)
+  })
+
+  it('skips writing skeleton prefetch when session has unsettled turns', async () => {
+    peekLightweightSupportMock.mockReturnValue(true)
+    getSessionLightweightMessagesMock.mockResolvedValue({
+      messages: [{ info: { id: 'u1' } }],
+      unsettledTurns: ['u2'],
+    })
+
+    prefetchSessionMessages('session-1', '/workspace/demo', 'server-1')
+    await vi.waitFor(() => expect(getSessionLightweightMessagesMock).toHaveBeenCalledTimes(1))
     expect(messageStoreMock.setMessages).not.toHaveBeenCalled()
   })
 })

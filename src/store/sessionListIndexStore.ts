@@ -111,6 +111,37 @@ export interface WriteOptions {
 const MAX_BUCKETS = 200
 const MAX_SESSIONS_PER_BUCKET = 500
 const EMPTY_SESSIONS: ApiSession[] = []
+/** 侧栏标题本地持久化键（只存前 5 条精简标题元数据，用于冷启动 0ms 首帧上屏） */
+const SIDEBAR_PERSIST_KEY = 'occ:sidebar-session-titles:v1'
+const MAX_PERSISTED_BUCKETS = 40
+const MAX_PERSISTED_ITEMS_PER_BUCKET = 5
+const PERSIST_DEBOUNCE_MS = 800
+
+interface PersistedSessionTitle {
+  id: string
+  title?: string
+  directory?: string
+  time?: { created?: number; updated?: number; idle?: number }
+}
+
+interface PersistedSidebarBucket {
+  serverId: string
+  directory: string
+  hasMore: boolean
+  touchedAt: number
+  items: PersistedSessionTitle[]
+}
+
+export interface SeedOptions {
+  limit: number
+  hasMore: boolean
+  /**
+   * true = 来自该目录自身的完整拉取（如按目录预拉取 / 兜底拉取），可直接视为新鲜；
+   * false（默认）= 来自全量截断或本地持久化，仅用于 0ms 首帧展示，fetchedAt 记为 1 以便
+   * useSessions 展开时后台静默校验最新列表与精确 hasMore。
+   */
+  fresh?: boolean
+}
 
 function bucketId(key: SessionListBucketKey): string {
   return `${key.serverId}\u0000${normalizeForComparison(key.directory)}\u0000${key.view}\u0000${key.scope ?? ''}`
@@ -126,8 +157,10 @@ class SessionListIndexStore {
   private subscribers = new Set<() => void>()
   /** 快照缓存：满足 useSyncExternalStore 对稳定引用的要求 */
   private snapshotCache = new Map<string, { revision: number; value: ApiSession[] }>()
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor() {
+    this.hydrateFromStorage()
     // 用户消息锚点变化时重排相关会话所在的桶（这是唯一会改变已有项顺序的时机）。
     // 锚点单调递增，只在用户发送/加载时抬高，流式 assistant 输出不会触发。
     sessionActivityStore.subscribe(change => {
@@ -324,6 +357,44 @@ class SessionListIndexStore {
     bucket.membershipRevision++
     bucket.touchedAt = Date.now()
     this.pruneBucketSize(bucket)
+    if (key.scope === 'sidebar' && key.view === 'active' && key.directory) {
+      this.schedulePersist()
+    }
+    this.emit()
+  }
+
+  /**
+   * 预填未加载桶的初始会话列表（来自全局 200 条预热、悬停预拉取或本地持久化）。
+   *
+   * 安全边界：
+   * - 若桶已存在权威新鲜数据（`loaded && fetchedAt > 1`）则跳过，绝不拿截断数据覆盖权威页；
+   * - 不递增 `membershipRevision`，避免正在飞行的权威 `replace()` 回包因版本不一致被误丢；
+   * - `fresh !== true` 时 `fetchedAt` 记为 `1`（陈旧种子），让 `useSessions` 首帧零等待展示标题，
+   *   并在后台静默补一次精确校验。
+   */
+  seed(key: SessionListBucketKey, sessions: ApiSession[], options: SeedOptions): void {
+    const existing = this.buckets.get(bucketId(key))
+    if (existing && existing.loaded && existing.fetchedAt > 1) return
+
+    const bucket = this.getOrCreate(key)
+    const stripped = sessions
+      .filter(session => !isEphemeralSession(session.id) && !bucket.tombstones.has(session.id))
+      .map(stripSessionListDetails)
+
+    // 空种子不覆盖已有种子（避免被全局 200 条窗口截断的目录把本地持久化的标题清掉）
+    if (stripped.length === 0 && bucket.items.length > 0 && !options.fresh) return
+
+    bucket.items = sortSessionsByAnchor(stripped)
+    bucket.loadedLimit = Math.max(options.limit, stripped.length > 0 ? Math.min(stripped.length, options.limit) : options.limit)
+    bucket.hasMore = options.hasMore
+    bucket.fetchedAt = options.fresh ? Date.now() : 1
+    bucket.loaded = true
+    bucket.contentRevision++
+    bucket.touchedAt = Date.now()
+    this.pruneBucketSize(bucket)
+    if (key.scope === 'sidebar' && key.view === 'active' && key.directory && stripped.length > 0) {
+      this.schedulePersist()
+    }
     this.emit()
   }
 
@@ -562,14 +633,116 @@ class SessionListIndexStore {
         changed = true
       }
     }
-    if (changed) this.emit()
+    if (changed) {
+      this.schedulePersist()
+      this.emit()
+    }
   }
 
   /** 单测用：清空全部 */
   reset(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = null
+    }
     this.buckets.clear()
     this.snapshotCache.clear()
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(SIDEBAR_PERSIST_KEY)
+    } catch {
+      // ignore storage errors in restricted environments
+    }
     this.emit()
+  }
+
+  /** 从 localStorage 同步水合侧栏标题快照（冷启动 0ms 首帧上屏） */
+  hydrateFromStorage(): void {
+    try {
+      if (typeof localStorage === 'undefined') return
+      const raw = localStorage.getItem(SIDEBAR_PERSIST_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as unknown
+      if (!Array.isArray(parsed)) return
+
+      for (const entry of parsed as PersistedSidebarBucket[]) {
+        if (!entry || typeof entry.serverId !== 'string' || typeof entry.directory !== 'string') continue
+        if (!Array.isArray(entry.items) || entry.items.length === 0) continue
+        const key: SessionListBucketKey = {
+          serverId: entry.serverId,
+          directory: entry.directory,
+          view: 'active',
+          scope: 'sidebar',
+        }
+        if (this.buckets.has(bucketId(key))) continue
+        const items: ApiSession[] = entry.items
+          .filter(item => item && typeof item.id === 'string' && !isEphemeralSession(item.id))
+          .slice(0, MAX_PERSISTED_ITEMS_PER_BUCKET)
+          .map(
+            item =>
+              ({
+                id: item.id,
+                title: item.title ?? '',
+                directory: item.directory ?? entry.directory,
+                time: {
+                  created: item.time?.created ?? 0,
+                  updated: item.time?.updated ?? item.time?.created ?? 0,
+                  ...(item.time?.idle !== undefined ? { idle: item.time.idle } : {}),
+                },
+              }) as ApiSession,
+          )
+        if (items.length === 0) continue
+        const bucket = this.getOrCreate(key)
+        bucket.items = sortSessionsByAnchor(items)
+        bucket.loadedLimit = MAX_PERSISTED_ITEMS_PER_BUCKET
+        bucket.hasMore = Boolean(entry.hasMore)
+        // fetchedAt = 1：标记为陈旧种子，首帧零等待展示标题，挂载后后台静默刷新最新列表
+        bucket.fetchedAt = 1
+        bucket.loaded = true
+        bucket.contentRevision = 1
+        bucket.touchedAt = typeof entry.touchedAt === 'number' ? entry.touchedAt : Date.now()
+      }
+    } catch {
+      // 存储损坏或不可用时静默忽略，回退正常网络拉取
+    }
+  }
+
+  private schedulePersist(): void {
+    if (typeof localStorage === 'undefined') return
+    if (this.persistTimer) clearTimeout(this.persistTimer)
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      this.persistSidebarBuckets()
+    }, PERSIST_DEBOUNCE_MS)
+  }
+
+  private persistSidebarBuckets(): void {
+    try {
+      if (typeof localStorage === 'undefined') return
+      const sidebarBuckets = [...this.buckets.values()]
+        .filter(b => b.key.scope === 'sidebar' && b.key.view === 'active' && b.key.directory && b.items.length > 0)
+        .sort((a, b) => b.touchedAt - a.touchedAt)
+        .slice(0, MAX_PERSISTED_BUCKETS)
+
+      const payload: PersistedSidebarBucket[] = sidebarBuckets.map(b => ({
+        serverId: b.key.serverId,
+        directory: b.key.directory!,
+        hasMore: b.hasMore,
+        touchedAt: b.touchedAt,
+        items: b.items.slice(0, MAX_PERSISTED_ITEMS_PER_BUCKET).map(s => ({
+          id: s.id,
+          title: s.title,
+          directory: s.directory,
+          time: {
+            created: s.time?.created,
+            updated: s.time?.updated,
+            ...(s.time?.idle !== undefined ? { idle: s.time.idle } : {}),
+          },
+        })),
+      }))
+      localStorage.setItem(SIDEBAR_PERSIST_KEY, JSON.stringify(payload))
+    } catch {
+      // 隐私模式或配额满时静默忽略
+    }
   }
 
   /**

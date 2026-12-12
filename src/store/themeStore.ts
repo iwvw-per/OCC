@@ -68,6 +68,8 @@ function computedColorToHex(cssColor: string): string | null {
 // ============================================
 
 export type ColorMode = 'system' | 'light' | 'dark'
+/** 界面对比度模式：default = 默认，high = 强烈（增强文字、边框与面板层次对比） */
+export type ContrastMode = 'default' | 'high'
 
 export interface CustomCSSSnippet {
   id: string
@@ -149,6 +151,7 @@ const DEFAULT_TOOL_CARD_STYLE: ToolCardStyle = 'compact'
 const DEFAULT_IMMERSIVE_MODE = true
 const DEFAULT_COMPACT_INLINE_PERMISSION = true
 const DEFAULT_GLASS_EFFECT = true
+const DEFAULT_CONTRAST_MODE: ContrastMode = 'default'
 const DEFAULT_MANUAL_TERMINAL_TITLES = false
 const DEFAULT_EXTERNAL_FILE_DROP_MODE: ExternalFileDropMode = 'upload-first'
 const DEFAULT_OUTLINE_CURRENT_HIGHLIGHT = true
@@ -304,6 +307,8 @@ export interface ThemeState {
   compactInlinePermission: boolean
   /** 毛玻璃效果开关（backdrop-filter blur） */
   glassEffect: boolean
+  /** 界面对比度模式（default / high） */
+  contrastMode: ContrastMode
   /** 终端标签是否改为手动命名模式 */
   manualTerminalTitles: boolean
   /** 外部文件拖入输入框时的处理方式 */
@@ -361,6 +366,7 @@ const STORAGE_KEY_TOOL_CARD_STYLE = 'tool-card-style'
 const STORAGE_KEY_IMMERSIVE_MODE = 'immersive-mode'
 const STORAGE_KEY_COMPACT_INLINE_PERMISSION = 'compact-inline-permission'
 const STORAGE_KEY_GLASS_EFFECT = 'glass-effect'
+const STORAGE_KEY_CONTRAST_MODE = 'contrast-mode'
 const STORAGE_KEY_MANUAL_TERMINAL_TITLES = 'manual-terminal-titles'
 const STORAGE_KEY_EXTERNAL_FILE_DROP_MODE = 'external-file-drop-mode'
 const STORAGE_KEY_OUTLINE_CURRENT_HIGHLIGHT = 'outline-current-highlight'
@@ -511,6 +517,9 @@ class ThemeStore {
     const savedGlassEffect = localStorage.getItem(STORAGE_KEY_GLASS_EFFECT)
     const glassEffect = savedGlassEffect === null ? DEFAULT_GLASS_EFFECT : savedGlassEffect === 'true'
 
+    const savedContrastMode = localStorage.getItem(STORAGE_KEY_CONTRAST_MODE)
+    const contrastMode: ContrastMode = savedContrastMode === 'high' ? 'high' : DEFAULT_CONTRAST_MODE
+
     const savedManualTerminalTitles = localStorage.getItem(STORAGE_KEY_MANUAL_TERMINAL_TITLES)
     const manualTerminalTitles =
       savedManualTerminalTitles === null ? DEFAULT_MANUAL_TERMINAL_TITLES : savedManualTerminalTitles === 'true'
@@ -594,6 +603,7 @@ class ThemeStore {
       immersiveMode,
       compactInlinePermission,
       glassEffect,
+      contrastMode,
       manualTerminalTitles,
       externalFileDropMode,
       outlineCurrentHighlight,
@@ -621,6 +631,7 @@ class ThemeStore {
     this.applyTheme()
     this.applyFontScale()
     this.applyGlassClass()
+    this.applyContrastAttr()
     this.emit()
   }
 
@@ -692,6 +703,10 @@ class ThemeStore {
   }
   get glassEffect() {
     return this.state.glassEffect
+  }
+
+  get contrastMode(): ContrastMode {
+    return this.state.contrastMode
   }
   get manualTerminalTitles() {
     return this.state.manualTerminalTitles
@@ -1047,6 +1062,14 @@ class ThemeStore {
     this.emit()
   }
 
+  setContrastMode(mode: ContrastMode) {
+    if (this.state.contrastMode === mode) return
+    this.state = { ...this.state, contrastMode: mode }
+    localStorage.setItem(STORAGE_KEY_CONTRAST_MODE, mode)
+    this.applyContrastAttr()
+    this.emit()
+  }
+
   setManualTerminalTitles(enabled: boolean) {
     if (this.state.manualTerminalTitles === enabled) return
     this.state = { ...this.state, manualTerminalTitles: enabled }
@@ -1134,6 +1157,7 @@ class ThemeStore {
     this.applyTheme()
     this.applyFontScale()
     this.applyGlassClass()
+    this.applyContrastAttr()
 
     // 监听系统主题变化
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -1164,8 +1188,9 @@ class ThemeStore {
       this.injectThemeStyle(colors)
     }
 
-    // 3. 应用自定义 CSS
+    // 3. 应用自定义 CSS 与高对比度属性（高对比度需要同步 resolvedMode，覆盖 system 跟随）
     this.applyCustomCSS()
+    this.applyContrastAttr()
 
     // 4. 更新 meta theme-color
     requestAnimationFrame(() => {
@@ -1276,6 +1301,17 @@ class ThemeStore {
     }
   }
 
+  /** 高对比度开关：按当前解析后的日/夜模式写入 data-contrast="high-light" | "high-dark" */
+  private applyContrastAttr() {
+    const root = document.documentElement
+    if (this.state.contrastMode === 'high') {
+      const resolvedMode = this.getResolvedMode()
+      root.setAttribute('data-contrast', resolvedMode === 'dark' ? 'high-dark' : 'high-light')
+    } else {
+      root.removeAttribute('data-contrast')
+    }
+  }
+
   private persistCustomCSSSnippets(customCSSSnippets: CustomCSSSnippet[]) {
     localStorage.setItem(STORAGE_KEY_CUSTOM_CSS_SNIPPETS, JSON.stringify(customCSSSnippets))
   }
@@ -1354,6 +1390,7 @@ function normalizeThemeBackup(raw: unknown): ThemeBackup {
         ? parsed.compactInlinePermission
         : DEFAULT_COMPACT_INLINE_PERMISSION,
     glassEffect: typeof parsed?.glassEffect === 'boolean' ? parsed.glassEffect : DEFAULT_GLASS_EFFECT,
+    contrastMode: parsed?.contrastMode === 'high' ? 'high' : DEFAULT_CONTRAST_MODE,
     manualTerminalTitles:
       typeof parsed?.manualTerminalTitles === 'boolean' ? parsed.manualTerminalTitles : DEFAULT_MANUAL_TERMINAL_TITLES,
     externalFileDropMode: parsed?.externalFileDropMode === 'mention' ? 'mention' : DEFAULT_EXTERNAL_FILE_DROP_MODE,
@@ -1449,6 +1486,7 @@ export function importThemeBackup(raw: unknown): void {
   localStorage.setItem(STORAGE_KEY_IMMERSIVE_MODE, String(backup.immersiveMode))
   localStorage.setItem(STORAGE_KEY_COMPACT_INLINE_PERMISSION, String(backup.compactInlinePermission))
   localStorage.setItem(STORAGE_KEY_GLASS_EFFECT, String(backup.glassEffect))
+  localStorage.setItem(STORAGE_KEY_CONTRAST_MODE, backup.contrastMode)
   localStorage.setItem(STORAGE_KEY_MANUAL_TERMINAL_TITLES, String(backup.manualTerminalTitles))
   localStorage.setItem(STORAGE_KEY_EXTERNAL_FILE_DROP_MODE, backup.externalFileDropMode)
   localStorage.setItem(STORAGE_KEY_OUTLINE_CURRENT_HIGHLIGHT, String(backup.outlineCurrentHighlight))

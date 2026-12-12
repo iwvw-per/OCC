@@ -295,9 +295,13 @@ class ActiveSessionStore {
       for (const sessionId of [...this.optimisticBusyAt.keys()]) {
         if (sessionId.startsWith(prefix)) this.optimisticBusyAt.delete(sessionId)
       }
+      for (const sessionId of [...this.deferredIdleSessions]) {
+        if (sessionId.startsWith(prefix)) this.deferredIdleSessions.delete(sessionId)
+      }
     } else {
       this.serverBusySessions.clear()
       this.optimisticBusyAt.clear()
+      this.deferredIdleSessions.clear()
     }
     this.recordServerEvidence(statusMap)
     const nextMap = this.applyStatusSnapshot(statusMap, base)
@@ -319,13 +323,14 @@ class ActiveSessionStore {
     this.notify()
   }
 
-  /** 把快照里的非 idle 条目记为「服务端佐证」，并停止它们的乐观超时 */
+  /** 把快照里的非 idle 条目记为「服务端佐证」，并停止它们的乐观超时与 deferredIdle 标记 */
   private recordServerEvidence(statusMap: SessionStatusMap) {
     for (const [sessionId, status] of Object.entries(statusMap)) {
       if (status.type === 'idle') {
         this.serverBusySessions.delete(sessionId)
         continue
       }
+      this.deferredIdleSessions.delete(sessionId)
       this.markEvidence(sessionId)
     }
   }
@@ -397,7 +402,8 @@ class ActiveSessionStore {
     for (const sessionId of this.pendingRequestSessionIds()) {
       if (!sessionId.startsWith(prefix)) continue
       if (!nextMap[sessionId]) {
-        nextMap[sessionId] = { type: 'busy' }
+        const previous = this.state.statusMap[sessionId]
+        nextMap[sessionId] = previous?.type === 'busy' ? previous : { type: 'busy' }
         this.deferredIdleSessions.add(sessionId)
         this.serverBusySessions.delete(sessionId)
       }
@@ -734,8 +740,10 @@ class ActiveSessionStore {
     const nextMap = { ...this.state.statusMap }
     for (const [sessionId, at] of [...this.optimisticBusyAt]) {
       if (now - at <= OPTIMISTIC_BUSY_TTL_MS) continue
-      if (this.hasServerEvidence(sessionId)) continue
+      // 与 recomputeDerived 保持一致：已过期的乐观计时条目一律清理，
+      // 即使已有服务端/pending 佐证也不再保留在 optimisticBusyAt 中空扫。
       this.optimisticBusyAt.delete(sessionId)
+      if (this.hasServerEvidence(sessionId)) continue
       if (nextMap[sessionId]) {
         delete nextMap[sessionId]
         expired = true

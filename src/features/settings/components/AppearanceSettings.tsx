@@ -603,6 +603,8 @@ export function AppearanceSettings() {
     clearActiveCustomCSSSnippet,
     glassEffect,
     setGlassEffect,
+    contrastMode,
+    setContrastMode,
     uiFontScale,
     setUIFontScale,
     codeFontScale,
@@ -767,6 +769,17 @@ export function AppearanceSettings() {
               { value: 'dark', label: t('appearance.modeDark'), icon: <MoonIcon size={14} /> },
             ]}
             onChange={(v, e) => setThemeWithAnimation(v, e)}
+          />
+        </SettingRow>
+
+        <SettingRow label={t('appearance.contrastMode')} description={t('appearance.contrastModeDesc')}>
+          <SegmentedControl
+            value={contrastMode}
+            options={[
+              { value: 'default', label: t('appearance.contrastDefault') },
+              { value: 'high', label: t('appearance.contrastHigh') },
+            ]}
+            onChange={setContrastMode}
           />
         </SettingRow>
 

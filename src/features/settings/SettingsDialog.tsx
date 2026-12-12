@@ -421,97 +421,109 @@ function SettingsView({
     )
   }
 
-  // 桌面端：顶部标题栏(关闭按钮在右上,与承载页一致) + 左侧导航 + 右侧内容
+  const activeTabMeta = visibleTabs.find(vt => vt.id === tab) ?? visibleTabs[0]
+
+  // 桌面端：双栏一体化弹窗（左侧独立导航栏 + 右侧带当前分组标题栏的内容面）
   return (
-    <div className={`flex w-full flex-col ${inSurface ? 'h-full' : 'h-[min(90vh,820px)]'}`}>
-      <header className="h-11 shrink-0 flex items-center gap-3 px-4 border-b border-edge-muted bg-sidebar/40">
-        <h2 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-text-100">{t('title')}</h2>
-        <NativeTooltip>
-          <button
-            type="button"
-            data-compact
-            onClick={onClose}
-            className="shrink-0 flex size-7 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors cursor-pointer"
-            aria-label={t('closeSettings')}
-            title={t('closeSettings')}
-          >
-            <CloseIcon size={15} />
-          </button>
-        </NativeTooltip>
-      </header>
-      <div className="relative flex flex-1 min-h-0">
-        {/* Left Nav — 独立的侧栏表面，与右侧内容用细线区分 */}
-        <nav
+    <div className={`flex w-full overflow-hidden ${inSurface ? 'h-full' : 'h-[min(86vh,760px)]'}`}>
+      {/* Left Nav — 独立下沉侧栏表面，与右侧内容面清晰分层 */}
+      <nav
+        aria-label={t('title')}
+        className="w-[216px] xl:w-[232px] shrink-0 flex flex-col min-h-0 bg-sidebar/85 border-r border-edge-muted/80"
+      >
+        <div className="shrink-0 px-3.5 pt-4 pb-3 space-y-2.5">
+          <h2 className="px-1 text-ui-base font-semibold tracking-tight text-text-100">{t('title')}</h2>
+          <div className="min-w-0">{search}</div>
+        </div>
+        <div
+          role="tablist"
+          aria-orientation="vertical"
           aria-label={t('title')}
-          className="w-[208px] xl:w-[232px] shrink-0 p-3 flex flex-col min-h-0 bg-sidebar/65 border-r border-edge-muted"
+          onKeyDown={handleTabKeyDown}
+          className="flex-1 min-h-0 overflow-y-auto scrollbar-none px-2.5 space-y-4 pb-3"
         >
-          <div className="mb-3 shrink-0">
-            <div className="min-w-0">{search}</div>
-          </div>
-          <div
-            role="tablist"
-            aria-orientation="vertical"
-            aria-label={t('title')}
-            onKeyDown={handleTabKeyDown}
-            className="flex-1 min-h-0 overflow-y-auto scrollbar-none space-y-3.5 pb-2"
-          >
-            {groupedTabs.map(group => (
-              <div key={group.label}>
-                <div className="mb-1.5 px-2.5 text-ui-xs font-semibold uppercase tracking-wider text-text-400/75">
-                  {group.label}
-                </div>
-                <div className="space-y-0.5">
-                  {group.tabs.map(vt => {
-                    const active = vt.id === tab
-                    return (
-                      <button
-                        key={vt.id}
-                        id={`settings-tab-${vt.id}`}
-                        type="button"
-                        role="tab"
-                        data-compact
-                        aria-selected={active}
-                        aria-controls={`settings-panel-${vt.id}`}
-                        onClick={() => switchTab(vt.id)}
-                        tabIndex={active ? 0 : -1}
-                        className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
-                          active
-                            ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
-                            : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
-                        }`}
-                      >
-                        <span className={active ? 'text-accent-brand' : 'text-text-400'}>{vt.icon}</span>
-                        <span className="truncate">{vt.label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
+          {groupedTabs.map(group => (
+            <div key={group.label}>
+              <div className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-text-400/80">
+                {group.label}
               </div>
-            ))}
-          </div>
-
-          {/* 版本号与菜单图标左边缘对齐，弱化为辅助信息 */}
-          <div className="shrink-0 mt-2 px-2.5">
-            <NativeTooltip>
-              <div
-                className="text-ui-xs tabular-nums text-text-500/75 leading-snug truncate"
-                title={t('version', { version: __APP_VERSION__ })}
-              >
-                v{__APP_VERSION__}
+              <div className="space-y-0.5">
+                {group.tabs.map(vt => {
+                  const active = vt.id === tab
+                  return (
+                    <button
+                      key={vt.id}
+                      id={`settings-tab-${vt.id}`}
+                      type="button"
+                      role="tab"
+                      data-compact
+                      aria-selected={active}
+                      aria-controls={`settings-panel-${vt.id}`}
+                      onClick={() => switchTab(vt.id)}
+                      tabIndex={active ? 0 : -1}
+                      className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
+                        active
+                          ? 'bg-bg-000 text-text-100 shadow-[0_1px_2px_hsl(var(--always-black)/0.08),inset_0_1px_0_hsl(var(--always-white)/0.08)] ring-1 ring-inset ring-edge/75'
+                          : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
+                      }`}
+                    >
+                      <span className={active ? 'text-accent-brand' : 'text-text-400'}>{vt.icon}</span>
+                      <span className="truncate">{vt.label}</span>
+                    </button>
+                  )
+                })}
               </div>
-            </NativeTooltip>
-          </div>
-        </nav>
+            </div>
+          ))}
+        </div>
 
-        {/* Right Content — 独立内容面，限制最佳阅读宽度 */}
+        {/* 底部版本信息，弱化为辅助元信息 */}
+        <div className="shrink-0 border-t border-edge-muted/55 px-4 py-2.5">
+          <NativeTooltip>
+            <div
+              className="font-mono text-[11px] tabular-nums text-text-400/80 leading-snug truncate"
+              title={t('version', { version: __APP_VERSION__ })}
+            >
+              v{__APP_VERSION__}
+            </div>
+          </NativeTooltip>
+        </div>
+      </nav>
+
+      {/* Right Content — 独立内容面，顶部柔和标题栏 + 最佳阅读宽度 */}
+      <div className="flex flex-1 min-w-0 min-h-0 flex-col bg-bg-100">
+        <header className="h-[52px] shrink-0 flex items-center justify-between gap-3 px-6 border-b border-edge-muted/65 bg-bg-100/95">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {activeTabMeta && (
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-text-100/[0.045] text-accent-brand ring-1 ring-inset ring-edge-muted/60">
+                {activeTabMeta.icon}
+              </span>
+            )}
+            <span className="truncate text-[15px] font-semibold tracking-tight text-text-100">
+              {activeTabMeta?.label ?? t('title')}
+            </span>
+          </div>
+          <NativeTooltip>
+            <button
+              type="button"
+              data-compact
+              onClick={onClose}
+              className="shrink-0 flex size-7 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors cursor-pointer"
+              aria-label={t('closeSettings')}
+              title={t('closeSettings')}
+            >
+              <CloseIcon size={15} />
+            </button>
+          </NativeTooltip>
+        </header>
         <div
           id={activePanelId}
           role="tabpanel"
           aria-labelledby={`settings-tab-${tab}`}
           ref={scrollRef}
-          className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-6 py-5 bg-bg-100"
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-6 py-5"
         >
-          <div className="max-w-[780px]">
+          <div className="max-w-[680px]">
             <TabContent tab={tab} />
           </div>
         </div>
@@ -521,7 +533,7 @@ function SettingsView({
 }
 
 // ============================================
-// SettingsDialog — 移动端全屏弹窗
+// SettingsDialog — 桌面端居中弹窗 / 移动端全屏弹窗
 // ============================================
 
 export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: SettingsDialogProps) {
@@ -533,8 +545,12 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
       onClose={onClose}
       title=""
       ariaLabel={t('title')}
-      width={isMobile ? '100%' : 'min(97vw, 1040px)'}
-      className={isMobile ? 'h-full' : ''}
+      width={isMobile ? '100%' : 'min(92vw, 960px)'}
+      className={
+        isMobile
+          ? 'h-full'
+          : 'rounded-2xl border-edge/85 shadow-[0_24px_64px_-12px_hsl(var(--always-black)/0.38),inset_0_1px_0_hsl(var(--always-white)/0.06)]'
+      }
       showCloseButton={false}
       fullscreenOnMobile={isMobile}
       rawContent

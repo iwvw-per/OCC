@@ -59,6 +59,7 @@ import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler } from '
 import { logger } from '../utils/logger'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
 import { isResumeDataStale } from '../utils/resumeStaleness'
+import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { serverStorage } from '../utils/perServerStorage'
 import { sessionKeyToServerId, splitSessionKey, makeSessionKey } from '../utils/sessionKey'
 import { serverStore } from '../store/serverStore'
@@ -419,6 +420,18 @@ export function useChatSession({
     [],
   )
 
+  // 重连 / 回前台去重窗口：移动端回前台时 refreshOnResume 会立刻发起 force 补拉，
+  // 紧接着 SSE 重连完成又会触发 onReconnected('network')；3s 内跳过重复 force，
+  // 避免把快返回完的首轮拉取 abort 掉从头再拉一遍。
+  const lastForceRefreshRef = useRef<{ sessionId: string; at: number } | null>(null)
+  const markForceRefresh = useCallback((sid: string) => {
+    lastForceRefreshRef.current = { sessionId: sid, at: Date.now() }
+  }, [])
+  const hasRecentForceRefresh = useCallback((sid: string) => {
+    const rec = lastForceRefreshRef.current
+    return rec !== null && rec.sessionId === sid && Date.now() - rec.at < 3_000
+  }, [])
+
   // ============================================
   // SSE 事件回调（permission / question / scroll / idle / error / reconnect）
   // 每个 pane 都注册自己的 consumer，由 App 顶层统一建立 SSE 连接
@@ -553,19 +566,57 @@ export function useChatSession({
           messageStore.markServerSessionsStale(reconnectedServerId)
 
           if (routeSessionId && sessionKeyToServerId(routeSessionId) === reconnectedServerId) {
-            // 断线期间可能丢事件，强制覆盖补齐
-            loadSession(routeSessionId, { force: true })
             refreshPendingRequests(sessionFamily, effectiveDirectory)
+            // 若回前台补拉刚在 3s 内发起过 force 加载，不再重复触发（避免 abort 掉在途请求）
+            if (!hasRecentForceRefresh(routeSessionId)) {
+              const state = messageStore.getSessionState(routeSessionId)
+              const canLightweightCheck =
+                !!state && !state.isStreaming && state.loadState === 'loaded' && state.messages.length > 0
+              if (canLightweightCheck) {
+                // 空闲且已加载的会话先做 ~500B 轻量元数据校验：断线期间无变化则免整段重拉
+                const targetSid = routeSessionId
+                const localMessageAt = state.messages.reduce(
+                  (max, message) => Math.max(max, message.info.time?.completed ?? message.info.time?.created ?? 0),
+                  0,
+                )
+                void getSessionFresh(targetSid, paneServerId)
+                  .then(server => {
+                    const stale = isResumeDataStale(
+                      { lastTurnAt: state.lastTurn?.at, newestMessageAt: localMessageAt },
+                      { idle: server.time?.idle, updated: server.time?.updated },
+                    )
+                    if (stale && !hasRecentForceRefresh(targetSid)) {
+                      markForceRefresh(targetSid)
+                      void loadSession(targetSid, { force: true })
+                    }
+                  })
+                  .catch(() => {
+                    if (!hasRecentForceRefresh(targetSid)) {
+                      markForceRefresh(targetSid)
+                      void loadSession(targetSid, { force: true })
+                    }
+                  })
+              } else {
+                // 正在流式或尚未加载基线：立即强制补齐
+                markForceRefresh(routeSessionId)
+                void loadSession(routeSessionId, { force: true })
+              }
+            }
           }
         }
 
-        // 模型/agents 是服务器级资源：只有当前 pane 就绑在这台服务器时才刷新，
-        // 避免切换服务器时对所有 pane 重复拉取。
+        // 模型/agents 是低频服务器级配置：收进低优先级队列，不与当前主对话 loadSession 抢首包隧道
         if (paneServerId === reconnectedServerId) {
-          refetchModels().catch(() => {})
-          getSelectableAgents(currentDirectory, paneServerId)
-            .then(setAgents)
-            .catch(() => {})
+          const targetDir = currentDirectory
+          const targetServer = paneServerId
+          enqueueLowPriority(async () => {
+            await Promise.all([
+              refetchModels().catch(() => {}),
+              getSelectableAgents(targetDir, targetServer)
+                .then(setAgents)
+                .catch(() => {}),
+            ])
+          })
         }
       },
     }),
@@ -1548,6 +1599,7 @@ export function useChatSession({
       markPulling()
 
       const before = state?.messages.length ?? 0
+      markForceRefresh(routeSessionId)
       await loadSession(routeSessionId, { force: true })
       const after = messageStore.getSessionState(routeSessionId)?.messages.length ?? 0
       return after > before

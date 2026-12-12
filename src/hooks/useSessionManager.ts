@@ -485,6 +485,12 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
         if (peekLightweightSupport(serverId) === undefined) {
           skeletonSupported = await probeLightweightSupport(sid, dir, serverId).catch(() => false)
         }
+        // 99% 的历史会话在本地 activeSessionStore 里是空闲（null）；
+        // 若等骨架返回后再串行查 getSessionStatus，会白白多等一整次网络往返。
+        // 在已知支持骨架且本地无运行态时，直接与骨架并行发起状态查询。
+        const initialLocalStatus = activeSessionStore.getSessionStatus(sid)
+        const sessionStatusPromise =
+          skeletonSupported && initialLocalStatus == null ? getSessionStatus(dir, serverId).catch(() => null) : null
         const skeleton = skeletonSupported
           ? await withLoadRetry(
               () => getSessionLightweightMessages(sid, dir, serverId, { signal: abortController.signal }),
@@ -547,7 +553,9 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
               sessionIsRunning =
                 localStatus != null && (localStatus.type === 'busy' || localStatus.type === 'retry')
               if (localStatus == null) {
-                const statusMap = await getSessionStatus(dir, serverId).catch(() => null)
+                const statusMap = sessionStatusPromise
+                  ? await sessionStatusPromise
+                  : await getSessionStatus(dir, serverId).catch(() => null)
                 const state = statusMap?.[sessionKeyToSessionId(sid)]
                 sessionIsRunning = state?.type === 'busy' || state?.type === 'retry'
               }
@@ -556,7 +564,23 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             }
           }
           const unsettledTurns = resolveUnsettledTurnIds(skeleton.unsettledTurns, tailTurnId, sessionIsRunning)
+          let effectiveSnapshotGeneration = snapshotGeneration
           if (unsettledTurns.length > 0) {
+            // 首次冷加载且历史骨架非空：先把已定稿的历史轮次落盘上屏，
+            // 避免补拉进行中尾轮（可能翻多页）期间整屏一直卡在 loading。
+            if (!hasContentToKeep && skeleton.messages.length > 0) {
+              messageStore.setMessages(sid, skeleton.messages, {
+                directory: sessionInfo?.directory ?? dir ?? '',
+                title: sessionInfo?.title,
+                hasMoreHistory: skeleton.nextCursor != null,
+                historyCursor: skeleton.nextCursor,
+                compactedAt: skeleton.compactedAt,
+                compactionMarker: skeleton.compaction,
+                ...(skeleton.compactions ? { compactions: skeleton.compactions } : {}),
+              })
+              if (skeleton.turns) messageStore.setTurnSkeleton(sid, skeleton.turns)
+              effectiveSnapshotGeneration = messageStore.getSessionChangeVersion(sid)
+            }
             /**
              * 取「正在进行的这一轮」的完整消息。
              *
@@ -636,7 +660,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             }
           }
 
-          const localAdvanced = !force && messageStore.getSessionChangeVersion(sid) !== snapshotGeneration
+          const localAdvanced = !force && messageStore.getSessionChangeVersion(sid) !== effectiveSnapshotGeneration
           const currentState = messageStore.getSessionState(sid)
           const mergedMessages = mergeWithLocalStreamingMessages(
             tailMessages.length > 0 ? [...skeleton.messages, ...tailMessages] : skeleton.messages,

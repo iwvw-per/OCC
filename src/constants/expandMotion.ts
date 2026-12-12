@@ -7,7 +7,7 @@ export const EXPAND_MOTION = {
   /** 略长于 duration，保证收起动画跑完再卸 DOM */
   unmountDelayMs: 320,
   gridTransition: 'transition-[grid-template-rows] duration-300 ease-in-out',
-  gridFadeTransition: 'transition-[grid-template-rows,opacity] duration-300 ease-out',
+  gridFadeTransition: 'transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
   chevronTransition: 'transition-transform duration-300',
   clipPath: 'inset(0 -100% 0 -100%)' as const,
 } as const

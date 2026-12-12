@@ -351,6 +351,12 @@ export function useTheme() {
       themeStore.setGlassEffect(enabled)
     }, []),
 
+    // 界面对比度
+    contrastMode: state.contrastMode,
+    setContrastMode: useCallback((mode: 'default' | 'high') => {
+      themeStore.setContrastMode(mode)
+    }, []),
+
     // 终端标签标题模式
     manualTerminalTitles: state.manualTerminalTitles,
     setManualTerminalTitles,

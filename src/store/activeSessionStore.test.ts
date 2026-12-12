@@ -268,5 +268,32 @@ describe('activeSessionStore scoped refresh handling', () => {
       activeSessionStore.applyOptimisticBusy('srv-a::old')
       expect(activeSessionStore.getBusySessionEntry('srv-a::old')?.source).toBe('local')
     })
+
+    it('clears stale deferredIdleSessions when initialize or mergeStatusRefresh reports busy', () => {
+      // 先因 pending 进入 deferredIdleSessions
+      activeSessionStore.addPendingRequest('p-1', 'srv-a::s1', 'permission', 'edit')
+      // 重连初始化确认服务端已在跑新一轮
+      activeSessionStore.initialize({ 'srv-a::s1': { type: 'busy' } }, 'srv-a')
+      // 回复旧权限请求不应把正在跑的会话误清成 idle
+      activeSessionStore.resolvePendingRequest('p-1')
+      expect(activeSessionStore.getSessionStatus('srv-a::s1')).toEqual({ type: 'busy' })
+
+      // mergeStatusRefresh 同样应清掉 deferredIdleSessions
+      activeSessionStore.addPendingRequest('p-2', 'srv-a::s2', 'permission', 'edit')
+      activeSessionStore.mergeStatusRefresh({ 'srv-a::s2': { type: 'busy' } })
+      activeSessionStore.resolvePendingRequest('p-2')
+      expect(activeSessionStore.getSessionStatus('srv-a::s2')).toEqual({ type: 'busy' })
+    })
+
+    it('reuses busy object reference for pending sessions during replaceServerStatus', () => {
+      activeSessionStore.addPendingRequest('p-1', 'srv-a::pending', 'permission', 'edit')
+      const before = activeSessionStore.getSessionStatus('srv-a::pending')
+
+      // 另一条会话变化触发 replaceServerStatus 替换 statusMap
+      activeSessionStore.replaceServerStatus('srv-a', { 'srv-a::other': { type: 'busy' } })
+      const after = activeSessionStore.getSessionStatus('srv-a::pending')
+
+      expect(after).toBe(before)
+    })
   })
 })

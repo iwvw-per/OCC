@@ -84,8 +84,8 @@ export function ContextUsageRing({
           {known ? (
             <CircularProgress
               progress={percent / 100}
-              size={16}
-              strokeWidth={1.75}
+              size={18}
+              strokeWidth={2.4}
               trackClassName="text-text-100/15"
               progressClassName={progressColor}
             />
@@ -93,8 +93,8 @@ export function ContextUsageRing({
             <>
               <CircularProgress
                 progress={0}
-                size={16}
-                strokeWidth={1.75}
+                size={18}
+                strokeWidth={2.4}
                 trackClassName="text-text-100/15"
                 progressClassName="text-transparent"
               />

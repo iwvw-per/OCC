@@ -1604,8 +1604,14 @@ class MessageStore {
      * 视口外的旧压缩画到当前窗口里。incremental 的 prepend 另做合并(见 prependMessages)。
      */
     if (options?.compactions !== undefined) {
-      // 与事件期插入的行合并(按 id 去重),避免「刷新把刚落地的失败行抹掉」。
+      const hadRunning = state.compactions?.some(r => r.status === 'running') ?? false
+      // 与事件期插入的行合并(按 id 去重,并淘汰已被服务端 completed 取代的临时 running 行),
+      // 避免「刷新把刚落地的失败行抹掉」以及「自动压缩 id 差异导致双行并存」。
       state.compactions = mergeCompactionRows(state.compactions, options.compactions)
+      // 断线丢失 compaction.completed 时,快照重拉若已把 running 行收敛,同步复位 compactionRunning
+      if (hadRunning && state.compactionRunning && !state.compactions.some(r => r.status === 'running')) {
+        state.compactionRunning = false
+      }
     }
     state.isStale = false
 
@@ -1698,10 +1704,10 @@ class MessageStore {
     this.notify([sessionId])
   }
 
-  /** 收敛最近一条 running 压缩行(完成 / 失败);返回是否命中 running 行。 */
+  /** 收敛 running 压缩行(完成 / 失败,提供 id 时优先精确匹配);返回是否命中 running 行。 */
   finishCompactionRow(
     sessionId: string,
-    patch: { status: 'completed' | 'failed'; error?: string; summaryChars?: number },
+    patch: { id?: string; status: 'completed' | 'failed'; error?: string; summaryChars?: number },
   ): boolean {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)

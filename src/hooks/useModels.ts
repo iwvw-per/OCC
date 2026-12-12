@@ -22,6 +22,39 @@ type Listener = () => void
 
 const INITIAL_MODELS_STATE: ModelsState = { models: [], isLoading: true, error: null }
 const STALE_INFLIGHT_MS = 5_000
+const MODELS_CACHE_STORAGE_KEY = 'occ:models-cache:v1'
+const MAX_CACHED_MODEL_SERVERS = 10
+
+function _readCachedModels(serverId: string): ModelInfo[] | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(MODELS_CACHE_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Record<string, ModelInfo[]> | null
+    const list = parsed && typeof parsed === 'object' ? parsed[serverId] : undefined
+    return Array.isArray(list) && list.length > 0 ? list : null
+  } catch {
+    return null
+  }
+}
+
+function _writeCachedModels(serverId: string, models: ModelInfo[]): void {
+  if (models.length === 0) return
+  try {
+    if (typeof localStorage === 'undefined') return
+    const raw = localStorage.getItem(MODELS_CACHE_STORAGE_KEY)
+    const parsed = raw ? (JSON.parse(raw) as Record<string, ModelInfo[]>) : {}
+    const next: Record<string, ModelInfo[]> = parsed && typeof parsed === 'object' ? { ...parsed } : {}
+    next[serverId] = models
+    const keys = Object.keys(next)
+    if (keys.length > MAX_CACHED_MODEL_SERVERS) {
+      for (const k of keys.slice(0, keys.length - MAX_CACHED_MODEL_SERVERS)) delete next[k]
+    }
+    localStorage.setItem(MODELS_CACHE_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // 隐私模式或配额满时静默忽略
+  }
+}
 
 const _states = new Map<string, ModelsState>()
 const _fetchPromises = new Map<string, Promise<void> | null>()
@@ -31,7 +64,15 @@ const _lastHealthStatus = new Map<string, string>()
 const _listeners = new Set<Listener>()
 
 function _getState(serverId: string): ModelsState {
-  return _states.get(serverId) ?? INITIAL_MODELS_STATE
+  const existing = _states.get(serverId)
+  if (existing) return existing
+  const cached = _readCachedModels(serverId)
+  if (cached) {
+    const hydrated: ModelsState = { models: cached, isLoading: false, error: null }
+    _states.set(serverId, hydrated)
+    return hydrated
+  }
+  return INITIAL_MODELS_STATE
 }
 
 function _notify() {
@@ -46,6 +87,8 @@ function _setState(serverId: string, patch: Partial<ModelsState>) {
 
 const _retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const _failureCount = new Map<string, number>()
+const _lastFailedAt = new Map<string, number>()
+const MOUNT_BREAK_BACKOFF_MIN_AGE_MS = 800
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000]
 // 重试不设「次数上限」。服务端/隧道可能长时间不可用（本地 serve 刚起、后台被
 // 回收、网络切换），之前 5 次（约 30s）后就永久放弃，之后回到前台也不再拉，
@@ -86,11 +129,13 @@ async function _fetchModels(serverId: string, force = false) {
       if (generation === _fetchGenerations.get(serverId)) {
         if (data.length > 0) {
           _setState(serverId, { models: data, isLoading: false, error: null })
+          _writeCachedModels(serverId, data)
           // 上游新出现的模型默认关闭(仅活动服务器的可见性列表生效)
           if (serverId === serverStore.getActiveServerId()) {
             modelVisibilityStore.syncKnownModels(data)
           }
           _failureCount.delete(serverId)
+          _lastFailedAt.delete(serverId)
           _clearRetryTimer(serverId)
         } else {
           // 空列表不覆盖已有可用模型；同时调度重试以应对服务端短暂未就绪
@@ -124,6 +169,7 @@ async function _fetchModels(serverId: string, force = false) {
 
 function _scheduleRetry(serverId: string) {
   if (_retryTimers.has(serverId)) return
+  _lastFailedAt.set(serverId, Date.now())
   const attempt = _failureCount.get(serverId) ?? 0
   _failureCount.set(serverId, attempt + 1)
   const delay = attempt < RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempt] : RETRY_MAX_DELAY_MS
@@ -233,13 +279,28 @@ export function useModels(serverId?: string): UseModelsResult {
     () => _getState(resolvedServerId),
   )
 
-  // 首次挂载或模型未就绪/出错且当前没有排队重试时触发拉取；已就绪列表不重复发请求
+  // 首次挂载或模型为空/出错时主动拉取：
+  // - 若正处于退避等待（_retryTimers）或旧请求已卡住超过 STALE_INFLIGHT_MS，直接打破等待立刻重拉，
+  //   避免进入新对话或冷启动时模型选择器一直空着、必须手动点开下拉框才触发拉取。
   useEffect(() => {
     const current = _getState(resolvedServerId)
-    if (
-      !_states.has(resolvedServerId) ||
-      (!current.isLoading && !_retryTimers.has(resolvedServerId) && (current.models.length === 0 || current.error !== null))
-    ) {
+    if (!_states.has(resolvedServerId)) {
+      void _fetchModels(resolvedServerId)
+      return
+    }
+    if (current.models.length === 0) {
+      const startedAt = _fetchStartedAt.get(resolvedServerId) ?? 0
+      const isHung = current.isLoading && startedAt > 0 && Date.now() - startedAt >= STALE_INFLIGHT_MS
+      const inBackoff = _retryTimers.has(resolvedServerId)
+      const backoffAged = Date.now() - (_lastFailedAt.get(resolvedServerId) ?? 0) >= MOUNT_BREAK_BACKOFF_MIN_AGE_MS
+      if ((!current.isLoading && (!inBackoff || backoffAged)) || isHung) {
+        _failureCount.delete(resolvedServerId)
+        _clearRetryTimer(resolvedServerId)
+        void _fetchModels(resolvedServerId, true)
+      }
+      return
+    }
+    if (!current.isLoading && !_retryTimers.has(resolvedServerId) && current.error !== null) {
       void _fetchModels(resolvedServerId)
     }
   }, [resolvedServerId])

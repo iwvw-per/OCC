@@ -1838,7 +1838,8 @@ onPartDelta: data => {
           logger.warn(`[GlobalEvents] backpressure overflow on ${serverId}, marking sessions stale: ${detail}`)
           messageStore.markServerSessionsStale(serverId)
           reconcileServerStatus(serverId)
-          fetchAndInitialize(serverId)
+          // pending 与 session meta 补充收进低优先级队列，不与当前主对话重连抢隧道
+          enqueueLowPriority(() => fetchAndInitialize(serverId))
           // B1：跨会话堆叠的纠错请求走低优先级池，避免与其它服务器的恢复请求叠加
           enqueueLowPriority(() => recoverPendingInbox(serverId))
         },
@@ -1865,7 +1866,8 @@ onPartDelta: data => {
           // 以服务端权威状态为准，顺带清掉这些残留；随后 fetchAndInitialize 补齐
           // pending 与 session meta。
           reconcileServerStatus(serverId)
-          fetchAndInitialize(serverId)
+          // pending 与 session meta 补充收进低优先级队列，不与当前主对话重连抢隧道
+          enqueueLowPriority(() => fetchAndInitialize(serverId))
           // 断连期间可能漏掉 `session.inbox.enqueued`（用户消息唯一的实时信号）。
           // 漏掉就意味着「另一台设备发的消息在这台设备上永远不出现」，直到那一轮
           // 跑完、消息落进 message.list 为止。用 session.inbox.list 把还没投递的

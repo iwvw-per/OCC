@@ -49,8 +49,10 @@ export function AnimatedPresence({
 
 /**
  * ExpandableSection - 平滑高度展开动画
- * 使用 CSS Grid 技巧实现从 0 到实际高度的平滑过渡
- * 同时处理 margin 过渡，避免隐藏时占用空间
+ *
+ * 只过渡 `grid-template-rows`（不叠加 `opacity` / `margin`）：
+ * 1. `opacity: 0 → 1` 会在动画结束瞬间销毁 GPU 合成层，导致文字在次像素/灰度抗锯齿之间切换产生抖动；
+ * 2. 外层 `margin` 过渡会让内容区在展开过程中产生小数像素纵向位移。
  */
 export function ExpandableSection({
   show,
@@ -63,8 +65,8 @@ export function ExpandableSection({
 }) {
   return (
     <div
-      className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out ${
-        show ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 !m-0'
+      className={`grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        show ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       } ${className}`}
     >
       <div className="overflow-hidden">{children}</div>

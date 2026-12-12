@@ -15,9 +15,11 @@ export type TabsVariant = 'segmented' | 'slider' | 'underline'
 export type TabsSize = 'sm' | 'md' | 'lg'
 
 const listBase: Record<TabsVariant, string> = {
-  segmented: 'inline-flex items-center gap-0.5 border border-edge-muted/80 bg-text-100/[0.035] p-0.5',
-  slider: 'relative isolate inline-flex items-center gap-0 border border-edge-muted/80 bg-text-100/[0.035] p-1',
-  underline: 'flex items-center gap-1 border-b border-edge-muted',
+  segmented:
+    'inline-flex items-center gap-0.5 border border-[var(--tabs-track-border)] bg-[var(--tabs-track-bg)] p-0.5',
+  slider:
+    'relative isolate inline-flex items-center gap-0 border border-[var(--tabs-track-border)] bg-[var(--tabs-track-bg)] p-[3px]',
+  underline: 'flex items-center gap-4 border-b border-edge-muted/75',
 }
 
 /**
@@ -31,16 +33,16 @@ const listBase: Record<TabsVariant, string> = {
  * 内边距更大，整体约 34px 高，容器取 6px 更协调。
  */
 const listRadius: Record<TabsSize, string> = {
-  sm: 'rounded-sm',
-  md: 'rounded-lg',
-  lg: 'rounded-md',
+  sm: 'rounded-[7px]',
+  md: 'rounded-[9px]',
+  lg: 'rounded-[10px]',
 }
 
-/** 内层 trigger 的圆角，与外层保持同心（外层值 − p-0.5 的 2px） */
+/** 内层 trigger 的圆角，与外层保持同心（外层值 − padding 3px） */
 const triggerRadius: Record<TabsSize, string> = {
-  sm: 'rounded-xs',
-  md: 'rounded-md',
-  lg: 'rounded-sm',
+  sm: 'rounded-[4px]',
+  md: 'rounded-[6px]',
+  lg: 'rounded-[7px]',
 }
 
 const triggerBase = 'inline-flex items-center gap-1 whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/40 disabled:opacity-40 disabled:cursor-not-allowed'
@@ -48,22 +50,22 @@ const triggerBase = 'inline-flex items-center gap-1 whitespace-nowrap transition
 const triggerVariant: Record<TabsVariant, { base: string; active: string; inactive: string }> = {
   segmented: {
     // 圆角按尺寸取值，见 triggerRadius
-    base: 'font-semibold uppercase tracking-wider border border-transparent',
+    base: 'font-medium border border-transparent cursor-pointer',
     active:
-      'bg-bg-100 text-text-100 border-edge-muted/80 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_2px_hsl(var(--always-black)/0.14)]',
-    inactive: 'text-text-400 hover:text-text-100',
+      'bg-[var(--tabs-thumb-bg)] text-text-100 border-[var(--tabs-thumb-ring)] shadow-[var(--tabs-thumb-shadow)]',
+    inactive: 'text-text-400 hover:text-text-200',
   },
   slider: {
     // 激活态由 TabsList 的滑动指示层呈现，trigger 自身只负责文字色。
     // 在 grid 布局下需要自己居中内容。
-    base: 'relative z-10 justify-center font-medium',
+    base: 'relative z-10 justify-center font-medium cursor-pointer',
     active: 'text-text-100',
-    inactive: 'text-text-400 hover:text-text-100',
+    inactive: 'text-text-400 hover:text-text-200',
   },
   underline: {
-    base: 'rounded-none border-b-2 -mb-px font-medium',
+    base: 'rounded-none border-b-2 -mb-px font-medium cursor-pointer',
     active: 'border-accent-brand text-text-100',
-    inactive: 'border-transparent text-text-400 hover:text-text-100',
+    inactive: 'border-transparent text-text-400 hover:text-text-200',
   },
 }
 
@@ -137,12 +139,12 @@ export const TabsList = forwardRef<React.ElementRef<typeof TabsPrimitive.List>, 
             aria-hidden
             data-slider-indicator
             className={cn(
-              'absolute top-1 bottom-1 left-1 -z-10 bg-card shadow-sm transition-transform duration-300 ease-out',
-              // 指示层与 trigger 同层，取相同圆角保持视觉一致
+              'absolute top-[3px] bottom-[3px] left-[3px] -z-10 bg-[var(--tabs-thumb-bg)] ring-1 ring-inset ring-[var(--tabs-thumb-ring)] shadow-[var(--tabs-thumb-shadow)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+              // 指示层与 trigger 同层，取相同同心圆角保持视觉一致
               triggerRadius[resolvedSize],
             )}
             style={{
-              width: `calc((100% - 8px) / ${itemCount})`,
+              width: `calc((100% - 6px) / ${itemCount})`,
               transform: `translateX(${activeIndex * 100}%)`,
             }}
           />

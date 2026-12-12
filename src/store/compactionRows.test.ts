@@ -28,6 +28,14 @@ describe('mergeCompactionRows', () => {
     const merged = mergeCompactionRows([eventRow], [row('msg_y', 50)])
     expect(merged.map(r => r.id)).toEqual(['msg_y', 'msg_x'])
   })
+
+  it('drops a superseded SSE running row when server reload brings a completed row with a different id', () => {
+    // 自动压缩 started 用 evt_→msg_ 猜测 id，可能与服务端真实消息 id 不同
+    const guessedRunning = row('msg_guess_1', 1000, { status: 'running', reason: 'auto' })
+    const serverCompleted = row('msg_real_2', 5000, { status: 'completed', reason: 'auto', summaryChars: 120 })
+    const merged = mergeCompactionRows([guessedRunning], [serverCompleted])
+    expect(merged).toEqual([serverCompleted])
+  })
 })
 
 describe('upsertCompactionRow', () => {
@@ -64,5 +72,12 @@ describe('finishCompactionRow', () => {
       summaryChars: 42,
     })
     expect(next?.[0].summaryChars).toBe(42)
+  })
+
+  it('prefers exact id match when provided', () => {
+    const rows = [row('c1', 1, { status: 'running' }), row('c2', 2, { status: 'running' })]
+    const next = finishCompactionRow(rows, { id: 'c1', status: 'completed', summaryChars: 88 })
+    expect(next?.[0]).toMatchObject({ id: 'c1', status: 'completed', summaryChars: 88 })
+    expect(next?.[1].status).toBe('running')
   })
 })

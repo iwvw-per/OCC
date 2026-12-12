@@ -101,6 +101,7 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'appearance.display',
     'appearance.savedOverrides',
     'appearance.colorMode',
+    'appearance.contrastMode',
     'appearance.glassEffect',
     'appearance.uiFontScale',
     'appearance.codeFontScale',

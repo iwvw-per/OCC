@@ -25,11 +25,13 @@ export function CircularProgress({
   progressClassName = 'text-accent-main-100',
   className = '',
 }: CircularProgressProps) {
-  // 2× 坐标空间 + 四周留 1 单位（0.5px）抗锯齿余量 + geometricPrecision，
-  // 避免 16px 小圆环的上下左右切点被 viewBox 裁平产生锯齿。
+  // 2× 坐标空间 + 四周留 1.5 单位抗锯齿余量；
+  // 用 SVG 内部 transform="rotate(-90 ...)" 替代外层 CSS `-rotate-90`，
+  // 避免 Chromium 在 1x/1.25x/1.5x 屏上把小圆环先光栅化再做 CSS 旋转重采样导致锯齿。
   const vb = size * 2
+  const half = vb / 2
   const sw = strokeWidth * 2
-  const r = (vb - sw) / 2 - 1
+  const r = Math.max(1, half - sw / 2 - 1.5)
   const c = 2 * Math.PI * r
   const clamped = Math.min(Math.max(progress, 0), 1)
   const offset = c * (1 - clamped)
@@ -39,13 +41,13 @@ export function CircularProgress({
       width={size}
       height={size}
       viewBox={`0 0 ${vb} ${vb}`}
-      shapeRendering="geometricPrecision"
-      className={`-rotate-90 ${className}`}
+      overflow="visible"
+      className={className}
       aria-hidden="true"
     >
       <circle
-        cx={vb / 2}
-        cy={vb / 2}
+        cx={half}
+        cy={half}
         r={r}
         fill="none"
         stroke="currentColor"
@@ -54,8 +56,8 @@ export function CircularProgress({
       />
       {clamped > 0 && (
         <circle
-          cx={vb / 2}
-          cy={vb / 2}
+          cx={half}
+          cy={half}
           r={r}
           fill="none"
           stroke="currentColor"
@@ -63,7 +65,8 @@ export function CircularProgress({
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={offset}
-          className={`transition-all duration-500 ease-out ${progressClassName}`}
+          transform={`rotate(-90 ${half} ${half})`}
+          className={`transition-[stroke-dashoffset,color] duration-300 ease-out ${progressClassName}`}
         />
       )}
     </svg>

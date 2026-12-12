@@ -1386,9 +1386,20 @@ body {
 }
 
 /* Session 加载 spinner — 延迟 150ms 才显示，快速加载时不闪烁 */
+@keyframes session-loading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .session-loading-indicator {
   opacity: 0;
-  animation: fade-in 200ms ease-out 150ms forwards;
+  animation: session-loading-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
 }
 
 .slide-in-from-bottom-2 {
@@ -1878,12 +1889,12 @@ body {
 }
 
 .loader-spark-arc {
-  transform-origin: 8px 8px;
-  animation: loader-spark-spin 1.15s linear infinite;
+  transform-origin: 12px 12px;
+  animation: loader-spark-spin 1.05s linear infinite;
 }
 
 .loader-spark-core {
-  transform-origin: 8px 8px;
+  transform-origin: 12px 12px;
   animation: loader-spark-pulse 1.8s ease-in-out infinite;
 }
 
@@ -2046,6 +2057,96 @@ body {
 .glass-alt {
   background-color: hsl(var(--bg-100));
   border-color: hsl(var(--border-200) / 0.6);
+}
+
+/* ============================================
+ * Tabs / SegmentedControl 轨道与滑块令牌
+ *
+ * 兼容显式 data-mode（light/dark）与 system 跟随系统深色模式，
+ * 解决原先 bg-card 滑块与卡片底色同色、浅深色下都看不清的问题。
+ * ============================================ */
+:root {
+  --tabs-track-bg: hsl(var(--text-100) / 0.055);
+  --tabs-track-border: hsl(var(--text-100) / 0.08);
+  --tabs-thumb-bg: hsl(var(--bg-000));
+  --tabs-thumb-ring: hsl(var(--text-100) / 0.09);
+  --tabs-thumb-shadow: 0 1px 2px hsl(var(--always-black) / 0.08), 0 0.5px 1px hsl(var(--always-black) / 0.05);
+}
+
+:root[data-mode='dark'] {
+  --tabs-track-bg: hsl(var(--always-black) / 0.28);
+  --tabs-track-border: hsl(var(--always-white) / 0.075);
+  --tabs-thumb-bg: hsl(var(--always-white) / 0.11);
+  --tabs-thumb-ring: hsl(var(--always-white) / 0.11);
+  --tabs-thumb-shadow: 0 1px 2px hsl(var(--always-black) / 0.35), inset 0 1px 0 hsl(var(--always-white) / 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --tabs-track-bg: hsl(var(--always-black) / 0.28);
+    --tabs-track-border: hsl(var(--always-white) / 0.075);
+    --tabs-thumb-bg: hsl(var(--always-white) / 0.11);
+    --tabs-thumb-ring: hsl(var(--always-white) / 0.11);
+    --tabs-thumb-shadow: 0 1px 2px hsl(var(--always-black) / 0.35), inset 0 1px 0 hsl(var(--always-white) / 0.08);
+  }
+}
+
+/* ============================================
+ * 高对比度模式（data-contrast="high-light" | "high-dark"）
+ *
+ * 由 themeStore 按解析后的日/夜模式写入，完整覆盖浅色、深色与跟随系统三种模式；
+ * 选择器特异性（0,3,0）高于 themeStore 注入的 :root:root（0,2,0）。
+ * ============================================ */
+:root:root[data-contrast='high-light'] {
+  --bg-000: 0 0% 100%;
+  --bg-100: 0 0% 98%;
+  --bg-200: 0 0% 91%;
+  --bg-300: 0 0% 85%;
+  --surface-background: 0 0% 98%;
+  --surface-background-alt: 0 0% 91%;
+  --surface-sidebar: 0 0% 91%;
+  --surface-header: 0 0% 91%;
+  --surface-panel: 0 0% 91%;
+  --surface-card: 0 0% 100%;
+  --surface-raised: 0 0% 100%;
+  --surface-popover: 0 0% 100%;
+  --surface-menu: 0 0% 100%;
+  --surface-input: 0 0% 100%;
+
+  --text-100: 0 0% 3%;
+  --text-200: 0 0% 12%;
+  --text-300: 0 0% 24%;
+  --text-400: 0 0% 34%;
+  --text-500: 0 0% 45%;
+
+  --surface-hover: var(--text-100) / 0.095;
+  --surface-selected: var(--text-100) / 0.14;
+}
+
+:root:root[data-contrast='high-dark'] {
+  --bg-000: 0 0% 11%;
+  --bg-100: 0 0% 4%;
+  --bg-200: 0 0% 8%;
+  --bg-300: 0 0% 18%;
+  --surface-background: 0 0% 4%;
+  --surface-background-alt: 0 0% 8%;
+  --surface-sidebar: 0 0% 7%;
+  --surface-header: 0 0% 7%;
+  --surface-panel: 0 0% 7%;
+  --surface-card: 0 0% 10%;
+  --surface-raised: 0 0% 12%;
+  --surface-popover: 0 0% 9%;
+  --surface-menu: 0 0% 9%;
+  --surface-input: 0 0% 9%;
+
+  --text-100: 0 0% 98%;
+  --text-200: 0 0% 89%;
+  --text-300: 0 0% 76%;
+  --text-400: 0 0% 64%;
+  --text-500: 0 0% 52%;
+
+  --surface-hover: var(--text-100) / 0.11;
+  --surface-selected: var(--text-100) / 0.17;
 }
 
 /* -- data-glass 开启时：半透明 + blur -- */

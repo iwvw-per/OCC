@@ -187,17 +187,19 @@ class BackgroundJobStore {
       if (existingIsFinal && incomingIsRunning) {
         if (existing.authoritative && !job.authoritative) return
       }
-      // 同状态、同标题、同退出码的重复写入（工具 part 每帧都会更新）不必通知
+      // 同状态、同标题、同退出码、同输出摘要、同归属消息的重复写入不必通知
       if (
         existing.status === job.status &&
         existing.title === job.title &&
         existing.exit === job.exit &&
+        existing.output === job.output &&
+        existing.messageId === job.messageId &&
         (existing.authoritative ?? false) === (job.authoritative ?? false)
       ) {
         return
       }
-      // 合并：保留已有的 title / at 等更精确的信息
-      jobs.set(job.id, {
+      // 合并：保留已有的 title / at / output / messageId 等更精确的信息
+      const merged: LiveBackgroundJob = {
         ...existing,
         ...job,
         // running → 保留最早的开始时刻，避免每次事件都刷新「已运行时长」
@@ -205,12 +207,20 @@ class BackgroundJobStore {
           ? { at: existing.at }
           : {}),
         ...(job.title ? { title: job.title } : existing.title ? { title: existing.title } : {}),
-      })
+      }
+      jobs.set(job.id, merged)
+      // 权威终态（如 shell.exited）必须同步清理 running 现场，与 applyAuthoritativeJob 保持一致
+      if (merged.authoritative && merged.status !== 'running') {
+        this.lastRunningIds.get(sessionId)?.delete(job.id)
+      }
       this.invalidate(sessionId)
       return
     }
 
     jobs.set(job.id, job)
+    if (job.authoritative && job.status !== 'running') {
+      this.lastRunningIds.get(sessionId)?.delete(job.id)
+    }
     this.invalidate(sessionId)
   }
 
@@ -256,7 +266,12 @@ class BackgroundJobStore {
         ...(info.title ? { title: info.title } : existing?.title ? { title: existing.title } : {}),
         authoritative: true,
       }
-      if (existing && existing.status === 'running' && (existing.title === next.title || !next.title)) {
+      if (
+        existing &&
+        existing.status === 'running' &&
+        existing.authoritative === true &&
+        (existing.title === next.title || !next.title)
+      ) {
         continue
       }
       jobs.set(id, next)

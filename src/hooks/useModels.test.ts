@@ -45,6 +45,7 @@ describe('useModels 拉取与重试', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.useFakeTimers()
+    localStorage.removeItem('occ:models-cache:v1')
     getActiveModelsMock.mockReset()
     syncKnownModelsMock.mockReset()
     serverChangeListeners.clear()
@@ -200,5 +201,27 @@ describe('useModels 拉取与重试', () => {
     expect(result.current.models).toEqual([MODEL])
     expect(result.current.isLoading).toBe(false)
     expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('新挂载 useModels 时若列表为空且正处于退避等待，立即打破退避重拉', async () => {
+    getActiveModelsMock
+      .mockRejectedValueOnce(new Error('boot race 1'))
+      .mockRejectedValueOnce(new Error('boot race 2'))
+      .mockResolvedValueOnce([MODEL])
+
+    // 模块初始化触发首次拉取并失败进入 1s 退避，1s 后再失败进入 2s 退避
+    const { useModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+
+    // 处于 2s 退避中（已过 900ms，距离自动重试还有 1.1s），进入新对话挂载 useModels → 立即打破退避拉回模型
+    await vi.advanceTimersByTimeAsync(900)
+    const { result } = renderHook(() => useModels('local'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(3)
   })
 })

@@ -27,7 +27,7 @@ export function LoadingState({
   startedAt,
   showElapsed = true,
   size = 'lg',
-  variant = 'pixel',
+  variant = 'spark',
   layout = 'column',
   className,
 }: LoadingStateProps) {
@@ -37,17 +37,33 @@ export function LoadingState({
 
   const now = useNow(200, showElapsed)
   const elapsed = showElapsed ? formatElapsed(Math.max(0, now - origin)) : null
+  const isColumn = layout === 'column'
 
   return (
     <div
       aria-busy="true"
-      className={cn('flex items-center gap-3 text-text-400', layout === 'column' ? 'flex-col' : 'flex-row', className)}
+      className={cn(
+        'flex items-center text-text-400',
+        isColumn ? 'flex-col gap-3' : 'flex-row gap-2',
+        className,
+      )}
     >
       <Spinner size={size} tone="accent" variant={variant} />
       {(label || elapsed) && (
-        <span className="flex items-baseline gap-2 text-ui-base">
-          {label && <span>{label}</span>}
-          {elapsed && <span className="tabular-nums text-text-500 text-ui-caption">{elapsed}</span>}
+        <span
+          className={cn(
+            'flex items-baseline',
+            isColumn ? 'flex-col items-center gap-1' : 'gap-2 text-ui-xs text-text-300',
+          )}
+        >
+          {label && (
+            <span className={cn(isColumn && 'text-ui-sm font-medium tracking-tight text-text-200')}>
+              {label}
+            </span>
+          )}
+          {elapsed && (
+            <span className="font-mono tabular-nums text-[11px] leading-none text-text-400">{elapsed}</span>
+          )}
         </span>
       )}
     </div>

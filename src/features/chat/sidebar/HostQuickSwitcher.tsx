@@ -17,7 +17,6 @@ import { interactive } from '../../../utils/interaction'
 import { statusDotClass, useServerConnectionState } from './hostStatus'
 import {
   getHostMetricsCollapsed,
-  setHostMetricsCollapsed,
   subscribeHostMetricsCollapsed,
   toggleHostMetricsCollapsed,
 } from './hostMetricsUi'
@@ -35,9 +34,8 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
   const handleSelect = useCallback(
     (id: string) => {
       if (id !== activeId) {
-        // 切到别的主机：资源监控跟随新主机，并确保它是展开的
+        // 切到别的主机：只切主机，尊重用户当前的折叠/展开偏好，不强行弹出资源监控
         setActiveServer(id)
-        setHostMetricsCollapsed(false)
         return
       }
       /**
@@ -57,12 +55,12 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
 
   return (
     <div className="shrink-0 px-2 py-1.5">
-      <div className="overflow-hidden rounded-[10px] border border-edge-muted/65 bg-text-100/[0.03] shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)]">
+      <div className="overflow-hidden rounded-[10px] border border-edge/85 bg-bg-000/95 shadow-[0_1px_3px_hsl(var(--always-black)/0.07),inset_0_1px_0_hsl(var(--always-white)/0.06)]">
         {topSlot}
         <div
           role="group"
           aria-label="主机切换"
-          className="flex min-w-0 flex-wrap items-center gap-0.5 p-1"
+          className="flex min-w-0 flex-wrap items-center gap-0.5 bg-text-100/[0.045] p-1"
         >
           {visibleServers.map(server => (
             <HostQuickHostRow
@@ -109,8 +107,8 @@ function HostQuickHostRow({
         className={cn(
           'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-ui-xs leading-none transition-[background-color,color,box-shadow] duration-150',
           isActive
-            ? 'bg-bg-100 text-text-100 font-medium shadow-[0_1px_2px_hsl(var(--always-black)/0.2),inset_0_1px_0_hsl(var(--always-white)/0.06)] ring-1 ring-inset ring-text-100/[0.08]'
-            : 'text-text-400 hover:bg-hover hover:text-text-200 active:bg-selected',
+            ? 'bg-bg-000 text-text-100 font-medium shadow-[0_1px_2px_hsl(var(--always-black)/0.12),inset_0_1px_0_hsl(var(--always-white)/0.08)] ring-1 ring-inset ring-edge/80'
+            : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected',
           interactive.focusRingCompact,
         )}
       >

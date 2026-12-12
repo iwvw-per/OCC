@@ -53,9 +53,6 @@ import { InternalDragLayer } from './components/InternalDragLayer'
 const SettingsDialog = lazy(() =>
   import('./features/settings/SettingsDialog').then(module => ({ default: module.SettingsDialog })),
 )
-const SettingsSurface = lazy(() =>
-  import('./features/settings/SettingsDialog').then(module => ({ default: module.SettingsSurface })),
-)
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then(module => ({ default: module.CommandPalette })),
 )
@@ -688,17 +685,6 @@ function App() {
             />
           </Suspense>
         ) : null}
-
-        {/* 桌面端设置页:与承载页同一模式,盖住聊天主区而不是居中弹窗。 */}
-        {!isMobileLayout && settingsMounted ? (
-          <Suspense fallback={null}>
-            <SettingsSurface
-              isOpen={dialogs.settings.open}
-              onClose={closeSettings}
-              initialTab={dialogs.settings.initialTab}
-            />
-          </Suspense>
-        ) : null}
       </div>
 
       {desktopFullHeightSidebar ? (
@@ -811,7 +797,7 @@ function App() {
         <ToastContainer onOpenAbout={openAboutSettings} />
 
         <Suspense fallback={null}>
-          {settingsMounted && isMobileLayout ? (
+          {settingsMounted ? (
             <SettingsDialog
               isOpen={dialogs.settings.open}
               onClose={closeSettings}

@@ -227,6 +227,62 @@ describe('后台任务状态：权威来源可以纠正历史推导', () => {
     expect(backgroundJobStore.has('ses_other', 'sh_bg')).toBe(false)
   })
 
+  it('preserves arriving output and messageId even when status/title/exit are unchanged', () => {
+    backgroundJobStore.set(SID, {
+      id: 'sh_out',
+      status: 'completed',
+      at: 1000,
+      title: 'npm test',
+      exit: 0,
+      authoritative: true,
+    })
+    backgroundJobStore.set(SID, {
+      id: 'sh_out',
+      status: 'completed',
+      at: 1005,
+      title: 'npm test',
+      exit: 0,
+      output: 'All 42 tests passed',
+      messageId: 'msg_42',
+      authoritative: true,
+    })
+
+    const job = backgroundJobStore.getSnapshot(SID).get('sh_out')
+    expect(job?.output).toBe('All 42 tests passed')
+    expect(job?.messageId).toBe('msg_42')
+  })
+
+  it('upgrades inferred running job to authoritative during reconcileRunning and clears running set on authoritative final set', () => {
+    backgroundJobStore.set(SID, {
+      id: 'sh_upgrade',
+      status: 'running',
+      at: 1000,
+      title: 'build',
+      authoritative: false,
+    })
+
+    backgroundJobStore.reconcileRunning(SID, new Map([['sh_upgrade', { at: 1000, title: 'build' }]]), ['sh_upgrade'])
+    expect(backgroundJobStore.getSnapshot(SID).get('sh_upgrade')?.authoritative).toBe(true)
+
+    // 权威终态写入后应清掉 lastRunningIds，允许后续同 job 终态信息合并而不被误拦
+    backgroundJobStore.set(SID, {
+      id: 'sh_upgrade',
+      status: 'completed',
+      at: 2000,
+      exit: 0,
+      authoritative: true,
+    })
+    backgroundJobStore.set(SID, {
+      id: 'sh_upgrade',
+      status: 'completed',
+      at: 2001,
+      exit: 0,
+      output: 'done',
+      authoritative: false,
+    })
+    expect(backgroundJobStore.getSnapshot(SID).get('sh_upgrade')?.output).toBe('done')
+  })
+
   describe('clearSettled', () => {
     it('dismisses finished jobs so the derived list stops showing them', () => {
       /**

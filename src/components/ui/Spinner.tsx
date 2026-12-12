@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, useId } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { cn } from '../../utils/cn'
 
@@ -27,7 +27,7 @@ const sparkSizeBySize: Record<SpinnerSize, number> = {
   xs: 16,
   sm: 18,
   md: 20,
-  lg: 24,
+  lg: 28,
 }
 
 const toneStyles: Record<SpinnerTone, string> = {
@@ -187,22 +187,48 @@ function GridOrbit({ cell }: { cell: number }) {
   )
 }
 
+/** 围绕 (12, 12) 半径 9.5 的 3 段 120° 对称 72° 拖尾弧（尾端 → 前端，顺时针） */
+const SPARK_TRIPLE_ARCS = [
+  { x1: 14.94, y1: 2.96, x2: 21.5, y2: 12 },
+  { x1: 18.36, y1: 19.06, x2: 7.25, y2: 20.23 },
+  { x1: 2.71, y1: 13.98, x2: 7.25, y2: 3.77 },
+] as const
+
 function SparkSpinner({ size }: { size: number }) {
+  const id = useId()
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className="block shrink-0">
-      <circle cx="8" cy="8" r="7" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.4" />
-      <circle
-        cx="8"
-        cy="8"
-        r="7"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeDasharray="14.5 29.5"
-        className="loader-spark-arc"
-      />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className="block shrink-0">
+      <defs>
+        {SPARK_TRIPLE_ARCS.map((arc, index) => (
+          <linearGradient
+            key={index}
+            id={`${id}-${index}`}
+            x1={arc.x1}
+            y1={arc.y1}
+            x2={arc.x2}
+            y2={arc.y2}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
+            <stop offset="45%" stopColor="currentColor" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="1" />
+          </linearGradient>
+        ))}
+      </defs>
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.6" />
+      <g className="loader-spark-arc">
+        {SPARK_TRIPLE_ARCS.map((arc, index) => (
+          <path
+            key={index}
+            d={`M${arc.x1} ${arc.y1}A9.5 9.5 0 0 1 ${arc.x2} ${arc.y2}`}
+            stroke={`url(#${id}-${index})`}
+            strokeWidth="1.9"
+            strokeLinecap="round"
+          />
+        ))}
+      </g>
       <path
-        d="M8 4L9.1 6.9L12 8L9.1 9.1L8 12L6.9 9.1L4 8L6.9 6.9Z"
+        d="M12 6.8L13.35 10.65L17.2 12L13.35 13.35L12 17.2L10.65 13.35L6.8 12L10.65 10.65Z"
         fill="currentColor"
         className="loader-spark-core"
       />

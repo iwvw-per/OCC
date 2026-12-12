@@ -218,11 +218,15 @@ function disconnectTauri(bridgeId: string): Promise<void> {
   return p
 }
 
-/** 断开并清理连接的传输层（Tauri bridge / browser fetch），不更新状态 */
+/** 断开并清理连接的传输层（Tauri bridge / browser fetch / 定时器），不更新状态 */
 function teardownConnectionTransport(conn: ServerConnection): void {
   if (conn.connectTimer) {
     clearTimeout(conn.connectTimer)
     conn.connectTimer = null
+  }
+  if (conn.heartbeatTimer) {
+    clearTimeout(conn.heartbeatTimer)
+    conn.heartbeatTimer = null
   }
   void disconnectTauri(bridgeIdFor(conn.serverId))
   if (conn.controller) {
@@ -299,7 +303,10 @@ function isConnectionFresh(conn: ServerConnection, now = Date.now()): boolean {
 }
 
 function scheduleReconnect(conn: ServerConnection) {
-  if (conn.reconnectTimer) clearTimeout(conn.reconnectTimer)
+  if (conn.reconnectTimer) {
+    clearTimeout(conn.reconnectTimer)
+    conn.reconnectTimer = null
+  }
   if (conn.subscribers.size === 0) return // 没有订阅者就不重连
 
   const attempt = conn.info.reconnectAttempt
@@ -314,6 +321,8 @@ function scheduleReconnect(conn: ServerConnection) {
   }
 
   conn.reconnectTimer = setTimeout(() => {
+    // 必须清零，否则 startBackgroundKeepalive 的 `!conn.reconnectTimer` 永远为 false
+    conn.reconnectTimer = null
     updateConnectionState(conn.serverId, { reconnectAttempt: attempt + 1 })
     connectServer(conn.serverId)
   }, delay)
@@ -446,15 +455,25 @@ function connectViaV2(conn: ServerConnection) {
         if (globalEvent) broadcastEvent(conn, globalEvent)
       }
 
-      // 流正常结束：按断连处理并重连。
+      // 流正常结束：按断连处理并重连（清理心跳与建连定时器，避免旧定时器误打断下一条流）。
       if (myGeneration === conn.generation) {
         clearConnectTimer()
+        if (conn.heartbeatTimer) {
+          clearTimeout(conn.heartbeatTimer)
+          conn.heartbeatTimer = null
+        }
         finalizeConnectionAttempt(conn, myGeneration)
         updateConnectionState(serverId, { state: 'disconnected' })
         scheduleReconnect(conn)
       }
     } catch (error) {
-      if (myGeneration === conn.generation) clearConnectTimer()
+      if (myGeneration === conn.generation) {
+        clearConnectTimer()
+        if (conn.heartbeatTimer) {
+          clearTimeout(conn.heartbeatTimer)
+          conn.heartbeatTimer = null
+        }
+      }
       if (!finalizeConnectionAttempt(conn, myGeneration)) return
       if (error instanceof Error && error.name === 'AbortError') return
       const errorMsg = error instanceof Error ? error.message : String(error)
@@ -549,6 +568,17 @@ function startBackgroundKeepalive() {
         teardownConnectionTransport(conn)
 
         updateConnectionState(serverId, { state: 'disconnected', error: 'Background keepalive timeout' })
+        scheduleReconnect(conn)
+      } else if (
+        conn.info.state === 'connecting' &&
+        conn.subscribers.size > 0 &&
+        now - conn.connectStartedAt > CONNECT_TIMEOUT_MS
+      ) {
+        // 后台 timer 被冻结可能导致 connectTimer 未触发，连接长期卡在 connecting — 主动重置
+        logger.warn(`[SSE] Background keepalive: ${serverId} stuck in connecting, forcing reconnect`)
+        conn.generation++
+        teardownConnectionTransport(conn)
+        updateConnectionState(serverId, { state: 'disconnected', error: 'Background connect timeout' })
         scheduleReconnect(conn)
       } else if ((conn.info.state === 'disconnected' || conn.info.state === 'error') && conn.subscribers.size > 0) {
         // 已知断连状态，但可能 reconnectTimer 被后台冻结了 — 主动触发重连
@@ -720,8 +750,10 @@ function handleOffline() {
     if (conn.info.state === 'connected' || conn.info.state === 'connecting') {
       conn.generation++
       teardownConnectionTransport(conn)
-      if (conn.heartbeatTimer) clearTimeout(conn.heartbeatTimer)
-      if (conn.reconnectTimer) clearTimeout(conn.reconnectTimer)
+      if (conn.reconnectTimer) {
+        clearTimeout(conn.reconnectTimer)
+        conn.reconnectTimer = null
+      }
       updateConnectionState(conn.serverId, { state: 'disconnected', error: 'Network offline' })
     }
   }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { updateSession, type ApiSession } from '../../../api'
+import { getSessions, updateSession, type ApiSession } from '../../../api'
 import {
   FolderIcon,
   FolderOpenIcon,
@@ -911,6 +911,26 @@ function FolderRecentSection({
       const worktree = (project.worktree || '').toLowerCase()
       return name.includes(term) || worktree.includes(term)
     })
+  const handlePrefetchProjectSessions = useCallback(() => {
+    if (isExpanded || hasActivated || !project.worktree) return
+    const targetServerId = serverId ?? serverStore.getActiveServerId()
+    const dirs = hasWorkspaceTree && workspaceDirectories ? workspaceDirectories : [project.worktree]
+    for (const dir of dirs) {
+      const bucket = { serverId: targetServerId, directory: dir, view: 'active' as const, scope: 'sidebar' }
+      // 已有新鲜数据则跳过
+      if (sessionListIndexStore.getFetchedAt(bucket) > 1) continue
+      void getSessions({ roots: true, limit: DIRECTORY_PAGE_SIZE + 1, directory: dir }, serverId)
+        .then(list => {
+          sessionListIndexStore.seed(bucket, list, {
+            limit: DIRECTORY_PAGE_SIZE,
+            hasMore: list.length > DIRECTORY_PAGE_SIZE,
+            fresh: true,
+          })
+        })
+        .catch(() => {})
+    }
+  }, [isExpanded, hasActivated, project.worktree, serverId, hasWorkspaceTree, workspaceDirectories])
+
   if (searchTerms.length > 0 && !projectMatchesSearch && filteredSessions.length === 0) return null
 
   return (
@@ -926,6 +946,7 @@ function FolderRecentSection({
       >
         {/* 文件夹行 — 选中用圆角底，连续选中拼成一条；整行可直接拖拽重排（点击仍是展开/收起） */}
         <div
+          onPointerEnter={handlePrefetchProjectSessions}
           onPointerDown={canDrag ? onDragStart : undefined}
           onContextMenu={handleContextMenu}
           onTouchStart={handleProjectTouchStart}
@@ -989,9 +1010,10 @@ function FolderRecentSection({
                 />
                 <ChevronDownIcon
                   size={13}
-                  className={`absolute text-text-300 opacity-0 transition-[opacity,transform] duration-150 group-hover/folder:opacity-100 ${
-                    isExpanded ? '' : '-rotate-90'
-                  }`}
+                  className={cn(
+                    'absolute text-text-300 opacity-0 transition-[opacity,transform,rotate] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-hover/folder:opacity-100',
+                    isExpanded ? 'rotate-0' : '-rotate-90',
+                  )}
                 />
               </span>
               <ProjectNameTitle
@@ -1107,7 +1129,10 @@ function FolderRecentSection({
               >
                 <ChevronDownIcon
                   size={12}
-                  className={`transition-transform duration-150 ${isExpanded ? '' : '-rotate-90'}`}
+                  className={cn(
+                    'transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                    isExpanded ? 'rotate-0' : '-rotate-90',
+                  )}
                 />
               </button>
             </NativeTooltip>
@@ -1164,9 +1189,9 @@ function FolderRecentSection({
         </div>
         {contextMenuNode}
 
-        <ExpandableSection show={isExpanded} className="mt-0.5 mb-1.5">
+        <ExpandableSection show={isExpanded}>
           {shouldRenderBody && (
-            <div onTouchStart={e => e.stopPropagation()}>
+            <div className="pt-0.5 pb-1.5" onTouchStart={e => e.stopPropagation()}>
               {!hasActivated || isLoading ? (
                 // 与 minimal SessionListItem 等高（h-9 md:h-8）的骨架行，避免展开时内容跳动
                 <div className="flex flex-col gap-0.5" aria-busy="true" aria-label={t('sidebar.loadingChats')}>

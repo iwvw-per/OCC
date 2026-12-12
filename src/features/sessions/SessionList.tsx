@@ -331,7 +331,12 @@ function SessionListItemComponent({
     prefetchTimerRef.current = setTimeout(() => {
       prefetchTimerRef.current = null
       prefetchSessionMessages(session.id, session.directory, resolvePrefetchServerIdRef.current())
-    }, 180)
+    }, 80)
+  }
+  const prefetchOnPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || isEditMode || isEditing) return
+    cancelPrefetch()
+    prefetchSessionMessages(session.id, session.directory, resolvePrefetchServerIdRef.current())
   }
   const cancelPrefetch = () => {
     if (prefetchTimerRef.current) {
@@ -407,6 +412,7 @@ function SessionListItemComponent({
           {...selectionAttrs}
           onContextMenu={handleContextMenu}
           onClick={isEditMode ? handleClick : undefined}
+          onPointerDown={!isEditMode ? prefetchOnPointerDown : undefined}
           onMouseEnter={!isEditMode ? schedulePrefetch : undefined}
           onMouseOver={!isEditMode ? schedulePrefetch : undefined}
           onMouseLeave={!isEditMode ? cancelPrefetch : undefined}
@@ -591,6 +597,7 @@ function SessionListItemComponent({
       {...selectionAttrs}
       onClick={handleClick}
       data-haptic="light"
+      onPointerDown={!isEditMode ? prefetchOnPointerDown : undefined}
       onMouseDown={handleSelectionMouseDown}
       onContextMenu={handleContextMenu}
       onMouseEnter={!isEditMode ? schedulePrefetch : undefined}

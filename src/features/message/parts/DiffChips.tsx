@@ -303,8 +303,8 @@ export const DiffChips = memo(function DiffChips({ files, variant = 'chips', cla
         <div
           aria-hidden={!expanded}
           className={cn(
-            'grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
-            expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none',
+            'grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] pointer-events-none',
           )}
         >
           <div className="overflow-hidden">

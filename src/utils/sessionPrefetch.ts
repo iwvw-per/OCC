@@ -11,7 +11,13 @@
 // - 结果只写入 messageStore，不触发滚动 / onLoadComplete 等交互副作用。
 // ============================================
 
-import { getSession, getSessionTurnPage } from '../api'
+import {
+  getSession,
+  getSessionLightweightMessages,
+  getSessionTurnPage,
+  peekLightweightSupport,
+} from '../api'
+import { activeSessionStore } from '../store/activeSessionStore'
 import { messageStore } from '../store/messageStore'
 import { serverStore } from '../store/serverStore'
 import { makeSessionKey } from './sessionKey'
@@ -35,6 +41,10 @@ function shouldPrefetch(sessionKey: string): boolean {
 
 /**
  * 预取某会话首页消息。失败静默（正常加载路径会兜底并报错）。
+ *
+ * 已知服务端支持轻量骨架时优先走 `getSessionLightweightMessages`（体积仅为全量分页的 1/10）；
+ * 正在运行的会话跳过预取，交给 `loadSession` 补拉完整尾轮，避免把未定稿快照写入缓存。
+ *
  * @param sessionId 原始 session id
  * @param directory 会话目录
  * @param serverId 服务器 id
@@ -47,9 +57,47 @@ export function prefetchSessionMessages(sessionId: string, directory?: string, s
   const sessionKey = makeSessionKey(resolvedServerId, sessionId)
   if (!shouldPrefetch(sessionKey)) return
 
+  let localStatus: ReturnType<typeof activeSessionStore.getSessionStatus> | undefined
+  try {
+    localStatus = activeSessionStore?.getSessionStatus?.(sessionKey)
+  } catch {
+    // 单测可能只部分 mock 了 activeSessionStore，读取失败时降级跳过状态判断
+  }
+  if (localStatus && (localStatus.type === 'busy' || localStatus.type === 'retry')) return
+
   const revertGeneration = messageStore.getRevertGeneration(sessionKey)
+  const useSkeleton =
+    typeof peekLightweightSupport === 'function' && peekLightweightSupport(resolvedServerId) === true
 
   const request = (async () => {
+    if (useSkeleton) {
+      const [sessionInfo, skeleton] = await Promise.all([
+        getSession(sessionId, directory, resolvedServerId).catch(() => null),
+        getSessionLightweightMessages(sessionKey, directory, resolvedServerId),
+      ])
+
+      // 正在生成中的会话（含未定稿轮次）不写不完整骨架，留给正式加载补拉尾轮
+      if (!skeleton || skeleton.messages.length === 0 || (skeleton.unsettledTurns?.length ?? 0) > 0) return
+
+      const current = messageStore.getSessionState(sessionKey)
+      if (current && (current.messages.length > 0 || current.loadState === 'loaded' || current.isStreaming)) return
+
+      messageStore.setMessages(sessionKey, skeleton.messages, {
+        directory: sessionInfo?.directory ?? directory ?? '',
+        title: sessionInfo?.title,
+        hasMoreHistory: skeleton.nextCursor != null,
+        historyCursor: skeleton.nextCursor,
+        ...(sessionInfo && messageStore.getRevertGeneration(sessionKey) === revertGeneration
+          ? { revertState: sessionInfo.revert ?? null }
+          : {}),
+        compactedAt: skeleton.compactedAt,
+        compactionMarker: skeleton.compaction,
+        ...(skeleton.compactions ? { compactions: skeleton.compactions } : {}),
+      })
+      if (skeleton.turns) messageStore.setTurnSkeleton(sessionKey, skeleton.turns)
+      return
+    }
+
     const [sessionInfo, page] = await Promise.all([
       getSession(sessionId, directory, resolvedServerId).catch(() => null),
       getSessionTurnPage(sessionId, INITIAL_TURN_LIMIT, undefined, directory, resolvedServerId),

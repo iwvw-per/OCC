@@ -121,8 +121,8 @@ export function WorkStatusCollapsibleSection({
           <span
             aria-hidden="true"
             className={cn(
-              'inline-flex size-3.5 shrink-0 items-center justify-center text-text-400/80 opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100 transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
-              expanded ? '' : '-rotate-90',
+              'inline-flex size-3.5 shrink-0 items-center justify-center text-text-400/80 opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100 transition-[opacity,transform,rotate] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+              expanded ? 'rotate-0' : '-rotate-90',
             )}
           >
             <ChevronDownIcon size={12} />
@@ -140,8 +140,8 @@ export function WorkStatusCollapsibleSection({
           inert 阻止 Tab 落进不可见的控件。 */}
       <div
         className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
-          expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+          'grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+          expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         )}
         inert={!expanded}
       >

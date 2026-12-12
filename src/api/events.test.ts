@@ -702,4 +702,71 @@ describe('移动端前后台切换与半开连接恢复', () => {
     expect(subscribeMock).toHaveBeenCalledTimes(2)
     unsubscribe()
   })
+
+  it('流正常结束后清理旧 heartbeatTimer，不会误打断新一轮退避/建连', async () => {
+    vi.useFakeTimers()
+    let call = 0
+    subscribeMock.mockImplementation((options?: { onActivity?: () => void }) => {
+      call++
+      if (call === 1) {
+        return {
+          async *[Symbol.asyncIterator]() {
+            options?.onActivity?.()
+            // 第一条流短暂存活后正常结束
+            yield v2Event('server.connected', {})
+          },
+        }
+      }
+      // 第二条流保持连接
+      return {
+        async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+          options?.onActivity?.()
+          await new Promise(() => {})
+          yield* []
+        },
+      }
+    })
+
+    const { subscribeToEvents, getConnectionInfo } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(getConnectionInfo().state).toBe('disconnected')
+
+    // 1s 退避后建立第二条流
+    vi.advanceTimersByTime(1_000)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    expect(getConnectionInfo().state).toBe('connected')
+
+    // 若第一条流的 35s heartbeatTimer 未被清理，会在 t=35s（第二条流仅跑了 34s）误触发重连
+    vi.advanceTimersByTime(34_500)
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    expect(getConnectionInfo().state).toBe('connected')
+    unsubscribe()
+  })
+
+  it('后台 keepalive 会重置卡死在 connecting 的连接', async () => {
+    vi.useFakeTimers()
+    subscribeMock.mockImplementation(() => ({
+      async *[Symbol.asyncIterator](): AsyncGenerator<never, void, void> {
+        await new Promise(() => {})
+        yield* []
+      },
+    }))
+
+    const { subscribeToEvents } = await import('./events')
+    const unsubscribe = subscribeToEvents({})
+    await Promise.resolve()
+    expect(subscribeMock).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    // 推进 30s（覆盖 connectTimeout + 后台 keepalive 检查），确保不会卡死在 connecting
+    vi.advanceTimersByTime(30_000)
+    await Promise.resolve()
+    expect(subscribeMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+    unsubscribe()
+  })
 })
