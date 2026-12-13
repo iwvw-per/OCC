@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.53] - 2026-12-13
+
+- perf: optimize WebView2 memory usage, GPU layers, and renderer caches (7ed78d4d)
+
 ## [v2.2.52] - 2026-12-13
 
 - style(ui): eliminate last Tailwind palette leak, polish dialog/settings cards, expand guardrails (670eadbb)
