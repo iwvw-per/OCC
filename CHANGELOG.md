@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.56] - 2026-12-13
+
+- refactor(ui): add semantic haptic levels, prune dead code, and tighten timing (a8c92a35)
+
 ## [v2.2.55] - 2026-12-13
 
 - fix: correct compaction state, SSE reconcile and pending-request handling (3427d1ed)
