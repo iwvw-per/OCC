@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.2.51] - 2026-12-13
+
+- fix(models): wake model fetch on SSE reconnect, focus and fresh health checks (bd89a9f9)
+- ci(release): run macOS x86_64 on Intel pool, harden Gradle repo retries (ca8ae526)
+- test(changes-panel): mock useModels to stop retry timers from breaking runAllTimers (d41c492b)
+
 ## [v2.2.50] - 2026-12-12
 
 - fix(sidebar): filter Windows system noise dirs and allow removing server default worktree (83f2a5c4)
