@@ -149,7 +149,7 @@ export function NumberField({
           reportInvalid(false)
           setFocused(false)
         }}
-        className={`${fieldClass} ${invalid ? '!border-error-100' : ''}`}
+        className={`${fieldClass} ${invalid ? '!border-danger-100' : ''}`}
       />
       {focused && draft.trim() === '' && external !== '' && (
         <div className="text-ui-sm text-text-400">
@@ -161,7 +161,7 @@ export function NumberField({
         </div>
       )}
       {invalid && (
-        <div className="text-ui-sm text-error-100">{tx('Must be a valid number.', '必须是有效数字。', lang)}</div>
+        <div className="text-ui-sm text-danger-100">{tx('Must be a valid number.', '必须是有效数字。', lang)}</div>
       )}
     </div>
   )
@@ -255,7 +255,7 @@ export function IntegerField({
           reportInvalid(false)
           setFocused(false)
         }}
-        className={`${fieldClass} ${invalid ? '!border-error-100' : ''}`}
+        className={`${fieldClass} ${invalid ? '!border-danger-100' : ''}`}
       />
       {focused && raw === '' && external !== '' && (
         <div className="text-ui-sm text-text-400">
@@ -267,7 +267,7 @@ export function IntegerField({
         </div>
       )}
       {invalid && (
-        <div className="text-ui-sm text-error-100">
+        <div className="text-ui-sm text-danger-100">
           {tx('Must be an integer in the allowed range.', '必须是允许范围内的整数。', lang)}
         </div>
       )}
@@ -533,7 +533,7 @@ export function StringListField({
             type="button"
             aria-label={tx(`Remove item ${index + 1}`, `删除第 ${index + 1} 项`, lang)}
             onClick={() => onChange(list.filter((_, i) => i !== index))}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-hover hover:text-error-100"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-danger-100/10 hover:text-danger-100"
           >
             <TrashIcon size={14} />
           </button>
@@ -656,7 +656,7 @@ export function JsonStructuredEditor({
         }}
         className={`${fieldAreaClass} font-mono`}
       />
-      {error && <div className="text-ui-sm text-error-100">{error}</div>}
+      {error && <div className="text-ui-sm text-danger-100">{error}</div>}
     </div>
   )
 }

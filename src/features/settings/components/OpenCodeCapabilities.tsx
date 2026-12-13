@@ -121,7 +121,7 @@ function Section({
   disabledLabel: string
 }) {
   return (
-    <section className="rounded-lg border border-edge p-3">
+    <section className="rounded-xl border border-card-border bg-card/85 shadow-raised p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-ui-caption font-medium text-text-100">{title}</h3>
@@ -571,7 +571,7 @@ export function OpenCodeCapabilities() {
         <JsonBlock value={migration.data} />
       </Section>
 
-      <section className="rounded-lg border border-edge p-3">
+      <section className="rounded-xl border border-card-border bg-card/85 shadow-raised p-3">
         <h3 className="text-ui-caption font-medium text-text-100">{L('会话导入 / 导出', 'Session import / export')}</h3>
         <p className="mt-0.5 text-ui-xs text-text-500">
           {L('导出当前会话的完整 JSON,或从 JSON 导入。', 'Export the current session as JSON, or import one.')}
@@ -597,7 +597,7 @@ export function OpenCodeCapabilities() {
         {importError ? <p className="mt-2 text-ui-xs text-danger-100">{importError}</p> : null}
       </section>
 
-      <section className="rounded-lg border border-edge p-3">
+      <section className="rounded-xl border border-card-border bg-card/85 shadow-raised p-3">
         <h3 className="text-ui-caption font-medium text-text-100">{L('会话指令条目', 'Instruction entries')}</h3>
         <p className="mt-0.5 text-ui-xs text-text-500">
           {L('当前会话的 instructions entries。', 'Instruction entries for the current session.')}

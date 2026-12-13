@@ -74,4 +74,9 @@ describe('frontend style guardrails', () => {
     const hits = findViolations(BIZ_ENTRIES, /<select\b/)
     expect(hits).toEqual([])
   })
+
+  it('forbids nonexistent *-error-* color tokens in favor of *-danger-*', () => {
+    const hits = findViolations(ALL_ENTRIES, /\b(?:bg|text|border)-error-\d00\b/)
+    expect(hits).toEqual([])
+  })
 })

@@ -734,7 +734,7 @@ function PluginsHome({ config, setConfig, lang }: SectionProps) {
                 <button
                   type="button"
                   onClick={() => set(list.filter((_, i) => i !== index))}
-                  className="shrink-0 rounded-md p-1.5 text-text-400 opacity-0 transition-opacity hover:text-error-100 group-hover:opacity-100"
+                  className="shrink-0 rounded-md p-1.5 text-text-400 opacity-0 transition-opacity hover:bg-danger-100/10 hover:text-danger-100 group-hover:opacity-100"
                 >
                   <TrashIcon size={13} />
                 </button>
@@ -1099,7 +1099,7 @@ function PolicyEditor({ value, onChange, lang }: { value: unknown; onChange: (va
                   <button
                     type="button"
                     onClick={() => onChange(list.filter((_, i) => i !== index))}
-                    className="mt-5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-hover hover:text-error-100"
+                    className="mt-5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-300 transition-colors hover:bg-danger-100/10 hover:text-danger-100"
                     title={tx('Remove', '删除', lang)}
                   >
                     <TrashIcon size={14} />

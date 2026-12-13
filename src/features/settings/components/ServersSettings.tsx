@@ -331,7 +331,7 @@ function EditServerForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="p-3 rounded-lg border border-edge bg-background-alt space-y-2.5"
+      className="p-3 rounded-xl border border-card-border bg-card/85 shadow-raised space-y-2.5"
     >
       <div>
         <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.name')}</label>
@@ -480,7 +480,7 @@ function AddServerForm({
   const inputCls = settingsFieldClass
 
   return (
-    <form onSubmit={handleSubmit} className="p-3 rounded-lg border border-edge bg-bg-100 space-y-2.5">
+    <form onSubmit={handleSubmit} className="p-3 rounded-xl border border-card-border bg-card/85 shadow-raised space-y-2.5">
       <div>
         <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.name')}</label>
         <input

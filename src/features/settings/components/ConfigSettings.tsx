@@ -398,15 +398,15 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   const statusBanner = (
     <>
       {error && (
-        <div className="mb-3 break-words rounded-lg bg-error-100/10 px-3 py-2 text-ui-sm text-error-100">{error}</div>
+        <div className="mb-3 break-words rounded-md border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-sm text-danger-100">{error}</div>
       )}
       {schemaWarning && (
-        <div className="mb-3 break-words rounded-lg bg-warning-100/10 px-3 py-2 text-ui-sm text-warning-100">
+        <div className="mb-3 break-words rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
           {schemaWarning}
         </div>
       )}
       {validationErrors.length > 0 && (
-        <div className="mb-3 max-h-32 overflow-y-auto rounded-lg bg-error-100/10 px-3 py-2 text-ui-sm text-error-100 custom-scrollbar">
+        <div className="mb-3 max-h-32 overflow-y-auto rounded-md border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-sm text-danger-100 custom-scrollbar">
           <div className="mb-1 font-medium">
             {t('config.validationFailed', { defaultValue: 'Config validation failed' })}
           </div>
@@ -695,7 +695,7 @@ export function ConfigSettings() {
           </button>
         }
       >
-        <div className="flex items-start gap-2.5 rounded-lg border border-warning-100/20 bg-warning-bg/40 px-3.5 py-3 text-ui-caption leading-relaxed text-text-300">
+        <div className="flex items-start gap-2.5 rounded-xl border border-warning-100/25 bg-warning-bg/60 px-3.5 py-3 text-ui-caption leading-relaxed text-text-300">
           <AlertCircleIcon size={14} className="mt-0.5 shrink-0 text-warning-100" />
           <span>{t('config.sdkOnlyWarning')}</span>
         </div>
