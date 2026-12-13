@@ -14,7 +14,6 @@
 // 投影是幂等的：内容没变时不写入，避免流式期间每个 token 都触发重渲染。
 
 import { messageStore } from '../store/messageStore'
-import { paneLayoutStore } from '../store/paneLayoutStore'
 import { syncTodosFromMessages } from './todoSource'
 
 /** 已订阅的会话 key → 取消订阅函数 */
@@ -47,17 +46,6 @@ export function detachTodoBridge(sessionKey: string | null): void {
   if (!unsubscribe) return
   unsubscribe()
   bridges.delete(sessionKey)
-}
-
-/**
- * 为当前聚焦会话建立投影桥。
- *
- * 由 ChatPane 在挂载/切会话时调用：聚焦会话是唯一会持续产生新 todowrite 的
- * 会话，其余会话的历史在打开时投影一次即可（打开即成为聚焦会话）。
- */
-export function attachTodoBridgeForFocusedSession(): void {
-  const sessionKey = paneLayoutStore.getFocusedSessionId()
-  attachTodoBridge(sessionKey)
 }
 
 /** 测试用：清空所有桥 */

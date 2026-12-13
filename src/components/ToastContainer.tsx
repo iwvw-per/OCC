@@ -73,7 +73,7 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
       onMouseLeave={handleMouseLeave}
       style={{
         transition: show
-          ? 'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)'
+          ? 'opacity 200ms var(--motion-popup-easing), transform 200ms var(--motion-popup-easing)'
           : 'opacity 140ms cubic-bezier(0.4, 0, 1, 1), transform 140ms cubic-bezier(0.4, 0, 1, 1)',
         opacity: show ? 1 : 0,
         transform: show ? 'translateY(0) translateX(0) scale(1)' : 'translateY(-4px) translateX(12px) scale(0.98)',
@@ -127,7 +127,7 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
   return (
     <div
       style={{
-        animation: 'toast-update-enter 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+        animation: 'toast-update-enter 200ms var(--motion-popup-easing)',
       }}
       className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-menu border border-popover-border rounded-xl shadow-floating cursor-pointer hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={() => {

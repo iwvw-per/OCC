@@ -194,10 +194,6 @@ export function isPlainReadTool(part: ToolContent): boolean {
   return !IMAGE_PATH_EXT_RE.test(rawPath.trim())
 }
 
-export function isToolErrorBreakout(part: ToolContent): boolean {
-  return part.state.status === 'error'
-}
-
 export type PlacedBucket = 'part' | 'context' | 'read' | 'file' | 'subagent' | 'hidden'
 
 export type PartPlacementDecision = {

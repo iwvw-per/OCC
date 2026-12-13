@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, useSyncExternalStore, useLayoutEffect, memo } from 'react'
 import { logger } from '../../utils/logger'
+import { hapticTap } from '../../utils/haptics'
 import { useTranslation } from 'react-i18next'
 import { AttachmentPreview, type Attachment } from '../attachment'
 import {
@@ -703,8 +704,13 @@ function InputBoxComponent({
     [isSubmitting],
   )
 
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback((origin?: 'keyboard') => {
     if (!canSend || isSubmitting) return
+
+    // 键盘发送（Enter / Shift+Enter / 自定义发送键）没有一次真实点击，
+    // 全局点击监听收不到；这里补一记 medium，与点发送按钮的触感一致。
+    // 点击按钮的路径不传 origin：按钮自身的 data-haptic 会触发，避免双振。
+    if (origin === 'keyboard') hapticTap('medium')
 
     // 检测 command attachment
     const commandAttachment = attachments.find(a => a.type === 'command')
@@ -900,10 +906,10 @@ function InputBoxComponent({
         // Shift+Enter 发送：裸 Enter 只换行，Shift+Enter 直接发送
         if (e.key === 'Enter' && e.shiftKey && !isImeComposing) {
           e.preventDefault()
-          handleSend()
+          handleSend('keyboard')
         } else if (sendKey && !isImeComposing && !isPlainEnter && matchesKeybinding(nativeEvent, sendKey)) {
           e.preventDefault()
-          handleSend()
+          handleSend('keyboard')
         }
         return
       }
@@ -911,10 +917,10 @@ function InputBoxComponent({
       // Enter 发送（默认）：裸 Enter 直接发送
       if (isPlainEnter && !isImeComposing) {
         e.preventDefault()
-        handleSend()
+        handleSend('keyboard')
       } else if (sendKey && !isImeComposing && !isPlainEnter && matchesKeybinding(nativeEvent, sendKey)) {
         e.preventDefault()
-        handleSend()
+        handleSend('keyboard')
       }
     },
     [
@@ -1757,7 +1763,7 @@ function InputBoxComponent({
             maxHeight: composerMaxHeight,
             // 收起态视觉下移；transform 与几何用同一条缓动，展开时平滑归零。
             transform: isCollapsed ? collapsedVisualOffset : 'none',
-            transition: 'transform 480ms cubic-bezier(0.16, 1, 0.3, 1)',
+            transition: 'transform 480ms var(--motion-popup-easing)',
           }}
         >
           {/* 输入框底部不透明遮罩 + 顶部柔和渐隐：
@@ -1771,7 +1777,7 @@ function InputBoxComponent({
                 className={`pointer-events-none absolute inset-x-0 top-[26px] bottom-0 z-0 bg-background ${
                   isCollapsed ? 'opacity-0' : 'opacity-100'
                 }`}
-                style={{ transition: 'opacity 480ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+                style={{ transition: 'opacity 480ms var(--motion-popup-easing)' }}
               />
               <div
                 aria-hidden
@@ -1779,7 +1785,7 @@ function InputBoxComponent({
                 className={`pointer-events-none absolute inset-x-0 -top-[30px] h-[56px] z-0 bg-gradient-to-t from-background via-background/85 to-transparent ${
                   isCollapsed ? 'opacity-0' : 'opacity-100'
                 }`}
-                style={{ transition: 'opacity 480ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+                style={{ transition: 'opacity 480ms var(--motion-popup-easing)' }}
               />
             </>
           )}
@@ -1880,7 +1886,7 @@ function InputBoxComponent({
                     transform: dockOverlayVisible ? 'translateY(0px)' : 'translateY(8px)',
                     pointerEvents: isDockOverlayActive ? 'auto' : 'none',
                     transition: dockOverlayVisible
-                      ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+                      ? 'opacity 180ms var(--motion-popup-easing), transform 180ms var(--motion-popup-easing), border-radius 180ms var(--motion-popup-easing)'
                       : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
                   }}
                 >
@@ -1893,7 +1899,7 @@ function InputBoxComponent({
                   交界融合时用 border-t-transparent 替代 border-t-0（避免 1px 高度跳动），
                   并让顶部圆角 26px ↔ 0px 与浮层进出场同步 180ms 过渡，消除瞬间切直角的突兀感。 */}
               <div
-                className={`relative transition-[border-radius,border-color,background-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`relative transition-[border-radius,border-color,background-color] duration-[180ms] ease-[var(--motion-popup-easing)] ${
                   isCollapsed
                     ? ''
                     : `p-1 bg-sidebar border border-edge-muted ${
@@ -1906,7 +1912,7 @@ function InputBoxComponent({
               {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示 / 收起态提问与权限条）：
                   使用 grid-template-rows 0fr ↔ 1fr 平滑展开收起，避免显隐瞬间托盘高度硬跳。 */}
               <div
-                className="grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+                className="grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[var(--motion-popup-easing)]"
                 style={{
                   gridTemplateRows:
                     topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? '1fr' : '0fr',

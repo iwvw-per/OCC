@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { CopyIcon, CheckIcon } from '../Icons'
 import { clsx } from 'clsx'
 import { clipboardErrorHandler, copyTextToClipboard } from '../../utils'
+import { hapticTap } from '../../utils/haptics'
 import { NativeTooltip } from './Tooltip'
 
 interface CopyButtonProps {
@@ -33,6 +34,9 @@ export function CopyButton({ text, className, position = 'absolute', groupName }
       try {
         await copyTextToClipboard(text)
         setCopied(true)
+        // 复制成功给一记"回执"震动：与普通点击的轻触区分开。
+        // 按钮同时标 data-haptic="none"，避免全局点击监听再补一记 light 造成双振。
+        hapticTap('success')
         // 清理之前的 timeout
         if (timeoutRef.current) {
           clearTimeout(timeoutRef.current)
@@ -52,6 +56,7 @@ export function CopyButton({ text, className, position = 'absolute', groupName }
     <NativeTooltip>
       <button
         onClick={handleCopy}
+        data-haptic="none"
         className={clsx(
           'inline-flex items-center justify-center',
           'size-7 rounded-md',

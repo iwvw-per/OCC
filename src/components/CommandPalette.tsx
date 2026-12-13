@@ -209,7 +209,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
         backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.22)' : 'hsl(var(--always-black) / 0)',
         backdropFilter: isVisible ? 'blur(2px)' : 'blur(0px)',
         transition: isVisible
-          ? 'background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+          ? 'background-color 180ms var(--motion-popup-easing), backdrop-filter 180ms var(--motion-popup-easing)'
           : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1), backdrop-filter 120ms cubic-bezier(0.4, 0, 1, 1)',
       }}
       onPointerDown={(e: React.PointerEvent) => {
@@ -233,7 +233,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
           opacity: isVisible ? 1 : 0,
           transform: isVisible ? 'scale(1) translateY(0)' : 'scale(0.97) translateY(-6px)',
           transition: isVisible
-            ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+            ? 'opacity 180ms var(--motion-popup-easing), transform 180ms var(--motion-popup-easing)'
             : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
         }}
         onClick={e => e.stopPropagation()}

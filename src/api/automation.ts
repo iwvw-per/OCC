@@ -83,11 +83,6 @@ export function createAutomation(
   return request<AutomationInfo>(serverId, 'POST', PATH, input)
 }
 
-/** 读取单个自动化任务。 */
-export function getAutomation(serverId: string | undefined, id: AutomationID): Promise<AutomationInfo> {
-  return request<AutomationInfo>(serverId, 'GET', `${PATH}/${encodeURIComponent(id)}`)
-}
-
 /** 暂停:保留配置,不再触发。 */
 export function pauseAutomation(serverId: string | undefined, id: AutomationID): Promise<AutomationInfo> {
   return request<AutomationInfo>(serverId, 'POST', `${PATH}/${encodeURIComponent(id)}/pause`)

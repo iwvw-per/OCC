@@ -218,7 +218,6 @@ export const PinIcon = wrap(Pin)
 export const VibrateIcon = wrap(Vibrate)
 
 // Aliases
-export const ComposeIcon = wrap(SquarePen)
 export const CogIcon = wrap(Settings)
 
 /**

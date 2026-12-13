@@ -20,9 +20,8 @@
 import { buildHeaders } from './sdk'
 import { serverStore } from '../store/serverStore'
 import { getV2Client } from './sdkV2'
-import { adaptDataList, adaptEnvelope } from './v2/session'
+import { adaptDataList } from './v2/session'
 import { num, rec, str } from './v2/adapt'
-import type { BackgroundJobStatus } from '../features/workStatus/backgroundJobs'
 
 export interface ShellOutputPage {
   output: string
@@ -130,23 +129,6 @@ export interface ShellInfo {
   completedAt?: number
 }
 
-/** 把协议层的 shell 状态映射成后台任务的状态词 */
-export function shellStatusToJobStatus(status: ShellStatus, exit?: number): BackgroundJobStatus {
-  switch (status) {
-    case 'running':
-      return 'running'
-    case 'exited':
-      // exit 非 0 说明命令失败，不能一律算「已完成」
-      return exit != null && exit !== 0 ? 'error' : 'completed'
-    case 'timeout':
-      return 'error'
-    case 'killed':
-      return 'cancelled'
-    default:
-      return 'unknown'
-  }
-}
-
 function adaptShellInfo(raw: unknown): ShellInfo | null {
   const r = rec(raw)
   const id = str(r.id)
@@ -196,25 +178,6 @@ export async function listRunningShells(directory?: string, serverId?: string): 
   } catch {
     // shell 端点不可用（旧版服务端）或请求失败：无法区分「查不到」与「没有任务」，
     // 因此返回 null 让调用方跳过本次校正（面板回落到消息推导的状态）。
-    return null
-  }
-}
-
-/** 读取单个 shell 的信息（已结束的也能查到终态） */
-export async function getShellInfo(
-  id: string,
-  directory?: string,
-  serverId?: string,
-): Promise<ShellInfo | null> {
-  try {
-    const client = getV2Client(serverId)
-    const res = await client.shell.get({
-      id,
-      location: directory ? { directory } : undefined,
-    })
-    return adaptShellInfo(adaptEnvelope(res))
-  } catch {
-    // 不存在的 id（历史任务已被清理）返回 null，由调用方回落
     return null
   }
 }

@@ -7,7 +7,6 @@ import type {
   EventPermissionReplied as SDKEventPermissionReplied,
   EventQuestionRejected as SDKEventQuestionRejected,
   EventQuestionReplied as SDKEventQuestionReplied,
-  EventSessionDiff as SDKEventSessionDiff,
   EventSessionIdle as SDKEventSessionIdle,
   EventSessionStatus as SDKEventSessionStatus,
   EventTodoUpdated as SDKEventTodoUpdated,
@@ -196,8 +195,6 @@ export interface SessionViewedPayload {
   sessionID: string
   idle: number
 }
-
-export type SessionDiffPayload = SDKEventSessionDiff['properties']
 
 /** message.part.delta 载荷（v2 原生） */
 export interface PartDeltaPayload {
@@ -445,8 +442,6 @@ export const EventTypes = {
   | 'experimental.job.updated'
   | 'rpc.opencode.goal.changed'
 >
-
-export type EventType = SDKGlobalEvent['payload']['type']
 
 // ============================================
 // Event Callbacks Interface

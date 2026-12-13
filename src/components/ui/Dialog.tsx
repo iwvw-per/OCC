@@ -293,7 +293,7 @@ export function Dialog({
         backgroundColor: shown ? 'hsl(var(--always-black) / 0.24)' : 'hsl(var(--always-black) / 0)',
         backdropFilter: shown ? 'blur(2px)' : 'blur(0px)',
         transition: shown
-          ? 'background-color 190ms cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 190ms cubic-bezier(0.16, 1, 0.3, 1)'
+          ? 'background-color 190ms var(--motion-popup-easing), backdrop-filter 190ms var(--motion-popup-easing)'
           : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1), backdrop-filter 120ms cubic-bezier(0.4, 0, 1, 1)',
       }}
       onPointerDown={handleBackdropPointerDown}
@@ -356,7 +356,7 @@ export function Dialog({
               : shown
                 ? isMobileSheet
                   ? `transform 260ms ${IOS_SHEET_EASE}`
-                  : 'opacity 190ms cubic-bezier(0.16, 1, 0.3, 1), transform 190ms cubic-bezier(0.16, 1, 0.3, 1)'
+                  : 'opacity 190ms var(--motion-popup-easing), transform 190ms var(--motion-popup-easing)'
                 : isMobileSheet
                   ? `transform 200ms ${IOS_SHEET_EASE}`
                   : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',

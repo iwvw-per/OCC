@@ -47,6 +47,15 @@ describe('useGlobalHaptics', () => {
     expect(hapticTapMock).toHaveBeenCalledWith('strong')
   })
 
+  it('honors the success receipt level', () => {
+    renderHook(() => useGlobalHaptics(true))
+    const button = document.createElement('button')
+    button.setAttribute('data-haptic', 'success')
+    document.body.appendChild(button)
+    clickOn(button)
+    expect(hapticTapMock).toHaveBeenCalledWith('success')
+  })
+
   it('skips elements marked data-haptic="none"', () => {
     renderHook(() => useGlobalHaptics(true))
     const button = document.createElement('button')

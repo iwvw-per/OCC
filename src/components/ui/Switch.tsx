@@ -48,8 +48,11 @@ export const Switch = forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, 
       className={cn(
         'group/switch relative inline-flex shrink-0 cursor-pointer select-none items-center rounded-full',
         'border transition-colors duration-150 ease-out motion-reduce:transition-none',
-        // ring 在本项目专属于「键盘焦点」（见 interaction.ts），描边一律用 border
-        'focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-accent-main-100 focus-visible:outline-offset-2',
+        // ring 在本项目专属于「键盘焦点」（见 interaction.ts），描边一律用 border。
+        // 不能用 outline 画焦点环：index.css 顶部的无层规则会给所有可交互元素
+        // 设 outline:none，其优先级高于 @layer utilities 里的 focus-visible:outline-*，
+        // 结果是开关在键盘导航下完全没有焦点指示。ring(box-shadow) 不受该规则影响。
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/40',
         'disabled:cursor-not-allowed disabled:opacity-50',
         // 两态描边都保留，只换颜色
         'data-[state=checked]:border-primary data-[state=checked]:bg-primary',

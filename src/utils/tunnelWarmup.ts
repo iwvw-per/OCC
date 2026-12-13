@@ -20,7 +20,6 @@
 
 import { serverStore } from '../store/serverStore'
 import { logger } from './logger'
-import { isTauri } from './tauri'
 
 /**
  * 预热并发数。
@@ -113,15 +112,4 @@ export function scheduleTunnelWarmup(): void {
   } else {
     globalThis.setTimeout(run, 600)
   }
-}
-
-/** 测试用：清空已预热记录 */
-export function resetTunnelWarmup(): void {
-  warmedServers.clear()
-}
-
-/** 当前环境是否需要预热（网关隧道的场景） */
-export function shouldWarmupTunnels(): boolean {
-  // 浏览器端必然经网关；桌面端可能是直连，预热的性价比略低但无害
-  return !isTauri() || true
 }

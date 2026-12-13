@@ -7,7 +7,7 @@
 // 手指按下后拖动滚动不会误震;且能自然对应「一次操作完成」。
 //
 // 目标的判定与分级统一交给 resolveHapticTarget(见 utils/interaction):
-//   data-haptic="light|medium|strong" 显式指定
+//   data-haptic="light|medium|strong|success" 显式指定
 //   data-haptic="none"                不震动(已有自定义触觉的元素用)
 //   其它可点元素(标签、ARIA 角色、自带 onClick 的自定义行)默认 light
 //

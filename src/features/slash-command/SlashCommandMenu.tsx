@@ -294,7 +294,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         transform: isVisible ? 'translateY(0px)' : 'translateY(8px)',
         pointerEvents: isOpen ? 'auto' : 'none',
         transition: isVisible
-          ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+          ? 'opacity 180ms var(--motion-popup-easing), transform 180ms var(--motion-popup-easing), border-radius 180ms var(--motion-popup-easing)'
           : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
         maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}

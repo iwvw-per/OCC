@@ -194,39 +194,6 @@ export interface ReasoningContent extends ContentBase {
   time: { start: number; end?: number }
 }
 
-// ToolState - 按状态细分的联合类型
-export interface ToolStatePending {
-  status: 'pending'
-  input: Record<string, unknown>
-  raw?: string
-}
-
-export interface ToolStateRunning {
-  status: 'running'
-  input: Record<string, unknown>
-  title?: string
-  metadata?: Record<string, unknown>
-  time: { start: number }
-}
-
-export interface ToolStateCompleted {
-  status: 'completed'
-  input: Record<string, unknown>
-  output: string
-  title: string
-  metadata: Record<string, unknown>
-  time: { start: number; end: number; compacted?: number }
-  attachments?: FileContent[]
-}
-
-export interface ToolStateError {
-  status: 'error'
-  input: Record<string, unknown>
-  error: string
-  metadata?: Record<string, unknown>
-  time: { start: number; end: number }
-}
-
 // 宽松的 ToolState 类型，用于实际渲染（API 返回的数据可能不完全符合严格类型）
 export interface ToolState {
   /**
@@ -316,11 +283,6 @@ export function isUserMessage(info: MessageInfo): info is UserMessageInfo {
   return info.role === 'user'
 }
 
-/** 检查消息是否为助手消息 */
-export function isAssistantMessage(info: MessageInfo): info is AssistantMessageInfo {
-  return info.role === 'assistant'
-}
-
 /** 检查 content 是否为工具调用 */
 export function isToolContent(content: Content): content is ToolContent {
   return content.type === 'tool'
@@ -363,11 +325,6 @@ export function hasRenderableContent(message: Message): boolean {
     if (attachments && attachments.length > 0) return true
   }
   return message.content.some(isRenderableContent)
-}
-
-/** 检查消息是否有可见内容 */
-export function hasVisibleContent(message: Message): boolean {
-  return hasRenderableContent(message)
 }
 
 /** 获取消息的纯文本内容 */

@@ -181,6 +181,7 @@ export function PermissionDialog({
               <button
                 onClick={() => onReply('once')}
                 disabled={isReplying}
+                data-haptic="strong"
                 className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-[inset_0_1px_0_hsl(var(--always-white)/0.14),0_1px_2px_hsl(var(--always-black)/0.18)] hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{isReplying ? t('common:sending') : t('permissionDialog.allowOnce')}</span>
@@ -206,6 +207,7 @@ export function PermissionDialog({
                   onReply('always')
                 }}
                 disabled={isReplying}
+                data-haptic="strong"
                 className="w-full flex items-center justify-between px-3.5 py-2 rounded-md border border-edge text-text-100 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('permissionDialog.alwaysAllow')}</span>
@@ -218,6 +220,7 @@ export function PermissionDialog({
               <button
                 onClick={() => onReply('reject')}
                 disabled={isReplying}
+                data-haptic="strong"
                 className="w-full flex items-center justify-between px-3.5 py-2 rounded-md text-text-300 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('common:reject')}</span>

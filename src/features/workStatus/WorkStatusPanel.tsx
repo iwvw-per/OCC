@@ -226,7 +226,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
           title={t('chat:workStatus.sections.open')}
           size="sm"
           onClick={() => setSectionsDialogOpen(true)}
-          className="absolute right-2 top-2 z-10 bg-card text-text-400 hover:bg-bg-200 hover:text-text-100"
+          className="absolute right-2 top-2 z-10 bg-card text-text-400 hover:bg-hover hover:text-text-100"
         >
           <Settings2Icon size={14} />
         </IconButton>

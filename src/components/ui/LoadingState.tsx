@@ -10,7 +10,7 @@ interface LoadingStateProps {
   /** 是否显示已耗时 */
   showElapsed?: boolean
   size?: SpinnerSize
-  /** 加载指示器变体，默认 pixel */
+  /** 加载指示器变体，默认 spark */
   variant?: SpinnerVariant
   /** 竖向排列（大块加载）/ 横向排列（行内加载） */
   layout?: 'row' | 'column'

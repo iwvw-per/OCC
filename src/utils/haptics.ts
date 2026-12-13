@@ -3,9 +3,10 @@
 // ============================================
 //
 // 分级语义：
-// - light  轻触：普通点击、选择、切换
-// - medium 中：打开/提交/发送等有明确结果的操作
-// - strong 强：删除、批准/拒绝、长按等破坏性或高权重操作
+// - light   轻触：普通点击、选择、展开/收起、导航
+// - medium  中：发送、提交、打开面板、刷新触发等有明确结果的操作
+// - strong  强：删除、中断、批准/拒绝、长按等破坏性或高权重操作
+// - success 完成：复制成功、保存成功等「操作已落地」的确认回执（双击短振）
 //
 // 触发链路（按可用性回退）：
 // 1. Android 原生桥 __opencode_android.vibratePattern(durations, amplitudes)（支持振幅）
@@ -16,7 +17,7 @@
 
 import { hapticStore, type HapticIntensity } from '../store/hapticStore'
 
-export type HapticStrength = 'light' | 'medium' | 'strong'
+export type HapticStrength = 'light' | 'medium' | 'strong' | 'success'
 
 interface AndroidBridge {
   vibrate?: (ms: number) => void
@@ -36,10 +37,15 @@ export function hapticsSupported(): boolean {
 
 // 每档的时长与振幅（振幅 1-255，仅原生桥支持）。pattern 为 [震动, 间隔, 震动…]。
 // 基线整体上扬:马达响应偏钝,原先 8/16ms、振幅 80/140 在真机上几乎察觉不到。
-const STRENGTH_PROFILE: Record<HapticStrength, { durations: number[]; amplitudes: number[]; fallbackMs: number }> = {
-  light: { durations: [12], amplitudes: [130], fallbackMs: 12 },
-  medium: { durations: [22], amplitudes: [175], fallbackMs: 22 },
-  strong: { durations: [30, 34, 30], amplitudes: [220, 0, 220], fallbackMs: 40 },
+// success 用「双击短振」表达回执,与单发的 light/medium 在触感上可直接区分。
+const STRENGTH_PROFILE: Record<
+  HapticStrength,
+  { durations: number[]; amplitudes: number[]; fallback: number | number[] }
+> = {
+  light: { durations: [12], amplitudes: [130], fallback: 12 },
+  medium: { durations: [22], amplitudes: [175], fallback: 22 },
+  strong: { durations: [30, 34, 30], amplitudes: [220, 0, 220], fallback: 40 },
+  success: { durations: [10, 24, 12], amplitudes: [150, 0, 200], fallback: [10, 24, 12] },
 }
 
 // 全局强度档对「时长」与「振幅」的缩放系数。时长向下取整后至少保留 1ms。
@@ -50,14 +56,16 @@ const INTENSITY_SCALE: Record<HapticIntensity, { duration: number; amplitude: nu
 }
 
 function scaleProfile(
-  profile: { durations: number[]; amplitudes: number[]; fallbackMs: number },
+  profile: { durations: number[]; amplitudes: number[]; fallback: number | number[] },
   intensity: HapticIntensity,
 ) {
   const scale = INTENSITY_SCALE[intensity]
+  // 0 表示「间隔」，不参与缩放，否则双击会被拉成连写长振。
+  const scaleDuration = (d: number) => (d === 0 ? 0 : Math.max(1, Math.round(d * scale.duration)))
   return {
-    durations: profile.durations.map(d => (d === 0 ? 0 : Math.max(1, Math.round(d * scale.duration)))),
+    durations: profile.durations.map(scaleDuration),
     amplitudes: profile.amplitudes.map(a => (a === 0 ? 0 : Math.min(255, Math.max(1, Math.round(a * scale.amplitude))))),
-    fallbackMs: Math.max(1, Math.round(profile.fallbackMs * scale.duration)),
+    fallback: Array.isArray(profile.fallback) ? profile.fallback.map(scaleDuration) : scaleDuration(profile.fallback),
   }
 }
 
@@ -81,7 +89,7 @@ export function hapticTap(strength: HapticStrength = 'light'): void {
       bridge.vibrate(Math.min(total, 50))
       return
     }
-    navigator.vibrate?.(profile.fallbackMs)
+    navigator.vibrate?.(profile.fallback)
   } catch {
     /* 触觉反馈是增强体验，失败不应影响主流程 */
   }

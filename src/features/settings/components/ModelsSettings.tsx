@@ -46,7 +46,7 @@ function ModelVisibilityButton({
           if (!disabled) onChange()
         }}
         className={`h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md transition-all
-        hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-main-100 focus-visible:outline-offset-1
+        hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/40
         ${
           enabled
             ? `text-text-300 opacity-60 hover:opacity-100 ${

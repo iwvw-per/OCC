@@ -221,7 +221,7 @@ export const PRESSABLE_SELECTOR = [
   '[data-haptic]',
 ].join(',')
 
-export type HapticStrengthWord = 'light' | 'medium' | 'strong'
+export type HapticStrengthWord = 'light' | 'medium' | 'strong' | 'success'
 
 export interface HapticTarget {
   /** 触发触觉的元素 */
@@ -230,7 +230,7 @@ export interface HapticTarget {
   strength: HapticStrengthWord
 }
 
-const STRENGTH_WORDS: readonly HapticStrengthWord[] = ['light', 'medium', 'strong']
+const STRENGTH_WORDS: readonly HapticStrengthWord[] = ['light', 'medium', 'strong', 'success']
 
 function isDisabledElement(element: HTMLElement): boolean {
   return element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true'
@@ -241,7 +241,7 @@ function isDisabledElement(element: HTMLElement): boolean {
  *
  * 逐层判定,首个命中者胜出:
  *   1. `data-haptic="none"` —— 显式声明此处不参与(返回 null);
- *   2. `data-haptic="light|medium|strong"` —— 显式级别;
+ *   2. `data-haptic="light|medium|strong|success"` —— 显式级别;
  *   3. 命中 PRESSABLE_SELECTOR(原生标签 / ARIA 角色 / 显式标注)—— 默认 light。
  *
  * 只认「元素自身是可点控件」,不去探测 React 事件 props:委托式的 onClick

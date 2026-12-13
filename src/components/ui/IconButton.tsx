@@ -39,6 +39,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         type={type}
         disabled={disabled}
         data-icon-button
+        data-haptic={variant === 'danger' ? 'strong' : 'light'}
         className={cn(
           'inline-flex shrink-0 cursor-pointer items-center justify-center transition-[background-color,color,box-shadow] duration-150',
           // 按下反馈用底色，不用 scale —— 点击不应改变元素边界

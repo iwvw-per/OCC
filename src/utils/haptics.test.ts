@@ -82,4 +82,22 @@ describe('haptics', () => {
     hapticTap('light')
     expect(vibrate).toHaveBeenLastCalledWith(8)
   })
+
+  it('uses a double-tick waveform for the success receipt', () => {
+    const vibratePattern = vi.fn()
+    ;(window as unknown as { __opencode_android?: unknown }).__opencode_android = { vibratePattern }
+
+    hapticTap('success')
+
+    expect(vibratePattern).toHaveBeenLastCalledWith('10,24,12', '150,0,200')
+  })
+
+  it('preserves the success rhythm on the web fallback (array, not a single burst)', () => {
+    const vibrate = vi.fn()
+    ;(navigator as unknown as { vibrate?: unknown }).vibrate = vibrate
+
+    hapticTap('success')
+
+    expect(vibrate).toHaveBeenLastCalledWith([10, 24, 12])
+  })
 })

@@ -305,26 +305,6 @@ export async function nativeGetSessionContext(serverId: string | undefined, sess
 }
 
 /**
- * 原生获取会话的某一轮 diff（v2 session.diff，支持 from/to/context）。
- *
- * 相比「拉 50 条消息再从 summary.diffs 里抠」，这个端点由服务端按轮次边界
- * 直接算好，且能指定 `context` 控制 patch 大小。
- */
-export async function nativeGetSessionDiff(
-  serverId: string | undefined,
-  input: { sessionID: string; from?: string; to?: string; context?: number },
-): Promise<unknown[]> {
-  const client = getV2Client(serverId)
-  const res = await client.session.diff({
-    sessionID: input.sessionID,
-    from: input.from,
-    to: input.to,
-    context: input.context,
-  })
-  return adaptDataList(res)
-}
-
-/**
  * 原生生成会话标题（v2 session.generate）。
  *
  * 这是**在会话上下文之上**做一次性生成，不写入历史、不产生事件。用它替换

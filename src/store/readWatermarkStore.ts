@@ -20,7 +20,6 @@
 // 退回本地钟。通知生成时间也必须用同一基准（见 notificationStore.push），
 // 否则两侧数值不同基准、比较无意义。
 
-import { useSyncExternalStore } from 'react'
 import { sessionKeyToSessionId } from '../utils/sessionKey'
 import { serverStore } from './serverStore'
 import { notifyPerServerStorageChanged } from '../utils/perServerStorage'
@@ -131,8 +130,3 @@ class ReadWatermarkStore {
 }
 
 export const readWatermarkStore = new ReadWatermarkStore()
-
-/** 订阅水位版本号；版本变化即重新求值 */
-export function useReadWatermarkVersion(): number {
-  return useSyncExternalStore(readWatermarkStore.subscribe, readWatermarkStore.getSnapshot)
-}

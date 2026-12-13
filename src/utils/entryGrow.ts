@@ -30,8 +30,3 @@ export function markEntryGrowComplete(id: string): void {
 export function shouldPlayEntryGrow(created: number, now = Date.now()): boolean {
   return now - created <= ENTRY_GROW_MAX_AGE_MS
 }
-
-/** 仅测试用 */
-export function resetEntryGrowCompletionsForTests(): void {
-  completedIds.clear()
-}

@@ -22,6 +22,7 @@ export const ContextMenuItem = forwardRef<HTMLButtonElement, ContextMenuItemProp
       ref={ref}
       type={type}
       disabled={disabled}
+      data-haptic={tone === 'danger' ? 'strong' : 'light'}
       className={cn(
         'group flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left',
         'text-ui-caption transition-colors duration-150',

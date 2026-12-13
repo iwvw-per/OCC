@@ -123,6 +123,60 @@ describe('activeSessionStore scoped refresh handling', () => {
     })
   })
 
+  describe('updateStatus no-op notifications', () => {
+    it('does not notify subscribers when a duplicate idle changes nothing', () => {
+      // 回归：session.idle 与 session.status(idle) 都会调用 updateStatus(idle)，
+      // 后到的一次此前仍会重建 statusMap 并广播，让所有订阅者白重渲染一次。
+      activeSessionStore.initialize({ root: { type: 'busy' } })
+      let notifications = 0
+      const unsubscribe = activeSessionStore.subscribe(() => {
+        notifications += 1
+      })
+
+      activeSessionStore.updateStatus('root', { type: 'idle' })
+      const afterFirst = notifications
+      expect(afterFirst).toBeGreaterThan(0)
+
+      activeSessionStore.updateStatus('root', { type: 'idle' })
+      expect(notifications).toBe(afterFirst)
+
+      // 从未跟踪过的会话收到 idle：状态无变化，同样不广播
+      activeSessionStore.updateStatus('ghost', { type: 'idle' })
+      expect(notifications).toBe(afterFirst)
+
+      unsubscribe()
+    })
+
+    it('does not notify on a repeated busy status that already has server evidence', () => {
+      activeSessionStore.initialize({ root: { type: 'busy' } })
+      let notifications = 0
+      const unsubscribe = activeSessionStore.subscribe(() => {
+        notifications += 1
+      })
+
+      activeSessionStore.updateStatus('root', { type: 'busy' })
+      activeSessionStore.updateStatus('root', { type: 'busy' })
+      expect(notifications).toBe(0)
+
+      unsubscribe()
+    })
+
+    it('still notifies when a busy upgrade turns a pending-only entry into a server-backed one', () => {
+      activeSessionStore.initialize({})
+      activeSessionStore.addPendingRequest('req-1', 'root', 'permission', 'Approve')
+      let notifications = 0
+      const unsubscribe = activeSessionStore.subscribe(() => {
+        notifications += 1
+      })
+
+      activeSessionStore.updateStatus('root', { type: 'busy' })
+
+      expect(notifications).toBeGreaterThan(0)
+      expect(activeSessionStore.getBusySessionEntry('root')?.source).toBe('server')
+      unsubscribe()
+    })
+  })
+
   describe('replaceServerStatus', () => {
     it('clears stale busy entries for the replaced server', () => {
       activeSessionStore.initialize({

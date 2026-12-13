@@ -101,21 +101,6 @@ describe('Spinner', () => {
     expect(container.querySelector('svg')).toHaveAttribute('width', '20')
   })
 
-  it('renders the pixel variant as a 3x3 grid', () => {
-    const { container } = render(<Spinner variant="pixel" />)
-    const root = container.querySelector('[data-loader-variant="pixel"]')
-    expect(root).not.toBeNull()
-    expect(root?.querySelectorAll('.loader-pixel-cell')).toHaveLength(9)
-  })
-
-  it('renders the dots and orbit variants without an svg', () => {
-    const { container: dots } = render(<Spinner variant="dots" />)
-    expect(dots.querySelectorAll('.loader-dot-cell')).toHaveLength(3)
-
-    const { container: orbit } = render(<Spinner variant="orbit" />)
-    expect(orbit.querySelector('.loader-orbit-ring')).not.toBeNull()
-  })
-
   it('renders the spark variant as a crisp vector svg', () => {
     const { container } = render(<Spinner variant="spark" size="sm" />)
     const root = container.querySelector('[data-loader-variant="spark"]')

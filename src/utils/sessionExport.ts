@@ -156,9 +156,4 @@ export async function exportSessionAsMarkdown(session: ApiSession, options: Expo
   saveData(new TextEncoder().encode(markdown), fileName, 'text/markdown;charset=utf-8')
 }
 
-/** 由会话标题与首条用户消息生成文件名，供导出图片等场景复用 */
-export function sessionExportFileName(session: ApiSession): string {
-  return sanitizeFileName(session.title?.trim() || session.id.slice(0, 12))
-}
-
 export { messageText }

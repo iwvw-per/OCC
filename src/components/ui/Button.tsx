@@ -44,6 +44,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={disabled || isLoading}
+        data-haptic={variant === 'danger' ? 'strong' : variant === 'primary' ? 'medium' : 'light'}
         className={cn(
           'inline-flex cursor-pointer items-center justify-center gap-1.5 font-medium select-none',
           'transition-[background-color,border-color,color,box-shadow] duration-150',

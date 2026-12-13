@@ -266,7 +266,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
         ref={menuRef}
         className={`
         fixed z-[9999] rounded-xl border border-popover-border bg-menu shadow-floating overflow-hidden
-        transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]
+        transition-[opacity,transform] duration-150 ease-[var(--motion-popup-easing)]
         ${isVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.97] translate-y-1'}
       `}
         style={{

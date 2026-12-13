@@ -153,13 +153,6 @@ export function getEffectivePathStyle(serverId?: string): DetectedPathStyle {
 }
 
 /**
- * 是否为 Windows 路径模式（实际生效的，按服务器）
- */
-export function isWindowsPathMode(serverId?: string): boolean {
-  return getEffectivePathStyle(serverId) === 'windows'
-}
-
-/**
  * 根据当前模式格式化路径用于 API 请求（按服务器）
  * - unix 模式: 转正斜杠
  * - windows 模式: 转反斜杠

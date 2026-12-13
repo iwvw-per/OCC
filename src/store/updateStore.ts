@@ -75,7 +75,6 @@ function raceTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
     )
   })
 }
-export const RELEASES_API_URL = `${RELEASES_ROOT_URL}/latest`
 export const RELEASES_PAGE_URL = `https://github.com/${RELEASE_REPO}/releases/latest`
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

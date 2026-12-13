@@ -12,7 +12,7 @@
 //
 // 与 notificationStore 完全独立，不互相依赖
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import i18n from '../i18n'
 import type { SessionStatus, SessionStatusMap } from '../types/api/session'
 
@@ -536,6 +536,7 @@ class ActiveSessionStore {
   // ============================================
 
   addPendingRequest(requestId: string, sessionId: string, type: 'permission' | 'question', description?: string) {
+    const existing = this.pendingRequests.get(requestId)
     this.pendingRequests.set(requestId, { requestId, sessionId, type, description })
     // 确保 session 在 busy 列表
     if (!this.state.statusMap[sessionId] || this.state.statusMap[sessionId].type === 'idle') {
@@ -546,8 +547,22 @@ class ActiveSessionStore {
       this.serverBusySessions.delete(sessionId)
       this.optimisticBusyAt.delete(sessionId)
       this.state = { ...this.state, statusMap: newMap }
+      this.notify()
+      return
     }
-    this.notify()
+    /**
+     * 条目已在 busy：只有请求内容真正变化才需要通知。
+     *
+     * SSE 重连/重放会重复投递同一条 permission.asked，此时 pendingRequests 里
+     * 已有等价条目、busy 条目也没动，再广播只会让 Working 列表与项目行白重渲染。
+     * 描述变化（如首次带上有 patterns 的说明）仍要通知，因为派生条目会随之更新。
+     */
+    const unchanged =
+      existing &&
+      existing.sessionId === sessionId &&
+      existing.type === type &&
+      existing.description === description
+    if (!unchanged) this.notify()
   }
 
   // ============================================
@@ -612,21 +627,43 @@ class ActiveSessionStore {
   // ============================================
 
   updateStatus(sessionId: string, status: SessionStatus): boolean {
-    const newMap = { ...this.state.statusMap }
-    let cleared = false
-
     if (status.type === 'idle') {
-      // 服务端明确 idle：旧的服务端佐证作废，未回复的 pending 仍保留条目
-      this.serverBusySessions.delete(sessionId)
+      // 服务端明确 idle：旧的服务端佐证作废，未回复的 pending 仍保留条目。
+      // delete 的返回值说明 source 是否会从 'server' 降级为 'pending'。
+      const hadServerEvidence = this.serverBusySessions.delete(sessionId)
       this.optimisticBusyAt.delete(sessionId)
+
       if (this.hasPendingForSession(sessionId)) {
         this.deferredIdleSessions.add(sessionId)
-      } else {
-        this.deferredIdleSessions.delete(sessionId)
-        delete newMap[sessionId]
-        cleared = true
+        if (!this.state.statusMap[sessionId]) {
+          this.state = {
+            ...this.state,
+            statusMap: { ...this.state.statusMap, [sessionId]: { type: 'busy' } },
+          }
+          this.notify()
+        } else if (hadServerEvidence) {
+          // 条目仍在，但「在跑」已降级为「等你回」：派生 source 变了，必须广播。
+          this.notify()
+        }
+        // 其余情况（条目已存在且本就由 pending 撑着）没有任何可观察变化，
+        // 不再重建 stateMap / 通知订阅方：idle 常被 session.idle 与
+        // session.status(idle) 各触发一次，重复通知会让所有订阅者白重渲染。
+        return false
       }
-    } else if (status.type === 'retry') {
+
+      this.deferredIdleSessions.delete(sessionId)
+      // 没有条目可删时状态本就没有变化，跳过重建与通知；返回值维持原有契约
+      // （未跟踪的会话收到 idle 也报告 cleared=true，调用方据此决定是否提示完成）。
+      if (!this.state.statusMap[sessionId]) return true
+      const newMap = { ...this.state.statusMap }
+      delete newMap[sessionId]
+      this.state = { ...this.state, statusMap: newMap }
+      this.notify()
+      return true
+    }
+
+    const newMap = { ...this.state.statusMap }
+    if (status.type === 'retry') {
       this.deferredIdleSessions.delete(sessionId)
       // 开新轮(或进入重试)意味着一轮正在进行,上一轮的 idle 结论作废:
       // 否则「残留 running」判据会拿旧 idleAt 把这条真实运行误判成残留。
@@ -634,15 +671,20 @@ class ActiveSessionStore {
       this.markEvidence(sessionId)
       newMap[sessionId] = { ...status }
     } else {
+      // 重复的 busy（已是 busy 且已有服务端佐证）不改变任何可观察状态，
+      // 跳过重建与广播，避免高频 status 事件造成的无谓重渲染。
+      const alreadyBusyWithEvidence =
+        this.state.statusMap[sessionId]?.type === 'busy' && this.serverBusySessions.has(sessionId)
       this.deferredIdleSessions.delete(sessionId)
       this.clearSessionIdleAt(sessionId)
       this.markEvidence(sessionId)
+      if (alreadyBusyWithEvidence) return false
       newMap[sessionId] = { type: 'busy' }
     }
 
     this.state = { ...this.state, statusMap: newMap }
     this.notify()
-    return cleared
+    return false
   }
 
   /**
@@ -852,17 +894,6 @@ export function useActiveSessionStore() {
 
 export function useBusySessions(): ActiveSessionEntry[] {
   return useSyncExternalStore(activeSessionStore.subscribe, activeSessionStore.getBusySessionsSnapshot)
-}
-
-/**
- * 只返回「确实在跑」的会话：排除仅因未回复权限/问答而停在 busy 的条目。
- *
- * 项目行的运行中图标用它，避免一个从没被点开过的权限请求让折叠的目录
- * 一直转圈（它并没有在运行，只是在等你回复）。
- */
-export function useRunningSessions(): ActiveSessionEntry[] {
-  const busy = useBusySessions()
-  return useMemo(() => busy.filter(entry => entry.source !== 'pending'), [busy])
 }
 
 /**

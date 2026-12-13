@@ -48,26 +48,9 @@
  * 也避免父层 transform 让子级 backdrop-blur 采样错位。
  * .tauri-app class 由 main.tsx 在 Tauri 环境下添加到 <html>。
  */
-.tauri-app[data-glass] :is(.glass, .glass-alt),
+.tauri-app[data-glass] :is(.glass),
 .tauri-app [class*='backdrop-blur']:not(.opacity-0) {
   will-change: backdrop-filter;
-}
-
-.mobile-chat-pager {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-.mobile-chat-pager::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  display: none;
-  background: transparent;
-}
-
-.mobile-chat-pager::-webkit-scrollbar-thumb,
-.mobile-chat-pager::-webkit-scrollbar-track {
-  background: transparent;
 }
 
 /* 导航到消息时保留顶部空间，避免被对话标题栏遮挡。
@@ -247,23 +230,13 @@ body,
 /* 分屏 pane 顶栏（仅网页/Linux 桌面端）：没有桌面标题栏，pane 顶栏就是可视区最顶部，
  * 高度必须与侧栏 logo 区（h-11）以及主视图 .chat-topbar 一致，否则分屏后 pane 顶栏
  * 底边框比侧栏 header 底边框高 0.25rem，视觉错位。Windows/macOS 桌面（pane 顶栏在标题栏
- * 之下）与移动端（另有 3.5rem 顶部栏）继续用 .mobile-safe-topbar-10（2.5rem），不改动。
+ * 之下）与移动端（另有 3.5rem 顶部栏，走 .mobile-safe-topbar-14）沿用各自顶栏类，不改动。
  * 不能读 --chat-header-height：分屏 pane 根节点会把它置零，好让消息区不再为
  * 「绝对覆盖式 Header」预留行高；而 PaneHeader 是常规流内元素，需要真实行高。 */
 .pane-header {
   box-sizing: border-box;
   height: calc(2.75rem + var(--app-safe-top, 0px));
   padding-top: var(--app-safe-top, 0px);
-}
-
-.mobile-safe-topbar-10 {
-  box-sizing: border-box;
-  height: calc(2.5rem + var(--app-safe-top, 0px));
-  padding-top: var(--app-safe-top, 0px);
-}
-
-.mobile-chat-top-spacer {
-  height: calc(5rem + var(--app-safe-top, 0px));
 }
 
 .modal-shell-safe-content {
@@ -1492,55 +1465,6 @@ body {
   animation-name: slide-in-from-bottom;
 }
 
-/* 欢迎语翻牌时钟：旧句绕中轴向前翻倒，新句延迟翻回 */
-@keyframes greeting-flip-out {
-  from {
-    transform: rotateX(0deg);
-    opacity: 1;
-  }
-  to {
-    transform: rotateX(-90deg);
-    opacity: 1;
-  }
-}
-
-@keyframes greeting-flip-in {
-  from {
-    transform: rotateX(90deg);
-    opacity: 1;
-  }
-  to {
-    transform: rotateX(0deg);
-    opacity: 1;
-  }
-}
-
-.greeting-flip-stage {
-  perspective: 900px;
-}
-
-.greeting-flip-card {
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
-}
-
-.greeting-flip-out {
-  transform-origin: center center;
-  animation: greeting-flip-out 300ms ease-in both;
-}
-
-.greeting-flip-in {
-  transform-origin: center center;
-  animation: greeting-flip-in 300ms ease-out 160ms both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .greeting-flip-out,
-  .greeting-flip-in {
-    animation: fade-in 200ms ease-out both;
-  }
-}
-
 /* ============================================
  * 浮层开合动效（Popover / Select / DropdownMenu 共用）
  *
@@ -1868,92 +1792,10 @@ body {
 }
 
 /* ============================================
- * 加载态变体（pixel-grid / dots / orbit）
+ * spark 加载指示器（矢量弧段 + 中心星芒）
  *
- * 替代各处的裸 spinner 圆圈。三种变体共用同一套节奏常量，
- * 避免同一屏出现三种转速。prefers-reduced-motion 下统一降级为静态。
+ * prefers-reduced-motion 下统一降级为静态。
  * ============================================ */
-
-/* pixel-grid：3x3 网格按对角线依次点亮（延迟由组件按 i%3 + i/3 给出，120ms 步进） */
-@keyframes loader-pixel {
-  0%,
-  70%,
-  100% {
-    opacity: 0.15;
-  }
-  35% {
-    opacity: 1;
-  }
-}
-
-.loader-pixel-cell {
-  animation: loader-pixel 1.4s ease-in-out infinite;
-}
-
-/* drive：3x3 网格按 Drive 波浪右行推进。
-   每格的延迟由组件按「列 + 到中行的距离」算出，形成向左凸的箭头；
-   650ms 的周期短于整轮扫过（0/90/180/270ms），因此常有两道波前同时在飞。 */
-@keyframes loader-drive {
-  0%,
-  70%,
-  100% {
-    opacity: 0.15;
-  }
-  35% {
-    opacity: 1;
-  }
-}
-
-.loader-drive-cell {
-  animation: loader-drive 0.65s ease-in-out infinite;
-}
-
-/* dots：三点依次弹起 */
-@keyframes loader-dot {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.4;
-  }
-  30% {
-    transform: translateY(-3px);
-    opacity: 1;
-  }
-}
-
-.loader-dot-cell {
-  animation: loader-dot 1.2s ease-in-out infinite;
-}
-
-/* orbit：单点沿圆环匀速旋转 */
-@keyframes loader-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.loader-orbit-ring {
-  animation: loader-orbit 1.1s linear infinite;
-}
-
-/* grid-orbit：3x3 网格上，一颗彗星沿外圈 8 格绕行。
-   每格是「暗→亮→暗」的平滑脉冲（0%/100% 暗、中间最亮），8 格各错开 110ms，
-   相邻格亮度叠加成一段移动的光带，视觉上就是光点绕网格外圈跑一圈。
-   若改成「从最亮开始衰减」，每格会在延迟开始时瞬跳最亮，且末尾留空档，观感会卡顿。 */
-@keyframes loader-grid-orbit {
-  0%,
-  100% {
-    opacity: 0.12;
-  }
-  45% {
-    opacity: 1;
-  }
-}
-
-.loader-grid-orbit-cell {
-  animation: loader-grid-orbit 0.95s ease-in-out infinite;
-}
 
 /* spark：矢量弧段顺时针旋转 + 中心星芒温和呼吸，消除九宫格亚像素发糊 */
 @keyframes loader-spark-spin {
@@ -1985,39 +1827,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loader-pixel-cell,
-  .loader-drive-cell,
-  .loader-dot-cell,
-  .loader-orbit-ring,
-  .loader-grid-orbit-cell,
   .loader-spark-arc,
   .loader-spark-core {
     animation: none !important;
-  }
-  .loader-spark-arc,
-  .loader-spark-core {
     opacity: 0.85;
   }
-  .loader-pixel-cell {
-    opacity: 0.5;
-  }
-  .loader-drive-cell {
-    opacity: 0.5;
-  }
-  .loader-dot-cell {
-    opacity: 0.6;
-  }
-  .loader-grid-orbit-cell {
-    opacity: 0.5;
-  }
-}
-
-/* ============================================
- * Mention tag styles
- * ============================================ */
-.mention-tag {
-  /* 系统 UI 字体有真实 500 字重,与 ZCode 的 font-medium 约定一致 */
-  font-weight: 500;
 }
 
 /* ============================================
@@ -2035,55 +1849,7 @@ body {
   translate: var(--switch-travel) 0;
 }
 
-/* Agent mention - uses accent (orange) */
-.mention-tag[data-mention-type='agent'] {
-  color: hsl(var(--accent-main-100));
-}
-
-/* File mention - uses info (blue) */
-.mention-tag[data-mention-type='file'] {
-  color: hsl(var(--info-100));
-}
-
-/* Folder mention - uses success (green) */
-.mention-tag[data-mention-type='folder'] {
-  color: hsl(var(--success-100));
-}
-
-/* ============================================
- * Browser-style active tab with shoulder curves
- * ============================================
- * Temani Afif 方案：mask + radial-gradient，
- * 单元素实现反向圆弧，无伪元素、无 SVG。
- * --tab-r 控制肩部弧度大小。
- */
-.tab-active {
-  --tab-r: 5px;
-  border-inline: var(--tab-r) solid transparent;
-  border-radius: calc(2 * var(--tab-r)) calc(2 * var(--tab-r)) 0 0 / var(--tab-r);
-  mask:
-    radial-gradient(var(--tab-r) at var(--tab-r) 0, #0000 98%, #000 101%) calc(-1 * var(--tab-r)) 100% / 100%
-      var(--tab-r) repeat-x,
-    conic-gradient(#000 0 0) padding-box;
-  -webkit-mask:
-    radial-gradient(var(--tab-r) at var(--tab-r) 0, #0000 98%, #000 101%) calc(-1 * var(--tab-r)) 100% / 100%
-      var(--tab-r) repeat-x,
-    conic-gradient(#000 0 0) padding-box;
-}
-
-/* ============================================
- * Border Pulse Animation (InputBox waiting)
- * ============================================ */
-@keyframes border-pulse {
-  0%,
-  100% {
-    border-color: hsl(var(--accent-main-100) / 0.5);
-  }
-  50% {
-    border-color: hsl(var(--accent-main-100) / 0.2);
-  }
-}
-
+/* 终端光标闪烁：BashRenderer 的 TerminalCursor 通过内联 animation 引用该 keyframes。 */
 @keyframes terminal-blink {
   0%,
   100% {
@@ -2091,16 +1857,6 @@ body {
   }
   50% {
     opacity: 0;
-  }
-}
-
-.animate-border-pulse {
-  animation: border-pulse 2s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-border-pulse {
-    animation: none !important;
   }
 }
 
@@ -2122,7 +1878,6 @@ body {
  * Frosted Glass 毛玻璃浮层系统
  * ============================================
  * .glass       — 通用浮层（下拉菜单、输入框、Dialog、Toast 等）
- * .glass-alt   — bg-100 底色变体（sidebar footer、popover 等）
  *
  * 调参改这里，全局生效。组件里只写 class 名，不写具体数值。
  *
@@ -2137,11 +1892,6 @@ body {
 /* -- 共用底色 / 边框色 -- */
 .glass {
   background-color: hsl(var(--bg-000));
-  border-color: hsl(var(--border-200) / 0.6);
-}
-
-.glass-alt {
-  background-color: hsl(var(--bg-100));
   border-color: hsl(var(--border-200) / 0.6);
 }
 
@@ -2244,12 +1994,6 @@ body {
   backdrop-filter: blur(14px) saturate(140%);
 }
 
-:root[data-glass] .glass-alt {
-  background-color: hsl(var(--bg-100) / 0.9);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
-}
-
 /* ============================================
  * 对话内容列宽过渡
  * ============================================
@@ -2271,12 +2015,6 @@ html[data-chat-width-dragging] .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background-color: hsl(var(--bg-000));
-}
-
-html[data-chat-width-dragging] .glass-alt {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background-color: hsl(var(--bg-100));
 }
 
 /* ============================================

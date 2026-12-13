@@ -74,12 +74,3 @@ export async function cleanupDeprecatedSyncKeys(account?: AiAgentAccount | null)
   markCleaned()
   return removed
 }
-
-/** 仅测试用：重置清理标记 */
-export function resetDeprecatedCleanupForTests(): void {
-  try {
-    localStorage.removeItem(CLEANUP_DONE_KEY)
-  } catch {
-    /* ignore */
-  }
-}

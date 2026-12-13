@@ -14,8 +14,6 @@ import { writeStorageJson } from '../utils/storageUtils'
 
 export type LargeTextPasteBehavior = 'ask' | 'attach' | 'inline'
 
-export const LARGE_TEXT_PASTE_BEHAVIORS: readonly LargeTextPasteBehavior[] = ['ask', 'attach', 'inline']
-
 interface LargeTextPasteSettings {
   behavior: LargeTextPasteBehavior
 }
