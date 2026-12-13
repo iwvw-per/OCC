@@ -49,23 +49,23 @@ OCC 的视觉定位是**桌面原生级、克制而有纵深的 AI 工程工作�
 | 手写 spinner 圆圈（`animate-spin` + `border-`） | `0` | 保持 `0` | 守护 |
 | `hover:ring-*` / `bg-accent-main-100 text-white` | `0` / `0` | 保持 `0` | 守护 |
 | 业务代码裸 `<select>` | `0` | 保持 `0` | 守护 |
-| `ui/index.ts` 漏导出组件 | `1`（`Breadcrumb`） | `0` | P0 |
-| 绕过 `components/ui` barrel 的直接子路径导入 | `105` | `0` | P1 |
-| 任意字号 `text-[Npx]` | `34` | `0`（特殊场景抽 token） | P1 |
-| 旧阴影 `shadow-sm/md/lg/xl` | `20` | 全部迁至语义高程或确认合理豁免 | P1 |
-| 任意间距 `[pm/gap]-[Npx]` | `17` | `≤ 3`（仅保留必要微调） | P1 |
-| 重复手写搜索框（`bg-bg-000/55 hover:bg-bg-000/85`） | `7` 处 | 收敛为统一 `SearchInput` | P1 |
+| `ui/index.ts` 漏导出组件 | `0`（已完成，由 `styleGuardrails.test.ts` 守护） | 保持 `0` | 守护 |
+| 绕过 `components/ui` barrel 的直接子路径导入 | `0`（原 `105`，已清零并守护） | 保持 `0` | 守护 |
+| 任意字号 `text-[Npx]` | `0`（原 `34`，已清零并守护） | 保持 `0` | 守护 |
+| 旧阴影 `shadow-sm/md/lg/xl` | `5`（原 `20`，仅剩 range thumb 与注释） | 仅保留极小 slider thumb 豁免 | P2 |
+| 任意间距 `[pm/gap]-[Npx]` | `7`（原 `17`，仅剩几何对齐必需项） | 仅保留几何必需项 | P2 |
+| 重复手写搜索框（`bg-bg-000/55 hover:bg-bg-000/85`） | 已抽 `SearchInput`（迁移 5 处） | 侧栏其余搜索框按需收敛 | P2 |
 | 任意圆角 `rounded-[...]` | `27` | 仅保留 `Tabs`/输入托盘/微像素指示器等已记录特例 | P2 |
-| `rounded-lg` 混用（需按表单 vs 卡片/列表项甄别） | `134` | 仅表单控件保留，卡片迁 `xl`、列表项迁 `md` | P2 |
-| `hover:text-*` 违规排查（排除纯图标/链接/DisclosureRow） | `173` 总计 | 违规项清零 | P2 |
-| 业务代码裸 `<button>` / `<input>` / `<textarea>` | `282` / `66` / `5` | 渐进收敛（优先高频域与新建 Surface） | P3 |
+| `rounded-lg` 混用（需按表单 vs 卡片/列表项甄别） | `96`（原 `134`） | 仅表单控件保留，卡片迁 `xl`、列表项迁 `md` | P2 |
+| `hover:text-*` 违规排查（排除纯图标/链接/DisclosureRow） | 已清理侧栏/弹窗等高频带字行 | 持续随域巡检 | P2 |
+| 业务代码裸 `<button>` / `<input>` / `<textarea>` | `280` / `61` / `5` | 渐进收敛（优先高频域与新建 Surface） | P3 |
 
 ### 复跑审计命令（PowerShell）
 
 ```powershell
 $files = Get-ChildItem -Path src -Recurse -Include *.ts,*.tsx | Where-Object { $_.Name -notmatch '\.test\.' }
 $biz   = $files | Where-Object { $_.FullName -notmatch '\\src\\components\\ui\\' }
-[ordered]@{
+$m = [ordered]@{
   rawButton        = (Select-String -CaseSensitive -Path $biz   -Pattern '<button\b').Count
   rawInput         = (Select-String -CaseSensitive -Path $biz   -Pattern '<input\b').Count
   rawTextarea      = (Select-String -CaseSensitive -Path $biz   -Pattern '<textarea\b').Count
@@ -78,7 +78,8 @@ $biz   = $files | Where-Object { $_.FullName -notmatch '\\src\\components\\ui\\'
   legacyShadow     = (Select-String -Path $files -Pattern '\bshadow-(lg|xl|md|sm)\b').Count
   activeScale      = (Select-String -Path $files -Pattern 'active:(scale|translate|rotate|skew)-').Count
   hoverRing        = (Select-String -Path $files -Pattern 'hover:ring-').Count
-}.GetEnumerator() | ForEach-Object { "{0,-18}: {1}" -f $_.Key, $_.Value }
+}
+$m.GetEnumerator() | ForEach-Object { "{0,-18}: {1}" -f $_.Key, $_.Value }
 ```
 
 ---

@@ -126,7 +126,7 @@ describe('SettingsSearch', () => {
     const outerDialog = screen.getByRole('dialog', { name: 'Outer dialog' })
     const dialog = screen.getByRole('dialog', { name: 'Settings' })
     const input = screen.getByRole('combobox', { name: 'Search settings' })
-    const root = input.parentElement as HTMLElement
+    const root = dialog.firstElementChild as HTMLElement
     outerDialog.getBoundingClientRect = () => rect(0, 0, 1000, 700)
     dialog.getBoundingClientRect = () => rect(80, 20, 500, 500)
     let rootRect = rect(100, 40, 160, 32)
