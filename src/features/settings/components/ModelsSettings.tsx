@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CloseIcon, EyeIcon, EyeOffIcon, SearchIcon } from '../../../components/Icons'
+import { EyeIcon, EyeOffIcon } from '../../../components/Icons'
 import { useModels } from '../../../hooks'
-import { NativeTooltip } from '../../../components/ui'
+import { NativeTooltip, SearchInput } from '../../../components/ui'
 import { modelVisibilityStore, useHiddenModelKeys, useHiddenProviderNames } from '../../../store'
 import { groupModelsByProvider, getModelKey } from '../../../utils/modelUtils'
 import type { ModelInfo } from '../../../types/ui'
@@ -206,32 +206,15 @@ export function ModelsSettings() {
       title={t('models.visibility')}
       description={t('models.visibilityDesc')}
     >
-      <div className="relative group">
-        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-accent-brand transition-colors pointer-events-none" />
-        <input
-          type="text"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          placeholder={t('models.searchPlaceholder')}
-          aria-label={t('models.searchPlaceholder')}
-          spellCheck={false}
-          autoCorrect="off"
-          autoComplete="off"
-          autoCapitalize="off"
-          className="w-full h-9 bg-bg-000/55 hover:bg-bg-000/85 hover:border-edge focus:bg-bg-000 focus:hover:bg-bg-000 border border-edge-muted/80 focus:border-edge-strong focus:hover:border-edge-strong rounded-lg pl-9 pr-9 text-ui-caption text-text-100 placeholder:text-text-400 focus:outline-none transition-[background-color,border-color] duration-150"
-        />
-        {query && (
-          <button
-            type="button"
-            data-compact
-            onClick={() => setQuery('')}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 flex size-6 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover transition-colors cursor-pointer"
-            aria-label={t('models.clearSearch')}
-          >
-            <CloseIcon size={14} />
-          </button>
-        )}
-      </div>
+      <SearchInput
+        inputSize="lg"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+        onClear={() => setQuery('')}
+        clearLabel={t('models.clearSearch')}
+        placeholder={t('models.searchPlaceholder')}
+        aria-label={t('models.searchPlaceholder')}
+      />
 
       {isLoading ? (
         <div className="py-10 text-center text-ui-caption text-text-400">{t('models.loading')}</div>

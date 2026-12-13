@@ -8,12 +8,11 @@ import { useTranslation } from 'react-i18next'
 import {
   TeachIcon,
   RetryIcon,
-  SpinnerIcon,
   AlertCircleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  SearchIcon,
 } from './Icons'
+import { SearchInput, Spinner } from './ui'
 import { getSkills } from '../api/skill'
 import type { Skill } from '../types/domain/skill'
 import { useDirectory } from '../hooks'
@@ -88,19 +87,16 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
 
       {/* Search Bar */}
       <div className="relative px-3 py-2">
-        <div className="relative group">
-          <input
-            type="text"
-            name="skill-filter"
-            value={filter}
-            onChange={e => setFilter(e.target.value)}
-            placeholder={t('skillPanel.filterPlaceholder')}
-            aria-label={t('skillPanel.filterPlaceholder')}
-            autoComplete="off"
-            className="w-full bg-text-100/[0.04] hover:bg-text-100/[0.06] focus:bg-bg-000 border border-transparent focus:border-edge-muted outline-none rounded-md py-1.5 pl-[30px] pr-2 text-ui-caption text-text-100 placeholder:text-text-400 transition-colors"
-          />
-          <SearchIcon size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 group-focus-within:text-accent-main-100 transition-colors" />
-        </div>
+        <SearchInput
+          inputSize="sm"
+          name="skill-filter"
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+          onClear={() => setFilter('')}
+          clearLabel={t('common:clear', 'Clear')}
+          placeholder={t('skillPanel.filterPlaceholder')}
+          aria-label={t('skillPanel.filterPlaceholder')}
+        />
         <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
       </div>
 
@@ -108,7 +104,7 @@ export const SkillPanel = memo(function SkillPanel({ isResizing: _isResizing }: 
       <div className="flex-1 overflow-auto">
         {loading && skills.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-text-400 text-ui-base gap-2">
-            <SpinnerIcon size={20} className="animate-spin opacity-50" />
+            <Spinner size="lg" tone="muted" className="opacity-60" />
             <span>{t('skillPanel.loadingSkills')}</span>
           </div>
         ) : error ? (

@@ -18,16 +18,21 @@ import {
   AlertCircleIcon,
   DownloadIcon,
   MaximizeIcon,
-  SearchIcon,
-  CloseIcon,
   WrapTextIcon,
 } from './Icons'
 import { CodePreview } from './CodePreview'
-import { IconButton } from './ui/IconButton'
-import { Spinner } from './ui/Spinner'
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  IconButton,
+  SearchInput,
+  Spinner,
+} from './ui'
 import { FileContextMenu, type FileContextMenuTarget } from './FileContextMenu'
 import { HtmlFilePreviewFrame } from './HtmlFilePreviewFrame'
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from './ui/Breadcrumb'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { useFullscreenLayer } from '../contexts'
 import { getMaterialIconUrl } from '../utils/materialIcons'
@@ -405,30 +410,17 @@ export const FileExplorer = memo(function FileExplorer({
       <div className="overflow-hidden flex flex-col flex-1 min-h-0">
         {/* Tree Header */}
         <div className="relative flex h-10 items-center gap-2 px-3 shrink-0">
-          <div className="relative group min-w-0 flex-1">
-            <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400 w-3.5 h-3.5 group-focus-within:text-accent-brand transition-colors" />
-            <input
-              type="text"
-              name="file-explorer-text-search"
-              value={searchQuery}
-              onChange={e => handleSearchQueryChange(e.target.value)}
-              placeholder={t('fileExplorer.searchFiles')}
-              aria-label={t('fileExplorer.searchFiles')}
-              autoComplete="off"
-              className="w-full h-7 bg-bg-000/55 hover:bg-bg-000/85 hover:border-edge focus:bg-bg-000 focus:hover:bg-bg-000 border border-edge-muted/80 focus:border-edge-strong focus:hover:border-edge-strong outline-none rounded-lg pl-[30px] pr-7 text-ui-sm text-text-100 placeholder:text-text-400 transition-[background-color,border-color] duration-150"
-            />
-            {searchQuery && (
-              <IconButton
-                size="xs"
-                onClick={() => handleSearchQueryChange('')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2"
-                aria-label={t('fileExplorer.clearSearch')}
-                title={t('fileExplorer.clearSearch')}
-              >
-                <CloseIcon size={12} />
-              </IconButton>
-            )}
-          </div>
+          <SearchInput
+            inputSize="sm"
+            containerClassName="flex-1"
+            name="file-explorer-text-search"
+            value={searchQuery}
+            onChange={e => handleSearchQueryChange(e.target.value)}
+            onClear={() => handleSearchQueryChange('')}
+            clearLabel={t('fileExplorer.clearSearch')}
+            placeholder={t('fileExplorer.searchFiles')}
+            aria-label={t('fileExplorer.searchFiles')}
+          />
           <IconButton
             size="sm"
             onClick={handleRefresh}

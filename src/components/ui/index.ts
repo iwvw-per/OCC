@@ -16,6 +16,8 @@ export type { ContextMenuPosition } from './ContextMenu'
 
 // 表单
 export { Input, Textarea } from './Input'
+export { SearchInput } from './SearchInput'
+export type { SearchInputProps, SearchInputSize } from './SearchInput'
 export { Checkbox } from './Checkbox'
 export { Switch } from './Switch'
 export {

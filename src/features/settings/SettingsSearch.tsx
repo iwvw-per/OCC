@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CloseIcon, SearchIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui'
+import { NativeTooltip, SearchInput } from '../../components/ui'
 import { scrollItemIntoView } from '../../utils/scrollUtils'
 import { filterSettingsSearchItems, type SearchMenuItem } from './settingsSearchCatalog'
 
@@ -97,23 +96,26 @@ export function SettingsSearch<T extends SearchMenuItem>({
         inputRef.current?.focus()
       }}
     >
-      <SearchIcon size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-400" />
-      <input
+      <SearchInput
         ref={inputRef}
-        type="text"
+        inputSize="md"
         role="combobox"
         aria-label={placeholder}
         aria-expanded={open}
         aria-controls={listboxId}
         aria-activedescendant={open && results.length > 0 ? `${listboxId}-result-${safeActiveIndex}` : undefined}
-        autoComplete="off"
-        spellCheck={false}
         value={query}
         onChange={event => {
           keyboardNavigationRef.current = false
           setQuery(event.target.value)
           setActiveIndex(0)
         }}
+        onClear={() => {
+          setQuery('')
+          setActiveIndex(0)
+          inputRef.current?.focus()
+        }}
+        clearLabel={clearLabel}
         onKeyDown={event => {
           if (results.length === 0) return
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -129,23 +131,7 @@ export function SettingsSearch<T extends SearchMenuItem>({
           }
         }}
         placeholder={placeholder}
-        className="h-8 w-full rounded-lg border border-edge-muted/80 bg-bg-000/55 pl-8 pr-8 text-ui-caption text-text-100 outline-none placeholder:text-text-400 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000"
       />
-      {query && (
-        <button
-          type="button"
-          data-compact
-          onClick={() => {
-            setQuery('')
-            setActiveIndex(0)
-            inputRef.current?.focus()
-          }}
-          aria-label={clearLabel}
-          className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-text-400 hover:bg-hover hover:text-text-100 transition-colors cursor-pointer"
-        >
-          <CloseIcon size={12} />
-        </button>
-      )}
 
       {open && (
         <div
