@@ -67,9 +67,16 @@ function AttachmentItemComponent({
       {/* 标签头部 */}
       <div
         className={cn(
-          'flex items-center gap-1.5 w-full',
-          'px-2.5 py-1.5 rounded-lg border',
-          'bg-bg-100/50 border-edge-strong',
+          'group/chip flex items-center gap-1.5 w-full',
+          'px-2 py-1 rounded-lg',
+          // 用 inset 细描边 + 顶部高光代替实线边框：输入框内的 chip 与浅色底同层，
+          // 实线 border 会和托盘描边抢视觉重量，看起来像第二个输入框。
+          'bg-bg-000/70 shadow-[inset_0_0_0_1px_hsl(var(--border-200)/0.45),inset_0_1px_0_hsl(var(--always-white)/0.045)]',
+          // 悬停时才浮现底部投影，让 chip 有轻微「抬起」的实体感；
+          // 常态不投影，避免密集多个附件时底下一排阴影互相叠加。
+          'transition-[background-color,box-shadow] duration-150',
+          canExpand &&
+            'hover:bg-bg-000/90 hover:shadow-[inset_0_0_0_1px_hsl(var(--border-300)/0.6),inset_0_1px_0_hsl(var(--always-white)/0.06),0_1px_2px_hsl(var(--always-black)/0.18)]',
           size === 'sm' ? 'text-ui-caption' : 'text-ui-base',
           canExpand && interactive.subtle,
         )}
@@ -96,11 +103,12 @@ function AttachmentItemComponent({
             <Icon />
           </span>
         )}
-        <span className="text-text-200 flex-1 min-w-0 truncate text-left">
-          {attachment.displayName}
-        </span>
+        <span className="text-text-200 flex-1 min-w-0 truncate text-left leading-5">{attachment.displayName}</span>
         {canExpand && (
-          <span className={`text-text-400 transition-transform duration-300 ${isExpanded ? '' : '-rotate-90'}`}>
+          <span
+            className={`text-text-400 transition-transform duration-300 ${isExpanded ? '' : '-rotate-90'}`}
+            aria-hidden="true"
+          >
             <ChevronDownIcon size={10} />
           </span>
         )}
@@ -111,10 +119,16 @@ function AttachmentItemComponent({
               e.stopPropagation()
               onRemove(attachment.id)
             }}
-            className={cn('ml-1 rounded-sm text-text-400 hover:text-danger-100', interactive.danger)}
+            className={cn(
+              'ml-0.5 -mr-0.5 grid size-5 shrink-0 place-items-center rounded-sm text-text-400',
+              // 移除按钮是 chip 里唯一的操作点，悬停时给一个明确的可点区域，
+              // 而不是让整条 chip 的底色变化去暗示「这里能关」。
+              'transition-colors duration-150 hover:bg-danger-100/12 hover:text-danger-100',
+              'active:bg-danger-100/20',
+            )}
             aria-label={t('attachment.removeAttachment')}
           >
-            <CloseIcon />
+            <CloseIcon size={11} />
           </button>
         )}
       </div>

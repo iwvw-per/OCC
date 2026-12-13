@@ -124,7 +124,8 @@ export function WelcomeProjectPill({
           aria-label={`${t('emptyState.switchProject')}: ${displayName}`}
           className={cn(
             // 嵌在输入框外层托盘顶部的轻触发按钮（rounded-full 同心适配外圈 26px 托盘）
-            'pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-ui-caption font-medium text-text-300 transition-[opacity,background-color,color] duration-150 hover:bg-hover hover:text-text-100',
+            // ml-2.5 补回槽位去掉的水平内边距，保持与输入卡片左缘的相对缩进不变。
+            'pointer-events-auto ml-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-ui-caption font-medium text-text-300 transition-[opacity,background-color,color] duration-150 hover:bg-hover hover:text-text-100',
             interactive.focusRingCompact,
             !active && 'opacity-0 pointer-events-none',
           )}

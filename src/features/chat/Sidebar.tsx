@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SidePanel } from './sidebar/SidePanel'
+import { SidebarUpdateBadge } from './sidebar/SidebarUpdateBadge'
 import { ProjectDialog } from './ProjectDialog'
 import { useMultiServerStore } from '../../store/multiServerStore'
 import { notificationStore } from '../../store/notificationStore'
@@ -33,6 +34,8 @@ interface SidebarProps {
   onClose: () => void
   contextLimit?: number
   onOpenSettings?: () => void
+  /** 打开「关于」页：侧栏更新徽标点击后跳这里 */
+  onOpenAbout?: () => void
   projectDialogOpen?: boolean
   onProjectDialogClose?: () => void
   onOpenAutomations?: () => void
@@ -47,6 +50,7 @@ export const Sidebar = memo(function Sidebar({
   onClose,
   contextLimit,
   onOpenSettings,
+  onOpenAbout,
   projectDialogOpen,
   onProjectDialogClose,
   onOpenAutomations,
@@ -465,6 +469,9 @@ export const Sidebar = memo(function Sidebar({
           >
             <DesktopNavControls sidebarOpen={isOpen} onToggleSidebar={handleToggle} showExtra={isOpen} />
             <div data-tauri-drag-region={usesCustomDesktopTitlebar() || undefined} className="h-full min-w-0 flex-1" />
+            {/* 更新徽标贴顶栏最右：下载/安装/就绪阶段常驻可见，不占额外行高。
+                Windows 桌面走这条 topbar（hideHeader=true），macOS 走 SidePanel 的 headerContent。 */}
+            {onOpenAbout && isOpen && <SidebarUpdateBadge onOpenAbout={onOpenAbout} />}
           </div>
         )}
 
@@ -480,6 +487,7 @@ export const Sidebar = memo(function Sidebar({
           onToggleSidebar={handleToggle}
           contextLimit={contextLimit}
           onOpenSettings={onOpenSettings}
+          onOpenAbout={onOpenAbout}
           hideHeader={getDesktopPlatform() === 'windows' || !usesCustomDesktopTitlebar()}
           headerContent={<DesktopNavControls sidebarOpen={isOpen} onToggleSidebar={handleToggle} showExtra={isOpen} />}
         />

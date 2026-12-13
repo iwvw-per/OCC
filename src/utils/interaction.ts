@@ -168,14 +168,22 @@ export const interactive = {
   disabled: 'disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none',
 
   /**
-   * 工具栏切换按钮的「开」态：纯无框底色 + 主色文字（不加边框，避免切换时
+   * 工具栏切换按钮的「开」态：无框底色 + 中性主文字色（不加边框，避免切换时
    * `border-color: currentColor → border-200` 闪出黑框或推动布局）。
+   *
+   * 不用 accent 强调色：顶栏一排按钮里只有一个亮蓝，会把视线从正文拽走，
+   * 而「面板开着」属于持久布局状态、不是需要被召唤的操作。
+   *
+   * 去色后必须靠「重量」而不是色相来区分开/关：底色比 hover 再深一档
+   * （用 selected 叠一层 hover），内描边与顶部高光给一点实体感，
+   * 保证与相邻未激活按钮一眼可分。内描边取 `--text-100` 低透明，随主题自动反转。
    */
   toggleActive:
-    'bg-selected text-accent-brand shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--accent-brand)/0.2)]',
+    'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),inset_0_0_0_1px_hsl(var(--text-100)/0.09),inset_0_0_0_2px_hsl(var(--text-100)/0.03)]',
 
   /**
-   * 中性激活态（菜单打开 / 开关开启）：微光内描边底色 + 中性主文字色。
+   * 同 toggleActive，但内描边更淡。用于「菜单已展开 / 开关已开启」这类
+   * 比持久布局态更轻的临时态。
    */
   toggleActiveNeutral:
     'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]',

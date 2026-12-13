@@ -194,7 +194,9 @@ export function PaneHeader({
               if (e.key === 'Enter') handleRename()
               if (e.key === 'Escape') setIsEditing(false)
             }}
-            className="h-7 px-2 text-ui-caption font-medium text-text-100 bg-bg-000 rounded-md border border-edge outline-none w-[160px]"
+            // 用 inset 阴影画边框而不是 border：border 会占盒模型空间，
+            // 静态态（无边框按钮）与编辑态切换时会多出 2px 高度抖动。
+            className="h-7 px-2 text-ui-caption font-medium text-text-100 bg-bg-000 rounded-md outline-none w-[160px] shadow-[inset_0_0_0_1px_hsl(var(--border-200)/0.65)]"
           />
         ) : (
           <NativeTooltip>

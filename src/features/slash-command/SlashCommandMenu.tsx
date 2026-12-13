@@ -5,10 +5,11 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, useImperativeHandle, forwardRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getCommands, type Command } from '../../api/command'
+import { getCommands, getCachedCommands, type Command } from '../../api/command'
 import { apiErrorHandler } from '../../utils'
 import { scrollItemIntoView } from '../../utils/scrollUtils'
 import { NativeTooltip } from '../../components/ui/Tooltip'
+import { MenuHintBar } from '../chat/input/MenuHintBar'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useIsMobile } from '../../hooks/useIsMobile'
 
@@ -45,12 +46,15 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
   const [commands, setCommands] = useState<Command[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [loading, setLoading] = useState(false)
+  /** 列表是否已向上滚动（决定顶部渐隐遮罩是否显示） */
+  const [scrolled, setScrolled] = useState(false)
 
   const menuRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [dynamicMaxHeight, setDynamicMaxHeight] = useState<number | undefined>(undefined)
   const [isVisible, setIsVisible] = useState(false)
-  const shouldRender = useDelayedRender(isOpen, 140)
+  // 卸载延迟必须覆盖收起动画（grid 260ms + 内容 140ms），否则收起会被硬切断。
+  const shouldRender = useDelayedRender(isOpen, 320)
   const requestIdRef = useRef(0)
 
   useEffect(() => {
@@ -164,9 +168,23 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
   useEffect(() => {
     if (!isOpen) return
 
+    // 先用缓存同步渲染：命中缓存时面板瞬间出现，不再闪「加载中」。
+    // 缓存里的旧数据可能缺刚装的 skill，随后静默刷新补上。
+    const cached = getCachedCommands(rootPath)
+    if (cached) {
+      setCommands(cached)
+      setSelectedIndex(0)
+      setLoading(false)
+    } else {
+      // 无缓存（首次打开 / 切到新目录）：清掉上一次的列表，
+      // 否则会短暂显示上一个目录的命令，看起来像串台。
+      setCommands([])
+    }
+
     const frameId = requestAnimationFrame(() => {
       const requestId = ++requestIdRef.current
-      setLoading(true)
+      // 已有缓存时不显示 loading：这是后台刷新，不该让用户看到加载态
+      if (!cached) setLoading(true)
 
       getCommands(rootPath)
         .then(cmds => {
@@ -177,7 +195,8 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         .catch(err => {
           if (requestId !== requestIdRef.current) return
           apiErrorHandler('load commands', err)
-          setCommands([])
+          // 刷新失败时保留已有缓存，不要清空列表（否则面板会从有内容变成空）
+          if (!cached) setCommands([])
         })
         .finally(() => {
           if (requestId === requestIdRef.current) {
@@ -208,6 +227,22 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
       scrollItemIntoView(listRef.current, selectedEl)
     }
   }, [activeIndex])
+
+  /**
+   * 顶部渐隐遮罩的显隐：只有列表真的滚上去之后才显示。
+   *
+   * 静止在顶部时加遮罩会白白压暗第一项；滚动后才有「上面还有内容」的提示意义。
+   * 用 1px 阈值而不是 0：某些设备/缩放下 scrollTop 会有 0.5 级的抖动，
+   * 严格等于 0 判定会让遮罩在静止时闪烁。
+   */
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const sync = () => setScrolled(el.scrollTop > 1)
+    sync()
+    el.addEventListener('scroll', sync, { passive: true })
+    return () => el.removeEventListener('scroll', sync)
+  }, [isOpen, filteredCommands.length])
 
   // 暴露方法给父组件
   useImperativeHandle(
@@ -246,30 +281,49 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
   if (!shouldRender) return null
 
   return (
+    // 外层：负责高度展开动画。用 grid-template-rows 0fr → 1fr，
+    // 子元素在过渡中保持自然高度、不会被压扁（scaleY 会把文字一起压缩）。
+    // 这是项目里折叠面板（EXPAND_MOTION.gridTransition）的同一套手法。
     <div
-      ref={menuRef}
-      data-dropdown-open={isOpen || undefined}
-      /**
-       * 桌面端与移动端统一依附在双层托盘输入框顶部向上无缝展开（共享 bg-sidebar 外壳与 rounded-[26px]）。
-       * 移动端内部列表项保持上下双行排布，避免窄屏把描述挤短。
-       */
-      className="absolute z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] rounded-b-none p-1 pb-0.5 overflow-hidden origin-bottom"
+      className="absolute inset-x-0 bottom-full z-50 grid origin-bottom transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
       style={{
-        bottom: '100%',
-        left: -1,
-        right: -1,
-        opacity: isVisible ? 1 : 0,
-        transform: isVisible ? 'translateY(0) scaleY(1)' : 'translateY(6px) scaleY(0.98)',
+        gridTemplateRows: isVisible ? '1fr' : '0fr',
         pointerEvents: isOpen ? 'auto' : 'none',
-        transition: isVisible
-          ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1)'
-          : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
-        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
-      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-[22px] overflow-hidden">
-      {/* Items List */}
-      <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 p-1.5">
+      {/* 内容锚定底部（justify-end）是关键：
+          grid 高度从 0fr 长起来时，若内容锚定顶部，短高度下先露出的是内容顶边
+          （含上方圆角），看起来像一张独立卡片贴在输入框上。
+          锚定底部后，内容的底边始终贴着输入框接缝，顶边随高度增长被逐渐「拉」出来，
+          圆角在最后才完整显现 —— 这才是从输入框向上自然延伸的观感。 */}
+      <div className="flex min-h-0 flex-col justify-end overflow-hidden">
+        <div
+          ref={menuRef}
+          data-dropdown-open={isOpen || undefined}
+          className="flex shrink-0 flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] rounded-b-none p-1 pb-0.5 overflow-hidden"
+          style={{
+            // 只做淡入，不再 translateY 上浮：
+            // 内容已锚定底部，向上位移会让底边离开输入框接缝、露出缝隙，
+            // 反而破坏「从框里长出来」的连续性。高度动画本身已经提供了方向感。
+            opacity: isVisible ? 1 : 0,
+            transition: isVisible
+              ? 'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1) 30ms'
+              : 'opacity 110ms cubic-bezier(0.4, 0, 1, 1)',
+            maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
+          }}
+        >
+      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-[22px] overflow-hidden relative">
+      {/* 顶部渐隐：列表向上滚动后淡出上边缘，暗示「上面还有内容」。
+          与底部提示条的渐隐同一手法（from-input 到透明），保持上下呼应。
+          放在列表外层而非滚动容器内，避免随内容一起滚动。 */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-input to-transparent transition-opacity duration-150 ${
+          scrolled ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+      {/* Items List — 底部留出提示条高度，最后一项不被浮层压住 */}
+      <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 p-1.5 pb-9">
         {loading && <div className="px-2 py-4 text-center text-ui-base text-text-400">{t('common:loading')}</div>}
 
         {!loading && filteredCommands.length === 0 && (
@@ -288,7 +342,12 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
                       index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
                     }`
                   : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-[16px] transition-colors ${
-                      index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 hover:bg-hover'
+                      // 选中态只用中性底 + 提亮文字，不再染强调色：
+                      // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
+                      // 和「可执行动作」两种语义混在一起，视觉上过重。
+                      index === activeIndex
+                        ? 'bg-selected text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                        : 'text-text-200 hover:bg-hover'
                     }`
               }
               onClick={() => onSelect(cmd)}
@@ -297,7 +356,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
               <span
                 className={`text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap truncate ${
                   isMobile ? 'max-w-full' : ''
-                } ${index === activeIndex ? 'text-accent-main-000' : 'text-text-100'}`}
+                } text-text-100`}
                 style={isMobile ? undefined : { width: commandColumnWidth }}
               >
                 /{cmd.name}
@@ -313,12 +372,10 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         ))}
       </div>
 
-      {/* Footer Hints - 只在桌面端显示 */}
-      <div className="hidden md:flex px-3 py-1.5 text-ui-sm text-text-500/70 gap-3 border-t border-edge-muted/60">
-        <span>{t('common:upDownSelect')}</span>
-        <span>{t('common:enterRun')}</span>
-        <span>{t('common:escCancel')}</span>
-      </div>
+      {/* 键盘提示：叠在列表底部的浮层，不再独占一行（原实现吃掉 31px 高度） */}
+      <MenuHintBar confirmLabel="enterRun" />
+        </div>
+        </div>
       </div>
     </div>
   )

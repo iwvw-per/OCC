@@ -1794,21 +1794,7 @@ function InputBoxComponent({
               收起态只做视觉隐藏，不能卸载输入区，否则移动端虚拟键盘会随焦点元素销毁而关闭。
               变形主体是容器本身（见下方 [data-input-box]），这里只负责菜单定位。 */}
           <div className="relative z-30">
-            {/* @ Mention Menu */}
-            <MentionMenu
-              ref={mentionMenuRef}
-              isOpen={mentionOpen}
-              query={mentionQuery}
-              agents={agents}
-              rootPath={rootPath}
-              excludeValues={excludeValues}
-              onSelect={handleMentionSelect}
-              onNavigate={updateMentionQuery}
-              onClose={handleMentionClose}
-            />
-
-            {/* / Slash Command Menu 已移入输入框容器上方无缝依附展开 */}
-
+            {/* @ Mention Menu 与 / Slash Command Menu 同处托盘内部，见下方 */}
             {/* 大文本粘贴处理选择 */}
             <LargeTextPasteDialog
               isOpen={pendingLargePaste !== null}
@@ -1831,19 +1817,13 @@ function InputBoxComponent({
             {/* Input Container + FAB：FAB 锚点宽度跟随输入框（132 ↔ 整列），
                 FAB 是锚点的子节点，因此 right 相对输入框右缘解析——
                 收起时挂在药丸右侧，展开时滑到输入框右下角。 */}
-            {/* 双层嵌套托盘式输入框（桌面端与移动端统一）：
-                外层柔和托盘（rounded-[26px], p-1, bg-sidebar）包裹顶部上下文槽位与内层输入卡片（rounded-composer 22px）。
-                仅收起为药丸态时撤掉外层托盘。 */}
-            <div
-              className={`relative transition-colors duration-150 ${
-                isCollapsed
-                  ? ''
-                  : `p-1 bg-sidebar border border-edge-muted ${
-                      slashOpen ? 'rounded-t-none rounded-b-[26px] border-t-0' : 'rounded-[26px]'
-                    }`
-              }`}
-            >
-              {/* / Slash Command Menu：依附在外层托盘顶部向上无缝展开 */}
+            {/* 菜单与托盘是兄弟节点，共享同一父容器宽度：
+                此前菜单嵌在托盘内部、用 `left/right: -1` 去凑托盘外框，
+                但绝对定位与文档流元素对小数宽度的舍入方式不同（实测差 0.4px），
+                靠调像素永远对不齐。现在两者都由父容器的同一套布局算出宽度，
+                不再需要任何偏移量。 */}
+            <div className="relative">
+              {/* / Slash Command Menu */}
               <SlashCommandMenu
                 ref={slashMenuRef}
                 isOpen={slashOpen}
@@ -1853,9 +1833,36 @@ function InputBoxComponent({
                 onClose={handleSlashClose}
               />
 
-              {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示）；无内容时自动隐藏，确保四边等距 p-1 */}
-              {topAccessory && !isCollapsed && !slashOpen && (
-                <div className="empty:hidden flex items-center gap-2 px-2.5 pt-0.5 pb-1.5">{topAccessory}</div>
+              {/* @ Mention Menu */}
+              <MentionMenu
+                ref={mentionMenuRef}
+                isOpen={mentionOpen}
+                query={mentionQuery}
+                agents={agents}
+                rootPath={rootPath}
+                excludeValues={excludeValues}
+                onSelect={handleMentionSelect}
+                onNavigate={updateMentionQuery}
+                onClose={handleMentionClose}
+              />
+
+              {/* 双层嵌套托盘式输入框（桌面端与移动端统一）：
+                  外层柔和托盘（rounded-[26px], p-1, bg-sidebar）包裹顶部上下文槽位与内层输入卡片（rounded-composer 22px）。
+                  仅收起为药丸态时撤掉外层托盘。 */}
+              <div
+                className={`relative transition-colors duration-150 ${
+                  isCollapsed
+                    ? ''
+                    : `p-1 bg-sidebar border border-edge-muted ${
+                        slashOpen || mentionOpen ? 'rounded-t-none rounded-b-[26px] border-t-0' : 'rounded-[26px]'
+                      }`
+                }`}
+              >
+              {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示）；无内容时自动隐藏。
+                  间距与托盘 p-1 对齐：水平 4px 由托盘提供，顶部不再加 pt，
+                  让功能条上缘与左右缘同样距托盘边 4px；下方留 6px 与输入卡片分隔。 */}
+              {topAccessory && !isCollapsed && !slashOpen && !mentionOpen && (
+                <div className="empty:hidden flex items-center gap-2 pb-1.5">{topAccessory}</div>
               )}
 
               <div className="relative">
@@ -2045,6 +2052,7 @@ function InputBoxComponent({
                     </div>
                   </div>
                 </div>
+              </div>
               </div>
               </div>
             </div>

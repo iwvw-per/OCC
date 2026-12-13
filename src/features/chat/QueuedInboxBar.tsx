@@ -1,6 +1,8 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ClockIcon, CloseIcon } from '../../components/Icons'
+import { NativeTooltip } from '../../components/ui/Tooltip'
+import { InputDockCard } from './input/InputDockCard'
 import type { QueuedInboxItem } from '../../store/messageStoreTypes'
 
 interface QueuedInboxBarProps {
@@ -16,37 +18,41 @@ interface QueuedInboxBarProps {
  *
  * 挂在输入框上方(`InputBox` 的 `topAccessory` 插槽,绝对定位在框体上方),
  * 不参与消息流虚拟列表 —— 避免给高频渲染路径增加负担。
+ *
+ * 外壳复用 InputDockCard，与「目标」条保持同款。
  */
 export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel }: QueuedInboxBarProps) {
   const { t } = useTranslation('chat')
   if (items.length === 0) return null
+
   return (
-    <div
-      className="pointer-events-auto w-[min(92vw,42rem)] rounded-xl border border-edge glass px-2 py-1.5 shadow-lg"
-      data-queued-inbox
+    <InputDockCard
+      rootAttrs={{ 'data-queued-inbox': '' }}
+      icon={<ClockIcon size={12} />}
+      label={<span className="font-medium text-text-300">{t('queuedInbox.title', { count: items.length })}</span>}
+      meta={<span className="text-ui-xs text-text-500">{items.length}</span>}
     >
-      <div className="flex items-center gap-1.5 px-1 pb-1 text-ui-caption text-text-400">
-        <ClockIcon size={12} />
-        <span>{t('queuedInbox.title', { count: items.length })}</span>
-      </div>
       <ul className="max-h-32 overflow-y-auto custom-scrollbar">
         {items.map(item => (
-          <li key={item.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-hover">
-            <span className="min-w-0 flex-1 truncate text-ui-base text-text-200" title={item.text}>
+          <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-hover">
+            {/* 正文不挂 tooltip：文字已完整显示，hover 再弹同样的内容属于重复信息 */}
+            <span className="min-w-0 flex-1 truncate text-ui-base text-text-200">
               {item.text || t('queuedInbox.attachmentOnly')}
             </span>
-            <button
-              type="button"
-              onClick={() => onCancel(item.id)}
-              className="shrink-0 rounded-md p-1 text-text-400 transition-colors hover:bg-hover hover:text-text-100"
-              title={t('queuedInbox.cancel')}
-              aria-label={t('queuedInbox.cancel')}
-            >
-              <CloseIcon size={12} />
-            </button>
+            <NativeTooltip>
+              <button
+                type="button"
+                onClick={() => onCancel(item.id)}
+                className="shrink-0 rounded-md p-1 text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                title={t('queuedInbox.cancel')}
+                aria-label={t('queuedInbox.cancel')}
+              >
+                <CloseIcon size={12} />
+              </button>
+            </NativeTooltip>
           </li>
         ))}
       </ul>
-    </div>
+    </InputDockCard>
   )
 })

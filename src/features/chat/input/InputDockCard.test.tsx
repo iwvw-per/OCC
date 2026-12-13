@@ -1,0 +1,58 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { InputDockCard } from './InputDockCard'
+
+describe('InputDockCard', () => {
+  it('渲染头部、主体、操作区与底部说明', () => {
+    const { container } = render(
+      <InputDockCard
+        icon={<span>I</span>}
+        label="标签"
+        badge={<span>徽标</span>}
+        meta={<span>3/50</span>}
+        actions={<button type="button">操作</button>}
+        footer="补充说明"
+      >
+        <span>主体内容</span>
+      </InputDockCard>,
+    )
+
+    expect(screen.getByText('标签')).toBeInTheDocument()
+    expect(screen.getByText('徽标')).toBeInTheDocument()
+    expect(screen.getByText('3/50')).toBeInTheDocument()
+    expect(screen.getByText('主体内容')).toBeInTheDocument()
+    expect(screen.getByText('补充说明')).toBeInTheDocument()
+    expect(container.querySelector('[data-input-dock-card]')).toBeTruthy()
+  })
+
+  it('根节点使用与其他输入框上方功能条一致的外壳类名', () => {
+    const { container } = render(<InputDockCard icon={null} label="x" />)
+    const root = container.querySelector('[data-input-dock-card]') as HTMLElement
+    const cls = root.className
+    // 圆角与命令面板 / @ 面板内层、输入框卡片同为 --radius-composer(22px)
+    expect(cls).toContain('rounded-composer')
+    expect(cls).toContain('border-edge')
+    expect(cls).toContain('glass')
+    expect(cls).toContain('shadow-lg')
+    // 宽度跟随输入框（占满槽位），不再写死 42rem
+    expect(cls).toContain('w-full')
+    expect(cls).not.toContain('42rem')
+  })
+
+  it('无主体与操作区时不渲染空行', () => {
+    const { container } = render(<InputDockCard icon={null} label="只有头部" />)
+    const root = container.querySelector('[data-input-dock-card]') as HTMLElement
+    // 头部一行 + 根节点本身
+    expect(root.children).toHaveLength(1)
+  })
+
+  it('透传 status 与额外 data 属性', () => {
+    const { container } = render(
+      <InputDockCard icon={null} label="x" status="active" rootAttrs={{ 'data-goal-bar': '', 'data-goal-status': 'active' }} />,
+    )
+    const root = container.querySelector('[data-input-dock-card]') as HTMLElement
+    expect(root.getAttribute('data-dock-status')).toBe('active')
+    expect(root.hasAttribute('data-goal-bar')).toBe(true)
+    expect(root.getAttribute('data-goal-status')).toBe('active')
+  })
+})

@@ -33,7 +33,11 @@ function getFrontendCommands(): Command[] {
   ]
 }
 
-const COMMAND_CACHE_TTL_MS = 10_000
+// 命令与技能列表来自服务端的静态注册表，内容几乎不变，只在用户新装 skill 或改配置时变化。
+// 10 秒的 TTL 等于「几乎必然重新请求」，面板因此经常闪「加载中」。
+// 提到 5 分钟：命中缓存时面板瞬间打开（配合 getCachedCommands 同步读），
+// 过期后也是先渲染旧数据再后台刷新，用户感知不到等待。
+const COMMAND_CACHE_TTL_MS = 5 * 60 * 1000
 
 const commandCache = new Map<string, { data: Command[]; expiresAt: number }>()
 const commandInflight = new Map<string, Promise<Command[]>>()
@@ -52,13 +56,18 @@ async function fetchCommands(directory?: string, serverId?: string): Promise<Com
 }
 
 async function fetchApiCommands(directory?: string, serverId?: string): Promise<Command[]> {
+  // 命令与技能互不依赖，此前是串行两次往返（/api/command 再 /api/skill），
+  // 慢网络下叠加成数百毫秒。并行发出，总耗时取两者较大值。
+  const [commandsResult, skillsResult] = await Promise.allSettled([
+    nativeListCommands(serverId, { directory }),
+    getSkills(directory, serverId),
+  ])
+
   let apiCommands: Command[] = []
-  try {
-    const commands = await nativeListCommands(serverId, { directory })
-    apiCommands = commands.map(command => ({ ...command, source: 'api' as const }))
-  } catch {
-    // Backend unreachable — frontend commands still available
+  if (commandsResult.status === 'fulfilled') {
+    apiCommands = commandsResult.value.map(command => ({ ...command, source: 'api' as const }))
   }
+  // 命令请求失败时后端可能不可达，前端命令仍然可用（由 fetchCommands 合并）
 
   // v2 把 command 与 skill 拆开(/api/command 只返回纯命令)。这里额外合并
   // skill,使 slash 面板能继续通过 / 调出 skill。
@@ -70,9 +79,8 @@ async function fetchApiCommands(directory?: string, serverId?: string): Promise<
   //   - id 才是 v2 激活技能的稳定标识(session.skill / prompt.skills 都按 id 查找)。
   const existingNames = new Set(apiCommands.map(c => c.name))
   const skillCommands: Command[] = []
-  try {
-    const skills = await getSkills(directory, serverId)
-    for (const skill of skills) {
+  if (skillsResult.status === 'fulfilled') {
+    for (const skill of skillsResult.value) {
       if (!skill || typeof skill !== 'object') continue
       const id = (skill as { id?: string }).id
       // 没有 id 的技能无法被激活:宁可不显示,也不要给用户一个点了没反应的条目。
@@ -85,10 +93,21 @@ async function fetchApiCommands(directory?: string, serverId?: string): Promise<
       })
       existingNames.add(id)
     }
-  } catch {
-    // Skill 拉取失败不阻塞命令面板，纯命令仍可用
   }
+  // 技能拉取失败不阻塞命令面板，纯命令仍可用
+
   return [...apiCommands, ...skillCommands]
+}
+
+/**
+ * 同步读取缓存（不论是否过期）。
+ *
+ * 面板打开时先调它拿旧数据立刻渲染，再在后台调 `getCommands` 刷新：
+ * 这样面板永远瞬间打开，用户感知不到「加载中」，同时新装的 skill
+ * 也能在下一次刷新后出现。返回 null 表示从未成功加载过。
+ */
+export function getCachedCommands(directory?: string, serverId?: string): Command[] | null {
+  return commandCache.get(getCommandCacheKey(directory, serverId))?.data ?? null
 }
 
 export async function getCommands(directory?: string, serverId?: string): Promise<Command[]> {

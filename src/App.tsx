@@ -765,6 +765,7 @@ function App() {
               onClose={handleCloseSidebar}
               contextLimit={focusedController?.contextLimit}
               onOpenSettings={toggleSettings}
+              onOpenAbout={openAboutSettings}
               projectDialogOpen={dialogs.project.open}
               onProjectDialogClose={closeProjectDialog}
               onOpenAutomations={toggleAutomations}

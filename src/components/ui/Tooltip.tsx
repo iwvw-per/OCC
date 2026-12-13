@@ -73,8 +73,14 @@ export const TooltipContent = forwardRef<
       sideOffset={sideOffset}
       style={{ zIndex: LAYER_TOOLTIP, ...style }}
       className={cn(
-        'max-w-[min(320px,80vw)] rounded-lg border border-popover-border bg-tooltip px-2 py-1',
-        'text-ui-sm leading-relaxed text-tooltip-foreground shadow-floating',
+        // 圆角取 --radius-lg(8px)→ 提到 10px 观感更现代；内边距比原来宽松一档，
+        // 单行提示不再显得「字贴边」，多行说明也有呼吸空间。
+        'max-w-[min(320px,80vw)] rounded-[10px] border border-popover-border/90 px-2.5 py-1.5',
+        // 底色用比内容面高一层的 bg-000 + 极细顶部高光：
+        // 纯 flat 底在深色主题下与背景几乎同色，气泡边界全靠边框，
+        // 加一道 1px 内高光后能明确读出「这是一层浮起来的表面」。
+        'bg-tooltip shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06)]',
+        'text-ui-sm leading-relaxed text-tooltip-foreground',
         // 开合动画由 index.css 的 .overlay-tooltip 驱动(位移淡入,不缩放)。
         'overlay-tooltip',
         className,
@@ -95,7 +101,9 @@ export function ShortcutBadge({ children, className }: ShortcutBadgeProps) {
   return (
     <kbd
       className={cn(
-        'inline-flex h-5 shrink-0 select-none items-center rounded-sm bg-tooltip-tag px-1.5 font-mono text-ui-xs text-tooltip-tag-foreground',
+        // h-5 → h-[18px]：提示气泡内边距收紧后，20px 高的徽标会显得比文字块更重；
+        // 18px 与 12px 文字 + 1px 上下留白刚好同高，视觉上更贴合。
+        'inline-flex h-[18px] shrink-0 select-none items-center rounded-[4px] bg-tooltip-tag px-1.5 font-mono text-ui-xs text-tooltip-tag-foreground',
         className,
       )}
     >
@@ -194,9 +202,11 @@ export function HintTooltip({
           align={align}
           sideOffset={sideOffset}
           className={cn(
+            // 与 TooltipContent 的基础内边距保持一致（px-2.5 py-1.5），
+            // 只在「带描述」时纵向加宽一档给两行文字留呼吸空间。
             hasDescription
               ? 'max-w-[min(320px,80vw)] flex-col items-start gap-1.5 px-3 py-2 text-left'
-              : 'max-w-[min(28rem,80vw)] items-center gap-2 px-2.5 py-1 text-left',
+              : 'max-w-[min(28rem,80vw)] items-center gap-2 py-1.5 text-left',
             className,
           )}
         >

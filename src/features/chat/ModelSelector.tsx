@@ -465,8 +465,15 @@ export const ModelSelector = memo(
             providerId={selectedModel?.providerId}
             size={15}
           />
-          <span className={`min-w-0 flex-1 truncate text-ui-caption font-medium ${labelTone}`}>{displayName}</span>
-          {variants.length > 0 && <span className="shrink-0 truncate text-ui-sm font-normal text-text-400">{thoughtLabel}</span>}
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className={`min-w-0 truncate text-ui-caption font-medium ${labelTone}`}>{displayName}</span>
+            {variants.length > 0 && (
+              // 思考等级与模型名是两种字号，items-center 按各自行盒居中会让基线错开
+              // （实测底部差 0.25px、顶部差 0.75px，看上去像「Max」略微上浮）。
+              // 包一层 items-baseline 让两者共基线，视觉上才是并排的一行字。
+              <span className="shrink-0 truncate text-ui-sm font-normal text-text-400">{thoughtLabel}</span>
+            )}
+          </span>
           {trailingIndicator}
         </button>
       )

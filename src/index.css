@@ -285,6 +285,34 @@ body,
   }
 }
 
+/* ============================================
+ * 目标条「进行中」状态点的呼吸动画
+ *
+ * 只给「进行中」用：已暂停/已完成是静态点，避免整条面板持续跳动。
+ * 用 opacity + 外扩光环而不是缩放，保证圆点占位不变、不与相邻文字挤动。
+ * ============================================ */
+@keyframes goal-status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  50% {
+    opacity: 0.65;
+    box-shadow: 0 0 0 2px hsl(var(--accent-main-100) / 0.18);
+  }
+}
+
+.goal-status-pulse {
+  animation: goal-status-pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-status-pulse {
+    animation: none;
+  }
+}
+
 .toast-safe-top {
   top: calc(var(--app-safe-top, 0px) + var(--desktop-titlebar-height, 0px) + 0.75rem);
 }

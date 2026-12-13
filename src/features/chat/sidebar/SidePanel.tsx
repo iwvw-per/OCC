@@ -8,6 +8,7 @@ import { SyncStatusIcon } from './SyncStatusRow'
 import { syncNow } from '../../../api/preferencesSyncEngine'
 import { hapticTap } from '../../../utils/haptics'
 import { SessionSortMenu } from './SessionSortMenu'
+import { SidebarUpdateBadge } from './SidebarUpdateBadge'
 import { useServerStore } from '../../../hooks/useServerStore'
 import { useHostSlideState } from './hostSwitchDirection'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
@@ -82,6 +83,11 @@ interface SidePanelProps {
    * 两端各写一套按钮必然在尺寸/间距/hover 上逐渐分叉。
    */
   headerContent?: ReactNode
+  /**
+   * 打开「关于」页。更新徽标点击后跳这里，那里才有重装 / 重启等完整操作。
+   * 不传则不渲染徽标。
+   */
+  onOpenAbout?: () => void
 }
 
 /**
@@ -210,6 +216,7 @@ export function SidePanel({
   onOpenSettings,
   hideHeader = false,
   headerContent,
+  onOpenAbout,
 }: SidePanelProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { currentDirectory, setCurrentDirectory, removeDirectory, reorderDirectories, pathInfo } = useDirectory()
@@ -716,6 +723,10 @@ export function SidePanel({
           style={{ height: DESKTOP_TITLEBAR_HEIGHT }}
         >
           {headerContent}
+          {/* 更新徽标贴在最右侧，与左侧导航按钮分列两端；窄屏时先被挤掉的是它 */}
+          {onOpenAbout && showLabels && (
+            <SidebarUpdateBadge onOpenAbout={onOpenAbout} className="ml-auto" />
+          )}
         </div>
       ) : (
         <div className="shrink-0 flex items-center gap-1 h-11 px-2">
@@ -744,6 +755,9 @@ export function SidePanel({
               <span className="text-ui-base font-semibold text-text-100 tracking-tight">{t('header.openCode')}</span>
             </a>
           </div>
+
+          {/* 更新徽标 - 顶栏最右侧，与 Logo 分列两端；收起态不显示 */}
+          {onOpenAbout && showLabels && <SidebarUpdateBadge onOpenAbout={onOpenAbout} />}
         </div>
       )}
 

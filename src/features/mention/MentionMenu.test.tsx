@@ -81,4 +81,27 @@ describe('MentionMenu', () => {
     fireEvent.click(screen.getByLabelText('Go back'))
     expect(onNavigate).toHaveBeenCalledWith('src/')
   })
+
+  it('根目录文件不重复渲染与文件名相同的相对路径', async () => {
+    render(
+      <div>
+        <MentionMenu
+          isOpen={true}
+          query=""
+          agents={[]}
+          rootPath="/workspace/project"
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </div>,
+    )
+
+    await act(async () => {
+      vi.advanceTimersByTime(32)
+      await Promise.resolve()
+    })
+
+    // README.md 位于根目录，relativePath === displayName，只应出现一次
+    expect(screen.getAllByText('README.md')).toHaveLength(1)
+  })
 })

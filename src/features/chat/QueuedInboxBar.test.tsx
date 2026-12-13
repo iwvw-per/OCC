@@ -1,30 +1,35 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { QueuedInboxBar } from './QueuedInboxBar'
+import type { QueuedInboxItem } from '../../store/messageStoreTypes'
+
+function item(overrides: Partial<QueuedInboxItem> = {}): QueuedInboxItem {
+  return { id: 'i1', text: '排队中的消息', ...overrides } as QueuedInboxItem
+}
 
 describe('QueuedInboxBar', () => {
-  it('列出排队项,点取消回调 inbox id', () => {
-    const onCancel = vi.fn()
-    render(
-      <QueuedInboxBar
-        items={[
-          { id: 'q1', text: 'hello', createdAt: 1 },
-          { id: 'q2', text: '', createdAt: 2 },
-        ]}
-        onCancel={onCancel}
-      />,
-    )
-
-    expect(screen.getByText('hello')).toBeTruthy()
-    const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(2)
-
-    fireEvent.click(buttons[0])
-    expect(onCancel).toHaveBeenCalledWith('q1')
+  it('无排队项时不渲染', () => {
+    const { container } = render(<QueuedInboxBar items={[]} onCancel={() => {}} />)
+    expect(container.firstChild).toBeNull()
   })
 
-  it('空列表不渲染', () => {
-    const { container } = render(<QueuedInboxBar items={[]} onCancel={vi.fn()} />)
-    expect(container.querySelector('[data-queued-inbox]')).toBeNull()
+  it('使用与其他输入框上方功能条一致的外壳', () => {
+    const { container } = render(<QueuedInboxBar items={[item()]} onCancel={() => {}} />)
+    const root = container.querySelector('[data-input-dock-card]') as HTMLElement
+    expect(root).toBeTruthy()
+    expect(root.className).toContain('glass')
+    expect(root.className).toContain('rounded-composer')
+    // 既有测试锚点保留
+    expect(root.hasAttribute('data-queued-inbox')).toBe(true)
+  })
+
+  it('渲染每条消息并在取消时回调', () => {
+    const onCancel = vi.fn()
+    render(<QueuedInboxBar items={[item({ id: 'a' }), item({ id: 'b', text: '第二条' })]} onCancel={onCancel} />)
+    expect(screen.getByText('排队中的消息')).toBeInTheDocument()
+    expect(screen.getByText('第二条')).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button')[0])
+    expect(onCancel).toHaveBeenCalledWith('a')
   })
 })

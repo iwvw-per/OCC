@@ -1,4 +1,5 @@
 import { AttachmentItem } from './AttachmentItem'
+import { CommandChip } from './CommandChip'
 import type { Attachment } from './types'
 
 interface AttachmentPreviewProps {
@@ -48,16 +49,22 @@ export function AttachmentPreview({
 
   return (
     <div className={`${containerClasses} ${sizeClasses} ${className}`}>
-      {attachments.map(attachment => (
-        <AttachmentItem
-          key={attachment.id}
-          attachment={attachment}
-          onRemove={onRemove}
-          size={size}
-          expandable={expandable}
-          className={itemClasses}
-        />
-      ))}
+      {attachments.map(attachment =>
+        // 命令不是文件：用轻量胶囊而不是通用附件卡片，
+        // 否则会显示成 140px 定宽 + 终端图标 + × 的「文件」样式。
+        attachment.type === 'command' ? (
+          <CommandChip key={attachment.id} attachment={attachment} />
+        ) : (
+          <AttachmentItem
+            key={attachment.id}
+            attachment={attachment}
+            onRemove={onRemove}
+            size={size}
+            expandable={expandable}
+            className={itemClasses}
+          />
+        ),
+      )}
     </div>
   )
 }

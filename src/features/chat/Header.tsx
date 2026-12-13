@@ -80,10 +80,26 @@ function SessionTitleControl({
     setInputWidth(node.getBoundingClientRect().width)
   }, [isEditingTitle, editTitle, compact])
 
+  // 编辑态要同时对齐两件事，缺一都会让文字在切换时跳一下：
+  //
+  // 1. 盒高。<button> 在 height:auto 下按内容算 33px（行高 21px + 上下 padding 12px），
+  //    <input> 固有高度只有 30px，不钉死的话容器会从 37px 塌到 34px。
+  // 2. 文字墨迹。<input> 会把单行文字放在内容盒偏下 1px 的位置（浏览器内边距
+  //    舍入），即使盒高一致，文字整体也比按钮态低 1px。把上内边距减 1px、
+  //    下内边距加 1px 抵消，总高度不变但文字上移回原位。
+  //
+  // 实测（截图像素比对）：未补偿时文字墨迹低 1.00px，补偿后 0.00px。
+  // 用行内样式而非 Tailwind 任意值：`calc()` 里的减法需要空格，
+  // 而类名中的空格会被拆成多个类，写不出有效规则。
+  const inputPad = compact ? '1px' : '1.5px'
   const inputClass = cn(
-    'font-medium text-text-100 bg-transparent border-none outline-none h-full',
-    compact ? 'py-1 px-1.5 text-ui-caption' : 'py-1.5 px-3 text-ui-base',
+    'font-medium text-text-100 bg-transparent border-none outline-none',
+    compact ? 'h-[calc(1.5em+0.5rem)] px-1.5 text-ui-caption' : 'h-[calc(1.5em+0.75rem)] px-3 text-ui-base',
   )
+  const inputStyle = {
+    paddingTop: `calc(${inputPad} - 1px)`,
+    paddingBottom: `calc(${inputPad} + 1px)`,
+  }
   const buttonClass = cn(
     'font-medium text-text-100 transition-colors truncate max-w-full text-left cursor-text select-none',
     compact ? 'py-1 px-1.5 text-ui-caption' : 'py-1.5 px-3 text-ui-base',
@@ -113,14 +129,16 @@ function SessionTitleControl({
               if (e.key === 'Escape') setIsEditingTitle(false)
             }}
             className={inputClass}
-            style={inputWidth === null ? undefined : { width: `${Math.ceil(inputWidth)}px` }}
+            style={{ ...inputStyle, ...(inputWidth === null ? {} : { width: `${Math.ceil(inputWidth)}px` }) }}
           />
           {/* 量测镜像：与 input 同字体同内边距，内容为当前输入值。
-              absolute + invisible 使其不参与布局、不可见，但仍可被量测。 */}
+              absolute + invisible 使其不参与布局、不可见，但仍可被量测。
+              内边距必须与 input 用同一份 inputStyle，否则量出的宽度会差 0.5px。 */}
           <span
             ref={measureRef}
             aria-hidden
             className={cn(inputClass, 'pointer-events-none invisible absolute whitespace-pre w-auto')}
+            style={inputStyle}
           >
             {editTitle || ' '}
           </span>
