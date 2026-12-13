@@ -5,7 +5,7 @@
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip } from './ui/Tooltip'
+import { Button, ConfirmDialog, NativeTooltip, Spinner } from './ui'
 import {
   GitWorktreeIcon,
   GitBranchIcon,
@@ -13,7 +13,6 @@ import {
   CloseIcon,
   TrashIcon,
   RetryIcon,
-  SpinnerIcon,
   FolderIcon,
   AlertCircleIcon,
   ExternalLinkIcon,
@@ -27,7 +26,6 @@ import { useDirectory, useRouter, useVcsInfo, requestGitWorkspaceCatalogRefresh 
 import { getDirectoryName, isSameDirectory, normalizeToForwardSlash } from '../utils'
 import { cn } from '../utils/cn'
 import { interactive } from '../utils/interaction'
-import { ConfirmDialog } from './ui/ConfirmDialog'
 
 // ============================================
 // WorktreePanel Component
@@ -310,12 +308,12 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
             <PlusIcon size={12} />
           </button>
         </NativeTooltip>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Error */}
       {error && (
-        <div className="mx-3 mt-2 px-2.5 py-2 rounded-md bg-danger-100/10 border border-danger-100/20 flex items-start gap-2">
+        <div className="mx-3 mt-2 px-2.5 py-2 rounded-md bg-danger-bg/60 border border-danger-100/25 flex items-start gap-2">
           <AlertCircleIcon size={12} className="text-danger-100 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <span className="text-ui-sm text-danger-100 break-all">{error}</span>
@@ -344,24 +342,21 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         {loading ? (
           <div className="flex items-center justify-center h-32 text-text-400 text-ui-caption gap-2">
-            <SpinnerIcon size={14} className="animate-spin" />
+            <Spinner size="md" tone="muted" />
             <span>{t('worktreePanel.loadingWorktrees')}</span>
           </div>
         ) : worktrees.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 text-text-400 text-ui-caption gap-2 p-4">
             <GitWorktreeIcon size={20} className="opacity-30" />
             <span>{t('worktreePanel.noWorktrees')}</span>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setShowCreateForm(true)}
               disabled={!canManageWorktrees}
-              className={cn(
-                'px-3 py-1.5 text-ui-sm bg-text-100/[0.06] hover:bg-hover text-text-200 rounded-md transition-colors',
-                interactive.focusRingCompact,
-                interactive.disabled,
-              )}
             >
               {t('worktreePanel.createWorktree')}
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-0.5 p-1">
@@ -480,7 +475,7 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
           disabled={!name.trim() || isLoading}
           className="px-2.5 py-1 text-ui-sm bg-accent-main-100 hover:bg-accent-main-200 text-oncolor-100 rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
         >
-          {isLoading && <SpinnerIcon size={10} className="animate-spin" />}
+          {isLoading && <Spinner size="xs" tone="current" />}
           {t('common:create')}
         </button>
       </div>
@@ -530,7 +525,7 @@ const WorktreeItem = memo(function WorktreeItem({
 
       {/* Actions */}
       {isLoading ? (
-        <SpinnerIcon size={12} className="animate-spin text-text-400 shrink-0" />
+        <Spinner size="sm" tone="muted" />
       ) : (
         <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
           <NativeTooltip>

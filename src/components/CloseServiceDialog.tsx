@@ -5,9 +5,8 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog } from './ui/Dialog'
-import { Button } from './ui/Button'
-import { PlugIcon, SpinnerIcon } from './Icons'
+import { Button, Dialog, Spinner } from './ui'
+import { PlugIcon } from './Icons'
 
 interface CloseServiceDialogProps {
   isOpen: boolean
@@ -45,7 +44,7 @@ export function CloseServiceDialog({ isOpen, onConfirm, onCancel }: CloseService
         {/* Actions */}
         {closing ? (
           <div className="flex items-center gap-2 text-ui-base text-text-400">
-            <SpinnerIcon size={14} className="animate-spin" />
+            <Spinner size="md" tone="muted" />
             {t('common:closing')}
           </div>
         ) : (

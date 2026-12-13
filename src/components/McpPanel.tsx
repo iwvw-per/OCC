@@ -6,7 +6,6 @@
 
 import { memo, useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip } from './ui/Tooltip'
 import {
   McpIcon,
   RetryIcon,
@@ -14,7 +13,6 @@ import {
   ExternalLinkIcon,
   AlertCircleIcon,
   CheckIcon,
-  SpinnerIcon,
   PlusIcon,
   CloseIcon,
   ChevronRightIcon,
@@ -31,7 +29,7 @@ import {
   addMcpServer,
 } from '../api/mcp'
 import type { MCPResource, MCPStatus, McpServerConfig } from '../types/api/mcp'
-import { Button, Chip, IconButton, Input, Tabs, TabsList, TabsTrigger, type ChipTone } from './ui'
+import { Button, Chip, IconButton, Input, NativeTooltip, Spinner, Tabs, TabsList, TabsTrigger, type ChipTone } from './ui'
 import { cn } from '../utils/cn'
 import { interactive } from '../utils/interaction'
 import { useDirectory } from '../hooks'
@@ -522,7 +520,7 @@ const ServerItem = memo(function ServerItem({ server, isLoading, onConnect, onDi
   // 渲染操作按钮：统一用 Button 组件，避免各状态各自手写底色
   const renderActions = () => {
     if (isLoading) {
-      return <SpinnerIcon size={14} className="animate-spin text-text-400" />
+      return <Spinner size="md" tone="muted" />
     }
 
     switch (status.status) {

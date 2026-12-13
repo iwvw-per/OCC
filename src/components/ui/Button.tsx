@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
-import { SpinnerIcon } from '../Icons'
+import { Spinner } from './Spinner'
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'link' | 'danger'
 type ButtonSize = 'sm' | 'md' | 'lg'
@@ -55,7 +55,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         )}
         {...props}
       >
-        {isLoading && <SpinnerIcon size={14} className="animate-spin" />}
+        {isLoading && <Spinner size="md" tone="current" />}
         {children}
       </button>
     )
