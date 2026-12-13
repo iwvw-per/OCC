@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.55] - 2026-12-13
+
+- fix: correct compaction state, SSE reconcile and pending-request handling (3427d1ed)
+- fix(chat): normalize mobile touch button proportions and fold userless /goal turns (ddb937c4)
+
 ## [v2.2.54] - 2026-12-13
 
 - feat(ui): polish message footer, fix UX rough edges, add scroll-to-bottom button, and streamline settings (74034f15)
