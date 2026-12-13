@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.2.54] - 2026-12-13
+
+- feat(ui): polish message footer, fix UX rough edges, add scroll-to-bottom button, and streamline settings (74034f15)
+- style(ui): unify settings nav elevation, work status panel, welcome hero, and scrollbars (5aa15c87)
+- feat(ui): polish update badge, adaptive outline rail, toggle controls, and docked composer overlays (f90bd43a)
+
 ## [v2.2.53] - 2026-12-13
 
 - perf: optimize WebView2 memory usage, GPU layers, and renderer caches (7ed78d4d)
