@@ -84,7 +84,7 @@ export function PaneInputDock({
       >
       {(showCancelHint || (fullAutoHint && !showCancelHint)) && (
         <div className="absolute bottom-full inset-x-0 flex justify-center pb-2 pointer-events-none z-20">
-          <div className="px-3 py-1.5 glass border border-edge rounded-lg shadow-lg text-ui-caption text-text-300 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="px-3 py-1.5 bg-menu border border-popover-border rounded-xl shadow-floating text-ui-caption text-text-300 animate-in fade-in slide-in-from-bottom-2 duration-150">
             {showCancelHint ? (
               <Trans
                 i18nKey="chat:hints.pressEscAgain"

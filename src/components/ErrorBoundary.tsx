@@ -118,7 +118,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div className={cn(shellClass, this.props.className)}>
         <div className="mx-auto w-full max-w-2xl space-y-3">
-          <div className="rounded-2xl border border-danger-100/25 bg-danger-bg/60 p-4 shadow-sm">
+          <div className="rounded-xl border border-danger-100/25 bg-danger-bg/60 p-4 shadow-raised">
             <div className="mb-2 text-ui-lg font-semibold text-danger-100">{i18n.t('common:errorBoundary.title')}</div>
             <div className="text-ui-caption leading-relaxed text-text-200">{message}</div>
           </div>

@@ -415,7 +415,7 @@ function TodoSwapPanel({
       ref={ref}
       style={style}
       data-state={open ? 'open' : 'closed'}
-      className="todo-swap-panel absolute glass-alt border border-edge rounded-2xl shadow-lg overflow-hidden z-50 leading-normal"
+      className="todo-swap-panel absolute bg-menu border border-popover-border rounded-2xl shadow-floating overflow-hidden z-50 leading-normal"
     >
       {children}
     </div>

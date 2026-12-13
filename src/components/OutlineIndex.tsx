@@ -102,7 +102,7 @@ const DESKTOP_VISUAL: VisualConfig = {
   pointerHitWidth: 8,
   zonePadLeft: 200,
   labelClassName:
-    'rounded-md border border-popover-border bg-menu/95 px-2 py-1 text-ui-xs font-medium leading-none text-text-100 shadow-sm backdrop-blur-sm',
+    'rounded-md border border-popover-border bg-menu/95 px-2 py-1 text-ui-xs font-medium leading-none text-text-100 shadow-floating backdrop-blur-sm',
   overlayClassName: 'text-ui-lg font-semibold text-text-100',
   fisheye: DESKTOP_FISHEYE,
   railLabelMax: 24,
@@ -117,7 +117,7 @@ const COMPACT_VISUAL: VisualConfig = {
   pointerHitWidth: 6,
   zonePadLeft: 140,
   labelClassName:
-    'rounded-md border border-popover-border bg-menu/95 px-2 py-0.5 text-ui-xs font-medium leading-none text-text-100 shadow-sm backdrop-blur-sm',
+    'rounded-md border border-popover-border bg-menu/95 px-2 py-0.5 text-ui-xs font-medium leading-none text-text-100 shadow-floating backdrop-blur-sm',
   overlayClassName: 'text-ui-base font-semibold text-text-100',
   fisheye: COMPACT_FISHEYE,
   railLabelMax: 14,

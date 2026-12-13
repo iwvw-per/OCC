@@ -99,7 +99,7 @@ export const FloatingActions = memo(function FloatingActions({
       <PresenceItem show={!!heavyContent}>
         {heavyContent && (
           <span
-            className="flex items-center gap-1.5 px-3 h-[32px] rounded-lg bg-bg-100/95 backdrop-blur-md border border-warning-100/40 text-ui-caption leading-[14px] text-warning-100 shadow-sm"
+            className="flex items-center gap-1.5 px-3 h-8 rounded-lg bg-bg-100/95 backdrop-blur-md border border-warning-100/40 text-ui-caption leading-none text-warning-100 shadow-raised"
           >
             <span className="whitespace-nowrap">{heavyContent.label}</span>
           </span>

@@ -163,7 +163,7 @@ type TabsTriggerProps = React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trig
 
 const triggerActive: Record<TabsVariant, string> = {
   segmented:
-    'data-[state=active]:bg-card data-[state=active]:text-text-100 data-[state=active]:border-edge data-[state=active]:shadow-sm',
+    'data-[state=active]:bg-card data-[state=active]:text-text-100 data-[state=active]:border-edge data-[state=active]:shadow-button',
   // 悬浮只提亮文字,不铺背景:trigger 在滑块上层(z-10),
   // 铺 hover 背景会盖住下面的白色滑块。
   slider: 'data-[state=active]:text-text-100',

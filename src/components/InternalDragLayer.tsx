@@ -52,7 +52,7 @@ export function InternalDragLayer() {
   return createPortal(
     <div
       ref={hostRef}
-      className="fixed pointer-events-none opacity-80 shadow-lg"
+      className="fixed pointer-events-none opacity-80 shadow-floating"
       style={{
         zIndex: LAYER_DRAG,
         left: 0,

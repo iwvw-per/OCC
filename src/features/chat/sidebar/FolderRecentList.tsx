@@ -941,7 +941,7 @@ function FolderRecentSection({
         onTouchStart={canDrag ? onTouchDragStart : undefined}
         className={`relative transition-colors duration-150 ${
           isDragged
-            ? 'z-10 shadow-lg shadow-black/20 ring-1 ring-inset ring-accent-main-100/30 rounded-md bg-bg-100'
+            ? 'z-10 shadow-floating ring-1 ring-inset ring-accent-main-100/30 rounded-md bg-bg-100'
             : ''
         }`}
       >
