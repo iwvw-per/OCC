@@ -17,7 +17,8 @@ describe('QueuedInboxBar', () => {
     const { container } = render(<QueuedInboxBar items={[item()]} onCancel={() => {}} />)
     const root = container.querySelector('[data-input-dock-card]') as HTMLElement
     expect(root).toBeTruthy()
-    expect(root.className).toContain('glass')
+    // 与 InputDockCard 同一外壳：半透明底色 + inset 微光，不用 glass 浮层投影
+    expect(root.className).toContain('bg-bg-000/70')
     expect(root.className).toContain('rounded-composer')
     // 既有测试锚点保留
     expect(root.hasAttribute('data-queued-inbox')).toBe(true)

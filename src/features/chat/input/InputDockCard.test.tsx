@@ -32,8 +32,11 @@ describe('InputDockCard', () => {
     // 圆角与命令面板 / @ 面板内层、输入框卡片同为 --radius-composer(22px)
     expect(cls).toContain('rounded-composer')
     expect(cls).toContain('border-edge')
-    expect(cls).toContain('glass')
-    expect(cls).toContain('shadow-lg')
+    // 内嵌微光底：托盘内部区块用半透明底色 + inset 高光，不再用 glass 浮层投影
+    expect(cls).toContain('bg-bg-000/70')
+    expect(cls).toContain('shadow-[inset_')
+    expect(cls).not.toContain('glass')
+    expect(cls).not.toContain('shadow-lg')
     // 宽度跟随输入框（占满槽位），不再写死 42rem
     expect(cls).toContain('w-full')
     expect(cls).not.toContain('42rem')
