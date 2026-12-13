@@ -96,7 +96,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     if (variant === 'inline') {
       return (
-        <div className={cn('rounded-lg border border-danger-100/25 bg-danger-bg/60 p-3', this.props.className)}>
+        <div className={cn('rounded-xl border border-danger-100/25 bg-danger-bg/60 p-3 shadow-raised', this.props.className)}>
           <div className="text-ui-caption font-medium text-danger-100">{i18n.t('common:errorBoundary.title')}</div>
           <div className="mt-1 text-ui-sm text-text-200">{message}</div>
           <button
@@ -131,14 +131,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleRetry}
-              className="rounded-lg border border-edge px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-hover"
+              className="rounded-md border border-edge px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-hover active:bg-selected"
             >
               {i18n.t('common:errorBoundary.tryAgain')}
             </button>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-lg border border-edge px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-hover"
+              className="rounded-md border border-edge px-3 py-2 text-ui-caption font-medium text-text-200 hover:bg-hover active:bg-selected"
             >
               {i18n.t('common:errorBoundary.reload')}
             </button>

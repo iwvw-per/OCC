@@ -62,13 +62,17 @@ vi.mock('pele', () => ({
   PeleError: class PeleError extends Error {},
 }))
 
-vi.mock('./ui', () => ({
-  CopyButton: ({ text }: { text: string }) => (
-    <button data-testid="copy-button" aria-label="Copy to clipboard">
-      {text.slice(0, 20)}
-    </button>
-  ),
-}))
+vi.mock('./ui', async importOriginal => {
+  const actual = await importOriginal<typeof import('./ui')>()
+  return {
+    ...actual,
+    CopyButton: ({ text }: { text: string }) => (
+      <button data-testid="copy-button" aria-label="Copy to clipboard">
+        {text.slice(0, 20)}
+      </button>
+    ),
+  }
+})
 
 describe('MarkdownRenderer', () => {
   beforeEach(() => {

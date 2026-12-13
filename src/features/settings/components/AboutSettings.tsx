@@ -297,7 +297,7 @@ export function AboutSettings() {
           onChange={handleImportBackup}
           className="hidden"
         />
-        <div className="rounded-lg bg-warning-bg/40 border border-warning-100/20 px-3.5 py-3 text-ui-caption text-text-300 leading-relaxed">
+        <div className="rounded-xl bg-warning-bg/60 border border-warning-100/25 px-3.5 py-3 text-ui-caption text-text-300 leading-relaxed">
           {t('about.backupWarning')}
         </div>
 
@@ -313,7 +313,7 @@ export function AboutSettings() {
         </div>
 
         {backupError && (
-          <div className="min-w-0 break-all rounded-lg bg-danger-100/10 border border-danger-100/20 px-3.5 py-2.5 text-ui-caption text-danger-100 leading-relaxed">
+          <div className="min-w-0 break-all rounded-xl bg-danger-bg/60 border border-danger-100/25 px-3.5 py-2.5 text-ui-caption text-danger-100 leading-relaxed">
             {backupError}
           </div>
         )}

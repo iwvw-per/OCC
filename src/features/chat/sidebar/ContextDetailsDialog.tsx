@@ -130,7 +130,7 @@ function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
         </div>
 
         {contextTokens && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-lg border border-edge bg-bg-200/20">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl border border-card-border bg-card/80">
             <Stat label={t('contextDetails.inputTokens')} value={formatTokens(contextTokens.input ?? 0)} />
             <Stat label={t('contextDetails.outputTokens')} value={formatTokens(contextTokens.output ?? 0)} />
             <Stat label={t('contextDetails.reasoning')} value={formatTokens(contextTokens.reasoning ?? 0)} />
@@ -165,7 +165,7 @@ function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
             const assistantCost = msg.info.role === 'assistant' ? msg.info.cost : null
 
             return (
-              <div key={msg.info.id} className="rounded-lg border border-edge overflow-hidden">
+              <div key={msg.info.id} className="rounded-xl border border-card-border overflow-hidden">
                 <button
                   type="button"
                   onClick={() => handleToggleMessage(msg)}

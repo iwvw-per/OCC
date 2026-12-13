@@ -242,7 +242,7 @@ function ArchivedSessionsBody({ serverId }: { serverId?: string }) {
             <div key={groupKey} className="flex flex-col">
               <div
                 className={cn(
-                  'flex items-center gap-2.5 rounded-lg border border-edge bg-bg-100 px-3 py-2',
+                  'flex items-center gap-2.5 rounded-xl border border-card-border bg-card/85 px-3 py-2',
                   interactive.row,
                 )}
               >

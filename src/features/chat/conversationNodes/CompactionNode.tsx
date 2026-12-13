@@ -65,7 +65,7 @@ export const CompactionNode = memo(function CompactionNode({
       ) : null}
       {status === 'failed' && error ? (
         <div
-          className="mb-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-ui-sm text-text-200"
+          className="mb-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-sm text-text-200"
           data-compaction-error
         >
           {error}

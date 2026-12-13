@@ -45,7 +45,7 @@ describe('frontend style guardrails', () => {
   })
 
   it('prevents bypassing the components/ui barrel with direct subpath imports', () => {
-    const hits = findViolations(BIZ_ENTRIES, /from\s+['"][^'"]*components\/ui\/[A-Za-z0-9_]+['"]/)
+    const hits = findViolations(BIZ_ENTRIES, /from\s+['"](?:[^'"]*components\/ui|\.\s*\/ui)\/[A-Z][A-Za-z0-9_]*['"]/)
     expect(hits).toEqual([])
   })
 
@@ -77,6 +77,14 @@ describe('frontend style guardrails', () => {
 
   it('forbids nonexistent *-error-* color tokens in favor of *-danger-*', () => {
     const hits = findViolations(ALL_ENTRIES, /\b(?:bg|text|border)-error-\d00\b/)
+    expect(hits).toEqual([])
+  })
+
+  it('forbids hardcoded Tailwind default palette colors in favor of theme tokens', () => {
+    const hits = findViolations(
+      ALL_ENTRIES,
+      /\b(?:bg|text|border|ring)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/,
+    )
     expect(hits).toEqual([])
   })
 })
