@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   # ============================================
-  # Frontend build (构建一次，供桌面 4 平台 + Android 2 架构复用)
+  # Frontend build (构建一次，供桌面 3 平台 + Android 2 架构复用)
   # ============================================
   build-frontend:
     runs-on: ubuntu-latest
@@ -54,16 +54,18 @@ jobs:
             rust_target: aarch64-apple-darwin
             arch: aarch64
             os: macos
-          # ⚠️ Intel 任务必须用 macos-15-intel（Intel 原生池），不能用 macos-latest
-          # 交叉编译：macos-latest 是 arm64 池，官方明确提示 arm64 macOS 容量紧张，
-          # 实测 v2.2.50 的 x86_64 任务因 "The job was not acquired by Runner of type
-          # hosted" 排队超时被取消，导致晚一小时才补跑、latest.json 一度缺 darwin-x86_64。
-          # 走 Intel 原生池既不与该池争抢，也省掉一次交叉编译。
-          - platform: macos-15-intel
-            args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
-            rust_target: x86_64-apple-darwin
-            arch: x86_64
-            os: macos
+          # ⚠️ macOS x86_64 任务暂时停用（2026-12-13）：
+          # 该任务是整个 Release 的耗时瓶颈，v2.2.51 实测 13.9 min，总墙钟 15.3 min
+          # 全被它拖住；其余平台都在 5 min 内并行完成。
+          # 停用后 latest.json 会自动跳过 darwin-x86_64（脚本按 .sig 存在与否判断），
+          # 不影响其余平台的发布与自动更新。
+          # 恢复方式：去掉下面 5 行注释即可（macos-15-intel 是 Intel 原生池，
+          # 不能用 macos-latest 交叉编译，否则会与紧张的 arm64 池争抢并排队超时）。
+          # - platform: macos-15-intel
+          #   args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
+          #   rust_target: x86_64-apple-darwin
+          #   arch: x86_64
+          #   os: macos
           - platform: ubuntu-22.04
             args: '--config src-tauri/tauri.ci.conf.json'
             rust_target: ''
