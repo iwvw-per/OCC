@@ -67,7 +67,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
   const [scrolled, setScrolled] = useState(false)
   /** 与 SlashCommandMenu 同一套进出场：延迟卸载 + 淡入淡出，切换 @ / 时不闪 */
   // 卸载延迟必须覆盖收起动画（grid 260ms + 内容 140ms），否则收起会被硬切断。
-  const shouldRender = useDelayedRender(isOpen, 320)
+  const shouldRender = useDelayedRender(isOpen, 180)
   const [isVisible, setIsVisible] = useState(false)
 
   const menuRef = useRef<HTMLDivElement>(null)
@@ -400,32 +400,23 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
 
   return (
     // 与斜杠菜单同一套动画：外层 grid 负责高度展开（子元素不被压扁），
-    // 内容层错开 40ms 做淡入上浮，形成层次感。
+    // 与 QuestionDialog / SlashCommandMenu 保持同一套进出场：纯 GPU 合成 opacity + translateY(8px → 0px)
     <div
-      className="absolute inset-x-0 bottom-full z-50 grid origin-bottom transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+      ref={menuRef}
+      data-dropdown-open={isOpen || undefined}
+      className={`absolute inset-x-0 bottom-full -mb-px z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] p-1 pb-0.5 overflow-hidden ${
+        isVisible ? 'rounded-b-none' : 'rounded-b-[26px]'
+      }`}
       style={{
-        gridTemplateRows: isVisible ? '1fr' : '0fr',
+        opacity: isVisible ? 1 : 0,
+        transform: isVisible ? 'translateY(0px)' : 'translateY(8px)',
         pointerEvents: isOpen ? 'auto' : 'none',
+        transition: isVisible
+          ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+          : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
+        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
-      {/* 内容锚定底部：grid 高度从 0fr 长起时，内容底边始终贴着输入框接缝，
-          顶边与圆角随高度增长被逐渐拉出，形成「从输入框向上延伸」的观感。
-          若锚定顶部，短高度下会先露出内容顶边，看起来像独立卡片贴在输入框上。 */}
-      <div className="flex min-h-0 flex-col justify-end overflow-hidden">
-        <div
-          ref={menuRef}
-          data-dropdown-open={isOpen || undefined}
-          className="flex shrink-0 flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] rounded-b-none p-1 pb-0.5 overflow-hidden"
-          style={{
-            // 只做淡入，不再 translateY 上浮：内容已锚定底部，
-            // 向上位移会让底边离开输入框接缝、露出缝隙。
-            opacity: isVisible ? 1 : 0,
-            transition: isVisible
-              ? 'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1) 30ms'
-              : 'opacity 110ms cubic-bezier(0.4, 0, 1, 1)',
-            maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
-          }}
-        >
       <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-[22px] overflow-hidden relative">
       {/* 顶部渐隐：与斜杠菜单同一手法，列表上滚后淡出上边缘 */}
       <div
@@ -529,8 +520,6 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
 
       {/* 键盘提示：与斜杠菜单同一浮层排版，不再独占一行 */}
       <MenuHintBar confirmLabel="enterConfirmShort" />
-        </div>
-        </div>
       </div>
     </div>
   )

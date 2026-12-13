@@ -19,8 +19,14 @@ import {
   Moon,
   Monitor,
   PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   PanelBottom,
+  PanelBottomClose,
+  PanelBottomOpen,
   Image,
   Copy,
   Code2,
@@ -152,8 +158,14 @@ export const SunIcon = wrap(Sun)
 export const MoonIcon = wrap(Moon)
 export const SystemIcon = wrap(Monitor)
 export const SidebarIcon = wrap(PanelLeft)
+export const SidebarOpenIcon = wrap(PanelLeftOpen)
+export const SidebarCloseIcon = wrap(PanelLeftClose)
 export const PanelRightIcon = wrap(PanelRight)
+export const PanelRightOpenIcon = wrap(PanelRightOpen)
+export const PanelRightCloseIcon = wrap(PanelRightClose)
 export const PanelBottomIcon = wrap(PanelBottom)
+export const PanelBottomOpenIcon = wrap(PanelBottomOpen)
+export const PanelBottomCloseIcon = wrap(PanelBottomClose)
 export const ImageIcon = wrap(Image)
 export const CopyIcon = wrap(Copy)
 export const CodeIcon = wrap(Code2)

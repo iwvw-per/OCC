@@ -77,8 +77,8 @@ describe('DesktopTitlebar', () => {
     // 窄屏(<768)Windows 会把导航控件放回标题栏左侧。固定 size-8 的 IconButton
     // 必须居中:items-stretch 会把它顶到 44px 标题栏上方(实测上 0 / 下 12),
     // 与居中的标题、窗口控制按钮错位。
-    const openProject = screen.getByRole('button', { name: 'desktopTitlebar.openProject' })
-    const group = openProject.parentElement as HTMLElement
+    const openSettings = screen.getByRole('button', { name: 'desktopTitlebar.openSettings' })
+    const group = openSettings.parentElement as HTMLElement
     expect(group.className).toContain('items-center')
     expect(group.className).not.toContain('items-stretch')
   })

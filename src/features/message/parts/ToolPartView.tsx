@@ -81,6 +81,10 @@ export const ToolPartView = memo(function ToolPartView({
   // part.tool 就是真实工具名（已由数据库实测确认）。个别 MCP 代理工具会显式
   // 提供 displayName，仅在存在时才覆盖。
   const toolDisplayName = getToolDisplayName(part) ?? toolName
+  const formattedToolName =
+    toolDisplayName.toLowerCase() === 'question' || toolDisplayName.toLowerCase() === 'ask'
+      ? t('toolNames.question', { defaultValue: formatToolName(toolDisplayName) })
+      : formatToolName(toolDisplayName)
   /**
    * 参数胶囊的文案。
    *
@@ -437,7 +441,7 @@ export const ToolPartView = memo(function ToolPartView({
               {taskTitle ?? (
                 <>
                   <span className="shrink-0 font-medium text-ui-caption leading-5">
-                    {formatToolName(toolDisplayName)}
+                    {formattedToolName}
                   </span>
 
                   {title && <ToolParamChip text={title} titleText={toolTitle.full} error={isError} />}
@@ -504,7 +508,7 @@ export const ToolPartView = memo(function ToolPartView({
                 {taskTitle ?? (
                   <>
                     <span className="font-medium text-ui-base leading-tight transition-colors duration-300 shrink-0">
-                      {formatToolName(toolDisplayName)}
+                      {formattedToolName}
                     </span>
                     {title && <ToolParamChip text={title} titleText={toolTitle.full} error={isError} />}
                     {!title && executeCallSummary && <ToolParamChip text={executeCallSummary} error={isError} />}
@@ -576,7 +580,7 @@ export const ToolPartView = memo(function ToolPartView({
               {taskTitle ?? (
                 <>
                   <span className="font-medium text-ui-base leading-tight transition-colors duration-300 shrink-0">
-                    {formatToolName(toolDisplayName)}
+                    {formattedToolName}
                   </span>
 
                   {title && <ToolParamChip text={title} titleText={toolTitle.full} error={isError} />}

@@ -167,6 +167,8 @@
   "desktopTitlebar": {
     "goBack": "Go Back",
     "goForward": "Go Forward",
+    "collapseSidebar": "Collapse Sidebar",
+    "expandSidebar": "Expand Sidebar",
     "openProject": "Open Project",
     "openSettings": "Open Settings",
     "settingsUpdate": "Update available — open settings",
@@ -232,5 +234,12 @@
     "matchWholeWord": "Match whole word",
     "noResults": "No results",
     "closeSearch": "Close search"
+  },
+  "outlineIndex": {
+    "groupRange": "Turns {{start}}–{{end}}",
+    "groupCount": "{{count}} turns",
+    "totalCount": "{{total}} total",
+    "moveLeft": "Move to left",
+    "moveRight": "Move to right"
   }
 }

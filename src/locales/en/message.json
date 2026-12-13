@@ -197,5 +197,8 @@
     "hydrateFailed": "Failed to load process content",
     "retry": "Retry",
     "interrupted": "This turn was interrupted, so there is no final reply."
+  },
+  "toolNames": {
+    "question": "Question"
   }
 }

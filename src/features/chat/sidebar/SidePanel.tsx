@@ -14,7 +14,8 @@ import { useHostSlideState } from './hostSwitchDirection'
 import { ConfirmDialog, IconButton, NativeTooltip, Spinner } from '../../../components/ui'
 import { SidebarFooter } from './SidebarFooter'
 import {
-  SidebarIcon,
+  SidebarCloseIcon,
+  SidebarOpenIcon,
   PlusIcon,
   NewChatIcon,
   TrashIcon,
@@ -728,18 +729,23 @@ export function SidePanel({
       ) : (
         <div className="shrink-0 flex items-center gap-1 h-11 px-2">
           {/* 折叠按钮 - 最左侧，与下方各项目图标对齐（mx-2 + paddingLeft 6） */}
-          <button
-            onClick={onToggleSidebar}
-            aria-label={isExpanded ? t('sidebar.collapseSidebar') : t('sidebar.expandSidebar')}
-            className={cn(
-              'h-8 w-8 flex items-center justify-center rounded-md text-text-300 hover:text-text-100 shrink-0',
-              interactive.row,
-              'transition-[width,background-color,color] duration-200',
-            )}
-            style={{ paddingLeft: 6, paddingRight: 6 }}
-          >
-            <SidebarIcon size={16} />
-          </button>
+          <NativeTooltip>
+            <button
+              onClick={onToggleSidebar}
+              aria-label={isExpanded ? t('sidebar.collapseSidebar') : t('sidebar.expandSidebar')}
+              title={isExpanded ? t('sidebar.collapseSidebar') : t('sidebar.expandSidebar')}
+              aria-pressed={isExpanded}
+              className={cn(
+                'h-8 w-8 flex items-center justify-center rounded-md shrink-0',
+                interactive.subtle,
+                isExpanded ? interactive.toggleActive : 'text-text-300 hover:text-text-100',
+                'transition-[width,background-color,color,box-shadow] duration-200',
+              )}
+              style={{ paddingLeft: 6, paddingRight: 6 }}
+            >
+              {isExpanded ? <SidebarCloseIcon size={16} /> : <SidebarOpenIcon size={16} />}
+            </button>
+          </NativeTooltip>
 
           {/* Logo 区域 - 折叠按钮右侧，占满剩余宽度，展开时显示 */}
           <div

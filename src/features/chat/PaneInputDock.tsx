@@ -34,11 +34,17 @@ export interface PaneInputDockProps {
   onWelcomeClearProject: () => void
   onWelcomeAddProject: () => void
   /**
-   * 输入框上方的附件区(绝对定位于框体上方)。
-   *
-   * 目前由「排队中」消息条使用;缺省时回退到欢迎态的项目胶囊。
+   * 输入框上方的紧凑功能条(如 GoalBar / 排队中)，位于托盘文档流内。
    */
   topAccessory?: ReactNode
+  /**
+   * 向上无缝延伸的停靠浮层(如 QuestionDialog / PermissionDialog)，
+   * 采用与 SlashCommandMenu 相同的 `bottom-full` 绝对定位与圆角拼接，
+   * 不占用输入框 `composerMaxHeight`，避免把输入框顶出视口。
+   */
+  dockOverlay?: ReactNode
+  /** 停靠浮层是否处于展开态（用于驱动收起动画，延迟卸载） */
+  dockOverlayOpen?: boolean
 }
 
 export function PaneInputDock({
@@ -58,6 +64,8 @@ export function PaneInputDock({
   onWelcomeClearProject,
   onWelcomeAddProject,
   topAccessory,
+  dockOverlay,
+  dockOverlayOpen,
 }: PaneInputDockProps) {
   return (
     <>
@@ -104,6 +112,8 @@ export function PaneInputDock({
         <InputBox
           {...inputBoxProps}
           hideFooter={showWelcome}
+          dockOverlay={dockOverlay}
+          dockOverlayOpen={dockOverlayOpen}
           topAccessory={
             // 会话内的上层附件(如「排队中」消息条)优先于欢迎态项目胶囊；
             // 仅在欢迎态激活时挂载，避免非欢迎态留下空槽位撑高外层托盘顶部。

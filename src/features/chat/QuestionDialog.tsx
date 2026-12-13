@@ -1,11 +1,8 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { QuestionIcon, CheckIcon, ReturnIcon, ChevronDownIcon, TimerIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui'
+import { QuestionIcon, CheckIcon, ChevronDownIcon, TimerIcon } from '../../components/Icons'
+import { Button, NativeTooltip } from '../../components/ui'
 import type { ApiQuestionRequest, ApiQuestionInfo, QuestionAnswer } from '../../api'
-import { usePresence } from '../../hooks'
-import { useChatViewport } from './chatViewport'
-import { chatContentMaxWidthStyle } from './contentWidth'
 import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
 import { useQuestionAutoSelect } from '../../hooks/useQuestionAutoSelect'
 import { buildAutoSelectAnswers, canAutoSelect } from '../../utils/questionAutoSelect'
@@ -26,263 +23,298 @@ export function QuestionDialog({
   onReject,
   queueLength = 1,
   isReplying = false,
-  collapsed = false,
   onCollapsedChange,
 }: QuestionDialogProps) {
   const { t } = useTranslation(['chat', 'common'])
-  const { presentation } = useChatViewport()
-  const isCompact = presentation.isCompact
   // 兜底：任何来源的请求都必须带 questions 数组（v2 表单已由事件层转成 questions）。
   const questions = useMemo(() => (Array.isArray(request.questions) ? request.questions : []), [request.questions])
-  // 每个问题选中的选项 labels
+  const totalQuestions = questions.length
+  const isPaged = totalQuestions > 1
+  const [page, setPage] = useState(0)
+  const safePage = Math.min(page, Math.max(0, totalQuestions - 1))
+  const isLastPage = !isPaged || safePage === totalQuestions - 1
+
   const [answers, setAnswers] = useState<Map<number, Set<string>>>(() => {
     const map = new Map<number, Set<string>>()
     questions.forEach((_, idx) => map.set(idx, new Set()))
     return map
   })
 
-  // 每个问题是否启用了自定义输入
   const [customEnabled, setCustomEnabled] = useState<Map<number, boolean>>(() => {
     const map = new Map<number, boolean>()
     questions.forEach((_, idx) => map.set(idx, false))
     return map
   })
 
-  // 每个问题的自定义输入值
   const [customValues, setCustomValues] = useState<Map<number, string>>(() => {
     const map = new Map<number, string>()
     questions.forEach((_, idx) => map.set(idx, ''))
     return map
   })
 
-  // 单选：选择一个选项
   const selectOption = useCallback((qIdx: number, label: string) => {
     setAnswers(prev => {
-      const newMap = new Map(prev)
-      newMap.set(qIdx, new Set([label]))
-      return newMap
+      const next = new Map(prev)
+      next.set(qIdx, new Set([label]))
+      return next
     })
-    // 取消自定义
     setCustomEnabled(prev => {
-      const newMap = new Map(prev)
-      newMap.set(qIdx, false)
-      return newMap
+      const next = new Map(prev)
+      next.set(qIdx, false)
+      return next
     })
   }, [])
 
-  // 单选：选择自定义
   const selectCustom = useCallback((qIdx: number) => {
     setAnswers(prev => {
-      const newMap = new Map(prev)
-      newMap.set(qIdx, new Set())
-      return newMap
+      const next = new Map(prev)
+      next.set(qIdx, new Set())
+      return next
     })
     setCustomEnabled(prev => {
-      const newMap = new Map(prev)
-      newMap.set(qIdx, true)
-      return newMap
+      const next = new Map(prev)
+      next.set(qIdx, true)
+      return next
     })
   }, [])
 
-  // 多选：toggle 选项
   const toggleOption = useCallback((qIdx: number, label: string) => {
     setAnswers(prev => {
-      const newMap = new Map(prev)
-      const current = new Set(prev.get(qIdx) || [])
-      if (current.has(label)) {
-        current.delete(label)
-      } else {
-        current.add(label)
-      }
-      newMap.set(qIdx, current)
-      return newMap
+      const next = new Map(prev)
+      const set = new Set(prev.get(qIdx) || [])
+      if (set.has(label)) set.delete(label)
+      else set.add(label)
+      next.set(qIdx, set)
+      return next
     })
   }, [])
 
-  // 多选：toggle 自定义启用状态
   const toggleCustom = useCallback((qIdx: number) => {
     setCustomEnabled(prev => {
-      const newMap = new Map(prev)
-      newMap.set(qIdx, !prev.get(qIdx))
-      return newMap
+      const next = new Map(prev)
+      next.set(qIdx, !prev.get(qIdx))
+      return next
     })
   }, [])
 
-  // 更新自定义输入值
   const updateCustomValue = useCallback((qIdx: number, value: string) => {
     setCustomValues(prev => {
-      const newMap = new Map(prev)
-      newMap.set(qIdx, value)
-      return newMap
+      const next = new Map(prev)
+      next.set(qIdx, value)
+      return next
     })
   }, [])
 
-  // 提交
   const handleSubmit = useCallback(() => {
     const result: QuestionAnswer[] = questions.map((q, idx) => {
       const selected = Array.from(answers.get(idx) || [])
-      const isCustomEnabled = customEnabled.get(idx)
+      const isCustom = customEnabled.get(idx)
       const customValue = customValues.get(idx)?.trim()
-
       if (q.multiple) {
-        // 多选：合并选中的选项 + 启用的自定义值
-        if (isCustomEnabled && customValue && q.custom !== false) {
-          return [...selected, customValue]
-        }
-        return selected
-      } else {
-        // 单选：要么是选中的选项，要么是自定义值
-        if (isCustomEnabled && customValue) {
-          return [customValue]
-        }
-        return selected
+        return isCustom && customValue && q.custom !== false ? [...selected, customValue] : selected
       }
+      return isCustom && customValue ? [customValue] : selected
     })
     onReply(result)
   }, [questions, answers, customEnabled, customValues, onReply])
 
-  // 检查能否提交
-  const canSubmit = questions.every((q, idx) => {
-    const selected = answers.get(idx) || new Set()
-    const isCustomEnabled = customEnabled.get(idx)
-    const customValue = customValues.get(idx)?.trim()
-
-    if (q.multiple) {
-      // 多选：有选项或（启用自定义且有值）
-      return selected.size > 0 || (isCustomEnabled && customValue)
-    } else {
-      // 单选：有选项，或（选了自定义且有值）
-      return selected.size > 0 || (isCustomEnabled && customValue)
-    }
-  })
-
   const handleAutoSelect = useCallback(() => {
     if (canAutoSelect(request)) {
       onReply(buildAutoSelectAnswers(request))
-    } else {
-      onReject()
     }
-  }, [request, onReply, onReject])
+  }, [request, onReply])
 
-  const autoSelectRemaining = useQuestionAutoSelect(request.id, handleAutoSelect, !isReplying)
+  const autoSelectRemaining = useQuestionAutoSelect(request.id, handleAutoSelect, !isReplying && canAutoSelect(request))
 
-  // 键盘快捷键：和主输入框一致的 send keybinding 提交，Escape 跳过
+  const canSubmit = questions.some((q, idx) => {
+    const selected = answers.get(idx)
+    const isCustom = customEnabled.get(idx)
+    const customValue = customValues.get(idx)?.trim()
+    if (q.multiple) {
+      return (selected && selected.size > 0) || (isCustom && customValue && q.custom !== false)
+    }
+    return (selected && selected.size > 0) || (isCustom && customValue)
+  })
+
+  const answeredCount = useMemo(() => {
+    return questions.filter((q, idx) => {
+      const selected = answers.get(idx)
+      const isCustom = customEnabled.get(idx)
+      const customValue = customValues.get(idx)?.trim()
+      if (q.multiple) {
+        return (selected && selected.size > 0) || (isCustom && customValue && q.custom !== false)
+      }
+      return (selected && selected.size > 0) || (isCustom && customValue)
+    }).length
+  }, [questions, answers, customEnabled, customValues])
+
+  const goPrev = useCallback(() => setPage(p => Math.max(0, p - 1)), [])
+  const goNext = useCallback(() => setPage(p => Math.min(totalQuestions - 1, p + 1)), [totalQuestions])
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      // Escape → 跳过
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isReplying) {
         e.preventDefault()
         onReject()
         return
       }
-      // send keybinding → 提交（仅在可提交时）
       const sendKey = keybindingStore.getKey('sendMessage')
       if (sendKey && matchesKeybinding(e.nativeEvent, sendKey)) {
         e.preventDefault()
+        if (isPaged && !isLastPage) {
+          goNext()
+          return
+        }
         if (canSubmit && !isReplying) {
           handleSubmit()
         }
       }
     },
-    [onReject, canSubmit, isReplying, handleSubmit],
+    [onReject, canSubmit, isReplying, handleSubmit, isPaged, isLastPage, goNext],
   )
 
-  // 弹出/收起动画
-  const { shouldRender, ref: animRef } = usePresence<HTMLDivElement>(!collapsed, {
-    from: { opacity: 0, transform: 'translateY(16px)' },
-    to: { opacity: 1, transform: 'translateY(0px)' },
-    duration: 0.2,
-  })
-
-  if (!shouldRender) return null
+  const visibleQuestions = isPaged ? [questions[safePage]] : questions
 
   return (
-    <div ref={animRef} className="absolute bottom-0 left-0 right-0 z-[10]" onKeyDown={handleKeyDown}>
-      <div
-        className="mx-auto pointer-events-auto chat-content-width-transition pb-2"
-        style={{
-          ...chatContentMaxWidthStyle,
-          paddingLeft: isCompact ? 6 : 14,
-          paddingRight: isCompact ? 6 : 14,
-          paddingBottom: 'max(8px, var(--safe-area-inset-bottom, 8px))',
-        }}
-      >
-        <div className="border border-edge-strong rounded-xl shadow-float bg-bg-100 overflow-hidden">
-          <div className="bg-bg-000 rounded-t-xl">
-            {/* Header */}
-            <div className="flex items-center justify-between py-3 px-4">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center justify-center text-text-100 w-5 h-5">
-                  <QuestionIcon />
-                </div>
-                <h3 className="text-ui-base leading-none font-medium text-text-100">{t('questionDialog.title')}</h3>
-                {queueLength > 1 && (
-                  <span className="text-ui-caption text-text-400 bg-bg-200 px-1.5 py-0.5 rounded">
-                    {t('questionDialog.moreCount', { count: queueLength - 1 })}
-                  </span>
-                )}
-                {autoSelectRemaining !== null && (
-                  <span className="inline-flex items-center gap-1 tabular-nums text-ui-caption text-text-400">
-                    <TimerIcon size={13} className="shrink-0" />
-                    {t('questionDialog.autoSelectIn', { seconds: autoSelectRemaining })}
-                  </span>
-                )}
-              </div>
-              <NativeTooltip>
-                <button
-                  type="button"
-                  onClick={() => onCollapsedChange?.(true)}
-                  className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors"
-                  title={t('questionDialog.minimize')}
-                  aria-label={t('questionDialog.minimize')}
-                >
-                  <ChevronDownIcon size={16} />
-                </button>
-              </NativeTooltip>
-            </div>
-
-            <div className="border-t border-edge-strong" />
-
-            {/* Questions */}
-            <div className="px-4 py-3 space-y-5 max-h-[50vh] overflow-y-auto custom-scrollbar">
-              {questions.map((question, qIdx) => (
-                <QuestionItem
-                  key={qIdx}
-                  question={question}
-                  selected={answers.get(qIdx) || new Set()}
-                  isCustomEnabled={customEnabled.get(qIdx) || false}
-                  customValue={customValues.get(qIdx) || ''}
-                  onSelectOption={label => selectOption(qIdx, label)}
-                  onSelectCustom={() => selectCustom(qIdx)}
-                  onToggleOption={label => toggleOption(qIdx, label)}
-                  onToggleCustom={() => toggleCustom(qIdx)}
-                  onCustomValueChange={value => updateCustomValue(qIdx, value)}
-                />
-              ))}
-            </div>
-
-            {/* Actions */}
-            <div className="px-3 py-3 space-y-[6px]">
-              <button
-                onClick={handleSubmit}
-                disabled={!canSubmit || isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-[inset_0_1px_0_hsl(var(--always-white)/0.14),0_1px_2px_hsl(var(--always-black)/0.18)] hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>{isReplying ? t('common:sending') : t('common:submit')}</span>
-                {!isReplying && <ReturnIcon />}
-              </button>
-
-              <button
-                onClick={onReject}
-                disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md text-text-300 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>{t('common:skip')}</span>
-                <span className="text-ui-caption text-text-500">{t('common:esc')}</span>
-              </button>
-            </div>
-          </div>
+    <div
+      onKeyDown={handleKeyDown}
+      className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/85 px-4 py-3 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] overflow-hidden"
+    >
+      {/* Header — 遵循 InputDockCard 的轻量层次：靠字号与色彩区分，不加硬分隔线与通栏灰底 */}
+      <div className="flex items-center justify-between gap-2 pb-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <QuestionIcon size={13} className="shrink-0 text-info-100" />
+          <h3 className="text-ui-caption leading-none font-medium text-text-300 truncate">
+            {t('questionDialog.title')}
+          </h3>
+          {queueLength > 1 && (
+            <span className="text-ui-xs text-text-400 bg-bg-200/80 px-1.5 py-0.5 rounded-full tabular-nums">
+              {t('questionDialog.moreCount', { count: queueLength - 1 })}
+            </span>
+          )}
+          {autoSelectRemaining !== null && (
+            <span className="inline-flex items-center gap-1 tabular-nums text-ui-xs text-text-400">
+              <TimerIcon size={12} className="shrink-0" />
+              {t('questionDialog.autoSelectIn', { seconds: autoSelectRemaining })}
+            </span>
+          )}
         </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {isPaged && (
+            <div className="flex items-center gap-1.5">
+              <span className="tabular-nums text-ui-xs text-text-400">
+                {t('questionDialog.pageOf', { current: safePage + 1, total: totalQuestions })}
+              </span>
+              <span className="flex items-center gap-1">
+                {questions.map((_q, idx) => {
+                  const hasAnswer =
+                    (answers.get(idx)?.size ?? 0) > 0 ||
+                    (Boolean(customEnabled.get(idx)) && Boolean(customValues.get(idx)?.trim()))
+                  const isCurrent = idx === safePage
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPage(idx)}
+                      aria-label={t('questionDialog.pageOf', { current: idx + 1, total: totalQuestions })}
+                      className={`h-1.5 rounded-full transition-all duration-200 ${
+                        isCurrent
+                          ? 'w-3.5 bg-accent-main-100'
+                          : hasAnswer
+                            ? 'w-1.5 bg-accent-main-100/45 hover:bg-accent-main-100/70'
+                            : 'w-1.5 bg-text-500/35 hover:bg-text-400/60'
+                      }`}
+                    />
+                  )
+                })}
+              </span>
+            </div>
+          )}
+
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={() => onCollapsedChange?.(true)}
+              className="flex h-6 w-6 items-center justify-center rounded-full text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors"
+              title={t('questionDialog.minimize')}
+              aria-label={t('questionDialog.minimize')}
+            >
+              <ChevronDownIcon size={14} />
+            </button>
+          </NativeTooltip>
+        </div>
+      </div>
+
+      {/* Questions */}
+      <div className="space-y-3 max-h-[38vh] overflow-y-auto custom-scrollbar">
+        {visibleQuestions.map((question, i) => {
+          const qIdx = isPaged ? safePage : i
+          if (!question) return null
+          return (
+            <QuestionItem
+              key={qIdx}
+              question={question}
+              selected={answers.get(qIdx) || new Set()}
+              isCustomEnabled={customEnabled.get(qIdx) || false}
+              customValue={customValues.get(qIdx) || ''}
+              onSelectOption={label => selectOption(qIdx, label)}
+              onSelectCustom={() => selectCustom(qIdx)}
+              onToggleOption={label => toggleOption(qIdx, label)}
+              onToggleCustom={() => toggleCustom(qIdx)}
+              onCustomValueChange={value => updateCustomValue(qIdx, value)}
+            />
+          )
+        })}
+      </div>
+
+      {/* Actions — 同心圆角按钮行 */}
+      <div className="flex items-center gap-2 pt-3">
+        {isPaged && (
+          <Button
+            variant="outline"
+            size="md"
+            onClick={goPrev}
+            disabled={safePage === 0 || isReplying}
+            className="rounded-xl"
+          >
+            {t('common:previous')}
+          </Button>
+        )}
+
+        {isPaged && !isLastPage ? (
+          <Button variant="primary" size="md" onClick={goNext} disabled={isReplying} className="rounded-xl">
+            {t('common:next')}
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="md"
+            onClick={handleSubmit}
+            disabled={!canSubmit || isReplying}
+            data-haptic="medium"
+            className="rounded-xl"
+          >
+            {isReplying ? t('common:sending') : t('common:submit')}
+          </Button>
+        )}
+
+        <Button
+          variant="ghost"
+          size="md"
+          onClick={onReject}
+          disabled={isReplying}
+          data-haptic="strong"
+          className="rounded-xl"
+        >
+          {t('common:skip')}
+        </Button>
+
+        <span className="ml-auto text-ui-xs text-text-400 tabular-nums select-none">
+          {isPaged
+            ? t('questionDialog.answeredCount', { done: answeredCount, total: totalQuestions })
+            : t('common:esc')}
+        </span>
       </div>
     </div>
   )
@@ -315,105 +347,124 @@ function QuestionItem({
   const { t } = useTranslation('chat')
   const isMultiple = question.multiple || false
   const allowCustom = question.custom !== false
+  const hasDescriptions = question.options.some(opt => Boolean(opt.description))
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  // 自动调整 textarea 高度
   const adjustTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current
     if (textarea) {
       textarea.style.height = 'auto'
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 100)}px`
     }
   }, [])
 
-  // 单选模式下，选中自定义时自动聚焦
   useEffect(() => {
-    if (!isMultiple && isCustomEnabled && textareaRef.current) {
+    if (isCustomEnabled && textareaRef.current) {
       textareaRef.current.focus()
     }
-  }, [isMultiple, isCustomEnabled])
-
-  // 多选模式下，启用自定义时自动聚焦
-  useEffect(() => {
-    if (isMultiple && isCustomEnabled && textareaRef.current) {
-      textareaRef.current.focus()
-    }
-  }, [isMultiple, isCustomEnabled])
+  }, [isCustomEnabled])
 
   return (
     <div className="space-y-2.5">
-      {/* Question text */}
       <div>
-        <p className="text-ui-caption text-text-400 mb-0.5">{question.header}</p>
-        <p className="text-ui-base text-text-100">{question.question}</p>
-      </div>
-
-      {/* Options */}
-      <div className="space-y-1.5">
-        {question.options.map((option, idx) => {
-          const isSelected = selected.has(option.label)
-
-          return (
-            <button
-              key={idx}
-              onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border transition-colors text-left ${
-                isSelected ? 'border-text-100 bg-bg-200' : 'border-edge hover:bg-hover'
-              }`}
-            >
-              <Indicator type={isMultiple ? 'checkbox' : 'radio'} checked={isSelected} />
-
-              <div className="flex-1 min-w-0">
-                <span className="text-ui-base text-text-100">{option.label}</span>
-                {option.description && <p className="text-ui-caption text-text-400 mt-0.5">{option.description}</p>}
-              </div>
-            </button>
-          )
-        })}
-
-        {/* Custom option */}
-        {allowCustom && (
-          <div
-            onClick={() => (isMultiple ? onToggleCustom() : onSelectCustom())}
-            data-haptic="light"
-            className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg border transition-colors cursor-pointer ${
-              isCustomEnabled ? 'border-text-100 bg-bg-200' : 'border-edge hover:bg-hover active:bg-selected'
-            }`}
-          >
-            <div className="pt-0.5">
-              <Indicator type={isMultiple ? 'checkbox' : 'radio'} checked={isCustomEnabled} />
-            </div>
-
-            <textarea
-              ref={textareaRef}
-              value={customValue}
-              onChange={e => {
-                onCustomValueChange(e.target.value)
-                adjustTextareaHeight()
-              }}
-              onClick={e => {
-                e.stopPropagation()
-                if (!isCustomEnabled) {
-                  if (isMultiple) onToggleCustom()
-                  else onSelectCustom()
-                }
-              }}
-              placeholder={t('questionDialog.typeYourAnswer')}
-              rows={1}
-              className="flex-1 bg-transparent text-ui-base text-text-100 placeholder:text-text-500 focus:outline-none resize-none min-h-[20px]"
-            />
-          </div>
+        {question.header && question.header !== question.question && (
+          <p className="text-ui-xs text-text-400 mb-0.5">{question.header}</p>
         )}
+        <p className="text-ui-sm font-medium text-text-100 leading-snug">{question.question}</p>
       </div>
+
+      {/* Options：无描述时用紧凑胶囊横排，有描述时用精致卡片纵排 */}
+      {hasDescriptions ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          {question.options.map((option, idx) => {
+            const isSelected = selected.has(option.label)
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
+                className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors duration-150 ${
+                  isSelected
+                    ? 'border-accent-main-100/55 bg-accent-main-100/10'
+                    : 'border-edge-muted/80 bg-bg-100/55 hover:bg-hover active:bg-selected'
+                }`}
+              >
+                <span className="pt-0.5">
+                  <Indicator type={isMultiple ? 'checkbox' : 'radio'} checked={isSelected} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-ui-sm font-medium text-text-100 leading-snug">{option.label}</div>
+                  {option.description && (
+                    <p className="text-ui-xs text-text-400 mt-0.5 leading-snug line-clamp-2">{option.description}</p>
+                  )}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {question.options.map((option, idx) => {
+            const isSelected = selected.has(option.label)
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-ui-sm transition-colors duration-150 ${
+                  isSelected
+                    ? 'border-accent-main-100/55 bg-accent-main-100/10 text-text-100 font-medium'
+                    : 'border-edge-muted/80 bg-bg-100/55 text-text-200 hover:bg-hover active:bg-selected'
+                }`}
+              >
+                <Indicator type={isMultiple ? 'checkbox' : 'radio'} checked={isSelected} />
+                <span>{option.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Custom option */}
+      {allowCustom && (
+        <div
+          onClick={() => (isMultiple ? onToggleCustom() : onSelectCustom())}
+          data-haptic="light"
+          className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 transition-colors duration-150 cursor-text ${
+            isCustomEnabled
+              ? 'border-accent-main-100/55 bg-accent-main-100/8'
+              : 'border-edge-muted/80 bg-bg-100/55 hover:bg-hover'
+          }`}
+        >
+          <Indicator type={isMultiple ? 'checkbox' : 'radio'} checked={isCustomEnabled} />
+          <textarea
+            ref={textareaRef}
+            value={customValue}
+            onChange={e => {
+              onCustomValueChange(e.target.value)
+              adjustTextareaHeight()
+            }}
+            onClick={e => {
+              e.stopPropagation()
+              if (!isCustomEnabled) {
+                if (isMultiple) onToggleCustom()
+                else onSelectCustom()
+              }
+            }}
+            placeholder={t('questionDialog.typeYourAnswer')}
+            rows={1}
+            className="flex-1 bg-transparent text-ui-sm text-text-100 placeholder:text-text-500 focus:outline-none resize-none leading-snug min-h-[20px]"
+          />
+        </div>
+      )}
     </div>
   )
 }
 
-// Radio / Checkbox indicator
 function Indicator({ type, checked }: { type: 'radio' | 'checkbox'; checked: boolean }) {
-  const baseClass = `flex-shrink-0 w-[18px] h-[18px] border-2 flex items-center justify-center transition-colors`
-  const shapeClass = type === 'radio' ? 'rounded-full' : 'rounded'
-  const stateClass = checked ? 'border-text-100 bg-text-100 text-bg-000' : 'border-edge-strong'
+  const baseClass = 'flex-shrink-0 w-4 h-4 border-[1.5px] flex items-center justify-center transition-colors'
+  const shapeClass = type === 'radio' ? 'rounded-full' : 'rounded-[4px]'
+  const stateClass = checked ? 'border-accent-main-100 bg-accent-main-100 text-oncolor-100' : 'border-edge-strong'
 
-  return <span className={`${baseClass} ${shapeClass} ${stateClass}`}>{checked && <CheckIcon />}</span>
+  return <span className={`${baseClass} ${shapeClass} ${stateClass}`}>{checked && <CheckIcon size={10} />}</span>
 }

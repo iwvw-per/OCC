@@ -121,26 +121,60 @@
   --motion-layout-duration: 260ms;
 
   /* ============================================
-   * Elevation — 三级高度(参考 OpenChamber)
+   * Elevation — 三级高度（浅色/深色分档校准）
    * ============================================
-   * 用「半像素 ring + 顶部高光 + 柔和投影」表达抬起,而不是单纯加大阴影。
-   * ring 画在 shadow 里,不占布局;深色主题自动换成浅色 ring。
+   * 浅色模式用低透明 8% 极细描边 + 柔和投影，避免卡片边缘偏脏偏重；
+   * 深色模式（:root[data-mode='dark'] 及系统暗色兜底）改用极淡 4%~5% 白高光 + 更深沉的底层投影。
    */
-  --elevation-ring: hsl(var(--text-100) / 0.14);
+  --elevation-ring: hsl(var(--text-100) / 0.08);
   --elevation-raised:
-    inset 0 1px 0 0 hsl(var(--bg-000) / 0.7),
+    inset 0 1px 0 0 hsl(var(--always-white) / 0.75),
     0 0 0 0.5px var(--elevation-ring),
-    0 1px 2px -0.5px rgb(0 0 0 / 0.06),
-    0 4px 10px -2px rgb(0 0 0 / 0.07);
+    0 1px 2px -0.5px rgb(0 0 0 / 0.04),
+    0 3px 8px -2px rgb(0 0 0 / 0.06);
   --elevation-floating:
-    inset 0 1px 0 0 hsl(var(--bg-000) / 0.7),
-    0 0 0 0.5px var(--elevation-ring),
-    0 1px 2px -0.5px rgb(0 0 0 / 0.08),
-    0 4px 10px -2px rgb(0 0 0 / 0.11),
-    0 14px 28px -6px rgb(0 0 0 / 0.12);
+    inset 0 1px 0 0 hsl(var(--always-white) / 0.8),
+    0 0 0 0.5px hsl(var(--text-100) / 0.09),
+    0 2px 4px -1px rgb(0 0 0 / 0.05),
+    0 6px 16px -3px rgb(0 0 0 / 0.09),
+    0 16px 32px -8px rgb(0 0 0 / 0.1);
   --elevation-button:
-    0 1px 1.5px 0 rgb(0 0 0 / 0.08),
+    0 1px 1.5px 0 rgb(0 0 0 / 0.06),
     0 0 0 0.5px var(--elevation-ring);
+}
+
+:root[data-mode='dark'] {
+  --elevation-ring: hsl(var(--always-white) / 0.08);
+  --elevation-raised:
+    inset 0 1px 0 0 hsl(var(--always-white) / 0.04),
+    0 0 0 0.5px var(--elevation-ring),
+    0 2px 6px -1px rgb(0 0 0 / 0.28);
+  --elevation-floating:
+    inset 0 1px 0 0 hsl(var(--always-white) / 0.05),
+    0 0 0 0.5px hsl(var(--always-white) / 0.09),
+    0 8px 20px -4px rgb(0 0 0 / 0.42),
+    0 18px 36px -8px rgb(0 0 0 / 0.48);
+  --elevation-button:
+    0 1px 2px 0 rgb(0 0 0 / 0.26),
+    0 0 0 0.5px var(--elevation-ring);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --elevation-ring: hsl(var(--always-white) / 0.08);
+    --elevation-raised:
+      inset 0 1px 0 0 hsl(var(--always-white) / 0.04),
+      0 0 0 0.5px var(--elevation-ring),
+      0 2px 6px -1px rgb(0 0 0 / 0.28);
+    --elevation-floating:
+      inset 0 1px 0 0 hsl(var(--always-white) / 0.05),
+      0 0 0 0.5px hsl(var(--always-white) / 0.09),
+      0 8px 20px -4px rgb(0 0 0 / 0.42),
+      0 18px 36px -8px rgb(0 0 0 / 0.48);
+    --elevation-button:
+      0 1px 2px 0 rgb(0 0 0 / 0.26),
+      0 0 0 0.5px var(--elevation-ring);
+  }
 }
 
 /* 支持 dvh 的浏览器使用动态视口高度 */

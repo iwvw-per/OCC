@@ -95,3 +95,142 @@ export function extractTurnOutlineEntries(messages: Message[]): TurnOutlineEntry
   }
   return entries
 }
+
+/**
+ * 从大纲条目中选出当前视口应高亮的索引：
+ * - 触底（最后一条可见）：高亮最后一条，保证长会话底部始终聚焦最新轮次；
+ * - 触顶（首条可见且未同时触底）：高亮首条，避免顶部出现多轮或下方轮次露头时焦点偏移；
+ * - 中段多条同屏：优先取第二条匹配项，避免视口顶边刚好擦到上一轮尾部时误判。
+ */
+export function findBiasedVisibleIndex(
+  entries: ReadonlyArray<{ messageId: string }>,
+  ownerVisibleIds?: ReadonlySet<string>,
+): number {
+  if (!ownerVisibleIds || ownerVisibleIds.size === 0 || entries.length === 0) return -1
+  let first = -1
+  let second = -1
+  let last = -1
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]
+    if (entry && ownerVisibleIds.has(entry.messageId)) {
+      if (first === -1) first = i
+      else if (second === -1) second = i
+      last = i
+    }
+  }
+  if (first === -1) return -1
+  if (last === entries.length - 1) return last
+  if (first === 0) return 0
+  return second !== -1 ? second : first
+}
+
+export interface OutlineBucket<T extends { messageId: string }> {
+  id: string
+  /** 0-based 起始轮次下标 */
+  startIndex: number
+  /** 0-based 结束轮次下标（含） */
+  endIndex: number
+  items: T[]
+  /** 是否为多轮聚合桶 */
+  isGrouped: boolean
+}
+
+/**
+ * 根据视口高度动态计算右侧导航条最多容纳的刻度数量，
+ * 避免长对话溢出视口或强行截断首尾轮次。
+ */
+export function computeOutlineMaxBuckets(viewportHeight: number, itemPitch: number, hardMax: number): number {
+  const safePitch = Math.max(6, itemPitch)
+  const available = Math.max(140, Math.min(viewportHeight - 220, 560))
+  return Math.max(10, Math.min(hardMax, Math.floor(available / safePitch)))
+}
+
+/** 聚合段的最小目标轮次数：每张聚合卡片默认承载约 10 轮对话 */
+const MIN_OUTLINE_GROUP_SIZE = 10
+
+/**
+ * 自适应聚合大纲条目（上半段历史聚合为连续线段，下半段近期对话保持 1:1 圆点）：
+ * - 总数 ≤ maxBuckets：全部 1:1 圆点，不聚合；
+ * - 总数 > maxBuckets：优先保留底部近期轮次为 1:1 圆点，其余较早历史聚合成
+ *   顶部连续区间段，且每段尽量达到 MIN_OUTLINE_GROUP_SIZE（4 轮及以上），
+ *   轮次极多时按可用段数均匀加深每段容量，绝不出现线段与圆点交错。
+ */
+export function bucketOutlineEntries<T extends { messageId: string }>(
+  entries: readonly T[],
+  maxBuckets: number,
+): OutlineBucket<T>[] {
+  if (entries.length === 0) return []
+  const limit = Math.max(1, maxBuckets)
+  if (entries.length <= limit) {
+    return entries.map((item, idx) => ({
+      id: item.messageId,
+      startIndex: idx,
+      endIndex: idx,
+      items: [item],
+      isGrouped: false,
+    }))
+  }
+
+  if (limit === 1) {
+    return [
+      {
+        id: `bucket-0-${entries.length - 1}`,
+        startIndex: 0,
+        endIndex: entries.length - 1,
+        items: entries.slice(),
+        isGrouped: entries.length > 1,
+      },
+    ]
+  }
+
+  const preferredRecentDots = Math.min(limit - 1, Math.max(6, Math.floor(limit * 0.45)))
+  const maxSegmentSlots = limit - preferredRecentDots
+  const overflow = entries.length - limit
+  const minSegmentsForGroupSize = Math.max(1, Math.ceil(overflow / (MIN_OUTLINE_GROUP_SIZE - 1)))
+  const segmentSlots = Math.min(maxSegmentSlots, minSegmentsForGroupSize)
+  const earlierCount =
+    minSegmentsForGroupSize <= maxSegmentSlots
+      ? Math.min(entries.length - 1, Math.max(overflow + segmentSlots, segmentSlots * MIN_OUTLINE_GROUP_SIZE))
+      : entries.length - preferredRecentDots
+
+  const buckets: OutlineBucket<T>[] = []
+  for (let b = 0; b < segmentSlots; b++) {
+    const start = Math.floor((b * earlierCount) / segmentSlots)
+    const end = Math.floor(((b + 1) * earlierCount) / segmentSlots) - 1
+    if (end < start) continue
+    const items = entries.slice(start, end + 1)
+    buckets.push({
+      id: `bucket-${start}-${end}`,
+      startIndex: start,
+      endIndex: end,
+      items,
+      isGrouped: items.length > 1,
+    })
+  }
+
+  for (let i = earlierCount; i < entries.length; i++) {
+    const item = entries[i]
+    buckets.push({
+      id: item.messageId,
+      startIndex: i,
+      endIndex: i,
+      items: [item],
+      isGrouped: false,
+    })
+  }
+
+  return buckets
+}
+
+/** 将全量条目下标映射到所属桶下标。 */
+export function findBucketIndexForEntry<T extends { messageId: string }>(
+  buckets: readonly OutlineBucket<T>[],
+  entryIndex: number,
+): number {
+  if (entryIndex < 0) return -1
+  for (let i = 0; i < buckets.length; i++) {
+    const b = buckets[i]
+    if (entryIndex >= b.startIndex && entryIndex <= b.endIndex) return i
+  }
+  return -1
+}

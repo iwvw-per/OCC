@@ -107,16 +107,16 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="shrink-0 max-w-full inline-flex h-6 items-center gap-1.5 tabular-nums px-2.5 rounded-full text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors data-[state=open]:bg-selected data-[state=open]:text-text-100 overflow-hidden"
+          className="shrink-0 max-w-full inline-flex h-6 items-center gap-1.5 tabular-nums px-2 rounded-md text-text-400 hover:bg-hover active:bg-selected transition-colors duration-150 data-[state=open]:bg-selected overflow-hidden"
         >
           <StatsIcon size={11} className="shrink-0 text-text-400" />
           {hasBottomItems ? (
             <span className="flex items-center gap-1.5 min-w-0 truncate">
               {bottomItems.map((item, index) => (
                 <span key={item.key} className="flex items-center gap-1 shrink-0">
-                  {index > 0 && <span className="text-text-400/50">·</span>}
+                  {index > 0 && <span className="text-text-400/40">·</span>}
                   <span className="text-text-400 text-ui-xs">{item.label}</span>
-                  <span className="text-text-200 text-ui-xs font-medium">{item.value}</span>
+                  <span className="font-mono text-text-200 text-ui-xs font-medium">{item.value}</span>
                 </span>
               ))}
             </span>

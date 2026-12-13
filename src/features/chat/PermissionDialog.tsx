@@ -7,9 +7,6 @@ import { DiffView } from '../../components/DiffView'
 import { ContentBlock } from '../../components/ContentBlock'
 import { childSessionStore, autoApproveStore } from '../../store'
 import { makeSessionKey, splitSessionKey } from '../../utils/sessionKey'
-import { usePresence } from '../../hooks'
-import { useChatViewport } from './chatViewport'
-import { chatContentMaxWidthStyle } from './contentWidth'
 
 interface PermissionDialogProps {
   request: ApiPermissionRequest
@@ -29,12 +26,9 @@ export function PermissionDialog({
   queueLength = 1,
   isReplying = false,
   currentSessionId,
-  collapsed = false,
   onCollapsedChange,
 }: PermissionDialogProps) {
   const { t } = useTranslation(['chat', 'common'])
-  const { presentation } = useChatViewport()
-  const isCompact = presentation.isCompact
   // 从 metadata 中提取 diff 信息
   const metadata = request.metadata
   const filepath = metadata?.filepath as string | undefined
@@ -68,28 +62,10 @@ export function PermissionDialog({
       )
     : null
 
-  // 弹出/收起动画
-  const { shouldRender, ref: animRef } = usePresence<HTMLDivElement>(!collapsed, {
-    from: { opacity: 0, transform: 'translateY(16px)' },
-    to: { opacity: 1, transform: 'translateY(0px)' },
-    duration: 0.2,
-  })
-
-  if (!shouldRender) return null
-
   return (
-    <div ref={animRef} className="absolute bottom-0 left-0 right-0 z-[10]">
-      <div
-        className="mx-auto pointer-events-auto chat-content-width-transition pb-2"
-        style={{
-          ...chatContentMaxWidthStyle,
-          paddingLeft: isCompact ? 6 : 14,
-          paddingRight: isCompact ? 6 : 14,
-          paddingBottom: 'max(8px, var(--safe-area-inset-bottom, 8px))',
-        }}
-      >
-        <div className="border border-edge-strong rounded-xl shadow-float bg-bg-100 overflow-hidden">
-          <div className="bg-bg-000 rounded-t-xl">
+    <div className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/95 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] overflow-hidden">
+      <div>
+        <div>
             {/* Header */}
             <div className="flex items-center justify-between py-3 px-4">
               <div className="flex items-center gap-2">
@@ -225,7 +201,6 @@ export function PermissionDialog({
                   : t('permissionDialog.changePermissionSettings')}
               </p>
             </div>
-          </div>
         </div>
       </div>
     </div>

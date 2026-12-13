@@ -256,13 +256,13 @@ export const CodeBlock = memo(function CodeBlock({
       onTouchStartCapture={requireTapToRevealCopy ? handleTouchStartCapture : undefined}
     >
       {showLabel ? (
-        <div className="flex min-h-10 items-start justify-between pl-3.5 pr-0 pt-2 pb-0">
-          <div className="flex h-8 min-w-0 items-center text-ui-sm font-medium leading-none tracking-wide text-text-400 select-none">
+        <div className="flex h-9 items-center justify-between border-b border-edge-muted/60 bg-bg-200/35 pl-3.5 pr-1.5">
+          <div className="flex min-w-0 items-center font-mono text-ui-xs font-medium leading-none tracking-wide text-text-400 select-none">
             <span className="truncate">{language}</span>
           </div>
-          <div className="inline-flex h-8 shrink-0 items-center gap-0.5 pr-2 opacity-0 group-hover/code:opacity-100 group-focus-within/code:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+          <div className="inline-flex h-7 shrink-0 items-center gap-0.5 opacity-0 group-hover/code:opacity-100 group-focus-within/code:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-150">
             {headerActions}
-            <CopyButton text={code} position="static" className="!h-8 !w-8 !p-2" />
+            <CopyButton text={code} position="static" className="!h-7 !w-7 !p-1.5" />
           </div>
         </div>
       ) : (

@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect, useLayoutEffect, Suspense, lazy } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  PanelRightIcon,
-  PanelBottomIcon,
+  PanelRightOpenIcon,
+  PanelRightCloseIcon,
+  PanelBottomOpenIcon,
+  PanelBottomCloseIcon,
   SidebarIcon,
   SplitHorizontalIcon,
   MaximizeIcon,
@@ -324,6 +326,8 @@ export function Header({
           {onTogglePaneFullscreen && (
             <IconButton
               aria-label={isPaneFullscreen ? t('header.exitFullscreenPane') : t('header.enterFullscreenPane')}
+              title={isPaneFullscreen ? t('header.exitFullscreenPane') : t('header.enterFullscreenPane')}
+              aria-pressed={isPaneFullscreen}
               onClick={onTogglePaneFullscreen}
               className={cn(
                 'h-7 w-7',
@@ -338,6 +342,7 @@ export function Header({
           {onSplitPane && (
             <IconButton
               aria-label={t('header.splitPane')}
+              title={t('header.splitPane')}
               onClick={onSplitPane}
               className={embeddedBtnClass}
             >
@@ -347,6 +352,8 @@ export function Header({
 
           <IconButton
             aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
+            title={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
+            aria-pressed={bottomPanelOpen}
             onClick={handleToggleBottomPanel}
             className={cn(
               'h-7 w-7',
@@ -354,11 +361,13 @@ export function Header({
               interactive.subtle,
             )}
           >
-            <PanelBottomIcon size={15} />
+            {bottomPanelOpen ? <PanelBottomCloseIcon size={15} /> : <PanelBottomOpenIcon size={15} />}
           </IconButton>
 
           <IconButton
             aria-label={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
+            title={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
+            aria-pressed={rightPanelOpen}
             onClick={onToggleRightPanel ?? (() => layoutStore.toggleRightPanel())}
             className={cn(
               'h-7 w-7',
@@ -366,7 +375,7 @@ export function Header({
               interactive.subtle,
             )}
           >
-            <PanelRightIcon size={15} />
+            {rightPanelOpen ? <PanelRightCloseIcon size={15} /> : <PanelRightOpenIcon size={15} />}
           </IconButton>
 
           <IconButton
@@ -477,6 +486,7 @@ export function Header({
           {!isMobileLayout && onSplitPane && (
             <IconButton
               aria-label={t('header.splitPane')}
+              title={t('header.splitPane')}
               onClick={onSplitPane}
               className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
             >
@@ -488,6 +498,8 @@ export function Header({
           {!isMobileLayout && (
             <IconButton
               aria-label={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
+              title={bottomPanelOpen ? t('header.closeBottomPanel') : t('header.openBottomPanel')}
+              aria-pressed={bottomPanelOpen}
               onClick={handleToggleBottomPanel}
               className={cn(
                 bottomPanelOpen
@@ -496,12 +508,14 @@ export function Header({
                 interactive.subtle,
               )}
             >
-              <PanelBottomIcon size={16} />
+              {bottomPanelOpen ? <PanelBottomCloseIcon size={16} /> : <PanelBottomOpenIcon size={16} />}
             </IconButton>
           )}
 
           <IconButton
             aria-label={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
+            title={rightPanelOpen ? t('header.closePanel') : t('header.openPanel')}
+            aria-pressed={rightPanelOpen}
             onClick={onToggleRightPanel ?? (() => layoutStore.toggleRightPanel())}
             className={cn(
               isMobileLayout ? 'h-10 w-10' : '',
@@ -509,7 +523,7 @@ export function Header({
               interactive.subtle,
             )}
           >
-            <PanelRightIcon size={17} />
+            {rightPanelOpen ? <PanelRightCloseIcon size={17} /> : <PanelRightOpenIcon size={17} />}
           </IconButton>
 
           {!isMobileLayout && (

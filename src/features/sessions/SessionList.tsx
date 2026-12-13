@@ -498,8 +498,12 @@ function SessionListItemComponent({
                 'rounded-lg',
                 interactive.rowPress,
                 isSelected
-                  ? 'bg-text-100/[0.08] text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),inset_0_0_0_1px_hsl(var(--text-100)/0.08)] hover:bg-text-100/[0.11]'
-                  : 'text-text-100/85 hover:text-text-100',
+                  ? interactive.rowSelected
+                  : activeStatus?.kind === 'question'
+                    ? 'bg-info-bg/35 text-text-100'
+                    : activeStatus?.kind === 'permission'
+                      ? 'bg-warning-bg/35 text-text-100'
+                      : 'text-text-200',
                 showActions && 'bg-selected',
               ],
             )}

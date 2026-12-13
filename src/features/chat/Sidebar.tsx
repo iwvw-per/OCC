@@ -512,8 +512,8 @@ export const Sidebar = memo(function Sidebar({
                 touchCapable ? 'left-[8px]' : 'left-[4px]'
               } ${
                 isResizing
-                  ? 'opacity-100 border-text-100/45'
-                  : 'opacity-0 border-text-100/32 group-hover/resize:opacity-100'
+                  ? 'opacity-100 border-accent-brand/70'
+                  : 'opacity-0 border-text-100/28 group-hover/resize:opacity-100'
               }`}
               style={{
                 maskImage: 'linear-gradient(to right, black 0px, black 3px, transparent 12px)',

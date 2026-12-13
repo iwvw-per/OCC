@@ -353,7 +353,7 @@ export const ResizablePanel = memo(function ResizablePanel({
       ? `relative h-full min-w-0 ${desktopOverflowClass} ${
           isOpen
             ? inset
-              ? 'ml-2 rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
+              ? 'ml-2 rounded-xl border border-edge-muted bg-bg-100 shadow-raised'
               : 'border-l border-edge-muted'
             : ''
         }`
@@ -379,12 +379,12 @@ export const ResizablePanel = memo(function ResizablePanel({
           >
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute top-0 bottom-0 w-[2px] transition-[opacity,background-color] duration-200 ease-out ${
+              className={`pointer-events-none absolute top-0 bottom-0 w-[2px] rounded-full transition-[opacity,background-color] duration-200 ease-out ${
                 inset ? 'left-0' : 'left-1/2 -translate-x-1/2'
               } ${
                 isResizing
-                  ? 'opacity-100 bg-text-100/45'
-                  : 'opacity-0 bg-text-100/32 group-hover/resize:opacity-100'
+                  ? 'opacity-100 bg-accent-brand/70'
+                  : 'opacity-0 bg-text-100/28 group-hover/resize:opacity-100'
               }`}
             />
           </div>
@@ -397,10 +397,10 @@ export const ResizablePanel = memo(function ResizablePanel({
           >
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute left-0 right-0 h-[2px] top-1/2 -translate-y-1/2 transition-[opacity,background-color] duration-200 ease-out ${
+              className={`pointer-events-none absolute left-0 right-0 h-[2px] rounded-full top-1/2 -translate-y-1/2 transition-[opacity,background-color] duration-200 ease-out ${
                 isResizing
-                  ? 'opacity-100 bg-text-100/45'
-                  : 'opacity-0 bg-text-100/32 group-hover/resize:opacity-100'
+                  ? 'opacity-100 bg-accent-brand/70'
+                  : 'opacity-0 bg-text-100/28 group-hover/resize:opacity-100'
               }`}
             />
           </div>

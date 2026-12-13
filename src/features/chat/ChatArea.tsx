@@ -1346,7 +1346,7 @@ export const ChatArea = memo(
             }
             if (changed) onVisibleIdsRef.current?.(Array.from(visible))
           },
-          { root, rootMargin: '100% 0px' },
+          { root, rootMargin: '0px' },
         )
         root.querySelectorAll<HTMLElement>('[data-message-id]').forEach(el => observer.observe(el))
         return () => observer.disconnect()

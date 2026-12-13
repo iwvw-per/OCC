@@ -5,8 +5,8 @@
  */
 import { memo, useCallback, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ImageIcon, PinIcon, SplitIcon, SpinnerIcon } from '../../components/Icons'
-import { CopyButton, NativeTooltip } from '../../components/ui'
+import { ImageIcon, PinIcon, SplitIcon } from '../../components/Icons'
+import { CopyButton, NativeTooltip, Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useTheme } from '../../hooks/useTheme'
 import { messageCompletedAt } from '../../store/messagePartMerge'
@@ -52,11 +52,11 @@ export const ForkActionButton = memo(function ForkActionButton({
       <button
         onClick={() => void handleFork()}
         disabled={isForking}
-        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200 disabled:cursor-default disabled:text-text-500"
+        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-default disabled:text-text-500"
         title={isForking ? t('forkingFromHere') : t('forkFromHere')}
         aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
       >
-        {isForking ? <SpinnerIcon className="animate-spin" /> : <SplitIcon />}
+        {isForking ? <Spinner size="xs" tone="current" /> : <SplitIcon />}
       </button>
     </NativeTooltip>
   )
@@ -92,8 +92,8 @@ export const PinActionButton = memo(function PinActionButton({ message, sessionI
     <NativeTooltip>
       <button
         onClick={handleToggle}
-        className={`p-1.5 rounded-md transition-colors duration-150 ${
-          pinned ? 'text-accent-main-100' : 'text-text-400 hover:text-text-200'
+        className={`p-1.5 rounded-md transition-colors duration-150 hover:bg-hover active:bg-selected ${
+          pinned ? 'text-accent-main-100' : 'text-text-400 hover:text-text-100'
         }`}
         title={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
         aria-label={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
@@ -139,11 +139,11 @@ export const ExportImageActionButton = memo(function ExportImageActionButton({
         ref={buttonRef}
         onClick={() => void handleExport()}
         disabled={isExporting}
-        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200 disabled:cursor-default disabled:text-text-500"
+        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-default disabled:text-text-500"
         title={isExporting ? t('exportingImage') : t('exportImage')}
         aria-label={isExporting ? t('exportingImage') : t('exportImage')}
       >
-        {isExporting ? <SpinnerIcon className="animate-spin" /> : <ImageIcon />}
+        {isExporting ? <Spinner size="xs" tone="current" /> : <ImageIcon />}
       </button>
     </NativeTooltip>
   )
@@ -152,9 +152,11 @@ export const ExportImageActionButton = memo(function ExportImageActionButton({
 /** PC 精细指针：默认隐藏，悬浮消息/聚焦时显示；触控优先设备始终显示 */
 export function MessageActionBar({ children }: { children: ReactNode }) {
   const { preferTouchUi } = useInputCapabilities()
+  const baseClass =
+    'inline-flex items-center gap-0.5 rounded-lg border border-edge-muted/65 bg-card/85 px-1 py-0.5 shadow-raised transition-opacity duration-150'
   const actionBarClass = preferTouchUi
-    ? 'flex items-center gap-1 transition-opacity'
-    : 'flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto transition-opacity'
+    ? baseClass
+    : `${baseClass} opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto`
   return (
     <div className={actionBarClass} data-message-actions>
       {children}

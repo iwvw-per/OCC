@@ -168,7 +168,7 @@ export const InlineQuestion = memo(function InlineQuestion({
 
   return (
     <ApprovalCard
-      className="border-edge-muted/95 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_6px_20px_hsl(var(--always-black)/0.22)] transition-[border-color,box-shadow] duration-200 focus-within:border-accent-main-100/60 focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_6px_22px_hsl(var(--always-black)/0.26),0_0_0_1px_hsl(var(--accent-main-100)/0.18)]"
+      className="border-edge-muted/95 shadow-raised transition-[border-color,box-shadow] duration-200 focus-within:border-accent-main-100/60 focus-within:shadow-[var(--elevation-raised),0_0_0_1px_hsl(var(--accent-main-100)/0.16)]"
       header={
         <>
           <QuestionIcon size={15} className="shrink-0 text-info-100" />

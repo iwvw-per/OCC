@@ -165,6 +165,8 @@
   "desktopTitlebar": {
     "goBack": "后退",
     "goForward": "前进",
+    "collapseSidebar": "收起侧边栏",
+    "expandSidebar": "展开侧边栏",
     "openProject": "打开项目",
     "openSettings": "打开设置",
     "settingsUpdate": "有新版本可用，打开设置",
@@ -229,5 +231,12 @@
     "matchWholeWord": "全词匹配",
     "noResults": "无结果",
     "closeSearch": "关闭搜索"
+  },
+  "outlineIndex": {
+    "groupRange": "第 {{start}}–{{end}} 轮",
+    "groupCount": "{{count}} 条",
+    "totalCount": "共 {{total}} 轮",
+    "moveLeft": "移至左侧",
+    "moveRight": "移至右侧"
   }
 }

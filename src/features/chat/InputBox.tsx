@@ -20,6 +20,7 @@ import { ChatFab, type ChatFabMode } from './input/ChatFab'
 import { CheckIcon, ArrowUpIcon } from '../../components/Icons'
 import { Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
+import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useMobileCollapse } from './input/useMobileCollapse'
 import { useAttachmentRail } from './input/useAttachmentRail'
 import { useMentionTrigger } from './input/useMentionTrigger'
@@ -180,9 +181,13 @@ export interface InputBoxProps {
   heavyContent?: { label: string }
   // 欢迎态（home 空态）隐藏底部 token/统计栏
   hideFooter?: boolean
-  // 附加在输入框顶边的角标（如欢迎页项目选择按钮）。
+  // 附加在输入框顶边的角标（如欢迎页项目选择按钮 / GoalBar / 排队条）。
   // 作为输入框容器的子节点渲染，跟随输入框几何与层级，避免被输入框盖住或错位。
   topAccessory?: React.ReactNode
+  // 向上无缝拼接的停靠浮层（如 QuestionDialog / PermissionDialog），
+  // 复用 SlashCommandMenu 的 bottom-full 定位，绝不挤占 composerMaxHeight。
+  dockOverlay?: React.ReactNode
+  dockOverlayOpen?: boolean
   /**
    * 回前台补拉的实时状态（仅在从后台返回并检测到数据过期时出现）。
    *
@@ -246,6 +251,8 @@ function InputBoxComponent({
   heavyContent,
   hideFooter = false,
   topAccessory,
+  dockOverlay,
+  dockOverlayOpen = false,
   resumeStatus = 'idle',
   onInputPopupOpenChange,
 }: InputBoxProps) {
@@ -366,6 +373,22 @@ function InputBoxComponent({
       collapsedQuestion,
       suppressCollapse: modelMenuOpen,
     })
+
+  const isDockOverlayActive = Boolean(dockOverlay) && dockOverlayOpen && !isCollapsed
+  const shouldRenderDockOverlay = useDelayedRender(isDockOverlayActive, 180)
+  const [dockOverlayVisible, setDockOverlayVisible] = useState(false)
+
+  useEffect(() => {
+    let frameId: number | null = null
+    if (shouldRenderDockOverlay && isDockOverlayActive) {
+      frameId = requestAnimationFrame(() => setDockOverlayVisible(true))
+    } else {
+      frameId = requestAnimationFrame(() => setDockOverlayVisible(false))
+    }
+    return () => {
+      if (frameId !== null) cancelAnimationFrame(frameId)
+    }
+  }, [shouldRenderDockOverlay, isDockOverlayActive])
 
   // 处理 revert 恢复
   useEffect(() => {
@@ -1846,24 +1869,60 @@ function InputBoxComponent({
                 onClose={handleMentionClose}
               />
 
+              {/* 停靠浮层（提问框 / 权限框）：与 SlashCommandMenu / MentionMenu 完全同构的进出场与圆角融合动画，
+                  从输入框顶边向上无缝延伸，绝不挤占 composerMaxHeight。 */}
+              {shouldRenderDockOverlay && dockOverlay && !slashOpen && !mentionOpen && (
+                <div
+                  className={`absolute inset-x-0 bottom-full -mb-px z-40 rounded-t-[26px] border border-b-0 border-edge-muted bg-sidebar p-1 pb-0.5 overflow-hidden ${
+                    dockOverlayVisible ? 'rounded-b-none' : 'rounded-b-[26px]'
+                  }`}
+                  style={{
+                    opacity: dockOverlayVisible ? 1 : 0,
+                    transform: dockOverlayVisible ? 'translateY(0px)' : 'translateY(8px)',
+                    pointerEvents: isDockOverlayActive ? 'auto' : 'none',
+                    transition: dockOverlayVisible
+                      ? 'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 180ms cubic-bezier(0.16, 1, 0.3, 1)'
+                      : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
+                  }}
+                >
+                  {dockOverlay}
+                </div>
+              )}
+
               {/* 双层嵌套托盘式输入框（桌面端与移动端统一）：
                   外层柔和托盘（rounded-[26px], p-1, bg-sidebar）包裹顶部上下文槽位与内层输入卡片（rounded-composer 22px）。
-                  仅收起为药丸态时撤掉外层托盘。 */}
+                  交界融合时用 border-t-transparent 替代 border-t-0（避免 1px 高度跳动），
+                  并让顶部圆角 26px ↔ 0px 与浮层进出场同步 180ms 过渡，消除瞬间切直角的突兀感。 */}
               <div
-                className={`relative transition-colors duration-150 ${
+                className={`relative transition-[border-radius,border-color,background-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   isCollapsed
                     ? ''
                     : `p-1 bg-sidebar border border-edge-muted ${
-                        slashOpen || mentionOpen ? 'rounded-t-none rounded-b-[26px] border-t-0' : 'rounded-[26px]'
+                        slashOpen || mentionOpen || isDockOverlayActive
+                          ? 'rounded-t-none rounded-b-[26px] border-t-transparent'
+                          : 'rounded-[26px]'
                       }`
                 }`}
               >
-              {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示）；无内容时自动隐藏。
-                  间距与托盘 p-1 对齐：水平 4px 由托盘提供，顶部不再加 pt，
-                  让功能条上缘与左右缘同样距托盘边 4px；下方留 6px 与输入卡片分隔。 */}
-              {topAccessory && !isCollapsed && !slashOpen && !mentionOpen && (
-                <div className="empty:hidden flex items-center gap-2 pb-1.5">{topAccessory}</div>
-              )}
+              {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示 / 收起态提问与权限条）：
+                  使用 grid-template-rows 0fr ↔ 1fr 平滑展开收起，避免显隐瞬间托盘高度硬跳。 */}
+              <div
+                className="grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+                style={{
+                  gridTemplateRows:
+                    topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? '1fr' : '0fr',
+                  opacity:
+                    topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? 1 : 0,
+                  pointerEvents:
+                    topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? 'auto' : 'none',
+                }}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  {topAccessory && (
+                    <div className="empty:hidden flex items-center gap-2 pb-1.5">{topAccessory}</div>
+                  )}
+                </div>
+              </div>
 
               <div className="relative">
                 <div className="chat-fab-anchor" data-collapsed={isCollapsed}>
@@ -1896,7 +1955,7 @@ function InputBoxComponent({
                       ? 'border border-accent-brand ring-2 ring-accent-brand/25'
                       : isStreaming
                         ? 'border border-accent-brand/45 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_0_0_2px_hsl(var(--accent-brand)/0.1)]'
-                        : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-edge-strong focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_0_0_2px_hsl(var(--text-100)/0.05)]'
+                        : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-edge-strong focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_0_0_2px_hsl(var(--text-100)/0.05),0_2px_8px_hsl(var(--always-black)/0.08)]'
                   }`}
                   style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
                 >

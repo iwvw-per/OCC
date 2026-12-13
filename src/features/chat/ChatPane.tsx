@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { ChatArea, Header, PermissionDialog, QuestionDialog, type ChatAreaHandle } from '.'
 import { type ModelSelectorHandle } from './ModelSelector'
 import { OutlineIndex } from '../../components/OutlineIndex'
+import { ChevronUpIcon, PermissionListIcon, QuestionIcon } from '../../components/Icons'
 import { LoadingState } from '../../components/ui'
 import { useResumeRefresh, RESUME_UPDATED_HINT_MS } from '../../hooks/useResumeRefresh'
 import { useSessionStatus } from '../../store/activeSessionStore'
@@ -1401,8 +1402,89 @@ export const ChatPane = memo(function ChatPane({
         />
 
         <PaneInputDock
+          dockOverlayOpen={
+            !inlineToolRequests &&
+            ((pendingPermissionRequests.length > 0 && !permissionCollapsed) ||
+              (pendingPermissionRequests.length === 0 && pendingQuestionRequests.length > 0 && !questionCollapsed))
+          }
+          dockOverlay={
+            !inlineToolRequests && pendingPermissionRequests.length > 0 ? (
+              <PermissionDialog
+                request={pendingPermissionRequests[0]}
+                onReply={reply =>
+                  handlePermissionReply(
+                    pendingPermissionRequests[0].id,
+                    reply,
+                    effectiveDirectory,
+                    pendingPermissionRequests[0].sessionID,
+                  )
+                }
+                queueLength={pendingPermissionRequests.length}
+                isReplying={isReplying}
+                currentSessionId={routeSessionId}
+                collapsed={permissionCollapsed}
+                onCollapsedChange={setPermissionCollapsed}
+              />
+            ) : !inlineToolRequests &&
+              pendingPermissionRequests.length === 0 &&
+              pendingQuestionRequests.length > 0 ? (
+              <QuestionDialog
+                request={pendingQuestionRequests[0]}
+                onReply={answers => handleQuestionReply(pendingQuestionRequests[0].id, answers, effectiveDirectory)}
+                onReject={() => handleQuestionReject(pendingQuestionRequests[0].id, effectiveDirectory)}
+                queueLength={pendingQuestionRequests.length}
+                isReplying={isReplying}
+                collapsed={questionCollapsed}
+                onCollapsedChange={setQuestionCollapsed}
+              />
+            ) : undefined
+          }
           topAccessory={
-            visibleQueuedInbox && visibleQueuedInbox.length > 0 ? (
+            !inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setPermissionCollapsed(false)}
+                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] transition-colors duration-150 hover:bg-hover active:bg-selected"
+              >
+                <PermissionListIcon size={13} className="shrink-0 text-warning-100" />
+                <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-text-200">
+                  {t('chat:permissionDialog.permission', {
+                    permission: pendingPermissionRequests[0].permission,
+                  })}
+                </span>
+                {pendingPermissionRequests.length > 1 && (
+                  <span className="shrink-0 rounded-full bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
+                    +{pendingPermissionRequests.length - 1}
+                  </span>
+                )}
+                <ChevronUpIcon size={13} className="shrink-0 text-text-400" />
+              </button>
+            ) : !inlineToolRequests &&
+              pendingPermissionRequests.length === 0 &&
+              pendingQuestionRequests.length > 0 &&
+              questionCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setQuestionCollapsed(false)}
+                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] transition-colors duration-150 hover:bg-hover active:bg-selected"
+              >
+                <QuestionIcon size={13} className="shrink-0 text-info-100" />
+                <span className="shrink-0 text-ui-caption font-medium text-text-200">
+                  {t('chat:questionDialog.title')}
+                </span>
+                {pendingQuestionRequests[0]?.questions?.[0]?.question && (
+                  <span className="min-w-0 flex-1 truncate text-ui-caption text-text-400">
+                    {pendingQuestionRequests[0].questions[0].question}
+                  </span>
+                )}
+                {pendingQuestionRequests.length > 1 && (
+                  <span className="shrink-0 rounded-full bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
+                    +{pendingQuestionRequests.length - 1}
+                  </span>
+                )}
+                <ChevronUpIcon size={13} className="ml-auto shrink-0 text-text-400" />
+              </button>
+            ) : visibleQueuedInbox && visibleQueuedInbox.length > 0 ? (
               <QueuedInboxBar items={visibleQueuedInbox} onCancel={handleCancelQueued} />
             ) : sessionGoal ? (
               <GoalBar goal={sessionGoal} onCommand={handleCommand} />
@@ -1456,27 +1538,6 @@ export const ChatPane = memo(function ChatPane({
             registerInputBox,
             isAtBottom,
             onScrollToBottom: handleScrollToBottom,
-            collapsedPermission:
-              !inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed
-                ? {
-                    label: t('chat:permissionDialog.permission', {
-                      permission: pendingPermissionRequests[0].permission,
-                    }),
-                    queueLength: pendingPermissionRequests.length,
-                    onExpand: () => setPermissionCollapsed(false),
-                  }
-                : undefined,
-            collapsedQuestion:
-              !inlineToolRequests &&
-              pendingPermissionRequests.length === 0 &&
-              pendingQuestionRequests.length > 0 &&
-              questionCollapsed
-                ? {
-                    label: t('chat:questionDialog.title'),
-                    queueLength: pendingQuestionRequests.length,
-                    onExpand: () => setQuestionCollapsed(false),
-                  }
-                : undefined,
             heavyContent: heavyWarning,
             // 回前台补拉的实时状态:替代原先消息区顶部的浮层提示,改由输入框展示
             resumeStatus: resume.refreshing ? 'refreshing' : resume.updated ? 'updated' : 'idle',
@@ -1486,37 +1547,6 @@ export const ChatPane = memo(function ChatPane({
         {/* 内容列宽拖拽手柄：只在非紧凑视图启用，两条手柄对称加宽 */}
         <ChatWidthControls container={chatColumnEl} publishTarget={chatContentEl} enabled={!showCompactShell} />
       </div>
-
-      {!inlineToolRequests && pendingPermissionRequests.length > 0 && (
-        <PermissionDialog
-          request={pendingPermissionRequests[0]}
-          onReply={reply =>
-            handlePermissionReply(
-              pendingPermissionRequests[0].id,
-              reply,
-              effectiveDirectory,
-              pendingPermissionRequests[0].sessionID,
-            )
-          }
-          queueLength={pendingPermissionRequests.length}
-          isReplying={isReplying}
-          currentSessionId={routeSessionId}
-          collapsed={permissionCollapsed}
-          onCollapsedChange={setPermissionCollapsed}
-        />
-      )}
-
-      {!inlineToolRequests && pendingPermissionRequests.length === 0 && pendingQuestionRequests.length > 0 && (
-        <QuestionDialog
-          request={pendingQuestionRequests[0]}
-          onReply={answers => handleQuestionReply(pendingQuestionRequests[0].id, answers, effectiveDirectory)}
-          onReject={() => handleQuestionReject(pendingQuestionRequests[0].id, effectiveDirectory)}
-          queueLength={pendingQuestionRequests.length}
-          isReplying={isReplying}
-          collapsed={questionCollapsed}
-          onCollapsedChange={setQuestionCollapsed}
-        />
-      )}
 
       {!showCompactShell && (
         <WorkStatusPanel

@@ -83,12 +83,10 @@ export function AgentSettings() {
     autoApproveStore.setQuestionAutoSelectTimeout(seconds)
   }
 
-  const toggleInlineToolRequests = () => {
-    const next = !inlineToolRequests
+  const handleRequestPlacementChange = (value: string) => {
+    const next = value === 'inline'
     setInlineToolRequests(next)
     themeStore.setInlineToolRequests(next)
-    // 子项被单独改动后，总开关的显示必须跟着变，
-    // 否则「沉浸模式=开」但子项=关，界面自相矛盾。
   }
 
   const toggleDescriptiveToolSteps = () => {
@@ -161,6 +159,17 @@ export function AgentSettings() {
           <Toggle enabled={immersiveActive} onChange={handleImmersiveModeToggle} />
         </SettingRow>
 
+        <SettingRow label={t('chat.inlineToolRequests')} description={t('chat.inlineToolRequestsDesc')}>
+          <SegmentedControl
+            value={inlineToolRequests ? 'inline' : 'composer'}
+            options={[
+              { value: 'inline', label: t('chat.requestPlacementInline') },
+              { value: 'composer', label: t('chat.requestPlacementComposer') },
+            ]}
+            onChange={handleRequestPlacementChange}
+          />
+        </SettingRow>
+
         <SettingRow
           label={t('chat.immersiveAdvanced')}
           description={t('chat.immersiveAdvancedDesc')}
@@ -175,14 +184,6 @@ export function AgentSettings() {
         <ExpandableSection show={immersiveAdvancedOpen}>
           {/* 子项缩进 + 左侧竖线，表达从属关系 */}
           <div className="ml-4 flex flex-col border-l border-edge pl-3">
-            <SettingRow
-              label={t('chat.inlineToolRequests')}
-              description={t('chat.inlineToolRequestsDesc')}
-              onClick={toggleInlineToolRequests}
-            >
-              <Toggle enabled={inlineToolRequests} onChange={toggleInlineToolRequests} />
-            </SettingRow>
-
             <SettingRow
               label={t('chat.descriptiveToolSteps')}
               description={t('chat.descriptiveToolStepsDesc')}
