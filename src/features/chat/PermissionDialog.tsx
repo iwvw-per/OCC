@@ -176,7 +176,7 @@ export function PermissionDialog({
               <button
                 onClick={() => onReply('once')}
                 disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg bg-text-100 text-bg-000 hover:bg-text-200 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-[inset_0_1px_0_hsl(var(--always-white)/0.14),0_1px_2px_hsl(var(--always-black)/0.18)] hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{isReplying ? t('common:sending') : t('permissionDialog.allowOnce')}</span>
                 {!isReplying && <ReturnIcon />}
@@ -201,7 +201,7 @@ export function PermissionDialog({
                   onReply('always')
                 }}
                 disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg border border-edge text-text-100 hover:bg-hover transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md border border-edge text-text-100 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('permissionDialog.alwaysAllow')}</span>
                 <span className="text-ui-caption text-text-400">
@@ -213,7 +213,7 @@ export function PermissionDialog({
               <button
                 onClick={() => onReply('reject')}
                 disabled={isReplying}
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-text-300 hover:bg-hover transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md text-text-300 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{t('common:reject')}</span>
                 <span className="text-ui-caption text-text-500">Esc</span>

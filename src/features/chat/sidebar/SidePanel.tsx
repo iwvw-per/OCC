@@ -783,7 +783,7 @@ export function SidePanel({
               data-compact
               onClick={onAddProject}
               aria-label={t('sidebar.newProject')}
-              className="h-9 flex items-center justify-center gap-1.5 rounded-lg border border-edge-muted/70 bg-text-100/[0.045] text-text-200 text-ui-xs font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] hover:bg-text-100/[0.08] hover:border-edge-muted active:bg-selected transition-colors duration-150"
+              className="h-9 flex items-center justify-center gap-1.5 rounded-md border border-edge-muted/70 bg-text-100/[0.045] text-text-200 text-ui-xs font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] hover:bg-hover hover:border-edge active:bg-selected transition-colors duration-150"
             >
               <PlusIcon size={14} className="text-text-300" />
               <span className="truncate">{t('sidebar.newProject')}</span>
@@ -797,7 +797,7 @@ export function SidePanel({
                   onOpenAutomations()
                 }}
                 aria-label={t('sidebar.automations')}
-                className="h-9 flex items-center justify-center gap-1.5 rounded-lg border border-edge-muted/70 bg-text-100/[0.045] text-text-200 text-ui-xs font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] hover:bg-text-100/[0.08] hover:border-edge-muted active:bg-selected transition-colors duration-150"
+                className="h-9 flex items-center justify-center gap-1.5 rounded-md border border-edge-muted/70 bg-text-100/[0.045] text-text-200 text-ui-xs font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] hover:bg-hover hover:border-edge active:bg-selected transition-colors duration-150"
               >
                 <AppWindowIcon size={14} className="text-text-300" />
                 <span className="truncate">{t('sidebar.automations')}</span>
@@ -830,7 +830,7 @@ export function SidePanel({
               onClick={() => onNewSession()}
               aria-label={t('sidebar.newChat')}
               className={cn(
-                'h-8 rounded-lg flex items-center group overflow-hidden cursor-pointer select-none',
+                'h-8 rounded-md flex items-center group overflow-hidden cursor-pointer select-none',
                 showLabels
                   ? 'bg-bg-000/85 border border-edge-muted/85 text-text-100 font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_2px_hsl(var(--always-black)/0.12)] hover:bg-bg-000 hover:border-edge active:bg-selected active:shadow-none'
                   : cn('text-text-200 font-medium', interactive.row),
@@ -868,7 +868,7 @@ export function SidePanel({
               onClick={onAddProject}
               aria-label={t('sidebar.newProject')}
               className={cn(
-                'h-8 rounded-lg flex items-center text-text-200 font-medium hover:text-text-100 group overflow-hidden',
+                'h-8 rounded-md flex items-center text-text-200 font-medium group overflow-hidden',
                 interactive.row,
                 'transition-[width,background-color,color] duration-200',
               )}
@@ -901,7 +901,7 @@ export function SidePanel({
                 }}
                 aria-label={t('sidebar.automations')}
                 className={cn(
-                  'h-8 rounded-lg flex items-center text-text-200 font-medium hover:text-text-100 group overflow-hidden',
+                  'h-8 rounded-md flex items-center text-text-200 font-medium group overflow-hidden',
                   interactive.row,
                   'transition-[width,background-color,color] duration-200',
                 )}
@@ -951,7 +951,7 @@ export function SidePanel({
                 }}
                 aria-label={t('sidebar.searchChats')}
                 className={cn(
-                  'group h-8 mb-1.5 flex items-center rounded-lg text-text-300 hover:text-text-100 overflow-hidden',
+                  'group h-8 mb-1.5 flex items-center rounded-md text-text-300 overflow-hidden',
                   interactive.row,
                   'transition-[width,background-color,color] duration-200',
                 )}
@@ -987,7 +987,7 @@ export function SidePanel({
             {isEditMode ? (
               <>
                 {/* 与 tab 同字号字重，左侧文案变成状态提示 */}
-                <span className="inline-flex h-full min-w-0 items-center rounded-lg bg-accent-main-100/[0.08] ring-1 ring-inset ring-accent-main-100/20 px-2 text-ui-xs font-semibold uppercase tracking-wider text-text-100">
+                <span className="inline-flex h-full min-w-0 items-center rounded-md bg-accent-main-100/[0.08] ring-1 ring-inset ring-accent-main-100/20 px-2 text-ui-xs font-semibold uppercase tracking-wider text-text-100">
                   <span className="truncate">
                     {selectedSessionIds.size === 0 && selectedProjectIds.size === 0
                       ? t('sidebar.selectItems')
@@ -1001,7 +1001,7 @@ export function SidePanel({
                           : t('sidebar.selectedProjects', { count: selectedProjectIds.size })}
                   </span>
                 </span>
-                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-lg bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 p-0.5">
+                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-md bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 p-0.5">
                   {selectedSessionIds.size > 0 && (
                     <NativeTooltip>
                       <button
@@ -1059,7 +1059,7 @@ export function SidePanel({
             ) : (
               <>
                 {/* 最左：主机图标 + 当前主机名 */}
-                <div className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-lg bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 px-2">
+                <div className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-md bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 px-2">
                   {activeServer?.name && (
                     <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400" aria-hidden="true">
                       <ServerIcon size={13} />
@@ -1079,7 +1079,7 @@ export function SidePanel({
                     判定与作用必须用同一批项目：此前判定只看非派生项目，展开却
                     用 folderProjects（含派生项目），于是「全部收起」后仍有一个
                     派生项目是展开的，按钮图标与实际状态对不上。 */}
-                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-lg bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 p-0.5">
+                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-md bg-text-100/[0.045] ring-1 ring-inset ring-edge-muted/45 p-0.5">
                   <SyncStatusIcon />
                   <IconButton
                     size="sm"
