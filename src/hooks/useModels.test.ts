@@ -7,16 +7,32 @@ const {
   syncKnownModelsMock,
   serverChangeListeners,
   serverSubscribeListeners,
+  connectionListeners,
   healthMap,
 } = vi.hoisted(() => ({
   getActiveModelsMock: vi.fn(),
   syncKnownModelsMock: vi.fn(),
   serverChangeListeners: new Set<(serverId: string) => void>(),
   serverSubscribeListeners: new Set<() => void>(),
-  healthMap: new Map<string, { status: string }>(),
+  connectionListeners: new Map<string, Set<(info: { state: string }) => void>>(),
+  healthMap: new Map<string, { status: string; lastCheck?: number }>(),
 }))
 
-vi.mock('../api', () => ({ getActiveModels: getActiveModelsMock }))
+vi.mock('../api', () => ({
+  getActiveModels: getActiveModelsMock,
+  subscribeToServerConnectionState: (serverId: string, fn: (info: { state: string }) => void) => {
+    let set = connectionListeners.get(serverId)
+    if (!set) {
+      set = new Set()
+      connectionListeners.set(serverId, set)
+    }
+    set.add(fn)
+    fn({ state: 'disconnected' })
+    return () => {
+      set?.delete(fn)
+    }
+  },
+}))
 vi.mock('../store/serverStore', () => ({
   serverStore: {
     getActiveServerId: () => 'local',
@@ -51,6 +67,7 @@ describe('useModels 拉取与重试', () => {
     syncKnownModelsMock.mockReset()
     serverChangeListeners.clear()
     serverSubscribeListeners.clear()
+    connectionListeners.clear()
     healthMap.clear()
   })
 
@@ -224,5 +241,102 @@ describe('useModels 拉取与重试', () => {
 
     expect(result.current.models).toEqual([MODEL])
     expect(getActiveModelsMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('首拉仍在途时收到健康检查 online，首拉失败后立即重试而非进入退避', async () => {
+    let rejectFirst!: (err: Error) => void
+    getActiveModelsMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject
+          }),
+      )
+      .mockResolvedValueOnce([MODEL])
+
+    const { useModels } = await import('./useModels')
+    const { result } = renderHook(() => useModels('local'))
+    expect(result.current.isLoading).toBe(true)
+
+    // 首拉尚未返回时，健康检查已先报 online
+    healthMap.set('local', { status: 'online', lastCheck: Date.now() })
+    act(() => {
+      for (const listener of serverSubscribeListeners) listener()
+    })
+
+    // 随后首拉失败：应利用刚才记录的待唤醒标记立即重试，不需要等退避定时器
+    await act(async () => {
+      rejectFirst(new Error('boot race'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(result.current.isLoading).toBe(false)
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('SSE 状态转为 connected 时立即唤醒空列表重试', async () => {
+    getActiveModelsMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([MODEL])
+
+    const { useModels } = await import('./useModels')
+    const { result } = renderHook(() => useModels('local'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([])
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      for (const fn of connectionListeners.get('local') ?? []) {
+        fn({ state: 'connected' })
+      }
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('窗口重新获得焦点（focus）时对空列表补拉', async () => {
+    getActiveModelsMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([MODEL])
+
+    const { useModels } = await import('./useModels')
+    const { result } = renderHook(() => useModels('local'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([])
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.models).toEqual([MODEL])
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('从 localStorage 缓存水合的非活动服务器在挂载时仍会后台静默刷新', async () => {
+    const UPDATED_MODEL = { ...MODEL, id: 'm2', name: 'M2' }
+    localStorage.setItem('occ:models-cache:v1', JSON.stringify({ 'remote-2': [MODEL] }))
+    getActiveModelsMock.mockResolvedValue([UPDATED_MODEL])
+
+    const { useModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    getActiveModelsMock.mockClear()
+
+    const { result } = renderHook(() => useModels('remote-2'))
+    // 立即呈现缓存且不显示 loading
+    expect(result.current.models).toEqual([MODEL])
+    expect(result.current.isLoading).toBe(false)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(getActiveModelsMock).toHaveBeenCalledWith(undefined, 'remote-2', { force: false })
+    expect(result.current.models).toEqual([UPDATED_MODEL])
   })
 })

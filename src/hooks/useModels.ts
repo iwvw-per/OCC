@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useCallback, useEffect } from 'react'
-import { getActiveModels, type ModelInfo } from '../api'
+import { getActiveModels, subscribeToServerConnectionState, type ModelInfo } from '../api'
 import { serverStore } from '../store/serverStore'
 import { modelVisibilityStore } from '../store/modelVisibilityStore'
 import i18n from '../i18n'
@@ -57,10 +57,13 @@ function _writeCachedModels(serverId: string, models: ModelInfo[]): void {
 }
 
 const _states = new Map<string, ModelsState>()
+const _fetchedServers = new Set<string>()
 const _fetchPromises = new Map<string, Promise<void> | null>()
 const _fetchGenerations = new Map<string, number>()
 const _fetchStartedAt = new Map<string, number>()
 const _lastHealthStatus = new Map<string, string>()
+const _lastHealthCheckAt = new Map<string, number>()
+const _pendingOnlineWake = new Set<string>()
 const _listeners = new Set<Listener>()
 
 function _getState(serverId: string): ModelsState {
@@ -94,6 +97,8 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000]
 // 回收、网络切换），之前 5 次（约 30s）后就永久放弃，之后回到前台也不再拉，
 // 模型选择器便一直空着——用户报的「很多情况下拉取模型失败」正是这里。
 // 超过上面的退避表后固定用这个间隔继续重试，直到拿到非空列表或页面隐藏。
+// 当列表为空（界面显示占位「模型」按钮）时，上限收紧到 8s，避免长时间空窗。
+const RETRY_EMPTY_MAX_DELAY_MS = 8_000
 const RETRY_MAX_DELAY_MS = 30_000
 
 function _clearRetryTimer(serverId: string) {
@@ -108,6 +113,7 @@ async function _fetchModels(serverId: string, force = false) {
   const existing = _fetchPromises.get(serverId)
   if (existing && !force) return existing
 
+  _fetchedServers.add(serverId)
   _clearRetryTimer(serverId)
 
   const generation = (_fetchGenerations.get(serverId) ?? 0) + 1
@@ -136,15 +142,24 @@ async function _fetchModels(serverId: string, force = false) {
           }
           _failureCount.delete(serverId)
           _lastFailedAt.delete(serverId)
+          _pendingOnlineWake.delete(serverId)
           _clearRetryTimer(serverId)
         } else {
           // 空列表不覆盖已有可用模型；同时调度重试以应对服务端短暂未就绪
-          if (_getState(serverId).models.length > 0) {
+          const hasModels = _getState(serverId).models.length > 0
+          if (hasModels) {
             _setState(serverId, { isLoading: false })
           } else {
             _setState(serverId, { models: [], isLoading: false, error: null })
           }
-          _scheduleRetry(serverId)
+          if (!hasModels && _pendingOnlineWake.delete(serverId)) {
+            _failureCount.delete(serverId)
+            queueMicrotask(() => {
+              void _fetchModels(serverId, true)
+            })
+          } else {
+            _scheduleRetry(serverId)
+          }
         }
       }
     } catch (e) {
@@ -153,7 +168,14 @@ async function _fetchModels(serverId: string, force = false) {
           error: e instanceof Error ? e : new Error(i18n.t('chat:errors.fetchModels')),
           isLoading: false,
         })
-        _scheduleRetry(serverId)
+        if (_getState(serverId).models.length === 0 && _pendingOnlineWake.delete(serverId)) {
+          _failureCount.delete(serverId)
+          queueMicrotask(() => {
+            void _fetchModels(serverId, true)
+          })
+        } else {
+          _scheduleRetry(serverId)
+        }
       }
     } finally {
       if (generation === _fetchGenerations.get(serverId)) {
@@ -172,7 +194,8 @@ function _scheduleRetry(serverId: string) {
   _lastFailedAt.set(serverId, Date.now())
   const attempt = _failureCount.get(serverId) ?? 0
   _failureCount.set(serverId, attempt + 1)
-  const delay = attempt < RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempt] : RETRY_MAX_DELAY_MS
+  const maxDelay = _getState(serverId).models.length === 0 ? RETRY_EMPTY_MAX_DELAY_MS : RETRY_MAX_DELAY_MS
+  const delay = Math.min(attempt < RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempt] : maxDelay, maxDelay)
   const timer = setTimeout(() => {
     _retryTimers.delete(serverId)
     // 后台不继续轮询：移动端定时器会被冻结，回到前台由 _refetchStaleServers 补拉。
@@ -189,7 +212,10 @@ function _scheduleRetry(serverId: string) {
  * 甚至旧请求卡在半开 socket 上长期处于 isLoading=true；回前台/联网时打破死锁重拉。
  */
 function _refetchStaleServers(forceHung = false) {
-  for (const [serverId, state] of _states) {
+  const serverIds = new Set<string>(_states.keys())
+  serverIds.add(serverStore.getActiveServerId())
+  for (const serverId of serverIds) {
+    const state = _getState(serverId)
     if (state.models.length > 0 && !state.error) continue
     if (state.isLoading) {
       if (state.models.length > 0) continue
@@ -209,6 +235,12 @@ if (typeof document !== 'undefined') {
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => _refetchStaleServers(true))
+  window.addEventListener('focus', () => {
+    if (typeof document === 'undefined' || !document.hidden) _refetchStaleServers(false)
+  })
+  window.addEventListener('pageshow', () => {
+    if (typeof document === 'undefined' || !document.hidden) _refetchStaleServers(false)
+  })
 }
 
 /** 强制刷新指定服务器（缺省 = 活动服务器）的模型列表 */
@@ -234,16 +266,30 @@ serverStore.subscribe(() => {
   const serverIds = new Set<string>(_states.keys())
   serverIds.add(serverStore.getActiveServerId())
   for (const sid of serverIds) {
-    const status = serverStore.getHealth(sid)?.status
+    const health = serverStore.getHealth(sid)
+    const status = health?.status
     if (!status) continue
     const prevStatus = _lastHealthStatus.get(sid)
     _lastHealthStatus.set(sid, status)
-    if (status === 'online' && prevStatus !== 'online') {
+    if (status === 'online') {
       const state = _getState(sid)
-      if (state.models.length === 0 && (!state.isLoading || state.error !== null)) {
-        _failureCount.delete(sid)
-        _clearRetryTimer(sid)
-        void _fetchModels(sid, true)
+      if (state.models.length === 0) {
+        const becameOnline = prevStatus !== 'online'
+        const freshCheckAfterFailure =
+          typeof health.lastCheck === 'number' &&
+          health.lastCheck > (_lastFailedAt.get(sid) ?? 0) &&
+          health.lastCheck > (_lastHealthCheckAt.get(sid) ?? 0)
+        if (becameOnline || freshCheckAfterFailure) {
+          if (typeof health.lastCheck === 'number') _lastHealthCheckAt.set(sid, health.lastCheck)
+          if (!state.isLoading || state.error !== null) {
+            _failureCount.delete(sid)
+            _clearRetryTimer(sid)
+            void _fetchModels(sid, true)
+          } else {
+            // 首拉仍在途时收到 online：记下待唤醒标记，若该在途请求随后失败或返回空列表则立即重试
+            _pendingOnlineWake.add(sid)
+          }
+        }
       }
     }
   }
@@ -282,13 +328,12 @@ export function useModels(serverId?: string): UseModelsResult {
   // 首次挂载或模型为空/出错时主动拉取：
   // - 若正处于退避等待（_retryTimers）或旧请求已卡住超过 STALE_INFLIGHT_MS，直接打破等待立刻重拉，
   //   避免进入新对话或冷启动时模型选择器一直空着、必须手动点开下拉框才触发拉取。
+  // - 同时订阅该服务器的 SSE 连接状态：SSE 一旦连通/重连且当前列表为空，立即唤醒拉取。
   useEffect(() => {
     const current = _getState(resolvedServerId)
-    if (!_states.has(resolvedServerId)) {
+    if (!_states.has(resolvedServerId) || !_fetchedServers.has(resolvedServerId)) {
       void _fetchModels(resolvedServerId)
-      return
-    }
-    if (current.models.length === 0) {
+    } else if (current.models.length === 0) {
       const startedAt = _fetchStartedAt.get(resolvedServerId) ?? 0
       const isHung = current.isLoading && startedAt > 0 && Date.now() - startedAt >= STALE_INFLIGHT_MS
       const inBackoff = _retryTimers.has(resolvedServerId)
@@ -298,10 +343,33 @@ export function useModels(serverId?: string): UseModelsResult {
         _clearRetryTimer(resolvedServerId)
         void _fetchModels(resolvedServerId, true)
       }
-      return
-    }
-    if (!current.isLoading && !_retryTimers.has(resolvedServerId) && current.error !== null) {
+    } else if (!current.isLoading && !_retryTimers.has(resolvedServerId) && current.error !== null) {
       void _fetchModels(resolvedServerId)
+    }
+
+    let prevConnState: string | null = null
+    const unsubscribeConn = subscribeToServerConnectionState?.(resolvedServerId, info => {
+      const wasConnected = prevConnState === 'connected'
+      const isInitial = prevConnState === null
+      prevConnState = info.state
+      if (isInitial || info.state !== 'connected' || wasConnected) return
+
+      const latest = _getState(resolvedServerId)
+      if (latest.models.length > 0 && !latest.error) return
+      if (latest.isLoading) {
+        const startedAt = _fetchStartedAt.get(resolvedServerId) ?? 0
+        if (Date.now() - startedAt < STALE_INFLIGHT_MS) {
+          _pendingOnlineWake.add(resolvedServerId)
+          return
+        }
+      }
+      _failureCount.delete(resolvedServerId)
+      _clearRetryTimer(resolvedServerId)
+      void _fetchModels(resolvedServerId, true)
+    })
+
+    return () => {
+      unsubscribeConn?.()
     }
   }, [resolvedServerId])
 
