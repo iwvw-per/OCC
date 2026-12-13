@@ -91,7 +91,7 @@ export const SelectItem = forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-1.5 pr-7',
+      'relative flex w-full cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 pr-7',
       'text-ui-caption text-text-200 outline-none transition-colors duration-150',
       'data-[highlighted]:bg-hover data-[highlighted]:text-text-100',
       'data-[state=checked]:font-medium data-[state=checked]:text-text-100',
@@ -112,6 +112,6 @@ export const SelectSeparator = forwardRef<
   React.ElementRef<typeof SelectPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
 >(({ className, ...props }, ref) => (
-  <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-border-200/60', className)} {...props} />
+  <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-edge-muted', className)} {...props} />
 ))
 SelectSeparator.displayName = 'SelectSeparator'

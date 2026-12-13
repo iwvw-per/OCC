@@ -47,6 +47,24 @@ export { ApprovalCard } from './ApprovalCard'
 
 // 导航与布局
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './Tabs'
+export {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  BreadcrumbEllipsis,
+} from './Breadcrumb'
+export type {
+  BreadcrumbProps,
+  BreadcrumbListProps,
+  BreadcrumbItemProps,
+  BreadcrumbLinkProps,
+  BreadcrumbPageProps,
+  BreadcrumbSeparatorProps,
+  BreadcrumbEllipsisProps,
+} from './Breadcrumb'
 export { ScrollArea } from './ScrollArea'
 export { SmoothHeight } from './SmoothHeight'
 export { ResizablePanel } from './ResizablePanel'
