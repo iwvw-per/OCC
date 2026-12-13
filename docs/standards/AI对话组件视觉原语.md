@@ -1,6 +1,6 @@
 # AI 对话组件视觉原语
 
-最后更新：2026-09-20
+最后更新：2026-12-13
 
 本文件约束 AI 对话（消息流、工具调用、审批交互）的视觉实现方式。目标是把此前
 散落在 `features/message/` 与 `features/chat/` 里的多套自绘控件收敛成少量原语，
@@ -15,7 +15,7 @@ Chips / Task Rows / Approval Card / Loading State）。
 
 | 组件 | 语义 | 替代掉的旧实现 |
 |---|---|---|
-| `Spinner` | 加载指示（ring / pixel / dots / orbit / grid-orbit） | 6 处手写 `border-2 border-* animate-spin` 圆圈 |
+| `Spinner` | 加载指示（ring / spark / pixel / dots / orbit / grid-orbit / drive） | 6 处手写 `border-2 border-* animate-spin` 圆圈 |
 | `LoadingState` | 大块加载（带已耗时） | 会话/历史加载的裸 spinner |
 | `StatusDot` | running / completed / failed / pending | 各处手写 `w-2 h-2 rounded-full bg-*` |
 | `Chip` | 小面积状态标记 | `bg-*-100/20 text-*-100 px-1.5 py-0.5 rounded-xs` |
@@ -26,14 +26,15 @@ Chips / Task Rows / Approval Card / Loading State）。
 
 ```tsx
 <Spinner size="sm" tone="accent" />                 // 12px 圆环
-<Spinner variant="pixel" size="lg" tone="accent" /> // 3x3 网格（对角波，过程壳「已处理」）
+<Spinner variant="spark" size="sm" tone="accent" /> // 矢量旋转弧 + 星芒（主处理态 / 侧栏活跃态）
+<Spinner variant="pixel" size="lg" tone="accent" /> // 3x3 网格（对角波）
 <Spinner variant="drive" size="sm" tone="muted" />  // 3x3 网格（Drive 右行波，思考「思考中」）
 <Spinner variant="dots" tone="muted" />             // 三点
 <Spinner variant="orbit" tone="muted" />            // 轨道
 ```
 
-`size` 取 `xs|sm|md|lg`（10/12/14/20px），`tone` 取 `muted|accent|current`，
-`variant` 取 `ring|pixel|dots|orbit|grid-orbit|drive`。
+`size` 取 `xs|sm|md|lg`（圆环 10/12/14/20px，spark 16/18/20/28px），`tone` 取 `muted|accent|current`，
+`variant` 取 `ring|spark|pixel|dots|orbit|grid-orbit|drive`。
 
 两种网格变体刻意区分，避免「思考中」与「已处理」的图标撞车：
 
@@ -85,7 +86,7 @@ Chips / Task Rows / Approval Card / Loading State）。
 
 | size | 高度 | 用在哪 |
 |---|---|---|
-| `sm` | `py-1`（约 28px） | 思考、过程壳、描述型工具行、子任务行、工具组 |
+| `sm` | `py-0.5`（约 24px，自动带 `data-compact=""` 豁免移动端 40px 触摸高度） | 思考、过程壳、描述型工具行、子任务行、工具组 |
 | `md` | `h-8`（32px） | 卡片头（todo、ContentBlock） |
 | `lg` | `h-9`（36px） | 时间线工具行 |
 
@@ -104,8 +105,9 @@ Chips / Task Rows / Approval Card / Loading State）。
 
 关键属性：
 
-- `labelTone`：`idle`（默认，hover 提亮）/ `active`（扫光）/ `error`（危险色）。
+- `labelTone`：`idle`（默认，hover 提亮）/ `active`（扫光）/ `accent`（强调色扫光）/ `error`（危险色）/ `warning`（警示色）。
   不要在各调用点自己拼 `reasoning-shimmer-text` 与 `text-danger-100`。
+- `labelClassName`：传给主标签容器的额外类名（如 `shrink-0 whitespace-nowrap` 防止“处理中”被右侧 meta 挤压截断）。
 - `inset`：默认 `true`，套用消息流的负 margin 内边距（`interactive.contentRow`）。
   卡片内 header 传 `false`，由卡片自身提供 `px-3`。
 - `growLabel`：默认 `true`，标签占满剩余空间、meta 靠右。行内标签后要紧跟
@@ -126,18 +128,14 @@ Chips / Task Rows / Approval Card / Loading State）。
 </ApprovalCard>
 ```
 
-结构与 `ContentBlock` 同源（`rounded-md` + border + header 条），让审批类交互
-与工具结果在消息流里读起来是同一种东西。header 固定 32px 高，footer 与内容
-之间用分隔线隔开。
+外壳采用 `rounded-xl border border-edge-muted/90 bg-card/85` + 顶部 1px 内高光与轻投影，header 固定 `h-9`（36px）并带微淡顶栏底色（`bg-text-100/[0.03]`），footer 与内容之间用 `border-edge-muted/70` 分隔。
 
-## 二、工具组与过程壳的折叠态
+## 二、工具组、过程壳与正文层级
 
-`ToolGroup` 在描述型模式下，header 已经用一句话概括了「做了什么」。
-折叠时再补一条 `ToolIconStrip`（最多 6 个工具图标 + `+N`），回答「用了哪些工具」；
-非描述型模式则由 `meta` 展示图标条。图标与文字不重复：文字说动作，图标说工具种类。
-图标的颜色就是状态：运行中/待命用 accent 色（task 图标同步 `animate-spin` 旋转、
-静止时停转），失败用 danger 红，完成保持静默灰。图标条用 `align-middle` 与文字
-垂直居中，不依赖基线偏移。
+- **内联着色图标与单行摘要**：桌面端与移动端统一在 `ToolGroup` / `ContextStepGroupView` 摘要中内联渲染各操作品类图标，通过 `src/index.css` 的 `.tool-color-*`（10 类固定色相令牌，明暗各自调校）着色；移动端动态限制展示品类数以保持单行不换行。非描述型模式由 `ToolIconStrip` 展示图标条（运行中用 accent 色，失败用 danger 红，完成保持静默灰）。
+- **左侧引导线与层级缩进**：过程壳外层引导线用 `border-edge-strong/80`，内层嵌套引导线用 `border-edge`，桌面端通过 `sm:gap-1 sm:pl-3.5` 给足呼吸感，移动端保持紧凑不溢出。
+- **过程说明文字 vs 正式回复**：`MarkdownRenderer` 通过 `variant`（`'default' | 'commentary' | 'reasoning'`）区分层级——折叠块内部的过程说明走 `variant="commentary"`（`text-ui-sm leading-[1.6] text-text-300` + 紧凑段落间距），外部正式回复走 `variant="default"`（`text-ui-base text-text-100`），避免视觉混淆。
+- **失败工具可折叠**：失败的命令/任务/工具调用默认跟随对应分类的折叠策略（不再强行突破折叠壳展开），仅 `hasPendingInteraction`（权限确认、提问等需用户决策）突破过程壳直接展示。
 
 ### 图标 + 单行文本的光学居中
 
