@@ -1,6 +1,6 @@
 import { memo, useCallback } from 'react'
 import { FolderOpenIcon, SettingsIcon, AppWindowIcon, SidebarIcon } from './Icons'
-import { IconButton } from './ui/IconButton'
+import { IconButton } from './ui'
 import { useTranslation } from 'react-i18next'
 import { isTauri } from '../utils/tauri'
 import { cn } from '../utils/cn'

@@ -5,7 +5,7 @@
 
 import { memo, useState, useCallback, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip } from './ui/Tooltip'
+import { NativeTooltip, IconButton, ContextMenuItem } from './ui'
 import { createPortal } from 'react-dom'
 import {
   CloseIcon,
@@ -32,8 +32,6 @@ import {
   subscribeInternalDrop,
 } from '../lib/internalDragCore'
 import { useDragEdgeAutoScroll } from '../hooks/useDragEdgeAutoScroll'
-import { IconButton } from './ui/IconButton'
-import { ContextMenuItem } from './ui/ContextMenuItem'
 import { cn } from '../utils/cn'
 
 // ============================================

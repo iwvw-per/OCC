@@ -7,7 +7,6 @@
  * - Loading 状态 -> Skeleton
  */
 
-import { NativeTooltip } from './ui/Tooltip'
 import {
   lazy,
   memo,
@@ -23,8 +22,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { diffLines } from 'diff'
 import { ChevronDownIcon, ChevronRightIcon, MaximizeIcon } from './Icons'
-import { CopyButton } from './ui'
-import { Spinner } from './ui/Spinner'
+import { CopyButton, NativeTooltip, Spinner } from './ui'
 import { DiffViewer, useDiffViewerData, type ViewMode } from './DiffViewer'
 import { detectLanguage } from '../utils/languageUtils'
 import { ViewModeSwitch } from './FullscreenViewer'

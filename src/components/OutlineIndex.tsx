@@ -21,7 +21,7 @@
 
 import { memo, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import type { CSSProperties } from 'react'
-import { NativeTooltip } from './ui/Tooltip'
+import { NativeTooltip } from './ui'
 import type { Message } from '../types/message'
 import { useChatViewport, CHAT_VIEWPORT_MOBILE_BREAKPOINT } from '../features/chat/chatViewport'
 import { hapticTap } from '../utils/haptics'

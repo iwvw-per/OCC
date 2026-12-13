@@ -19,7 +19,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react'
-import { NativeTooltip } from './ui/Tooltip'
+import { NativeTooltip, Spinner } from './ui'
 import { useTranslation } from 'react-i18next'
 import { useSyntaxHighlight, type HighlightTokens } from '../hooks/useSyntaxHighlight'
 import {
@@ -37,7 +37,6 @@ import { themeStore } from '../store/themeStore'
 import type { DiffStyle } from '../store/themeStore'
 import { getLineCount } from '../utils/lineNumberUtils'
 import { useUiState } from '../utils/uiDisclosureState'
-import { Spinner } from './ui/Spinner'
 
 // ============================================
 // 常量

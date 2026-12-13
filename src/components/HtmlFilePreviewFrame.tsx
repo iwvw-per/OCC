@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../hooks/useTheme'
-import { Spinner } from './ui/Spinner'
+import { Spinner } from './ui'
 import { createSandboxedHtmlDocument } from './htmlSandbox'
 import { resolveHtmlPreviewResources } from './htmlPreviewResources'
 

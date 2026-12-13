@@ -6,7 +6,7 @@ import { layoutStore, useLayoutSelector, type TerminalTab, type PanelTab } from 
 import { serverStore } from '../store/serverStore'
 import { createPtySession, removePtySession, listPtySessions } from '../api/pty'
 import { useCurrentSessionId } from '../store'
-import { ResizablePanel } from './ui/ResizablePanel'
+import { ResizablePanel } from './ui'
 import { logger } from '../utils/logger'
 import { normalizeToForwardSlash, uiErrorHandler } from '../utils'
 import { useChatViewport } from '../features/chat/chatViewport'

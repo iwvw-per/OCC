@@ -7,7 +7,7 @@ import { useUpdateStore, hasUpdateAvailable } from '../store/updateStore'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Header } from '../features/chat/Header'
 import { DesktopNavControls } from './DesktopNavControls'
-import { NativeTooltip } from './ui/Tooltip'
+import { NativeTooltip } from './ui'
 
 /* 右上角窗口控制按钮专属样式：
    - 外层 <button> 保持 h-full 满高（关闭按钮额外吃掉右侧 pr-2 边距），满足 Windows

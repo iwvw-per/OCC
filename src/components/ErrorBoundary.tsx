@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { Button } from './ui/Button'
+import { Button } from './ui'
 import { globalErrorHandler } from '../utils/errorHandling'
 import { cn } from '../utils/cn'
 import i18n from '../i18n'

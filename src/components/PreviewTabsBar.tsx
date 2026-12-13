@@ -18,7 +18,7 @@ import {
   subscribeInternalDrop,
 } from '../lib/internalDragCore'
 import { useDragEdgeAutoScroll } from '../hooks/useDragEdgeAutoScroll'
-import { NativeTooltip } from './ui/Tooltip'
+import { NativeTooltip } from './ui'
 
 export interface PreviewTabsBarItem {
   id: string

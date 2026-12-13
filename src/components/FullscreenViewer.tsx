@@ -20,8 +20,7 @@ import { DESKTOP_FULLSCREEN_LAYER_Z_INDEX, DESKTOP_TITLEBAR_HEIGHT } from '../co
 import { usesCustomDesktopTitlebar } from '../utils/tauri'
 import { useIsMobile } from '../hooks'
 import { CloseIcon } from './Icons'
-import { ModalShell } from './ui/ModalShell'
-import { NativeTooltip } from './ui/Tooltip'
+import { ModalShell, NativeTooltip } from './ui'
 import type { ViewMode } from './DiffViewer'
 
 // ============================================
