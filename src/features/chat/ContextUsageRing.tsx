@@ -73,6 +73,7 @@ export function ContextUsageRing({
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-context-ring
           title={title}
           aria-label={t('sidebar.contextUsage')}
           className={cn(

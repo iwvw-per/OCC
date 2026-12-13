@@ -43,11 +43,11 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel }: 
               <button
                 type="button"
                 onClick={() => onCancel(item.id)}
-                className="shrink-0 rounded-md p-1 text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
                 title={t('queuedInbox.cancel')}
                 aria-label={t('queuedInbox.cancel')}
               >
-                <CloseIcon size={12} />
+                <CloseIcon size={14} />
               </button>
             </NativeTooltip>
           </li>

@@ -1288,17 +1288,41 @@ body {
    * 得到一个竖长的选框（归档面板、工作状态面板都受影响）。
    * 选择类控件的可点区域应由外层 label/行提供，不该靠拉伸控件本身。
    */
-  button:not(.touch-target-sm):not(.rounded-full):not(.chat-fab):not([role='tab']):not([role='switch']):not(
-      [role='checkbox']
-    ):not([role='radio']):not([role='menuitemcheckbox']):not([role='menuitemradio']):not([data-compact]) {
+  button:not(.touch-target-sm):not(.rounded-full):not(.chat-fab):not([data-icon-button]):not([role='tab']):not(
+      [role='switch']
+    ):not([role='checkbox']):not([role='radio']):not([role='menuitemcheckbox']):not([role='menuitemradio']):not(
+      [data-compact]
+    ) {
     /*
-     * 只加 min-height 会把「宽高相等 + 按尺寸取圆角」的圆形按钮拉成椭圆:
-     * 发送/停止 FAB(.chat-fab)、侧栏 size-6 圆按钮(24px)。
-     * 圆形按钮的可点区域本就等于它自己,要放大必须等比(同时加 min-width),
-     * 只加高只会变形。这里直接豁免,改由各自规则等比放大
-     * (如 .chat-fab 在触屏下把展开态放大到 40px)。
+     * 独立文本/表单按钮统一 36px 最小触控高度，兼顾手指命中率与小屏信息密度；
+     * 圆形按钮（.rounded-full / .chat-fab）与方形图标按钮（[data-icon-button]）
+     * 各自按等比规则放大，避免只拉高 min-height 导致按钮变形为竖长条或椭圆。
      */
-    min-height: 40px;
+    min-height: 36px;
+  }
+
+  /* 方形图标按钮等比放大为 36×36，避免 24/28/32px 方形按钮被拉成竖长条 */
+  [data-icon-button]:not([data-compact]):not(.touch-target-sm) {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+
+  /* 消息底部操作栏按钮（复制/分叉/固定/导图）：保持 36×36 等比方钮 */
+  [data-message-actions] button {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+
+  /* 输入框上方功能条（GoalBar / QueuedInboxBar）内的图标按钮：保持 32×32 等比方钮，既好点又不把卡片撑高 */
+  [data-input-dock-card] button {
+    min-width: 2rem;
+    min-height: 2rem;
+  }
+
+  /* 悬浮回底等圆形浮层按钮：与 36px 触屏 FAB 保持一致 */
+  [data-floating-actions] button.rounded-full {
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   /*
@@ -2420,17 +2444,22 @@ html[data-chat-width-dragging] .glass-alt {
   border-radius: calc(var(--chat-fab-expanded-size) / 2);
 }
 
-/* 触屏设备：发送/停止是最关键也最高频的动作，展开态放大到 40px，
- * 与全局触控下限一致，避免 30px 圆按钮成为屏幕上最小的目标。
- * 收起态仍保持 36px 与药丸齐高（那是「回到底部」，风险较低）。 */
+/* 触屏设备：展开态 FAB 与收起态药丸统一为 36px（无形变跳动，且与 rounded-composer 保持同心）；
+ * 工具栏内的附件按钮与上下文圆环同步等比放大为 36×36 正圆，消除此前 40×28 扁椭圆与尺寸错落问题。 */
 @media (hover: none) and (pointer: coarse) {
   :root {
-    --chat-fab-expanded-size: 40px;
+    --chat-fab-expanded-size: 36px;
+    --chat-fab-right: 6px;
   }
-  /* 附件按钮跟随 FAB 放大成 40×40 的方形（全局触控规则只加了 min-height，
-     会把 32px 的方形图标按钮拉成 32×40 的竖长条），与 40px 圆形发送按钮对齐。 */
-  .input-toolbar [data-icon-button] {
-    min-width: 2.5rem;
+  .chat-fab[data-collapsed='false'] {
+    bottom: 6px;
+  }
+  .input-toolbar [data-icon-button],
+  .input-toolbar [data-context-ring] {
+    width: var(--chat-fab-expanded-size);
+    height: var(--chat-fab-expanded-size);
+    min-width: var(--chat-fab-expanded-size);
+    min-height: var(--chat-fab-expanded-size);
   }
 }
 

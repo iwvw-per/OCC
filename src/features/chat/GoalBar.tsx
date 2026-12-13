@@ -99,11 +99,11 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                 type="button"
                 data-goal-action="pause"
                 onClick={() => onCommand('/goal pause')}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
                 title={t('goal.pause', { defaultValue: '暂停' })}
                 aria-label={t('goal.pause', { defaultValue: '暂停' })}
               >
-                <PauseIcon size={12} />
+                <PauseIcon size={14} />
                 <span className="hidden sm:inline">{t('goal.pause', { defaultValue: '暂停' })}</span>
               </button>
             </NativeTooltip>
@@ -113,11 +113,11 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                 type="button"
                 data-goal-action="resume"
                 onClick={() => onCommand('/goal resume')}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
                 title={t('goal.resume', { defaultValue: '继续' })}
                 aria-label={t('goal.resume', { defaultValue: '继续' })}
               >
-                <PlayIcon size={12} />
+                <PlayIcon size={14} />
                 <span className="hidden sm:inline">{t('goal.resume', { defaultValue: '继续' })}</span>
               </button>
             </NativeTooltip>
@@ -128,11 +128,11 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
               type="button"
               data-goal-action="clear"
               onClick={() => onCommand('/goal clear')}
-              className="inline-flex shrink-0 items-center justify-center rounded-md p-1 text-text-400 transition-colors hover:bg-hover hover:text-text-200 active:bg-selected"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-200 active:bg-selected"
               title={t('goal.clear', { defaultValue: '清除' })}
               aria-label={t('goal.clear', { defaultValue: '清除' })}
             >
-              <CloseIcon size={12} />
+              <CloseIcon size={14} />
             </button>
           </NativeTooltip>
         </>

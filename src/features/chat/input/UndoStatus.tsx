@@ -18,6 +18,8 @@ export function UndoStatus({ revertSteps, onRedo, onRedoAll }: UndoStatusProps) 
         {revertSteps > 1 ? ` (${revertSteps})` : ''}
       </span>
       <button
+        type="button"
+        data-compact
         onClick={onRedo}
         className="flex items-center gap-1 px-2 py-0.5 text-ui-sm text-accent-main-000 hover:bg-accent-main-100/20 rounded-md transition-colors"
       >
@@ -26,6 +28,8 @@ export function UndoStatus({ revertSteps, onRedo, onRedoAll }: UndoStatusProps) 
       </button>
       {revertSteps > 1 && (
         <button
+          type="button"
+          data-compact
           onClick={onRedoAll}
           className="flex items-center gap-1 px-2 py-0.5 text-ui-sm text-accent-main-000 hover:bg-accent-main-100/20 rounded-md transition-colors"
         >

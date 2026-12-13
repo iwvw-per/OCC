@@ -161,7 +161,7 @@ export type ProcessTimelineItem =
   | {
       kind: 'turn-steps'
       key: string
-      userMessageId: string
+      userMessageId: string | null
       assistants: Message[]
       finalMessageIds: string[]
       startedAt?: number
@@ -464,26 +464,26 @@ export function buildProcessTimeline(
     // 防止网络中转导致的幽灵空消息污染时间线并被装入过程壳
     if (!isEffectiveAssistantMessage(message)) continue
     if (!current) {
-      // 历史续段 / 页首无 user：直接平铺，不挂壳
-      items.push({ kind: 'message', key: message.info.id, message })
+      // 无前置 user 的助手消息（例如新对话直接运行 /goal 或命令触发，以及页首历史续段）：
+      // 归入无 user 回合，照常进入过程壳 / 分层步骤判定，避免丢失「处理中」与折叠块。
+      current = { user: null, assistants: [message] }
       continue
     }
     current.assistants.push(message)
   }
   if (current) turns.push(current)
 
-  // 只关心带 user 的回合（过程壳的锚点）
-  const userTurns = turns.filter((t): t is TurnBag & { user: Message } => t.user != null)
+  const turnKeyOf = (turn: TurnBag): string => turn.user?.info.id ?? turn.assistants[0]?.info.id ?? ''
 
   // 后缀预计算：laterHasAssistant / laterHasLive 原本每个回合都向后扫一遍，
   // 最坏 O(turns²)。这里从右往左一次扫出「该下标之后是否存在」的布尔后缀数组，
   // 查询降为 O(1)，整体回到 O(turns)。
-  const suffixHasAssistant = new Array<boolean>(userTurns.length + 1)
-  const suffixHasLive = new Array<boolean>(userTurns.length + 1)
-  suffixHasAssistant[userTurns.length] = false
-  suffixHasLive[userTurns.length] = false
-  for (let i = userTurns.length - 1; i >= 0; i--) {
-    const assistants = userTurns[i].assistants
+  const suffixHasAssistant = new Array<boolean>(turns.length + 1)
+  const suffixHasLive = new Array<boolean>(turns.length + 1)
+  suffixHasAssistant[turns.length] = false
+  suffixHasLive[turns.length] = false
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const assistants = turns[i].assistants
     suffixHasAssistant[i] = suffixHasAssistant[i + 1] || assistants.length > 0
     suffixHasLive[i] = suffixHasLive[i + 1] || assistants.some(assistantHasLiveWork)
   }
@@ -493,7 +493,7 @@ export function buildProcessTimeline(
   /** 更晚回合是否已有 live 助手——SSE 挂 Working 的绝对条件 */
   const laterHasLive = (fromIndex: number) => suffixHasLive[fromIndex + 1] === true
 
-  const isTurnSettled = (turn: TurnBag & { user: Message }, index: number): boolean => {
+  const isTurnSettled = (turn: TurnBag, index: number): boolean => {
     const assistants = turn.assistants
     // 后面 SSE live → 前面 Worked（须最先判断；前轮 completed 常晚到）
     if (laterHasLive(index)) return true
@@ -505,13 +505,13 @@ export function buildProcessTimeline(
      * `tool-calls`），下一步还没开始。此时 `assistantHasLiveWork` 全为 false。
      *
      * 判定结果现在只影响**状态标记**（最后一轮已经不再折叠，见下方
-     * `isLastUserTurn` 分支），但仍要准 —— 否则换步间隙会把「Working」闪成
+     * `isLastTurn` 分支），但仍要准 —— 否则换步间隙会把「Working」闪成
      * 「Worked」再闪回来。
      *
      * 必须叠 `sessionIsStreaming`：被中断/出错而停在 tool-calls 的历史轮次同样
      * 是这个 finish 值，那种轮次确实已经结束了。
      */
-    if (sessionIsStreaming && index === userTurns.length - 1 && assistants.length > 0) {
+    if (sessionIsStreaming && index === turns.length - 1 && assistants.length > 0) {
       const last = assistants[assistants.length - 1]
       if (last.info.role === 'assistant' && isToolCallsFinish(last.info.finish)) return false
     }
@@ -537,7 +537,7 @@ export function buildProcessTimeline(
      * 不依赖消息快照的新鲜度，能消除「快照到手、增量未到」的盲区。
      * 第 3 条是兜底：服务端状态可能因订阅缺失而拿不到（如子会话）。
      */
-    if (index === userTurns.length - 1) {
+    if (index === turns.length - 1) {
       if (serverRunning) return false
       if (sessionIsStreaming) {
         const lastAssistant = assistants[assistants.length - 1]
@@ -552,22 +552,23 @@ export function buildProcessTimeline(
     return assistants.every(m => messageCompletedAt(m) != null && !m.isStreaming)
   }
 
-  const isTurnPending = (turn: TurnBag & { user: Message }, index: number): boolean => {
+  const isTurnPending = (turn: TurnBag, index: number): boolean => {
     if (isTurnSettled(turn, index)) return false
     if (turn.assistants.length > 0) return true
-    return sessionIsStreaming && isUserEntryReady(turn.user.info.id)
+    return turn.user != null && sessionIsStreaming && isUserEntryReady(turn.user.info.id)
   }
 
-  // 唯一 Working：最早 pending 的用户回合
-  let activeUserId: string | null = null
-  for (let i = 0; i < userTurns.length; i++) {
-    if (isTurnPending(userTurns[i], i)) {
-      activeUserId = userTurns[i].user.info.id
+  // 唯一 Working：最早 pending 的回合
+  let activeTurnKey: string | null = null
+  for (let i = 0; i < turns.length; i++) {
+    if (isTurnPending(turns[i], i)) {
+      activeTurnKey = turnKeyOf(turns[i])
       break
     }
   }
 
-  for (const turn of turns) {
+  for (let turnIndex = 0; turnIndex < turns.length; turnIndex++) {
+    const turn = turns[turnIndex]
     if (turn.user) {
       items.push({ kind: 'message', key: turn.user.info.id, message: turn.user })
     }
@@ -575,15 +576,8 @@ export function buildProcessTimeline(
     const assistants = turn.assistants
     if (!turn.user && assistants.length === 0) continue
 
-    // 无 user 的续段：平铺
-    if (!turn.user) {
-      for (const m of assistants) {
-        items.push({ kind: 'message', key: m.info.id, message: m })
-      }
-      continue
-    }
-
-    const userId = turn.user.info.id
+    const userId = turn.user?.info.id ?? null
+    const turnKey = turnKeyOf(turn)
 
     /**
      * 最后一轮：**流式进行中**时原样输出，不做内容拆分。
@@ -603,7 +597,7 @@ export function buildProcessTimeline(
      * 两者的边界是「这一轮是否还在生成」：生成中不拆（避免猜错），
      * 生成结束就按最终回复拆分。
      */
-    const isLastUserTurn = userId === userTurns[userTurns.length - 1]?.user.info.id
+    const isLastTurn = turnIndex === turns.length - 1
 
     /**
      * 最终回复 = 轮内 `finish === 'stop'` 的那条 assistant 的正文。
@@ -743,7 +737,7 @@ export function buildProcessTimeline(
     const finalId = finalAssistant?.info.id ?? null
     // 缺 time（v2 轻量投影）时保持 undefined：回落成 0 会让「进行中」
     // 计时器从 1970 年起算，界面显示成 Working for 56y…
-    const startedAt = turn.user.info.time?.created
+    const startedAt = turn.user?.info.time?.created ?? assistants[0]?.info.time?.created
 
     /**
      * 骨架轮次使用 Agent 给出的总时长，**不按 active 丢弃**。
@@ -783,7 +777,7 @@ export function buildProcessTimeline(
      * 三层判据算出（live 工作 / serverRunning 权威 / 本地 streaming 兜底），
      * 已经把「服务端还在跑」的情况包含进去了。
      */
-    const turnIsActive = activeUserId != null && userId === activeUserId
+    const turnIsActive = activeTurnKey != null && turnKey === activeTurnKey
     /**
      * 计时来源。
      *
@@ -800,10 +794,10 @@ export function buildProcessTimeline(
     if (mode === 'layered') {
       const skeletonOnlyTurn = assistants.some(m => m.isCompressed && m.compressedStats) && !assistants.some(hasLocalProcessParts)
       if (assistants.length === 0) {
-        if (turnIsActive && isUserEntryReady(userId)) {
+        if (turnIsActive && userId && isUserEntryReady(userId)) {
           items.push({
             kind: 'process-shell',
-            key: `process-shell:${userId}`,
+            key: `process-shell:${turnKey}`,
             userMessageId: userId,
             startedAt,
             durationMs,
@@ -830,7 +824,7 @@ export function buildProcessTimeline(
 
         items.push({
           kind: 'turn-steps',
-          key: `turn-steps:${userId}`,
+          key: `turn-steps:${turnKey}`,
           userMessageId: userId,
           assistants,
           finalMessageIds: finalIndexes.map(i => assistants[i].info.id),
@@ -849,7 +843,7 @@ export function buildProcessTimeline(
      * 结束后（`turnIsActive === false`）走下面与历史轮次相同的拆分规则，
      * 否则收起折叠块会把整轮回复一起藏起来。
      */
-    const lastTurnStillStreaming = isLastUserTurn && turnIsActive
+    const lastTurnStillStreaming = isLastTurn && turnIsActive
 
     // 最后一轮且仍在生成：内容原样输出（不拆过程/最终），壳照常承载状态与开合。
     // 纯文本轮不挂壳：只有一条回复、没有任何过程可折叠，套个壳纯属多一层边框。
@@ -862,7 +856,7 @@ export function buildProcessTimeline(
         const rawChildren = assistants.map(m => ({ message: m, processContentScope: 'all' as const }))
         items.push({
           kind: 'process-shell',
-          key: `process-shell:${userId}`,
+          key: `process-shell:${turnKey}`,
           userMessageId: userId,
           startedAt,
           durationMs,
@@ -1007,7 +1001,7 @@ export function buildProcessTimeline(
     ) {
       items.push({
         kind: 'process-shell',
-        key: `process-shell:${userId}`,
+        key: `process-shell:${turnKey}`,
         userMessageId: userId,
         startedAt,
         durationMs,

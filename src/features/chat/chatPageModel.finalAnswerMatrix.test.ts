@@ -255,3 +255,58 @@ describe('中断提示', () => {
     expect(outside(t)).toEqual(['被打断前写完的回答'])
   })
 })
+
+describe('无前置用户消息的回合（如新对话直接运行 /goal）', () => {
+  it('流式进行中进入 process-shell 并标记 isActive=true，显示正在处理', () => {
+    const running = assistant('g1', [reasoning('g1', 'r1', '分析中'), tool('g1', 'c1')], 'tool-calls')
+    running.isStreaming = true
+    const t = buildProcessTimeline([running], {
+      turnDurationMap: new Map(),
+      sessionIsStreaming: true,
+      serverRunning: true,
+      messageHasProcess: messageHasProcessContent,
+      messageHasFinal: messageHasFinalContent,
+    })
+    expect(t).toHaveLength(1)
+    expect(t[0].kind).toBe('process-shell')
+    if (t[0].kind !== 'process-shell') throw new Error('expected process-shell')
+    expect(t[0].userMessageId).toBeNull()
+    expect(t[0].isActive).toBe(true)
+    expect(t[0].startedAt).toBe(running.info.time?.created)
+    expect(t[0].children).toHaveLength(1)
+  })
+
+  it('结束后照常折叠中间过程，最终结论露在壳外', () => {
+    const t = build([
+      assistant('g1', [text('g1', 't1', '先查源码'), tool('g1', 'c1')], 'tool-calls'),
+      assistant('g2', [text('g2', 't2', '目标已达成')], 'stop'),
+    ])
+    const shell = t.find(i => i.kind === 'process-shell')
+    expect(shell).toBeDefined()
+    if (shell?.kind !== 'process-shell') throw new Error('expected process-shell')
+    expect(shell.isActive).toBe(false)
+    expect(shell.children.map(c => c.message.info.id)).toEqual(['g1'])
+    expect(outside(t)).toEqual(['目标已达成'])
+  })
+
+  it('layered 模式下同样进入 turn-steps', () => {
+    const t = buildProcessTimeline(
+      [
+        assistant('g1', [text('g1', 't1', '先查源码'), tool('g1', 'c1')], 'tool-calls'),
+        assistant('g2', [text('g2', 't2', '目标已达成')], 'stop'),
+      ],
+      {
+        turnDurationMap: new Map(),
+        sessionIsStreaming: false,
+        messageHasProcess: messageHasProcessContent,
+        messageHasFinal: messageHasFinalContent,
+        mode: 'layered',
+      },
+    )
+    expect(t).toHaveLength(1)
+    expect(t[0].kind).toBe('turn-steps')
+    if (t[0].kind !== 'turn-steps') throw new Error('expected turn-steps')
+    expect(t[0].userMessageId).toBeNull()
+    expect(t[0].finalMessageIds).toEqual(['g2'])
+  })
+})
