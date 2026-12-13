@@ -52,7 +52,7 @@ function StatusPill({ status, label }: { status: LiveBackgroundJob['status']; la
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-ui-xs font-medium whitespace-nowrap',
         style.pill,
       )}
     >
@@ -202,7 +202,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
               defaultValue: '汇总本主机所有会话的后台任务(Shell 与子代理)。运行中的在最前面,点一行查看详情。',
             })}
             {runningCount > 0 ? (
-              <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-accent-main-100/12 px-2 py-0.5 align-middle text-[11px] font-medium text-accent-main-100">
+              <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-accent-main-100/12 px-2 py-0.5 align-middle text-ui-xs font-medium text-accent-main-100">
                 <span className="size-1.5 rounded-full bg-accent-main-100 animate-pulse" aria-hidden="true" />
                 {t('settings:surface.runningCount', { defaultValue: '{{count}} 个运行中', count: runningCount })}
               </span>
@@ -239,7 +239,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
           <div className="overflow-x-auto rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.03)] custom-scrollbar">
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-edge-muted bg-text-100/[0.025] text-[11px] uppercase tracking-wider text-text-400/90">
+                <tr className="border-b border-edge-muted bg-text-100/[0.025] text-ui-xs uppercase tracking-wider text-text-400/90">
                   <th className="px-3.5 py-2.5 font-medium">{t('settings:surface.colProject', { defaultValue: '项目' })}</th>
                   <th className="px-3.5 py-2.5 font-medium">{t('settings:surface.colSession', { defaultValue: '会话' })}</th>
                   <th className="px-3.5 py-2.5 font-medium">{t('settings:surface.colJob', { defaultValue: '任务' })}</th>
@@ -403,7 +403,7 @@ function JobDetail({
                 <span className="inline-flex items-center gap-2">
                   <StatusPill status={job.status} label={t(statusKey(job.status))} />
                   {job.exit != null ? (
-                    <span className="rounded bg-text-100/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-text-300">
+                    <span className="rounded-sm bg-text-100/[0.06] px-1.5 py-0.5 font-mono text-ui-xs text-text-300">
                       {t('chat:workStatus.backgroundJob.detailExit', { code: job.exit })}
                     </span>
                   ) : null}
@@ -416,7 +416,7 @@ function JobDetail({
               <DetailRow label={t('settings:surface.colSession')}>{sessionLabel}</DetailRow>
               <DetailRow label={t('chat:workStatus.backgroundJob.detailId')}>
                 <span className="inline-flex items-center gap-1">
-                  <code className="rounded bg-text-100/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-text-300">
+                  <code className="rounded-sm bg-text-100/[0.06] px-1.5 py-0.5 font-mono text-ui-xs text-text-300">
                     {job.id}
                   </code>
                   <CopyButton text={job.id} position="static" className="shrink-0" />
@@ -430,7 +430,7 @@ function JobDetail({
                   <span className="text-ui-xs font-medium text-text-400">
                     {t('chat:workStatus.backgroundJob.detailCommand')}
                   </span>
-                  <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-edge-muted/70 bg-bg-000/65 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-text-200 custom-scrollbar">
+                  <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-edge-muted/70 bg-bg-000/65 px-3 py-2.5 font-mono text-ui-sm leading-relaxed text-text-200 custom-scrollbar">
                     {job.title}
                   </pre>
                 </div>
@@ -446,7 +446,7 @@ function JobDetail({
                     {hasOutput ? <CopyButton text={displayOutput} position="static" /> : null}
                   </div>
                 </div>
-                <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-edge-muted/70 bg-bg-000/65 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-text-200 custom-scrollbar">
+                <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-edge-muted/70 bg-bg-000/65 px-3 py-2.5 font-mono text-ui-sm leading-relaxed text-text-200 custom-scrollbar">
                   {hasOutput ? displayOutput : loading ? '' : t('chat:workStatus.backgroundJob.noOutput')}
                 </pre>
                 {error ? <span className="text-ui-xs text-text-400">{error}</span> : null}

@@ -114,11 +114,11 @@ export const WorkStatusSessionSection = memo(function WorkStatusSessionSection({
             label={
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <span className="truncate">{t('workStatus.context.label')}</span>
-                <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-text-100/[0.055] px-1.5 text-[11px] font-mono leading-none tabular-nums text-text-300">
+                <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-text-100/[0.055] px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-300">
                   {percent === null ? '\u2014' : `${Math.min(percent, 999).toFixed(1)}%`}
                 </span>
                 {cost !== null ? (
-                  <span className="shrink-0 text-[11px] font-mono tabular-nums text-text-400">
+                  <span className="shrink-0 text-ui-xs font-mono tabular-nums text-text-400">
                     {formatCost(cost)}
                   </span>
                 ) : null}
@@ -133,7 +133,7 @@ export const WorkStatusSessionSection = memo(function WorkStatusSessionSection({
           label={
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span className="truncate">{t('workStatus.context.label')}</span>
-              <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-text-100/[0.055] px-1.5 text-[11px] font-mono leading-none tabular-nums text-text-400">
+              <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-text-100/[0.055] px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-400">
                 {contextLimit > 0 ? `\u2014 / ${formatTokens(contextLimit)}` : '\u2014'}
               </span>
             </span>

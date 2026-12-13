@@ -21,10 +21,10 @@ import { workStatusStore } from '../../store/workStatusStore'
  */
 const SECTION_CLASS = 'flex flex-col px-2.5 py-2'
 
-const HEADING_CLASS = 'text-[12px] font-normal tracking-[0.01em] text-text-200'
+const HEADING_CLASS = 'text-ui-sm font-normal tracking-[0.01em] text-text-200'
 
 const SUMMARY_BADGE_CLASS =
-  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-full bg-text-100/[0.055] px-1.5 text-[11px] font-mono leading-none tabular-nums text-text-400'
+  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-full bg-text-100/[0.055] px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-400'
 
 export function WorkStatusSection({
   title,
@@ -252,7 +252,7 @@ export function WorkStatusExpandableList<T>({
           type="button"
           onClick={() => setShowAll(prev => !prev)}
           aria-expanded={showAll}
-          className="mt-0.5 flex h-6 w-full items-center justify-center gap-1 rounded-md bg-text-100/[0.03] px-2 text-[11px] font-medium text-text-400 transition-colors hover:bg-hover hover:text-text-200 active:bg-selected"
+          className="mt-0.5 flex h-6 w-full items-center justify-center gap-1 rounded-md bg-text-100/[0.03] px-2 text-ui-xs font-medium text-text-400 transition-colors hover:bg-hover active:bg-selected"
         >
           <span>{showAll ? '收起' : `展开其余 ${hiddenCount} 项`}</span>
           <ChevronDownIcon
@@ -327,7 +327,7 @@ export function WorkStatusRowAction({
         onClick()
       }}
       className={cn(
-        'shrink-0 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 py-0.5 text-[11px] font-medium leading-4',
+        'shrink-0 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 py-0.5 text-ui-xs font-medium leading-4',
         'transition-colors hover:border-edge',
         'focus-visible:outline-none',
         toneText,

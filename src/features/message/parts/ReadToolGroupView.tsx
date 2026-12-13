@@ -124,7 +124,7 @@ export const ReadToolGroupView = memo(function ReadToolGroupView({
                 ))}
                 {hiddenInlineCount > 0 && (
                   <span
-                    className="inline-flex h-5 shrink-0 items-center rounded-sm bg-bg-200/60 px-1.5 font-mono text-[11px] leading-none tabular-nums text-text-400"
+                    className="inline-flex h-5 shrink-0 items-center rounded-sm bg-bg-200/60 px-1.5 font-mono text-ui-xs leading-none tabular-nums text-text-400"
                     title={uniqueFiles.map(f => f.name).join(', ')}
                   >
                     +{hiddenInlineCount}

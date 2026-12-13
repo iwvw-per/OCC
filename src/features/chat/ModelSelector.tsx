@@ -582,7 +582,7 @@ export const ModelSelector = memo(
                   {model.supportsImages && (
                     <span
                       data-model-capability="vision"
-                      className="rounded px-1.5 py-0.5 text-[10px] font-medium leading-none bg-text-100/[0.07] text-text-300"
+                      className="rounded-sm px-1.5 py-0.5 text-ui-xs font-medium leading-none bg-text-100/[0.07] text-text-300"
                     >
                       {t('modelSelector.vision')}
                     </span>
@@ -590,7 +590,7 @@ export const ModelSelector = memo(
                   {model.supportsReasoning && (
                     <span
                       data-model-capability="thinking"
-                      className="rounded px-1.5 py-0.5 text-[10px] font-medium leading-none bg-text-100/[0.07] text-text-300"
+                      className="rounded-sm px-1.5 py-0.5 text-ui-xs font-medium leading-none bg-text-100/[0.07] text-text-300"
                     >
                       {t('modelSelector.thinking')}
                     </span>
@@ -668,7 +668,7 @@ export const ModelSelector = memo(
                   key={level.value ?? '__default'}
                   type="button"
                   onClick={() => handleVariantSliderChange(level.value)}
-                  className={`text-[10px] leading-none transition-colors duration-100 hover:text-text-100 ${
+                  className={`text-ui-xs leading-none transition-colors duration-100 hover:text-text-100 ${
                     index === thoughtIndex ? 'font-medium text-text-100' : 'text-text-400'
                   }`}
                 >

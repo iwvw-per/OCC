@@ -372,7 +372,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
               <div className="overflow-x-auto rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.03)] custom-scrollbar">
                 <table className="w-full min-w-[900px] border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-edge-muted bg-text-100/[0.025] text-[11px] uppercase tracking-wider text-text-400/90">
+                    <tr className="border-b border-edge-muted bg-text-100/[0.025] text-ui-xs uppercase tracking-wider text-text-400/90">
                       <th className="px-3.5 py-2.5 font-medium">{t('automations.name', { defaultValue: '名称' })}</th>
                       <th className="px-3.5 py-2.5 font-medium">{t('automations.id', { defaultValue: 'ID' })}</th>
                       {showProjectColumn ? (
@@ -410,7 +410,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                               {item.name}
                             </div>
                             <div
-                              className="mt-0.5 truncate font-mono text-[11px] text-text-400"
+                              className="mt-0.5 truncate font-mono text-ui-xs text-text-400"
                               title={actionLabel(item.action)}
                             >
                               {actionLabel(item.action)}
@@ -419,7 +419,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                           <td className="px-3.5 py-2.5 align-middle">
                             <div className="flex items-center gap-1">
                               <code
-                                className="min-w-0 max-w-[180px] truncate rounded-md bg-text-100/[0.045] px-1.5 py-0.5 font-mono text-[11px] text-text-400"
+                                className="min-w-0 max-w-[180px] truncate rounded-md bg-text-100/[0.045] px-1.5 py-0.5 font-mono text-ui-xs text-text-400"
                                 title={item.id}
                               >
                                 {item.id}
@@ -441,7 +441,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                           <td className="px-3.5 py-2.5 align-middle tabular-nums text-ui-caption text-text-300">
                             <div>{item.runCount}</div>
                             {item.lastOutcome ? (
-                              <div className="text-[11px] text-text-400">
+                              <div className="text-ui-xs text-text-400">
                                 {t('automations.lastOutcome', { defaultValue: '上次' })}: {item.lastOutcome}
                               </div>
                             ) : null}
@@ -449,7 +449,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                           <td className="px-3.5 py-2.5 align-middle">
                             <span
                               className={cn(
-                                'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                                'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-ui-xs font-medium whitespace-nowrap',
                                 statusPillClass,
                               )}
                             >
@@ -576,7 +576,7 @@ function AutomationEditor({
         <h3 className="text-ui-sm font-semibold text-text-100">
           {draft.editId ? t('automations.edit', { defaultValue: '编辑' }) : t('automations.new', { defaultValue: '新建自动化' })}
         </h3>
-        <span className="inline-flex max-w-[220px] items-center gap-1 rounded-md bg-text-100/[0.05] px-2 py-0.5 text-[11px] font-medium text-text-300">
+        <span className="inline-flex max-w-[220px] items-center gap-1 rounded-md bg-text-100/[0.05] px-2 py-0.5 text-ui-xs font-medium text-text-300">
           <FolderIcon size={12} className="shrink-0 text-text-400" />
           <span className="truncate">{projectLabel}</span>
         </span>

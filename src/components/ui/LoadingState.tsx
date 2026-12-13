@@ -62,7 +62,7 @@ export function LoadingState({
             </span>
           )}
           {elapsed && (
-            <span className="font-mono tabular-nums text-[11px] leading-none text-text-400">{elapsed}</span>
+            <span className="font-mono tabular-nums text-ui-xs leading-none text-text-400">{elapsed}</span>
           )}
         </span>
       )}

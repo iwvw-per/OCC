@@ -444,7 +444,7 @@ function SettingsView({
         >
           {groupedTabs.map(group => (
             <div key={group.label}>
-              <div className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-text-400/80">
+              <div className="mb-1.5 px-2 text-ui-xs font-semibold uppercase tracking-wider text-text-400/80">
                 {group.label}
               </div>
               <div className="space-y-0.5">
@@ -481,7 +481,7 @@ function SettingsView({
         <div className="shrink-0 border-t border-edge-muted/55 px-4 py-2.5">
           <NativeTooltip>
             <div
-              className="font-mono text-[11px] tabular-nums text-text-400/80 leading-snug truncate"
+              className="font-mono text-ui-xs tabular-nums text-text-400/80 leading-snug truncate"
               title={t('version', { version: __APP_VERSION__ })}
             >
               v{__APP_VERSION__}
@@ -499,7 +499,7 @@ function SettingsView({
                 {activeTabMeta.icon}
               </span>
             )}
-            <span className="truncate text-[15px] font-semibold tracking-tight text-text-100">
+            <span className="truncate text-ui-lg font-semibold tracking-tight text-text-100">
               {activeTabMeta?.label ?? t('title')}
             </span>
           </div>

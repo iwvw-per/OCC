@@ -60,11 +60,11 @@ export const WorkStatusSectionsEditor = memo(function WorkStatusSectionsEditor({
   return (
     <div className="flex flex-col px-2.5 py-2">
       <div className="flex h-6 items-center justify-between gap-2 px-1 pb-1">
-        <span className="text-[12px] font-normal text-text-200">{t('chat:workStatus.sections.dialogTitle')}</span>
+        <span className="text-ui-sm font-normal text-text-200">{t('chat:workStatus.sections.dialogTitle')}</span>
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-5 items-center gap-1 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 text-[11px] font-medium text-text-200 transition-colors hover:border-edge hover:bg-hover hover:text-text-100 active:bg-selected"
+          className="inline-flex h-5 items-center gap-1 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 text-ui-xs font-medium text-text-200 transition-colors hover:border-edge hover:bg-hover active:bg-selected"
         >
           <CheckIcon size={11} />
           <span>{t('common:done', { defaultValue: '完成' })}</span>
@@ -130,7 +130,7 @@ export const WorkStatusSectionsEditor = memo(function WorkStatusSectionsEditor({
       {!allVisible ? (
         <div className="mt-2 flex items-center justify-between border-t border-edge-muted/50 pt-2 px-1">
           {noneVisible ? (
-            <span className="text-[11px] text-danger-100">{t('chat:workStatus.sections.noneWarning')}</span>
+            <span className="text-ui-xs text-danger-100">{t('chat:workStatus.sections.noneWarning')}</span>
           ) : (
             <span />
           )}
