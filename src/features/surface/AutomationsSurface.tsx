@@ -364,7 +364,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.03)] custom-scrollbar">
+              <div className="overflow-x-auto rounded-xl border border-card-border bg-card/85 shadow-raised custom-scrollbar">
                 <table className="w-full min-w-[900px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-edge-muted bg-text-100/[0.025] text-ui-xs uppercase tracking-wider text-text-400/90">
@@ -566,7 +566,7 @@ function AutomationEditor({
   const patch = (value: Partial<AutomationDraft>) => onChange({ ...draft, ...value })
 
   return (
-    <div className="mx-auto flex w-full max-w-[680px] flex-col overflow-hidden rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)]">
+    <div className="mx-auto flex w-full max-w-[680px] flex-col overflow-hidden rounded-xl border border-card-border bg-card/85 shadow-raised">
       <div className="flex items-center justify-between gap-2 border-b border-edge-muted bg-text-100/[0.02] px-4 py-3">
         <h3 className="text-ui-sm font-semibold text-text-100">
           {draft.editId ? t('automations.edit', { defaultValue: '编辑' }) : t('automations.new', { defaultValue: '新建自动化' })}
@@ -588,7 +588,7 @@ function AutomationEditor({
             {t('automations.targetSession', { defaultValue: '目标会话' })}
           </span>
           {sessions.length === 0 ? (
-            <div className="rounded-lg border border-warning-100/25 bg-warning-100/[0.07] px-3 py-2 text-ui-xs text-warning-100">
+            <div className="rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-xs text-warning-100">
               {t('automations.noSessions', {
                 defaultValue: '该目录下还没有会话:请先打开或新建一个会话,再创建自动化。',
               })}
@@ -713,7 +713,7 @@ function AutomationEditor({
         </div>
 
         {!targetSessionId ? (
-          <div className="rounded-lg border border-warning-100/25 bg-warning-100/[0.07] px-3 py-2 text-ui-xs text-warning-100">
+          <div className="rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-xs text-warning-100">
             {t('automations.sessionRequired', {
               defaultValue: '请选择目标会话:服务端需要会话作为创建者与投递目标。',
             })}
@@ -721,7 +721,7 @@ function AutomationEditor({
         ) : null}
 
         {draft.editId ? (
-          <div className="rounded-lg border border-warning-100/25 bg-warning-100/[0.07] px-3 py-2 text-ui-xs text-warning-100">
+          <div className="rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-xs text-warning-100">
             {t('automations.editHint', {
               defaultValue: '服务端不支持原地更新,保存会用新任务替换旧任务(运行次数会重置)。',
             })}

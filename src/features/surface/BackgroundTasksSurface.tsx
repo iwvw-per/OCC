@@ -234,7 +234,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.03)] custom-scrollbar">
+          <div className="overflow-x-auto rounded-xl border border-card-border bg-card/85 shadow-raised custom-scrollbar">
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-edge-muted bg-text-100/[0.025] text-ui-xs uppercase tracking-wider text-text-400/90">
@@ -390,7 +390,7 @@ function JobDetail({
             {t('settings:surface.jobGone', { defaultValue: '该任务已不在列表中。' })}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-edge-muted bg-bg-000/35 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)]">
+          <div className="overflow-hidden rounded-xl border border-card-border bg-card/85 shadow-raised">
             <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 border-b border-edge-muted/70 p-4 sm:grid-cols-2">
               <DetailRow label={t('chat:workStatus.backgroundJob.detailKind')}>
                 {jobIsShell(job.id)
@@ -460,7 +460,7 @@ function JobDetail({
                   <Button
                     variant="outline"
                     size="md"
-                    className="border-danger-100/30 text-danger-100 hover:bg-danger-100/12 hover:border-danger-100/45 hover:text-danger-100"
+                    className="border-danger-100/30 text-danger-100 hover:bg-danger-100/12 hover:border-danger-100/45"
                     disabled={cancelling}
                     onClick={() => void handleCancel()}
                   >
