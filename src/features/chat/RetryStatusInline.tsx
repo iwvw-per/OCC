@@ -43,7 +43,7 @@ export const RetryStatusInline = memo(function RetryStatusInline({ status }: { s
   const hasMessage = Boolean(status.message?.trim())
 
   return (
-    <div className="my-2 px-3 py-2 rounded-lg border border-warning-100/20 bg-warning-100/10">
+    <div className="my-2 px-3 py-2 rounded-xl border border-warning-100/25 bg-warning-bg/60">
       {hasMessage ? (
         <button
           type="button"

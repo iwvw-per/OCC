@@ -391,7 +391,7 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
       control: (
         <div className="space-y-3">
           {costMissing.length > 0 && (
-            <div className="rounded-lg border border-warning-100/30 bg-warning-100/10 px-3 py-2 text-ui-sm text-warning-100">
+            <div className="rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
               {tx(`Required: ${costMissing.join(', ')}`, `必填：${costMissing.join(', ')}`, lang)}
             </div>
           )}
@@ -406,7 +406,7 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
           <div className="rounded-lg border border-edge p-2">
             <div className="mb-2 text-ui-sm font-medium text-text-400">context_over_200k</div>
             {contextOverMissing.length > 0 && (
-              <div className="mb-2 rounded-lg border border-warning-100/30 bg-warning-100/10 px-3 py-2 text-ui-sm text-warning-100">
+              <div className="mb-2 rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
                 {tx(`Required when used: ${contextOverMissing.join(', ')}`, `使用时必填：${contextOverMissing.join(', ')}`, lang)}
               </div>
             )}
@@ -430,7 +430,7 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
       control: (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {limitMissing.length > 0 && (
-            <div className="sm:col-span-3 rounded-lg border border-warning-100/30 bg-warning-100/10 px-3 py-2 text-ui-sm text-warning-100">
+            <div className="sm:col-span-3 rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
               {tx(`Required: ${limitMissing.join(', ')}`, `必填：${limitMissing.join(', ')}`, lang)}
             </div>
           )}

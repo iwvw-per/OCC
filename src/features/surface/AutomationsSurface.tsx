@@ -279,7 +279,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
         ) : null}
 
         {error ? (
-          <div className="flex items-start gap-2 rounded-xl border border-danger-100/25 bg-danger-100/[0.07] px-3.5 py-2.5 text-ui-caption text-danger-100">
+          <div className="flex items-start gap-2 rounded-xl border border-danger-100/25 bg-danger-bg/60 px-3.5 py-2.5 text-ui-caption text-danger-100">
             <AlertCircleIcon size={15} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>

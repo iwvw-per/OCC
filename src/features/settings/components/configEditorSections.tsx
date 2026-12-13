@@ -1305,7 +1305,7 @@ function AdvancedSection({ config, setConfig, lang }: SectionProps) {
   const rest = Object.entries(config as JsonRecord).filter(([key]) => !KNOWN_ROOT_KEYS.has(key))
   return (
     <SectionShell id="advanced" lang={lang}>
-      <div className="mb-3 space-y-2 rounded-lg border border-warning-100/25 bg-warning-100/10 px-3 py-2 text-ui-sm leading-relaxed text-warning-100">
+      <div className="mb-3 space-y-2 rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm leading-relaxed text-warning-100">
         <div>
           {tx(
             'The official schema has additionalProperties=false. These fields are read-only by default.',

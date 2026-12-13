@@ -362,7 +362,7 @@ function SettingsView({
               onClick={onClose}
               aria-label={t('closeSettings')}
               title={t('closeSettings')}
-              className="shrink-0 flex size-8 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors"
+              className="shrink-0 flex size-8 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors"
             >
               <CloseIcon size={16} />
             </button>
@@ -392,7 +392,7 @@ function SettingsView({
                     aria-controls={`settings-panel-${vt.id}`}
                     tabIndex={active ? 0 : -1}
                     onClick={() => switchTab(vt.id)}
-                    className={`flex h-8 items-center gap-1.5 px-3 rounded-lg text-ui-sm font-medium transition-[background-color,color,box-shadow] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`flex h-8 items-center gap-1.5 px-3 rounded-md text-ui-sm font-medium transition-[background-color,color,box-shadow] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                       active
                         ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
                         : 'bg-text-100/[0.03] text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
@@ -460,7 +460,7 @@ function SettingsView({
                       aria-controls={`settings-panel-${vt.id}`}
                       onClick={() => switchTab(vt.id)}
                       tabIndex={active ? 0 : -1}
-                      className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
+                      className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-md text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150 ${
                         active
                           ? 'bg-bg-000 text-text-100 shadow-[0_1px_2px_hsl(var(--always-black)/0.08),inset_0_1px_0_hsl(var(--always-white)/0.08)] ring-1 ring-inset ring-edge/75'
                           : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
@@ -494,7 +494,7 @@ function SettingsView({
         <header className="h-[52px] shrink-0 flex items-center justify-between gap-3 px-6 border-b border-edge-muted/65 bg-bg-100/95">
           <div className="flex min-w-0 items-center gap-2.5">
             {activeTabMeta && (
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-text-100/[0.045] text-accent-brand ring-1 ring-inset ring-edge-muted/60">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-text-100/[0.045] text-accent-brand ring-1 ring-inset ring-edge-muted/60">
                 {activeTabMeta.icon}
               </span>
             )}
@@ -507,7 +507,7 @@ function SettingsView({
               type="button"
               data-compact
               onClick={onClose}
-              className="shrink-0 flex size-7 items-center justify-center rounded-lg text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors cursor-pointer"
+              className="shrink-0 flex size-7 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors cursor-pointer"
               aria-label={t('closeSettings')}
               title={t('closeSettings')}
             >

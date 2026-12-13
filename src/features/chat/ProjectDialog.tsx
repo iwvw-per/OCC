@@ -528,7 +528,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
         {pathError && (
           <div
             role="alert"
-            className="mt-2 rounded-lg border border-danger-100/35 bg-danger-100/10 px-3 py-2 text-ui-xs text-danger-100"
+            className="mt-2 rounded-md border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-xs text-danger-100"
           >
             {pathError}
           </div>
@@ -673,7 +673,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
           />
 
           {cloneError && (
-            <div className="rounded-md border border-danger-100/40 bg-danger-100/10 px-3 py-2 text-ui-sm text-danger-100">
+            <div className="rounded-md border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-sm text-danger-100">
               {cloneError}
             </div>
           )}
@@ -734,7 +734,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
               title={t('projectDialog.pickInFileManager')}
               aria-label={t('projectDialog.pickInFileManager')}
               className={cn(
-                'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-lg border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover hover:text-text-100 shrink-0 whitespace-nowrap transition-colors',
+                'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover active:bg-selected shrink-0 whitespace-nowrap transition-colors',
                 interactive.subtle,
               )}
             >
@@ -751,7 +751,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             title={t('projectDialog.cloneGit')}
             aria-label={t('projectDialog.cloneGit')}
             className={cn(
-              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-lg border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover hover:text-text-100 shrink-0 whitespace-nowrap transition-colors',
+              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover active:bg-selected shrink-0 whitespace-nowrap transition-colors',
               interactive.subtle,
             )}
           >
@@ -767,7 +767,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             title={t('projectDialog.addCurrent')}
             aria-label={t('projectDialog.addCurrent')}
             className={cn(
-              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-lg bg-accent-main-100 hover:bg-accent-main-200 px-3 text-ui-xs font-medium text-oncolor-100 shrink-0 whitespace-nowrap transition-colors',
+              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md bg-accent-main-100 hover:bg-accent-main-200 px-3 text-ui-xs font-medium text-oncolor-100 shrink-0 whitespace-nowrap transition-colors',
               interactive.accent,
             )}
           >
@@ -806,7 +806,7 @@ function ListItem({ id, icon, label, muted, isSelected, onClick, onMouseEnter, o
       onPointerDown={onPointerDown}
       data-haptic="light"
       className={cn(
-        'flex h-10 md:h-9 items-center justify-between gap-2 px-3 rounded-lg cursor-pointer transition-colors duration-150',
+        'flex h-10 md:h-9 items-center justify-between gap-2 px-3 rounded-md cursor-pointer transition-colors duration-150',
         isSelected
           ? 'bg-selected text-text-100'
           : muted
