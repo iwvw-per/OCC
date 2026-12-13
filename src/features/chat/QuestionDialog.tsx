@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { QuestionIcon, CheckIcon, ReturnIcon, ChevronDownIcon, TimerIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { NativeTooltip } from '../../components/ui'
 import type { ApiQuestionRequest, ApiQuestionInfo, QuestionAnswer } from '../../api'
 import { usePresence } from '../../hooks'
 import { useChatViewport } from './chatViewport'

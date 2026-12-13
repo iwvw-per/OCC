@@ -16,7 +16,7 @@ import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
-import { Spinner } from '../../../components/ui/Spinner'
+import { Spinner } from '../../../components/ui'
 import { CheckIcon, DownloadIcon } from '../../../components/Icons'
 import { desktopUpdater, isDesktopUpdaterAvailable, type UpdaterProgress } from '../../../utils/desktopUpdater'
 

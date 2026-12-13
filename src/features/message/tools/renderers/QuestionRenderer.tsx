@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react'
 import { CheckIcon } from '../../../../components/Icons'
-import { NativeTooltip } from '../../../../components/ui/Tooltip'
+import { NativeTooltip } from '../../../../components/ui'
 import type { ToolRendererProps } from '../types'
 
 // ============================================

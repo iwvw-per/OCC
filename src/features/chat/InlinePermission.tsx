@@ -13,8 +13,7 @@ import type { ApiPermissionRequest, PermissionReply } from '../../api'
 // FullscreenViewer 等重链路一并拉进首屏 chunk（CodeMirror ~860KB）。
 import { ContentBlock } from '../../components/ContentBlock'
 import { ShieldIcon } from '../../components/Icons'
-import { ApprovalCard } from '../../components/ui/ApprovalCard'
-import { Spinner } from '../../components/ui/Spinner'
+import { ApprovalCard, Spinner } from '../../components/ui'
 import { autoApproveStore } from '../../store'
 import { themeStore } from '../../store/themeStore'
 

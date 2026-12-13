@@ -15,8 +15,7 @@ import {
   MenuDotsIcon,
   QuestionIcon,
 } from '../../../components/Icons'
-import { ExpandableSection, Spinner, NativeTooltip } from '../../../components/ui'
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
+import { ExpandableSection, Spinner, NativeTooltip, ConfirmDialog } from '../../../components/ui'
 import { useDelayedRender, useSessions, useVcsInfo } from '../../../hooks'
 import { useInputCapabilities } from '../../../hooks/useInputCapabilities'
 import { useLongPress } from '../../../hooks/useLongPress'

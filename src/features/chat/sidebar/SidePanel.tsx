@@ -11,9 +11,7 @@ import { SessionSortMenu } from './SessionSortMenu'
 import { SidebarUpdateBadge } from './SidebarUpdateBadge'
 import { useServerStore } from '../../../hooks/useServerStore'
 import { useHostSlideState } from './hostSwitchDirection'
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
-import { IconButton } from '../../../components/ui/IconButton'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { ConfirmDialog, IconButton, NativeTooltip, Spinner } from '../../../components/ui'
 import { SidebarFooter } from './SidebarFooter'
 import {
   SidebarIcon,
@@ -31,7 +29,6 @@ import {
   ServerIcon,
 } from '../../../components/Icons'
 import { useDirectory, useKeybindingLabel } from '../../../hooks'
-import { Spinner } from '../../../components/ui/Spinner'
 import { useSessionContext } from '../../../contexts/useSessionContext'
 import { useLayoutSelector, childSessionStore } from '../../../store'
 import { useBusySessions } from '../../../store/activeSessionStore'

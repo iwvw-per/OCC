@@ -7,8 +7,7 @@
 
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/ui/Button'
-import { Checkbox } from '../../components/ui/Checkbox'
+import { Button, Checkbox } from '../../components/ui'
 import { CheckIcon, GripVerticalIcon } from '../../components/Icons'
 import { cn } from '../../utils/cn'
 import { workStatusStore, useWorkStatus } from '../../store/workStatusStore'

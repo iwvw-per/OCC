@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog, Button, Checkbox, ConfirmDialog, NativeTooltip } from '../../../components/ui'
+import { Dialog, Button, Checkbox, ConfirmDialog, NativeTooltip, Spinner, ExpandableSection } from '../../../components/ui'
 import { ArchiveIcon, ChevronDownIcon, FolderIcon, GlobeIcon, TrashIcon, UndoIcon } from '../../../components/Icons'
-import { Spinner } from '../../../components/ui/Spinner'
 import { useArchivedSessions } from '../../../hooks'
 import type { ApiSession } from '../../../api'
 import { splitSessionKey } from '../../../utils/sessionKey'
@@ -10,7 +9,6 @@ import { getDirectoryName } from '../../../utils/directoryUtils'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
 import { formatLocaleDateTime } from '../../../utils/formatUtils'
-import { ExpandableSection } from '../../../components/ui/AnimatedPresence'
 
 interface ArchivedSessionsDialogProps {
   isOpen: boolean

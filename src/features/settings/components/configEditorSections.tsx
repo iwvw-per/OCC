@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronRightIcon, PlusIcon, TrashIcon } from '../../../components/Icons'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { NativeTooltip } from '../../../components/ui'
 import { buildAgentConfigFields } from './configEditorAgentFields'
 import { AgentsSection } from './configEditorAgents'
 import { DrillChild, DrillRow } from './configEditorDrill'

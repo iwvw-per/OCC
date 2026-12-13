@@ -8,7 +8,7 @@
  */
 import { memo, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DisclosureRow } from '../../../components/ui/DisclosureRow'
+import { DisclosureRow } from '../../../components/ui'
 import { useSessionNavigation } from '../../../contexts/SessionNavigationContext'
 import { useCompositorExpand, useDisclosureScrollLock, useIsMobile } from '../../../hooks'
 import type { ToolPart } from '../../../types/message'

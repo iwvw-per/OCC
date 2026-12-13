@@ -56,7 +56,7 @@ import {
   type ProcessTimelineItem,
 } from './chatPageModel'
 import { useTheme } from '../../hooks/useTheme'
-import { LoadingState } from '../../components/ui/LoadingState'
+import { LoadingState } from '../../components/ui'
 import {
   computeTopFadeOpacity,
   getStreamingHotIndexes,

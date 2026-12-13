@@ -10,8 +10,7 @@
 // 不提供「取消」以外的高级选项，保持决策成本最低。
 
 import { useTranslation } from 'react-i18next'
-import { Dialog } from '../../../components/ui/Dialog'
-import { Button } from '../../../components/ui/Button'
+import { Dialog, Button } from '../../../components/ui'
 import { PaperclipIcon, ReturnIcon } from '../../../components/Icons'
 
 interface LargeTextPasteDialogProps {

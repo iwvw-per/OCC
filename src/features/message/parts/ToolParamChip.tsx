@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { getMaterialIconUrl } from '../../../utils/materialIcons'
 import { cn } from '../../../utils/cn'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { NativeTooltip } from '../../../components/ui'
 
 /** 看起来像本地文件路径（含分隔符或扩展名，排除 URL）时展示文件图标 */
 function looksLikePath(text: string): boolean {

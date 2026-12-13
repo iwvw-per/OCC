@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button } from '../../../components/ui/Button'
 import { SettingsSection, SettingRow, settingsFieldClass } from './SettingsUI'
-import { Switch, NativeTooltip } from '../../../components/ui'
+import { Switch, NativeTooltip, Button } from '../../../components/ui'
 import {
   login as accountLogin,
   logout as accountLogout,

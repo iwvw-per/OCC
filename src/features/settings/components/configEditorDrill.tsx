@@ -4,7 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from '../../../components/Icons'
 import { DrillContext, DrillDepthContext, type DrillEntry, type DrillState } from './configEditorDrillState'
 import { DraftNavigationContext } from './configEditorJsonDraft'
 import { tx, useLang } from './configEditorUtils'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { NativeTooltip } from '../../../components/ui'
 
 export function Drill({
   rootTitle,

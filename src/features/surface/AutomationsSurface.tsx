@@ -17,11 +17,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/ui/Button'
-import { IconButton } from '../../components/ui/IconButton'
-import { Input, Textarea } from '../../components/ui/Input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select'
-import { Spinner } from '../../components/ui/Spinner'
+import { Button, IconButton, Input, Textarea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner, CopyButton } from '../../components/ui'
 import {
   AlertCircleIcon,
   AutomationIcon,
@@ -33,7 +29,6 @@ import {
   RetryIcon,
   TrashIcon,
 } from '../../components/Icons'
-import { CopyButton } from '../../components/ui/CopyButton'
 import { cn } from '../../utils/cn'
 import { useSessions } from '../../hooks/useSessions'
 import { automationStore, useAutomations } from '../../store/automationStore'

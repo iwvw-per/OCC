@@ -13,8 +13,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { AlertCircleIcon, ProcessDoneIcon } from '../../../components/Icons'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
-import { Spinner } from '../../../components/ui/Spinner'
+import { NativeTooltip, Spinner } from '../../../components/ui'
 import { getSyncState, subscribeSyncState, syncNow, type SyncState } from '../../../api/preferencesSyncEngine'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'

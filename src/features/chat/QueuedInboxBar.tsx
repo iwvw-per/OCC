@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ClockIcon, CloseIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { NativeTooltip } from '../../components/ui'
 import { InputDockCard } from './input/InputDockCard'
 import type { QueuedInboxItem } from '../../store/messageStoreTypes'
 

@@ -11,7 +11,7 @@
 
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import { useServerStore } from '../../../hooks/useServerStore'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { NativeTooltip } from '../../../components/ui'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
 import { statusDotClass, useServerConnectionState } from './hostStatus'

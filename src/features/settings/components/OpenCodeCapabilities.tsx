@@ -11,8 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../../components/ui/Button'
-import { Input, Textarea } from '../../../components/ui/Input'
+import { Button, Input, Textarea } from '../../../components/ui'
 import { RetryIcon, TrashIcon } from '../../../components/Icons'
 import { useCurrentDirectory } from '../../../hooks'
 import { useCurrentSessionId } from '../../../store'

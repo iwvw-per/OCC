@@ -8,7 +8,7 @@
  */
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Spinner } from '../../../components/ui'
+import { Spinner, DisclosureRow } from '../../../components/ui'
 import { AlertCircleIcon } from '../../../components/Icons'
 import { useTurnElapsedMs } from '../../../hooks/useTurnElapsed'
 import { useTheme } from '../../../hooks/useTheme'
@@ -30,7 +30,6 @@ import {
 import { DiffChips } from '../../message/parts/DiffChips'
 import type { ChangedFile } from '../../message/parts/changedFiles'
 import { useUiDisclosureState } from '../../../utils/uiDisclosureState'
-import { DisclosureRow } from '../../../components/ui/DisclosureRow'
 import { MessageExpandPanel } from '../../message/messageExpand'
 import { useMessageExpandRender } from '../../message/messageExpandShared'
 import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'

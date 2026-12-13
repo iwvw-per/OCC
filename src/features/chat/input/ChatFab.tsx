@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownIcon, ArrowUpIcon, StopIcon } from '../../../components/Icons'
-import { Spinner } from '../../../components/ui/Spinner'
+import { Spinner } from '../../../components/ui'
 
 // ============================================
 // ChatFab — 收起态「回到底部」/ 展开态「发送 / 停止」三合一按钮

@@ -1,7 +1,6 @@
 import { createContext, useContext, useRef } from 'react'
 import type React from 'react'
-import { Switch } from '../../../components/ui/Switch'
-import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/Tabs'
+import { Switch, Tabs, TabsList, TabsTrigger } from '../../../components/ui'
 import { cn } from '../../../utils/cn'
 
 const SettingLabelContext = createContext<string | undefined>(undefined)

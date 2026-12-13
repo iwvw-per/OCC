@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../../components/ui/Button'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { Button, NativeTooltip } from '../../../components/ui'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
 import { TrashIcon, WifiIcon, WifiOffIcon, SpinnerIcon, StopIcon } from '../../../components/Icons'

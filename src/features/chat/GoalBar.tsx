@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckIcon, CloseIcon, PauseIcon, PlayIcon, TargetIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { NativeTooltip } from '../../components/ui'
 import { InputDockCard } from './input/InputDockCard'
 import { cn } from '../../utils/cn'
 import type { GoalState } from '../../api/pluginRpc'

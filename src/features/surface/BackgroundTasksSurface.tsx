@@ -15,9 +15,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Spinner } from '../../components/ui/Spinner'
-import { Button } from '../../components/ui/Button'
-import { CopyButton } from '../../components/ui/CopyButton'
+import { Spinner, Button, CopyButton } from '../../components/ui'
 import {
   ChevronLeftIcon,
   ChevronRightIcon,

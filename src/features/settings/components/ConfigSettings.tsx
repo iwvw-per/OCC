@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { logger } from '../../../utils/logger'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { NativeTooltip, Button, Dialog } from '../../../components/ui'
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -18,8 +18,6 @@ import {
   QuestionIcon,
   CogIcon,
 } from '../../../components/Icons'
-import { Button } from '../../../components/ui/Button'
-import { Dialog } from '../../../components/ui/Dialog'
 import { SettingsSearch } from '../SettingsSearch'
 import { getConfig, getGlobalConfig, getProviderConfigs, listAvailableShells, saveConfig } from '../../../api'
 import type { Config } from '../../../types/api/config'

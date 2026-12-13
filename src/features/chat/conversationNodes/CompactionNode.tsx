@@ -10,7 +10,7 @@
  */
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Spinner } from '../../../components/ui/Spinner'
+import { Spinner } from '../../../components/ui'
 import type { CompactionRow } from '../../../types/api/message'
 
 /** 兜底单条「历史已压缩」分隔条(会话没有逐条压缩记录时使用)。 */

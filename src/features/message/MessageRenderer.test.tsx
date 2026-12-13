@@ -41,10 +41,15 @@ vi.mock('../../components/MarkdownRenderer', () => ({
   MarkdownRenderer: ({ content }: { content: string }) => <div data-testid="user-markdown">{content}</div>,
 }))
 
-vi.mock('../../components/ui', () => ({
-  CopyButton: ({ text }: { text: string }) => <button type="button">copy:{text}</button>,
-  SmoothHeight: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
+vi.mock('../../components/ui', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../components/ui')>()
+  return {
+    ...actual,
+    CopyButton: ({ text }: { text: string }) => <button type="button">copy:{text}</button>,
+    SmoothHeight: ({ children }: { children: ReactNode }) => <>{children}</>,
+    NativeTooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  }
+})
 
 vi.mock('./parts', () => ({
   TextPartView: ({ part }: { part: { text: string } }) => <div>{part.text}</div>,

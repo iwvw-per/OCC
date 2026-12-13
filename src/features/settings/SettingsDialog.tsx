@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog } from '../../components/ui/Dialog'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { Dialog, NativeTooltip } from '../../components/ui'
 import {
   PaletteIcon,
   ServerIcon,

@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Popover, PopoverAnchor, PopoverContent } from '../../../components/ui/Popover'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { Popover, PopoverAnchor, PopoverContent, NativeTooltip } from '../../../components/ui'
 import { ChevronDownIcon, GitDiffIcon } from '../../../components/Icons'
 import { getMaterialIconUrl } from '../../../utils/materialIcons'
 import { cn } from '../../../utils/cn'

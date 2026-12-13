@@ -13,8 +13,7 @@
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconButton } from '../../components/ui/IconButton'
-import { Button } from '../../components/ui/Button'
+import { IconButton, Button } from '../../components/ui'
 import { Settings2Icon } from '../../components/Icons'
 import { cn } from '../../utils/cn'
 import { workStatusStore, useWorkStatus } from '../../store/workStatusStore'

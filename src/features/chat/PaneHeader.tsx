@@ -7,7 +7,6 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip } from '../../components/ui/Tooltip'
 import {
   CloseIcon,
   SplitHorizontalIcon,
@@ -18,7 +17,7 @@ import {
   MaximizeIcon,
   MinimizeIcon,
 } from '../../components/Icons'
-import { IconButton } from '../../components/ui'
+import { IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 import { paneLayoutStore } from '../../store/paneLayoutStore'

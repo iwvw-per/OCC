@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, IconButton, Switch, NativeTooltip } from '../../../components/ui'
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog'
+import { Button, IconButton, Switch, NativeTooltip, ConfirmDialog } from '../../../components/ui'
 import {
   TrashIcon,
   WifiIcon,

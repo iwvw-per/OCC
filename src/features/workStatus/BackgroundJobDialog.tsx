@@ -11,9 +11,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog } from '../../components/ui/Dialog'
-import { Button } from '../../components/ui/Button'
-import { Spinner } from '../../components/ui/Spinner'
+import { Dialog, Button, Spinner } from '../../components/ui'
 import { formatDetailedDateTime, formatDuration } from '../../utils/formatUtils'
 import { cn } from '../../utils/cn'
 import { tryGetShellOutput } from '../../api/shell'

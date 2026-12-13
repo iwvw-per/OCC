@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CloseIcon, SearchIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { NativeTooltip } from '../../components/ui'
 import { scrollItemIntoView } from '../../utils/scrollUtils'
 import { filterSettingsSearchItems, type SearchMenuItem } from './settingsSearchCatalog'
 

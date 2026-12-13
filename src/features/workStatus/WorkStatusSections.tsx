@@ -8,7 +8,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { NativeTooltip, Spinner, Switch } from '../../components/ui'
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -25,8 +25,6 @@ import {
   BotIcon,
   TerminalIcon,
 } from '../../components/Icons'
-import { Spinner } from '../../components/ui/Spinner'
-import { Switch } from '../../components/ui/Switch'
 import { getDirectoryName } from '../../utils/directoryUtils'
 import { formatCost, formatDuration, formatNumber as formatTokens } from '../../utils/formatUtils'
 import { sessionKeyToSessionId } from '../../utils/sessionKey'

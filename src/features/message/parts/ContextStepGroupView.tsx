@@ -9,7 +9,7 @@
 import { memo, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LayersIcon, LightbulbIcon } from '../../../components/Icons'
-import { DisclosureRow } from '../../../components/ui/DisclosureRow'
+import { DisclosureRow } from '../../../components/ui'
 import { useCompositorExpand, useDisclosureScrollLock, useIsMobile } from '../../../hooks'
 import { useNow } from '../../../hooks/useNow'
 import { childSessionStore } from '../../../store/childSessionStore'

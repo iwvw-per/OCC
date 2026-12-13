@@ -1,7 +1,7 @@
 import type { ApiPermissionRequest, PermissionReply } from '../../api'
 import { useTranslation } from 'react-i18next'
 import { PermissionListIcon, UsersIcon, ReturnIcon, ChevronDownIcon } from '../../components/Icons'
-import { NativeTooltip } from '../../components/ui/Tooltip'
+import { NativeTooltip } from '../../components/ui'
 import { DiffView } from '../../components/DiffView'
 // 深导入：避免 components barrel 把 CodeMirror 等重依赖带入首屏 chunk
 import { ContentBlock } from '../../components/ContentBlock'

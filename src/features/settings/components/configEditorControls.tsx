@@ -7,7 +7,7 @@ import type { Choice, JsonRecord } from './configEditorTypes'
 import { enumChoices } from './configEditorSectionTypes'
 import { asStringArray, hasOwn, isRecord, tx, useLang } from './configEditorUtils'
 import { cn } from '../../../utils/cn'
-import { NativeTooltip } from '../../../components/ui/Tooltip'
+import { NativeTooltip } from '../../../components/ui'
 import { interactive } from '../../../utils/interaction'
 import { LAYER_POPUP } from '../../../constants/layers'
 
