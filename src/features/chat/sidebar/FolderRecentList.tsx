@@ -1288,7 +1288,7 @@ function FolderRecentSection({
                             'group inline-flex items-center gap-1.5 rounded-md py-1.5 pr-2 text-ui-sm font-medium text-accent-main-100',
                             visibleSessions.length > DIRECTORY_PAGE_SIZE
                               ? 'flex-1 justify-center pl-2'
-                              : 'flex-1 justify-start pl-[30px]',
+                              : 'flex-1 justify-start pl-8',
                             interactive.subtle,
                             'disabled:cursor-default disabled:opacity-70',
                           )}
@@ -1312,7 +1312,7 @@ function FolderRecentSection({
                             title={t('sidebar.showFewerChats')}
                             className={cn(
                               'group inline-flex items-center gap-1.5 rounded-md py-1.5 pr-2 text-ui-sm font-medium text-accent-main-100',
-                              hasMore ? 'flex-1 justify-center pl-2' : 'flex-1 justify-start pl-[30px]',
+                              hasMore ? 'flex-1 justify-center pl-2' : 'flex-1 justify-start pl-8',
                               interactive.subtle,
                               'disabled:cursor-default disabled:opacity-70',
                             )}

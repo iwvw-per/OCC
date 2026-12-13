@@ -292,7 +292,7 @@ function EventSoundCard({
 
       {/* Header — 图标+标题+描述 */}
       <div className="flex items-start gap-2.5 min-w-0 mb-2.5 pr-9">
-        <span className={`${color} shrink-0 mt-[3px]`}>{icon}</span>
+        <span className={`${color} shrink-0 mt-0.5`}>{icon}</span>
         <div className="min-w-0">
           <div className="text-ui-base font-medium text-text-100 leading-snug">
             {t(labelKey as `notifications.${string}`)}

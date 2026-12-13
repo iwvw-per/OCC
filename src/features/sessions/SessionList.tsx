@@ -107,7 +107,7 @@ function SessionListItemComponent({
     session.summary &&
     (session.summary.additions > 0 || session.summary.deletions > 0 || session.summary.files > 0),
   )
-  const itemPaddingClass = isCompact ? 'pl-[6px] pr-3 py-2' : 'px-3 py-2.5'
+  const itemPaddingClass = isCompact ? 'pl-1.5 pr-3 py-2' : 'px-3 py-2.5'
   const pinnedEntries = useSyncExternalStore(
     pinnedSessionsStore.subscribe,
     pinnedSessionsStore.getSnapshot,

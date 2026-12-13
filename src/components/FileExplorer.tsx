@@ -615,7 +615,7 @@ const TextSearchResults = memo(function TextSearchResults({
                   />
                   <span className="truncate text-ui-caption text-text-200">{name}</span>
                 </div>
-                <div className="mt-0.5 truncate pl-[22px] text-ui-xs text-text-500">{path}</div>
+                <div className="mt-0.5 truncate pl-6 text-ui-xs text-text-500">{path}</div>
               </button>
             )
           })}
@@ -666,8 +666,8 @@ const TextSearchResults = memo(function TextSearchResults({
                   <span className="truncate text-ui-caption text-text-200">{name}</span>
                   <span className="shrink-0 text-ui-xs text-text-500">:{match.line_number}</span>
                 </div>
-                <div className="mt-0.5 truncate pl-[22px] font-mono text-ui-xs text-text-400">{line}</div>
-                <div className="mt-0.5 truncate pl-[22px] text-ui-xs text-text-500">{path}</div>
+                <div className="mt-0.5 truncate pl-6 font-mono text-ui-xs text-text-400">{line}</div>
+                <div className="mt-0.5 truncate pl-6 text-ui-xs text-text-500">{path}</div>
               </button>
             )
           })}

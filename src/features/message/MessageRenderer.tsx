@@ -179,7 +179,7 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
         }
       />
       {showMobileActiveSubtitle && (
-        <div className="flex min-w-0 items-center pl-[22px] pb-0.5 pr-1">
+        <div className="flex min-w-0 items-center pl-6 pb-0.5 pr-1">
           <span className="min-w-0 truncate rounded-sm bg-bg-200/50 px-1.5 py-0.5 font-mono text-ui-xs leading-4 text-text-400">
             {activeLabel}
           </span>
