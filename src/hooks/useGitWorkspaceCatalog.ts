@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getCurrentProject, getProjects, listWorktrees, probeDirectory, type ApiProject } from '../api'
 import { subscribeToEvents } from '../api/events'
 import { serverStore } from '../store/serverStore'
@@ -64,12 +64,37 @@ export function useGitWorkspaceCatalog(directories: string[], serverId?: string)
     setCatalog(nextCatalog)
   }, [])
 
+  /**
+   * 目录列表的内容签名。
+   *
+   * `directories` 由调用方传入，通常是当场构造的新数组（`[...a, b]`、`arr.map(...)`），
+   * 即使内容完全相同，引用每帧都在变。若 `refresh` 直接把 `directories` 放进依赖，
+   * 它会在每次渲染后重新创建 → 下面 5 个订阅 effect 全部重跑 → `refresh` 里同步
+   * `setIsLoading(true)` → 再渲染 → 再建 refresh，形成无限更新循环
+   * （React 抛 "Maximum update depth exceeded"）。
+   *
+   * 因此依赖换成「规范化后的内容签名」：内容不变时 refresh 保持同一引用，
+   * effect 不会重跑；目录真正变化时签名变化，refresh 才换新。
+   */
+  const normalizedDirectories = useMemo(() => {
+    const seen = new Set<string>()
+    for (const directory of directories) {
+      if (!directory) continue
+      seen.add(normalizeToForwardSlash(directory))
+    }
+    return Array.from(seen)
+  }, [directories])
+  const normalizedDirectoriesRef = useRef(normalizedDirectories)
+  normalizedDirectoriesRef.current = normalizedDirectories
+  const directoriesKey = normalizedDirectories.join('\u0001')
+
   const refresh = useCallback(async () => {
     const version = ++versionRef.current
-    const normalizedDirectorySet = new Set(
-      directories.filter(Boolean).map(directory => normalizeToForwardSlash(directory)),
-    )
-    const normalizedDirectories = Array.from(normalizedDirectorySet)
+    // 用签名长度参与依赖：内容签名相同即视为同一批目录，refresh 保持同一引用，
+    // 订阅它的 5 个 effect 不会在每次渲染后重跑（否则会无限 setState）。
+    void directoriesKey
+    const normalizedDirectorySet = new Set(normalizedDirectoriesRef.current)
+    const normalizedDirectories = normalizedDirectoriesRef.current
 
     if (normalizedDirectories.length === 0) {
       setIsLoading(false)
@@ -253,7 +278,7 @@ export function useGitWorkspaceCatalog(directories: string[], serverId?: string)
         setIsLoading(false)
       }
     }
-  }, [directories, serverId, setCatalogState])
+  }, [directoriesKey, serverId, setCatalogState])
 
   useEffect(() => {
     mountedRef.current = true

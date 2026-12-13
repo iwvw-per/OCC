@@ -432,6 +432,7 @@ export const ToolPartView = memo(function ToolPartView({
           expanded={effectiveExpanded}
           onClick={toggleExpanded}
           size="sm"
+          hasNestedInteractive={taskTitle != null || taskStopButton != null}
           className="group/header gap-2"
           truncateLabel={false}
           labelTone={showRunningVisual ? 'active' : isError ? 'error' : isInterrupted ? 'warning' : 'idle'}
@@ -500,6 +501,7 @@ export const ToolPartView = memo(function ToolPartView({
             onClick={toggleExpanded}
             size="lg"
             inset={false}
+            hasNestedInteractive={taskTitle != null || taskStopButton != null}
             className="group/header pl-2 pr-0"
             truncateLabel={false}
             labelTone={showRunningVisual ? 'active' : isError ? 'error' : isInterrupted ? 'warning' : 'idle'}
@@ -572,6 +574,8 @@ export const ToolPartView = memo(function ToolPartView({
           onClick={toggleExpanded}
           size="lg"
           inset={false}
+          // label 里含可点的子代理徽标、meta 里含停止按钮，外层必须避免 <button> 嵌套
+          hasNestedInteractive={taskTitle != null || taskStopButton != null}
           className="group/header gap-2.5 pl-2 pr-0"
           truncateLabel={false}
           labelTone={showRunningVisual ? 'active' : isError ? 'error' : isInterrupted ? 'warning' : 'idle'}

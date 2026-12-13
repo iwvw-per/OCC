@@ -611,8 +611,16 @@ function disconnectServerConnection(conn: ServerConnection) {
   conn.generation++
   teardownConnectionTransport(conn)
   connections.delete(serverId)
-  connectionListeners.delete(serverId)
-
+  /**
+   * 不要在这里删 `connectionListeners`。
+   *
+   * 事件订阅（`subscribeToServerEvents`）与连接状态订阅
+   * （`subscribeToServerConnectionState`）是两套独立计数。此处只代表「没有事件订阅者」，
+   * 状态监听者可能仍然挂着（`hostStatus` / `useModels` 用 useSyncExternalStore 订阅）。
+   * 一并删除会把它们所在的 Set 从 Map 上摘掉，此后 `updateConnectionState` 不再通知、
+   * 订阅也不会自动重建，状态点与「重连后刷新」永久停在旧值。Map 条目改由状态订阅者
+   * 自己的退订清理。
+   */
   if (connections.size === 0) {
     // keepalive 的生命周期与「存在任意活跃连接」绑定：
     // 只有最后一个连接被移除时才能停掉全局保活巡检
@@ -1392,6 +1400,9 @@ export function subscribeToServerConnectionState(serverId: string, fn: (info: Co
   fn(getServerConnectionInfo(serverId))
   return () => {
     listeners.delete(fn)
+    // 只有最后一个状态订阅者退订时才清理 Map 条目：SSE 事件连接断开不代表
+    // 状态订阅结束（两者计数独立），不能在别处顺手删除这里的监听者。
+    if (listeners.size === 0) connectionListeners.delete(serverId)
   }
 }
 

@@ -717,6 +717,7 @@ class MessageStore {
       this.dirtyPartsBySession.delete(oldestId)
       this.pendingDeltas.delete(oldestId)
       this.idleGeneration.delete(oldestId)
+      this.prevCompactionBoundary.delete(oldestId)
       invalidateSessionIndices(oldestId)
       this.rawSessionToKey.delete(rawSessionIdOfKey(oldestId))
       this.rawSessionServers.delete(rawSessionIdOfKey(oldestId))
@@ -1218,6 +1219,16 @@ class MessageStore {
    */
   clearCompactionBoundary(sessionId: string) {
     sessionId = this.resolveKey(sessionId)
+    /**
+     * 只有「本次 started 落过暂存边界」才需要撤回。
+     *
+     * `session.compaction.failed` 是无条件调用的（不保证先收到 started）。若本次
+     * 没有 started，`prevCompactionBoundary` 里根本没有条目：此时 `restoredId` 取到
+     * `undefined`，后面 `prev.id === restoredId` 不成立，就会把上一条**成功**压缩留下的
+     * 有效边界 id 抹成 undefined —— `measuredPredatesCompaction` 随之失效，圆环可能
+     * 退回压缩前的高水位（这正是边界 id 要修的问题）。直接早返回即可。
+     */
+    if (!this.prevCompactionBoundary.has(sessionId)) return
     const state = this.sessions.get(sessionId)
     const prev = state?.compactionMarker
     const restoredId = this.prevCompactionBoundary.get(sessionId)
@@ -1700,7 +1711,10 @@ class MessageStore {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state) return
-    state.compactions = upsertCompactionRow(state.compactions, row)
+    const next = upsertCompactionRow(state.compactions, row)
+    // 终态行拒绝 running 覆盖时返回原数组引用：无变化不必通知
+    if (next === state.compactions) return
+    state.compactions = next
     this.notify([sessionId])
   }
 
@@ -1919,6 +1933,7 @@ class MessageStore {
     this.dirtyPartsBySession.delete(sessionId)
     this.pendingDeltas.delete(sessionId)
     this.idleGeneration.delete(sessionId)
+    this.prevCompactionBoundary.delete(sessionId)
     invalidateSessionIndices(sessionId)
     // 只清掉映射到本 key 的 raw 项；其它前缀若仍持有权威 key 则不动
     const raw = rawSessionIdOfKey(sessionId)
@@ -2286,6 +2301,10 @@ class MessageStore {
     if (!state) return
 
     state.isStreaming = false
+    // 与 setCompactionRunning(false) 保持一致：结束收尾同样要清掉尚未消费的压缩摘要，
+    // 否则这里绕过 setter 直接改字段后，后续 setCompactionRunning(false) 会因值已相等
+    // 早返回，残留的 compactionDelta 被下一次 running 行当成自己的摘要继续渲染/追加。
+    if (state.compactionRunning) state.compactionDelta = undefined
     state.compactionRunning = false
     const completedAt = Date.now()
     const { messages, changed } = finalizeStreamingMessages(state.messages, completedAt)

@@ -200,6 +200,9 @@ export const TaskHeader = memo(function TaskHeader({
       // 悬停高亮框的圆角和左右宽度都和上下相邻的工具行对不齐。
       size="lg"
       inset={false}
+      // label 里的子代理徽标、meta 里的停止 / 打开会话都是真实按钮，
+      // 外层再套 <button> 会成为非法嵌套（React 报 hydration error）。
+      hasNestedInteractive={Boolean(sessionId || onStop)}
       className="group/header gap-2.5 pl-2 pr-0"
       truncateLabel={false}
       labelTone={isRunning ? 'active' : isError ? 'error' : 'idle'}

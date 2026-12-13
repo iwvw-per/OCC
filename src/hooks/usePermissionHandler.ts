@@ -124,7 +124,15 @@ export function usePermissionHandler(serverId: string): UsePermissionHandlerResu
       setIsReplying(true)
 
       try {
-        await withRetry(() => replyPermission(requestId, reply, undefined, directory, sessionId, serverIdRef.current))
+        const ok = await withRetry(() =>
+          replyPermission(requestId, reply, undefined, directory, sessionId, serverIdRef.current),
+        )
+        /**
+         * API 在缺少 sessionId 时直接 `return false`（不抛错）。此前忽略返回值，
+         * 会把「根本没发出去」当成成功：弹窗消失、pending 被清，服务端却仍在等回复。
+         * 这里把 false 当失败处理（保留弹窗，走下面的 catch 兜底）。
+         */
+        if (!ok) throw new Error('permission reply was not sent (missing session target)')
         setPendingPermissionRequests(prev =>
           prev.some(r => r.id === requestId) ? prev.filter(r => r.id !== requestId) : prev,
         )
@@ -164,9 +172,11 @@ export function usePermissionHandler(serverId: string): UsePermissionHandlerResu
       try {
         // v2 表单：取 request 的 sessionID + 字段（fieldKey/fieldType）映射回 form answer
         const { sessionID, fields } = questionTarget(requestId)
-        await withRetry(() =>
+        const ok = await withRetry(() =>
           replyQuestion(requestId, answers, directory, serverIdRef.current, sessionID, fields),
         )
+        // 非表单提问（无 fieldKey）时 API 直接 false：按失败处理，保留弹窗而不是静默丢弃
+        if (!ok) throw new Error('question reply was not sent (no form fields / missing session)')
         setPendingQuestionRequests(prev => prev.filter(r => r.id !== requestId))
         activeSessionStore.resolvePendingRequest(requestId)
         return true
@@ -194,7 +204,9 @@ export function usePermissionHandler(serverId: string): UsePermissionHandlerResu
 
     try {
       const { sessionID, fields } = questionTarget(requestId)
-      await withRetry(() => rejectQuestion(requestId, directory, serverIdRef.current, sessionID, fields))
+      const ok = await withRetry(() => rejectQuestion(requestId, directory, serverIdRef.current, sessionID, fields))
+      // 同 handleQuestionReply：API 返回 false 说明请求没发出去，保留弹窗让用户重试
+      if (!ok) throw new Error('question reject was not sent (no form fields / missing session)')
       setPendingQuestionRequests(prev => prev.filter(r => r.id !== requestId))
       activeSessionStore.resolvePendingRequest(requestId)
       return true

@@ -54,6 +54,15 @@ export function useReconcileRunningShells(
       const shells = await listRunningShells(directory, serverId)
       if (cancelled) return
       /**
+       * 拿不到权威快照（旧服务端没有 shell 端点 / 网络或主机失败）时**跳过校正**。
+       *
+       * `listRunningShells` 返回 null 表示查询失败，而不是「没有任务在跑」。
+       * 若把 null 当成空列表，下面的 candidates（本地认为在跑的条目）会全部被判成
+       * 「不在快照里 → 已结束」，正跑到一半的后台任务被误标为完成，且带
+       * `authoritative: true` 后再也无法被非权威来源纠正。
+       */
+      if (!shells) return
+      /**
        * 属于本会话、且**消息流能证明是后台任务**的 shell。
        *
        * ⚠️ 两边会话 id 格式不同：面板里是**复合 key**

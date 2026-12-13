@@ -217,11 +217,27 @@ export function reconcileAttachmentTextRanges<T extends AttachmentTextRangeLike>
   const claimed: Array<[number, number]> = []
   const isOverlapping = (s: number, e: number) => claimed.some(([cs, ce]) => s < ce && e > cs)
 
-  const next: T[] = []
-  for (const item of prev) {
+  /**
+   * 匹配顺序：长 value 优先。
+   *
+   * 附件里的 mention 文本可能互相「包含」——例如 `@foo` 与 `@foo.ts`，
+   * 短的那个在 `newText` 里会命中长 mention 的内部子串，先处理它就会把
+   * 这段区间占掉，导致真正属于它的长 mention 找不到位置而被丢弃
+   * （表现为：用户什么都没删，长文件名的附件却消失了）。
+   *
+   * 按 value 长度降序分配区间，长 mention 先落位，短的只能落在剩余空隙里，
+   * 归属更贴近原意。同长度时保持原顺序，避免无谓的重排。
+   */
+  const indexed = prev.map((item, index) => ({ item, index }))
+  const ordered = indexed
+    .slice()
+    .sort((a, b) => (b.item.textRange?.value.length ?? 0) - (a.item.textRange?.value.length ?? 0) || a.index - b.index)
+
+  const resolved = new Map<number, T>()
+  for (const { item, index } of ordered) {
     const range = item.textRange
     if (!range) {
-      next.push(item)
+      resolved.set(index, item)
       continue
     }
     const { start, end, value } = range
@@ -231,7 +247,7 @@ export function reconcileAttachmentTextRanges<T extends AttachmentTextRangeLike>
     }
     if (start >= 0 && end <= newText.length && newText.slice(start, end) === value && !isOverlapping(start, end)) {
       claimed.push([start, end])
-      next.push(item)
+      resolved.set(index, item)
       continue
     }
 
@@ -257,11 +273,19 @@ export function reconcileAttachmentTextRanges<T extends AttachmentTextRangeLike>
       const bestEnd = bestStart + value.length
       claimed.push([bestStart, bestEnd])
       changed = true
-      next.push({ ...item, textRange: { start: bestStart, end: bestEnd, value } })
+      resolved.set(index, { ...item, textRange: { start: bestStart, end: bestEnd, value } })
     } else {
       changed = true
     }
   }
 
-  return changed ? next : prev
+  if (!changed) return prev
+
+  // 按原始顺序还原，保证输出的附件顺序与调用方传入时一致
+  const next: T[] = []
+  for (let index = 0; index < prev.length; index++) {
+    const item = resolved.get(index)
+    if (item) next.push(item)
+  }
+  return next
 }

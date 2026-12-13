@@ -179,8 +179,12 @@ function adaptShellInfo(raw: unknown): ShellInfo | null {
  *
  * 已结束的 shell 不在返回结果里，所以这份列表只能回答「现在有什么在跑」，
  * 不能当作全部任务清单 —— 这正是它能用来校正「运行中」的原因。
+ *
+ * 返回 `null` 表示**拿不到权威快照**（旧版服务端没有该端点 / 网络或主机失败）。
+ * 调用方必须把 null 与「空数组」区分开：空数组是确凿的「此刻没有任务在跑」，
+ * 而 null 不能据此把运行中的后台任务判成已结束。
  */
-export async function listRunningShells(directory?: string, serverId?: string): Promise<ShellInfo[]> {
+export async function listRunningShells(directory?: string, serverId?: string): Promise<ShellInfo[] | null> {
   try {
     const client = getV2Client(serverId)
     const res = await client.shell.list({
@@ -190,8 +194,9 @@ export async function listRunningShells(directory?: string, serverId?: string): 
       .map(adaptShellInfo)
       .filter((info): info is ShellInfo => info !== null)
   } catch {
-    // shell 端点不可用（旧版服务端）时静默降级：面板回落到消息推导的状态
-    return []
+    // shell 端点不可用（旧版服务端）或请求失败：无法区分「查不到」与「没有任务」，
+    // 因此返回 null 让调用方跳过本次校正（面板回落到消息推导的状态）。
+    return null
   }
 }
 

@@ -49,6 +49,24 @@ describe('upsertCompactionRow', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0].status).toBe('completed')
   })
+
+  it('does not downgrade a terminal row back to running (replayed started event)', () => {
+    const completed = upsertCompactionRow(undefined, {
+      id: 'c1',
+      at: 10,
+      status: 'completed',
+      summaryChars: 42,
+    })
+    // durable 的 started 重连补发晚到：不得把已完成改回进行中，也不能丢掉规模
+    const next = upsertCompactionRow(completed, { id: 'c1', at: 10, status: 'running', reason: 'manual' })
+    expect(next).toBe(completed)
+    expect(next[0]).toMatchObject({ status: 'completed', summaryChars: 42 })
+
+    const failed = upsertCompactionRow(undefined, { id: 'c2', at: 20, status: 'failed', error: 'boom' })
+    const afterReplay = upsertCompactionRow(failed, { id: 'c2', at: 20, status: 'running' })
+    expect(afterReplay).toBe(failed)
+    expect(afterReplay[0]).toMatchObject({ status: 'failed', error: 'boom' })
+  })
 })
 
 describe('finishCompactionRow', () => {

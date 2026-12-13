@@ -12,7 +12,29 @@ vi.mock('../../components/ui/Dialog', () => ({
 vi.mock('../../hooks', () => ({ useIsMobile: () => false }))
 vi.mock('../../utils/tauri', () => ({ isTauri: () => true }))
 vi.mock('./KeybindingsSection', () => ({ KeybindingsSection: () => <div>Shortcuts content</div> }))
-vi.mock('./components/AgentSettings', () => ({ AgentSettings: () => <div>Agent content</div> }))
+vi.mock('./components/AgentSettings', () => ({
+  AgentSettings: () => (
+    <div>
+      <div
+        data-setting-label="Advanced Interaction"
+        onClick={event => {
+          const section = (event.currentTarget as HTMLElement).nextElementSibling as HTMLElement | null
+          section?.classList.toggle('grid-rows-[0fr]')
+          section?.classList.toggle('grid-rows-[1fr]')
+        }}
+      >
+        <button type="button">Advanced Interaction</button>
+      </div>
+      <div className="grid grid-rows-[0fr]">
+        <div className="overflow-hidden">
+          <div data-setting-label="Compact Inline Permission">
+            <button type="button">Compact Inline Permission</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ),
+}))
 vi.mock('./components/AppearanceSettings', () => ({
   AppearanceSettings: () => (
     <div data-setting-label="Color Mode">
@@ -152,5 +174,30 @@ describe('SettingsDialog search', () => {
     await act(async () => vi.advanceTimersByTime(10))
 
     expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('expands a collapsed section before highlighting a search result inside it', async () => {
+    render(<SettingsDialog isOpen onClose={vi.fn()} />)
+    await act(async () => vi.advanceTimersByTime(1))
+
+    const input = screen.getByRole('combobox', { name: 'Search settings' })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'Compact Inline Permission' } })
+    fireEvent.click(screen.getByRole('option', { name: /Compact Inline Permission/ }))
+    await act(async () => vi.advanceTimersByTime(60))
+
+    const row = document.querySelector<HTMLElement>('[data-setting-label="Compact Inline Permission"]')
+    expect(row).not.toBeNull()
+
+    // 目标在默认收起的「高级交互」分区里：跳转必须先把它展开，否则高亮落在 0 高度行上
+    let collapsed = false
+    for (let node = row!.parentElement; node; node = node.parentElement) {
+      if (node.classList.contains('grid-rows-[0fr]')) {
+        collapsed = true
+        break
+      }
+    }
+    expect(collapsed).toBe(false)
+    expect(row).toHaveClass('settings-search-highlight')
   })
 })

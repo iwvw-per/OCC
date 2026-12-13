@@ -61,6 +61,16 @@ export function upsertCompactionRow(
 ): CompactionRow[] {
   const next = [...(rows ?? [])]
   const index = next.findIndex(r => r.id === row.id)
+  /**
+   * 终态行不接受 running 覆盖。
+   *
+   * `started` 事件是 durable 的，重连补发/重放时可能晚于 completed/failed 到达。
+   * 若无条件 upsert，已完成的压缩会被改回「进行中」：指示器常驻、失败卡片的
+   * error 与 summaryChars 一并丢失。与 `mergeToolPart` 的「状态不降级」保护对齐。
+   */
+  if (index >= 0 && row.status === 'running' && next[index].status !== 'running') {
+    return rows ?? next
+  }
   const value: CompactionRow = {
     id: row.id,
     at: row.at,

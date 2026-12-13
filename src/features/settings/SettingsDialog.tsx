@@ -283,38 +283,76 @@ function SettingsView({
       if (highlightFrameRef.current !== null) cancelAnimationFrame(highlightFrameRef.current)
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current)
 
+      const collectCandidates = () =>
+        Array.from(scrollRef.current?.querySelectorAll<HTMLElement>('[data-setting-label]') ?? [])
+
+      /**
+       * 目标是否落在默认收起的分区里（如「高级交互选项」）。
+       *
+       * `ExpandableSection` 收起时用 `grid-rows-[0fr]` + `overflow-hidden` 把内容压成 0 高度，
+       * 元素仍在 DOM、但不可见。此时 `scrollIntoView` / 高亮都落在看不见的行上，
+       * 用户点搜索结果像「没反应」。改为沿祖先链找收起中的分区。
+       */
+      const isInCollapsedSection = (el: HTMLElement): boolean => {
+        for (let node = el.parentElement; node; node = node.parentElement) {
+          if (node.classList.contains('grid-rows-[0fr]')) return true
+        }
+        return false
+      }
+
+      const matchesFor = (candidates: HTMLElement[]) =>
+        candidates.filter(
+          candidate =>
+            candidate.dataset.settingLabel === item.targetLabel &&
+            (!item.targetContext || candidate.dataset.settingContext === item.targetContext),
+        )
+
+      const reveal = (target: HTMLElement) => {
+        scrollRef.current?.querySelector('.settings-search-highlight')?.classList.remove('settings-search-highlight')
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        target.classList.add('settings-search-highlight')
+        const focusTarget = Array.from(
+          target.querySelectorAll<HTMLElement>(
+            'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([type="hidden"]):not([tabindex="-1"]), select:not(:disabled):not([tabindex="-1"]), textarea:not(:disabled):not([tabindex="-1"])',
+          ),
+        ).find(candidate => !candidate.closest('[hidden], .hidden, [aria-hidden="true"]'))
+        if (focusTarget) {
+          focusTarget.focus({ preventScroll: true })
+        } else {
+          target.tabIndex = -1
+          target.focus({ preventScroll: true })
+          target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true })
+        }
+        highlightTimerRef.current = setTimeout(() => {
+          target.classList.remove('settings-search-highlight')
+          highlightTimerRef.current = null
+        }, 1800)
+      }
+
       highlightFrameRef.current = requestAnimationFrame(() => {
         highlightFrameRef.current = requestAnimationFrame(() => {
           highlightFrameRef.current = null
-          const candidates = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>('[data-setting-label]') ?? [])
-          const matchingTargets = candidates.filter(
-            candidate =>
-              candidate.dataset.settingLabel === item.targetLabel &&
-              (!item.targetContext || candidate.dataset.settingContext === item.targetContext),
-          )
-          const target =
-            matchingTargets[0] ?? candidates.find(candidate => candidate.dataset.settingLabel === item.fallbackLabel)
-          if (!target) return
-
-          scrollRef.current?.querySelector('.settings-search-highlight')?.classList.remove('settings-search-highlight')
-          target.scrollIntoView({ block: 'center', behavior: 'smooth' })
-          target.classList.add('settings-search-highlight')
-          const focusTarget = Array.from(
-            target.querySelectorAll<HTMLElement>(
-              'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled):not([type="hidden"]):not([tabindex="-1"]), select:not(:disabled):not([tabindex="-1"]), textarea:not(:disabled):not([tabindex="-1"])',
-            ),
-          ).find(candidate => !candidate.closest('[hidden], .hidden, [aria-hidden="true"]'))
-          if (focusTarget) {
-            focusTarget.focus({ preventScroll: true })
-          } else {
-            target.tabIndex = -1
-            target.focus({ preventScroll: true })
-            target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true })
+          const candidates = collectCandidates()
+          const matches = matchesFor(candidates)
+          const visibleMatch = matches.find(candidate => !isInCollapsedSection(candidate))
+          if (visibleMatch) {
+            reveal(visibleMatch)
+            return
           }
-          highlightTimerRef.current = setTimeout(() => {
-            target.classList.remove('settings-search-highlight')
-            highlightTimerRef.current = null
-          }, 1800)
+
+          const fallback = candidates.find(candidate => candidate.dataset.settingLabel === item.fallbackLabel)
+          if (matches.length > 0 && fallback) {
+            // 命中项在收起分区里：先点开分区（标题本身可点），等展开后再定位真实目标
+            fallback.click()
+            requestAnimationFrame(() => {
+              const revealed = matchesFor(collectCandidates()).find(candidate => !isInCollapsedSection(candidate))
+              reveal(revealed ?? fallback)
+            })
+            return
+          }
+
+          const target = matches[0] ?? fallback
+          if (target) reveal(target)
         })
       })
     },

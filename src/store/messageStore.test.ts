@@ -1719,6 +1719,47 @@ describe('压缩边界在失败路径上的时序', () => {
     messageStore.clearCompactionBoundary('session-does-not-exist')
     expect(messageStore.getSessionState('session-does-not-exist')).toBeUndefined()
   })
+
+  it('没有 started 的 failed 不会抹掉上一条成功压缩留下的有效边界', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    // 成功压缩:started 落边界 → recordCompactionResult 清掉暂存
+    messageStore.setCompactionBoundary('session-1', 'msg_done')
+    messageStore.recordCompactionResult('session-1', { summaryChars: 10, recentChars: 1, id: 'msg_done', at: 9000 })
+    expect(messageStore.getSessionState('session-1')?.compactionMarker?.id).toBe('msg_done')
+
+    // 随后一次没有 started 的失败(events 层无条件调用 clearCompactionBoundary):
+    // 本次没有暂存边界可撤,必须保持原边界不变
+    messageStore.clearCompactionBoundary('session-1')
+    expect(messageStore.getSessionState('session-1')?.compactionMarker?.id).toBe('msg_done')
+  })
+
+  it('clearSession 丢弃暂存边界,重开同一会话不会被上一条生命周期的边界回滚', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    messageStore.setCompactionBoundary('session-1', 'msg_old')
+    messageStore.recordCompactionResult('session-1', { id: 'msg_old', at: 9000 })
+    // 新一次 started 暂存上一条生命周期的边界 'msg_old'，随后会话被清（压缩无结果）
+    messageStore.setCompactionBoundary('session-1', 'msg_started')
+    messageStore.clearSession('session-1')
+
+    // 同一 key 重开:新的 started，然后失败
+    messageStore.setMessages('session-1', [createMessageWithParts('message-2', 'hi')])
+    messageStore.setCompactionBoundary('session-1', 'msg_new')
+    messageStore.clearCompactionBoundary('session-1')
+
+    // 修复前会把 'msg_old' 回滚回来(指向上一生命周期、可能已不存在的消息)
+    expect(messageStore.getSessionState('session-1')?.compactionMarker?.id).toBeUndefined()
+  })
+
+  it('压缩进行中会话结束(idle)时清掉残留的压缩摘要', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('message-1', 'hi')])
+    messageStore.setCompactionRunning('session-1', true)
+    messageStore.appendCompactionDelta('session-1', 'partial summary')
+    expect(messageStore.getSessionState('session-1')?.compactionDelta).toBe('partial summary')
+
+    messageStore.handleSessionIdle('session-1')
+    expect(messageStore.getSessionState('session-1')?.compactionDelta).toBeUndefined()
+    expect(messageStore.getSessionState('session-1')?.compactionRunning).toBe(false)
+  })
 })
 
 describe('排队中(queued inbox)', () => {

@@ -134,4 +134,26 @@ describe('useGitWorkspaceCatalog', () => {
       expect(result.current.catalog.get('/opt/code/komidash')?.rootExists).toBe(true)
     })
   })
+
+  it('does not refetch when the caller passes a fresh array with identical contents', async () => {
+    // 回归保护：调用方常写 useGitWorkspaceCatalog(['/a', currentDir])，
+    // 每次渲染都是新数组引用。若 refresh 依赖数组引用，就会 渲染→setState→再渲染
+    // 无限循环（React 报 Maximum update depth exceeded）。
+    getCurrentProjectMock.mockResolvedValue({ vcs: 'git', worktree: '/opt/repo' })
+    subscribeToEventsMock.mockReturnValue(() => {})
+
+    const { result, rerender } = renderHook(() => useGitWorkspaceCatalog(['/opt/repo', '/opt/other'], 'server-1'))
+
+    await waitFor(() => {
+      expect(result.current.catalog.get('/opt/repo')?.rootDirectory).toBe('/opt/repo')
+    })
+    const callsAfterFirstLoad = getCurrentProjectMock.mock.calls.length
+
+    // 内容相同、引用不同：不应触发新一轮请求
+    rerender()
+    rerender()
+
+    await Promise.resolve()
+    expect(getCurrentProjectMock.mock.calls.length).toBe(callsAfterFirstLoad)
+  })
 })

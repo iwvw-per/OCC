@@ -39,6 +39,53 @@ describe('DisclosureRow', () => {
     render(<DisclosureRow expanded label="步骤" />)
     expect(screen.getByRole('button', { name: '步骤' })).toHaveAttribute('type', 'button')
   })
+
+  it('renders as a non-button role=button row when it contains nested interactive controls', () => {
+    // 回归保护：任务行 label 里是子代理徽标按钮、meta 里是停止按钮。
+    // 外层若仍是 <button>，就会形成 <button> 套 <button> 的非法结构
+    // （React 报 "cannot be a descendant of <button>"，浏览器解析后点击行为失控）。
+    const onClick = vi.fn()
+    const { container } = render(
+      <DisclosureRow
+        expanded={false}
+        onClick={onClick}
+        hasNestedInteractive
+        label={<button type="button">徽标</button>}
+        meta={<button type="button">停止</button>}
+      />,
+    )
+
+    const row = container.firstElementChild as HTMLElement
+    expect(row.tagName).toBe('DIV')
+    expect(row).toHaveAttribute('role', 'button')
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(row).toHaveAttribute('tabindex', '0')
+    expect(container.querySelectorAll('button')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('toggles the nested-interactive row on Enter but ignores keys from inner controls', () => {
+    const onClick = vi.fn()
+    const { container } = render(
+      <DisclosureRow
+        expanded={false}
+        onClick={onClick}
+        hasNestedInteractive
+        label={<button type="button">徽标</button>}
+      />,
+    )
+
+    const row = container.firstElementChild as HTMLElement
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(onClick).toHaveBeenCalledOnce()
+
+    onClick.mockClear()
+    const innerButton = container.querySelector('button') as HTMLButtonElement
+    fireEvent.keyDown(innerButton, { key: 'Enter' })
+    expect(onClick).not.toHaveBeenCalled()
+  })
 })
 
 describe('Spinner', () => {

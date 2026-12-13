@@ -108,4 +108,27 @@ describe('reconcileAttachmentTextRanges', () => {
     const prev = [{ id: '1', textRange: { start: 0, end: 7, value: '@foo.ts' } }]
     expect(reconcileAttachmentTextRanges(prev, '@foo.ts hello')).toBe(prev)
   })
+
+  it('lets the longer mention claim its range before a shorter substring value', () => {
+    // 回归保护：`@foo` 的 value 是 `@foo.ts` 的子串。若按数组顺序先处理短的，
+    // 它会占住 `@foo.ts` 内部那段区间，真正属于长文件名的附件反而被判定为失效
+    // 并丢弃 —— 用户只是移动了文本，却丢了一个附件。
+    const prev = [
+      { id: 'a', textRange: { start: 0, end: 4, value: '@foo' } },
+      { id: 'b', textRange: { start: 5, end: 12, value: '@foo.ts' } },
+    ]
+    const next = reconcileAttachmentTextRanges(prev, 'x @foo.ts y @foo')
+    expect(next).toHaveLength(2)
+    expect(next[0]).toEqual({ id: 'a', textRange: { start: 12, end: 16, value: '@foo' } })
+    expect(next[1]).toEqual({ id: 'b', textRange: { start: 2, end: 9, value: '@foo.ts' } })
+  })
+
+  it('keeps original attachment order after resolving ranges out of order', () => {
+    const prev = [
+      { id: 'short', textRange: { start: 0, end: 4, value: '@a' } },
+      { id: 'long', textRange: { start: 5, end: 14, value: '@a-really' } },
+    ]
+    const next = reconcileAttachmentTextRanges(prev, 'pre @a-really tail @a')
+    expect(next.map(item => item.id)).toEqual(['short', 'long'])
+  })
 })

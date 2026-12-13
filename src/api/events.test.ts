@@ -771,3 +771,29 @@ describe('移动端前后台切换与半开连接恢复', () => {
     unsubscribe()
   })
 })
+
+describe('connection state subscribers', () => {
+  it('keeps state listeners alive after the last event subscriber disconnects', async () => {
+    /**
+     * 回归：事件订阅与连接状态订阅是两套独立计数。最后一个事件订阅者退订会断开连接，
+     * 但不得顺手删掉 `connectionListeners`，否则已经挂载的状态订阅（hostStatus /
+     * useModels 的 useSyncExternalStore）被永久孤立，此后状态点与重连刷新停在旧值。
+     */
+    subscribeMock.mockReturnValue(source([]))
+    const events = await import('./events')
+
+    const states: string[] = []
+    const offState = events.subscribeToServerConnectionState('srv-a', info => states.push(info.state))
+
+    const offEvents = events.subscribeToServerEvents('srv-a', {})
+    offEvents() // 最后一个事件订阅者退订 → 断开连接
+
+    states.length = 0
+    const offEventsAgain = events.subscribeToServerEvents('srv-a', {})
+    // 重新建连会广播 connecting:状态监听者若被孤立就收不到
+    expect(states).toContain('connecting')
+
+    offEventsAgain()
+    offState()
+  })
+})
