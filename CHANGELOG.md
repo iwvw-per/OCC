@@ -1,5 +1,26 @@
 # Changelog
 
+## [v2.2.52] - 2026-12-13
+
+- style(ui): eliminate last Tailwind palette leak, polish dialog/settings cards, expand guardrails (670eadbb)
+- refactor(components): consolidate remaining 21 ./ui subpath imports to barrel (3d2ef9ec)
+- fix(settings): replace nonexistent *-error-100 tokens with danger tokens and unify settings cards (884eb990)
+- style(panels): unify Spinner primitive and danger banner in WorktreePanel, McpPanel and Button (3e9e2520)
+- test(ui): add static frontend style guardrails and sync goal baseline (c15d989f)
+- style(chat): align sidebar rows and question/permission dialog actions (493b5a7d)
+- style(surfaces): unify semantic status banners and dialog list/button radii (a64f2049)
+- style(surface): align Automations and BackgroundTasks cards and warning surfaces (eb3f7bca)
+- feat(ui): extract unified SearchInput primitive and migrate 5 search fields (408e98a1)
+- refactor(ui): consolidate all 105 direct components/ui subpath imports to barrel (8434b4d2)
+- style(spacing): replace non-grid arbitrary pixel paddings with 4pt scale (3d318bf8)
+- style(elevation): align floating menus and shadows to semantic elevation tokens (c08112b0)
+- style(typography): replace all 34 arbitrary text-[Npx] with text-ui-* tokens (93f49da9)
+- style(ui): export Breadcrumb from barrel and align SelectItem concentric radius (88c6131a)
+- docs(standards): sync UI design standards and add goal polishing guide (37c4ea38)
+- test(chat): align dock card shell assertions with current styling (85c23d55)
+- style(chat): polish input dock, slash/mention menus and status bars (3cee63bd)
+- ci(release): disable macOS x86_64 desktop build to cut release wall time (3118a4eb)
+
 ## [v2.2.51] - 2026-12-13
 
 - fix(models): wake model fetch on SSE reconnect, focus and fresh health checks (bd89a9f9)
