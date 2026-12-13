@@ -205,8 +205,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
         // 上限扣掉顶栏、上下两段间距，避免长面板把底部顶出可视区
         'max-h-[calc(100%-var(--chat-header-height,2.75rem)-var(--app-safe-top,0px)-1.5rem)]',
         'motion-reduce:transition-none',
-        'rounded-2xl border border-edge-muted/90 bg-card/85 backdrop-blur-sm',
-        'shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_2px_10px_-4px_hsl(var(--always-black)/0.08)]',
+        'rounded-2xl border border-edge-muted/90 bg-card/90 shadow-raised',
       )}
       style={{
         width: WORK_STATUS_PANEL_WIDTH,

@@ -1219,7 +1219,7 @@ body {
   bottom: 0;
   width: 4px;
   border-radius: 9999px;
-  background-color: hsl(var(--text-100) / 0.2);
+  background-color: hsl(var(--text-100) / 0.16);
   transition:
     background-color 150ms ease,
     width 120ms ease;
@@ -1232,7 +1232,7 @@ body {
 
 .os-thumb:hover::after,
 .os-thumb.os-dragging::after {
-  background-color: hsl(var(--text-100) / 0.4);
+  background-color: hsl(var(--text-100) / 0.34);
   width: 6px;
 }
 
