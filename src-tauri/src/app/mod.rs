@@ -6,6 +6,8 @@ mod bridge;
 mod commands;
 #[cfg(not(target_os = "android"))]
 mod dir_state;
+#[cfg(not(target_os = "android"))]
+mod memory;
 mod service;
 
 use bridge::BridgeState;
@@ -435,8 +437,12 @@ pub fn run() {
                         }
                     }
                 }
+                tauri::WindowEvent::Focused(focused) => {
+                    memory::on_window_focus(window, *focused);
+                }
                 tauri::WindowEvent::Destroyed => {
                     save_window_state(window);
+                    memory::on_window_destroyed(window.label());
 
                     #[cfg(target_os = "macos")]
                     if let Ok(mut states) = fullscreen_state().lock() {

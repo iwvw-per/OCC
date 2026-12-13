@@ -16,6 +16,7 @@ vi.mock('../store/activeSessionStore', () => ({
 }))
 
 import {
+  REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES,
   REMOTE_ATTACHMENT_MAX_BYTES,
   clearRemoteAttachmentImageCache,
   isDirectlyLoadableUrl,
@@ -173,5 +174,42 @@ describe('useRemoteAttachmentImage', () => {
     )
     await waitFor(() => expect(getFileContentMock).toHaveBeenCalled())
     expect(result.current).toBeNull()
+  })
+
+  it('evicts oldest cached images when exceeding the LRU entry cap', async () => {
+    getFileContentMock.mockResolvedValue({
+      type: 'binary',
+      encoding: 'base64',
+      mimeType: 'image/png',
+      content: 'AAAA',
+    })
+
+    for (let i = 0; i <= REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES; i++) {
+      const h = renderHook(() =>
+        useRemoteAttachmentImage({ url: `file:///home/u/img-${i}.png`, serverId: 'aiagent:inst_work' }),
+      )
+      await waitFor(() => expect(h.result.current).toBe('data:image/png;base64,AAAA'))
+      h.unmount()
+    }
+
+    expect(getFileContentMock).toHaveBeenCalledTimes(REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES + 1)
+
+    // img-0 已被淘汰，再次读取会重新请求；最新一条仍在缓存中
+    const latest = renderHook(() =>
+      useRemoteAttachmentImage({
+        url: `file:///home/u/img-${REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES}.png`,
+        serverId: 'aiagent:inst_work',
+      }),
+    )
+    await waitFor(() => expect(latest.result.current).toBe('data:image/png;base64,AAAA'))
+    latest.unmount()
+    expect(getFileContentMock).toHaveBeenCalledTimes(REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES + 1)
+
+    const evicted = renderHook(() =>
+      useRemoteAttachmentImage({ url: 'file:///home/u/img-0.png', serverId: 'aiagent:inst_work' }),
+    )
+    await waitFor(() => expect(evicted.result.current).toBe('data:image/png;base64,AAAA'))
+    evicted.unmount()
+    expect(getFileContentMock).toHaveBeenCalledTimes(REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES + 2)
   })
 })

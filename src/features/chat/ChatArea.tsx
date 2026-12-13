@@ -76,7 +76,7 @@ import { useEmptyWorkingShellGate } from './virtual/useEmptyWorkingShellGate'
 /** 用户入场生长结束后，空 Working 壳再等多久（有 assistant 则立刻挂，不等） */
 const EMPTY_WORKING_SHELL_EXTRA_DELAY_MS = 500
 const DEFAULT_BOTTOM_SPACER = 256
-const SESSION_CACHE_LIMIT = 16
+const SESSION_CACHE_LIMIT = 8
 /** 距顶部多少 px 内视为「已到顶」，触发加载更早一段历史 */
 const LOAD_MORE_TOP_THRESHOLD = 200
 

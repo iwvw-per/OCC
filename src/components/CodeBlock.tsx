@@ -272,7 +272,7 @@ export const CodeBlock = memo(function CodeBlock({
           <CopyButton
             text={code}
             position="static"
-            className="!h-8 !w-8 !p-2 rounded-md bg-bg-300/70 backdrop-blur-md"
+            className="!h-8 !w-8 !p-2 rounded-md bg-bg-300/90"
           />
         </div>
       )}

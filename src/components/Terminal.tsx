@@ -1066,16 +1066,32 @@ export const Terminal = memo(function Terminal({ ptyId, directory, serverId, isA
     }
   }, [isActive])
 
-  // WebGL 渲染器按需加载：只有活动 tab 持有 GPU 上下文。
-  // 非活动 tab 保持挂载时延迟释放 WebGL，避免多终端各自占用一份 GPU 资源，
-  // 又不会因快速切 tab 反复销毁/重建上下文。切回活动时立即重新加载。
+  const [isDocumentVisible, setIsDocumentVisible] = useState(() =>
+    typeof document === 'undefined' ? true : !document.hidden,
+  )
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const handleVisibilityChange = () => {
+      setIsDocumentVisible(!document.hidden)
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
+
+  // WebGL 渲染器按需加载：只有活动 tab 且窗口可见时持有 GPU 上下文。
+  // 非活动 tab 或窗口最小化/隐藏时延迟释放 WebGL，避免后台继续占着一整份 GPU 显存，
+  // 又不会因快速切 tab/切屏反复销毁/重建上下文。切回前台时立即重新加载。
+  const shouldUseWebgl = isActive && isDocumentVisible
   useEffect(() => {
     const terminal = terminalRef.current
     if (!terminal) return
 
     let releaseTimer: number | null = null
 
-    if (!isActive) {
+    if (!shouldUseWebgl) {
       releaseTimer = window.setTimeout(() => {
         releaseTimer = null
         webglAddonRef.current?.dispose()
@@ -1110,7 +1126,7 @@ export const Terminal = memo(function Terminal({ ptyId, directory, serverId, isA
       webglAddonRef.current?.dispose()
       webglAddonRef.current = null
     }
-  }, [isActive, hasBeenActive, ptyId])
+  }, [shouldUseWebgl, hasBeenActive, ptyId])
 
   useEffect(() => {
     if (!isActive) {

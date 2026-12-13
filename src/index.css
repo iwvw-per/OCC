@@ -49,7 +49,7 @@
  * .tauri-app class 由 main.tsx 在 Tauri 环境下添加到 <html>。
  */
 .tauri-app[data-glass] :is(.glass, .glass-alt),
-.tauri-app [class*='backdrop-blur'] {
+.tauri-app [class*='backdrop-blur']:not(.opacity-0) {
   will-change: backdrop-filter;
 }
 

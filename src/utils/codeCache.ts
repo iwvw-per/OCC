@@ -54,6 +54,16 @@ export class LruCache<V> {
     this.map.clear()
   }
 
+  /** 将缓存收缩到不超过 targetSize，按 LRU 顺序淘汰最久未使用的条目。 */
+  trimTo(targetSize: number): void {
+    const limit = Math.max(0, targetSize)
+    while (this.map.size > limit) {
+      const oldest = this.map.keys().next()
+      if (oldest.done) break
+      this.map.delete(oldest.value)
+    }
+  }
+
   get size(): number {
     return this.map.size
   }

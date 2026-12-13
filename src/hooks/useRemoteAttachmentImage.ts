@@ -31,11 +31,46 @@ export const REMOTE_ATTACHMENT_MAX_BYTES = 12 * 1024 * 1024
 /** 回读请求超时（经网关跨机时可能较慢，给足余量）。 */
 export const REMOTE_ATTACHMENT_TIMEOUT_MS = 20_000
 
+/** 缓存条目上限：防止长时间浏览多图对话时 data URL 无界堆积。 */
+export const REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES = 24
+/** 缓存总字符数上限（约 24 MB base64 文本），超出按 LRU 淘汰最旧条目。 */
+export const REMOTE_ATTACHMENT_CACHE_MAX_TOTAL_BYTES = 24 * 1024 * 1024
+
 /** SVG 是文本型媒体，data URL 需要按文本编码而不是 base64。 */
 const TEXTUAL_IMAGE_MIMES = new Set(['image/svg+xml'])
 
 const imageCache = new Map<string, string>()
+let imageCacheTotalBytes = 0
 const inflight = new Map<string, Promise<string | null>>()
+
+function getCachedImage(key: string): string | undefined {
+  const value = imageCache.get(key)
+  if (value === undefined) return undefined
+  // 命中后移至队尾维护 LRU 顺序
+  imageCache.delete(key)
+  imageCache.set(key, value)
+  return value
+}
+
+function setCachedImage(key: string, dataUrl: string): void {
+  if (dataUrl.length > REMOTE_ATTACHMENT_CACHE_MAX_TOTAL_BYTES) return
+  const prev = imageCache.get(key)
+  if (prev !== undefined) {
+    imageCacheTotalBytes -= prev.length
+    imageCache.delete(key)
+  }
+  while (
+    imageCache.size >= REMOTE_ATTACHMENT_CACHE_MAX_ENTRIES ||
+    (imageCache.size > 0 && imageCacheTotalBytes + dataUrl.length > REMOTE_ATTACHMENT_CACHE_MAX_TOTAL_BYTES)
+  ) {
+    const oldest = imageCache.entries().next()
+    if (oldest.done) break
+    imageCache.delete(oldest.value[0])
+    imageCacheTotalBytes -= oldest.value[1].length
+  }
+  imageCache.set(key, dataUrl)
+  imageCacheTotalBytes += dataUrl.length
+}
 
 /** data URL / http(s) 这类本身就能被浏览器直接加载的 url 不需要回读。 */
 export function isDirectlyLoadableUrl(url: string | undefined): boolean {
@@ -165,7 +200,7 @@ export function useRemoteAttachmentImage(input: RemoteAttachmentImageInput): str
   const cacheKey = canFetch ? `${serverId}::${sessionId ?? ''}::${hostPath}` : ''
 
   const [resolved, setResolved] = useState<string | null>(() =>
-    cacheKey ? (imageCache.get(cacheKey) ?? null) : null,
+    cacheKey ? (getCachedImage(cacheKey) ?? null) : null,
   )
 
   useEffect(() => {
@@ -174,7 +209,7 @@ export function useRemoteAttachmentImage(input: RemoteAttachmentImageInput): str
       setResolved(null)
       return
     }
-    const cached = imageCache.get(cacheKey)
+    const cached = getCachedImage(cacheKey)
     if (cached) {
       setResolved(cached)
       return
@@ -188,7 +223,7 @@ export function useRemoteAttachmentImage(input: RemoteAttachmentImageInput): str
       request.finally(() => inflight.delete(cacheKey))
     }
     void request.then(dataUrl => {
-      if (dataUrl) imageCache.set(cacheKey, dataUrl)
+      if (dataUrl) setCachedImage(cacheKey, dataUrl)
       if (!disposed) setResolved(dataUrl)
     })
 
@@ -201,8 +236,9 @@ export function useRemoteAttachmentImage(input: RemoteAttachmentImageInput): str
   return resolved
 }
 
-/** 仅供测试：清空模块级缓存。 */
+/** 清空模块级图片附件缓存（测试与后台低内存回收共用）。 */
 export function clearRemoteAttachmentImageCache(): void {
   imageCache.clear()
+  imageCacheTotalBytes = 0
   inflight.clear()
 }

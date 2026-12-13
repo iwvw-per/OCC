@@ -50,15 +50,15 @@ export type { RevertState, RevertHistoryItem, SessionState, SendRollbackSnapshot
 type Subscriber = () => void
 
 /**
- * 每个服务器的消息缓存配额。与 ChatArea 的 SESSION_CACHE_LIMIT(16) 对齐，
+ * 每个服务器的消息缓存配额。与 ChatArea 的 SESSION_CACHE_LIMIT(8) 对齐，
  * 避免「消息已被丢弃、但虚拟化测量缓存还在」的错配。
  *
  * 按 serverId 分片计数：多服务器模式下，一台服务器的活跃会话不应把另一台的
  * 缓存挤掉（否则在服务器间来回切换会不断重拉）。
  */
-const MAX_CACHED_SESSIONS_PER_SERVER = 16
+const MAX_CACHED_SESSIONS_PER_SERVER = 8
 /** 全局硬上限，防止服务器数量很多时内存无界增长（超出时优先淘汰非活动服务器） */
-const MAX_CACHED_SESSIONS_TOTAL = 48
+const MAX_CACHED_SESSIONS_TOTAL = 24
 
 /**
  * 单个会话在内存中保留的消息预算。

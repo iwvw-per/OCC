@@ -42,6 +42,7 @@ import { hostWorkspaceStore } from './store/hostWorkspaceStore'
 import { serverStore } from './store/serverStore'
 import { initNotificationSound } from './utils/notificationSoundBridge'
 import { initLiveUpdateSync } from './utils/liveUpdateSync'
+import { initBackgroundMemoryTrim } from './utils/memoryTrim'
 import { desktopAutoUpdate } from './utils/desktopAutoUpdate'
 import { scheduleTunnelWarmup, rescheduleTunnelWarmup } from './utils/tunnelWarmup'
 import { createPtySession } from './api/pty'
@@ -130,6 +131,7 @@ function App() {
 
   // Android 实况通知（ColorOS 流体云）：会话进行中时发布/更新，结束时取消。
   useEffect(() => initLiveUpdateSync(), [])
+  useEffect(() => initBackgroundMemoryTrim(), [])
 
   /**
    * 预热主机隧道池。
