@@ -119,24 +119,27 @@ export const InlineQuestion = memo(function InlineQuestion({
   const handleAutoSelect = useCallback(() => {
     if (canAutoSelect(request)) {
       onReply(request.id, buildAutoSelectAnswers(request))
-    } else {
-      onReject(request.id)
     }
-  }, [request, onReply, onReject])
+  }, [request, onReply])
 
-  const autoSelectRemaining = useQuestionAutoSelect(request.id, handleAutoSelect, !isReplying)
+  const autoSelectRemaining = useQuestionAutoSelect(request.id, handleAutoSelect, !isReplying && canAutoSelect(request))
 
-  const canSubmit = questions.every((_q, idx) => {
-    const selected = answers.get(idx) || new Set()
-    const isCustom = customEnabled.get(idx)
-    const customValue = customValues.get(idx)?.trim()
-    return selected.size > 0 || (isCustom && !!customValue)
-  })
+  const canSubmit =
+    questions.length > 0 &&
+    questions.some((q, idx) => {
+      const selected = answers.get(idx)
+      const isCustom = customEnabled.get(idx)
+      const customValue = customValues.get(idx)?.trim()
+      if (q.multiple) {
+        return (selected && selected.size > 0) || (isCustom && !!customValue && q.custom !== false)
+      }
+      return (selected && selected.size > 0) || (isCustom && !!customValue)
+    })
 
   const totalQuestions = questions.length
   const isPaged = totalQuestions > 1
   const [page, setPage] = useState(0)
-  const safePage = Math.min(page, totalQuestions - 1)
+  const safePage = Math.min(page, Math.max(0, totalQuestions - 1))
   const answeredCount = questions.reduce((acc, _q, idx) => {
     const selected = answers.get(idx) || new Set()
     const isCustom = customEnabled.get(idx)
@@ -147,10 +150,11 @@ export const InlineQuestion = memo(function InlineQuestion({
   const goPrev = useCallback(() => setPage(p => Math.max(0, p - 1)), [])
   const goNext = useCallback(() => setPage(p => Math.min(totalQuestions - 1, p + 1)), [totalQuestions])
 
-  // 键盘快捷键：和主输入框一致的 send keybinding 提交，Escape 跳过
+  // 键盘快捷键：和主输入框一致的 send keybinding 翻页/提交，Escape 跳过
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+      if (e.key === 'Escape' && !isReplying) {
         e.preventDefault()
         onReject(request.id)
         return
@@ -158,12 +162,16 @@ export const InlineQuestion = memo(function InlineQuestion({
       const sendKey = keybindingStore.getKey('sendMessage')
       if (sendKey && matchesKeybinding(e.nativeEvent, sendKey)) {
         e.preventDefault()
+        if (isPaged && !isLastPage) {
+          goNext()
+          return
+        }
         if (canSubmit && !isReplying) {
           handleSubmit()
         }
       }
     },
-    [onReject, request.id, canSubmit, isReplying, handleSubmit],
+    [onReject, request.id, canSubmit, isReplying, handleSubmit, isPaged, isLastPage, goNext],
   )
 
   return (

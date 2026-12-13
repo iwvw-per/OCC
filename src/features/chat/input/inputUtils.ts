@@ -199,3 +199,69 @@ export async function compressImageFile(file: File): Promise<{ dataUrl: string; 
     bitmap?.close()
   }
 }
+
+export interface AttachmentTextRangeLike {
+  textRange?: { start: number; end: number; value: string }
+}
+
+/**
+ * 同步修正附件的 `textRange` 坐标并移除已被破坏/删除的 @mention 附件。
+ *
+ * 当用户在已有 `@mention` 之前插入/删除字符或移除前一个附件时，直接用旧的
+ * `[start, end]` 切片会误判后续仍然完整的 `@mention` 已失效。此处优先匹配原位置，
+ * 否则在 `newText` 中查找距离原 `start` 最近的未占用同名片段并平移其坐标。
+ */
+export function reconcileAttachmentTextRanges<T extends AttachmentTextRangeLike>(prev: T[], newText: string): T[] {
+  if (prev.length === 0) return prev
+  let changed = false
+  const claimed: Array<[number, number]> = []
+  const isOverlapping = (s: number, e: number) => claimed.some(([cs, ce]) => s < ce && e > cs)
+
+  const next: T[] = []
+  for (const item of prev) {
+    const range = item.textRange
+    if (!range) {
+      next.push(item)
+      continue
+    }
+    const { start, end, value } = range
+    if (!value) {
+      changed = true
+      continue
+    }
+    if (start >= 0 && end <= newText.length && newText.slice(start, end) === value && !isOverlapping(start, end)) {
+      claimed.push([start, end])
+      next.push(item)
+      continue
+    }
+
+    // 原坐标不再匹配：搜索所有未占用的 value 出现位置，取离原 start 最近的一个
+    let bestStart = -1
+    let bestDist = Infinity
+    let searchFrom = 0
+    while (searchFrom <= newText.length - value.length) {
+      const idx = newText.indexOf(value, searchFrom)
+      if (idx === -1) break
+      const candidateEnd = idx + value.length
+      if (!isOverlapping(idx, candidateEnd)) {
+        const dist = Math.abs(idx - start)
+        if (dist < bestDist) {
+          bestDist = dist
+          bestStart = idx
+        }
+      }
+      searchFrom = idx + 1
+    }
+
+    if (bestStart !== -1) {
+      const bestEnd = bestStart + value.length
+      claimed.push([bestStart, bestEnd])
+      changed = true
+      next.push({ ...item, textRange: { start: bestStart, end: bestEnd, value } })
+    } else {
+      changed = true
+    }
+  }
+
+  return changed ? next : prev
+}

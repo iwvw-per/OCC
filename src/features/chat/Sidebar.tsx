@@ -318,7 +318,7 @@ export const Sidebar = memo(function Sidebar({
     setIsSwipingActive(false)
   }, [])
 
-  const handleSidebarTouchMove = useCallback((e: React.TouchEvent) => {
+  const handleSidebarTouchMove = useCallback((e: TouchEvent) => {
     if (e.touches.length !== 1) return
 
     const x = e.touches[0].clientX
@@ -348,13 +348,23 @@ export const Sidebar = memo(function Sidebar({
 
     if (touchSwipeAxis.current !== 'horizontal') return
 
-    e.preventDefault()
+    if (e.cancelable) e.preventDefault()
     isSwiping.current = true
     setIsSwipingActive(true)
     const nextDeltaX = Math.min(0, deltaX)
     touchDeltaX.current = nextDeltaX
     setSwipeX(nextDeltaX)
   }, [])
+
+  // React 的 onTouchMove 默认 passive，无法真正 preventDefault 且会报控制台警告；
+  // 改为原生 { passive: false } 监听，只在水平左滑收起抽屉时拦截默认滚动。
+  useEffect(() => {
+    if (!isOverlay) return
+    const el = overlayPanelRef.current
+    if (!el) return
+    el.addEventListener('touchmove', handleSidebarTouchMove, { passive: false })
+    return () => el.removeEventListener('touchmove', handleSidebarTouchMove)
+  }, [isOverlay, handleSidebarTouchMove])
 
   const handleSidebarTouchEnd = useCallback(() => {
     if (
@@ -396,9 +406,10 @@ export const Sidebar = memo(function Sidebar({
         <div
           ref={overlayPanelRef}
           role="dialog"
-          aria-modal="true"
+          aria-modal={isOpen || undefined}
+          aria-hidden={!isOpen || undefined}
+          inert={!isOpen || undefined}
           onTouchStart={handleSidebarTouchStart}
-          onTouchMove={handleSidebarTouchMove}
           onTouchEnd={handleSidebarTouchEnd}
           onTouchCancel={handleSidebarTouchEnd}
           className={`
@@ -426,6 +437,7 @@ export const Sidebar = memo(function Sidebar({
             onToggleSidebar={onClose}
             contextLimit={contextLimit}
             onOpenSettings={onOpenSettings}
+            onOpenAbout={onOpenAbout}
             hideHeader={usesCustomDesktopTitlebar()}
           />
         </div>

@@ -180,6 +180,8 @@ interface RowProps {
   onHydrateTurn?: (turnUserMessageId: string) => void | Promise<void>
   /** 压缩摘要流式增量(running 压缩行内展示)。 */
   compactionDelta?: string
+  /** 是否为最后一轮对话（用于始终保留操作按钮行可见） */
+  isLatestTurn?: boolean
 }
 
 const VirtualRow = memo(
@@ -201,6 +203,7 @@ const VirtualRow = memo(
     sessionId,
     onHydrateTurn,
     compactionDelta,
+    isLatestTurn = false,
   }: RowProps) {
     const rowRef = useRef<HTMLDivElement | null>(null)
 
@@ -293,6 +296,7 @@ const VirtualRow = memo(
                 processContentScope={item.processContentScope ?? 'all'}
                 onEntryGrowComplete={onEntryGrowComplete}
                 sessionId={sessionId}
+                alwaysShowActions={isLatestTurn}
               />
             </div>
           ) : item.kind === 'turn-steps' ? (
@@ -304,6 +308,7 @@ const VirtualRow = memo(
               forkMap={forkMap}
               turnDurationMap={turnDurationMap}
               sessionId={sessionId}
+              alwaysShowActions={isLatestTurn}
             />
           ) : (
             <ProcessShellNode
@@ -319,6 +324,7 @@ const VirtualRow = memo(
               allowStreamingLayoutAnimation={allowStreamingLayoutAnimation}
               sessionId={sessionId}
               onHydrateTurn={onHydrateTurn}
+              alwaysShowActions={isLatestTurn}
             />
           )}
         </div>
@@ -352,7 +358,8 @@ const VirtualRow = memo(
     prev.measureElement === next.measureElement &&
     prev.onEntryGrowComplete === next.onEntryGrowComplete &&
     prev.sessionId === next.sessionId &&
-    prev.onHydrateTurn === next.onHydrateTurn,
+    prev.onHydrateTurn === next.onHydrateTurn &&
+    prev.isLatestTurn === next.isLatestTurn,
 )
 
 // ─── 会话缓存（LRU 16） ───────────────────────────────────────
@@ -487,6 +494,14 @@ export const ChatArea = memo(
         emptyShellGate.version,
         emptyShellGate.isReady,
       ])
+
+      const lastTurnIndex = useMemo(() => {
+        for (let i = timeline.length - 1; i >= 0; i--) {
+          const kind = timeline[i]?.kind
+          if (kind === 'message' || kind === 'turn-steps' || kind === 'process-shell') return i
+        }
+        return -1
+      }, [timeline])
 
       /**
        * messageId → timeline 行号。
@@ -1540,6 +1555,7 @@ export const ChatArea = memo(
                     sessionId={sessionId}
                     onHydrateTurn={onHydrateTurn}
                     compactionDelta={timelineItem.kind === 'compaction' ? compactionDelta : undefined}
+                    isLatestTurn={item.index === lastTurnIndex}
                   />
                 )
               })}

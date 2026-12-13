@@ -153,6 +153,7 @@ export function QuestionDialog({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
       if (e.key === 'Escape' && !isReplying) {
         e.preventDefault()
         onReject()

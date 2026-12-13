@@ -881,11 +881,11 @@ const TouchFisheye = memo(function TouchFisheye({
         ov.style.transform = 'translateY(4px)'
       }
     }
-    const onEnd = () => {
+    const finishTouch = (commit: boolean) => {
       if (!touchingRef.current) return
       const idx = prevFocusRef.current
       const cur = bucketsRef.current
-      if (idx >= 0 && idx < cur.length) {
+      if (commit && idx >= 0 && idx < cur.length) {
         onSelectRef.current(pickBucketTargetId(cur[idx], activeMessageIdRef.current))
       }
 
@@ -900,16 +900,18 @@ const TouchFisheye = memo(function TouchFisheye({
       const { ticks, labels } = getRailElements()
       repaintRail(ticks, labels, -1, ownerVisibleIndexRef.current, fisheyeRef.current)
     }
+    const onEnd = () => finishTouch(true)
+    const onCancel = () => finishTouch(false)
 
     el.addEventListener('touchstart', onStart, { passive: false })
     document.addEventListener('touchmove', onMove, { passive: false })
     document.addEventListener('touchend', onEnd)
-    document.addEventListener('touchcancel', onEnd)
+    document.addEventListener('touchcancel', onCancel)
     return () => {
       el.removeEventListener('touchstart', onStart)
       document.removeEventListener('touchmove', onMove)
       document.removeEventListener('touchend', onEnd)
-      document.removeEventListener('touchcancel', onEnd)
+      document.removeEventListener('touchcancel', onCancel)
     }
   }, [getRailElements, vibrate])
 

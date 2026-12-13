@@ -35,6 +35,7 @@ import {
   getMimeFromPath,
   isFileSupported,
   readFileAsDataUrl,
+  reconcileAttachmentTextRanges,
   compressImageFile,
 } from './input/inputUtils'
 import {
@@ -951,18 +952,8 @@ function InputBoxComponent({
       // 用户修改了内容，检查是否应退出历史模式
       handleHistoryChange(newText)
 
-      // 同步检测 mention 是否被破坏/删除
-      // 比对 attachments 的 textRange：如果文本中对应位置不再匹配，删除该 attachment
-      setAttachments(prev => {
-        const surviving = prev.filter(a => {
-          if (!a.textRange) return true // 图片等无 textRange 的保留
-          const { start, end, value } = a.textRange
-          const actual = newText.slice(start, end)
-          return actual === value
-        })
-        // 只在数量变化时更新（避免不必要的 re-render）
-        return surviving.length === prev.length ? prev : surviving
-      })
+      // 同步检测 mention 是否被破坏/删除，并在前置编辑时平移后续 mention 的 textRange
+      setAttachments(prev => reconcileAttachmentTextRanges(prev, newText))
 
       // 检测 @ 触发
       const cursorPos = e.target.selectionStart || 0
@@ -1029,7 +1020,7 @@ function InputBoxComponent({
   // 通用文件上传 — 根据模型能力判断是否接受
   const handleFilesSelected = useCallback(
     async (files: File[]) => {
-      if (files.length === 0 || !supportsAnyFile || isSubmitting) return
+      if (files.length === 0 || isSubmitting) return
 
       const nextAttachments: Attachment[] = []
       const rejected: { name: string; type: 'size' | 'type' }[] = []
@@ -1037,8 +1028,8 @@ function InputBoxComponent({
       for (const rawFile of files) {
         const file = ensureFileMime(rawFile)
 
-        // 按 MIME 类型检查模型能力
-        if (!isFileSupported(file.type, fileCaps)) {
+        // 按 MIME 类型检查模型能力（纯文本模型同样进入 rejected，弹出明确不支持提示）
+        if (!supportsAnyFile || !isFileSupported(file.type, fileCaps)) {
           rejected.push({ name: file.name, type: 'type' })
           continue
         }
@@ -1106,15 +1097,23 @@ function InputBoxComponent({
       const attachment = attachments.find(a => a.id === id)
       if (!attachment) return
 
-      // 如果有 textRange，从文本中删除 @mention
+      // 如果有 textRange，优先按精确区间从文本中删除 @mention（及其紧跟的一个空格），并同步重对齐剩余附件坐标
+      let nextText = text
       if (attachment.textRange) {
-        const { value } = attachment.textRange
-        // 删除 @mention 和后面的空格
-        const newText = text.replace(value + ' ', '').replace(value, '')
-        setText(newText)
+        const { start, end, value } = attachment.textRange
+        if (start >= 0 && end <= text.length && text.slice(start, end) === value) {
+          const removeEnd = text[end] === ' ' ? end + 1 : end
+          nextText = text.slice(0, start) + text.slice(removeEnd)
+        } else {
+          nextText = text.replace(value + ' ', '').replace(value, '')
+        }
+        setText(nextText)
       }
 
-      setAttachments(prev => prev.filter(a => a.id !== id))
+      setAttachments(prev => {
+        const remaining = prev.filter(a => a.id !== id)
+        return attachment.textRange ? reconcileAttachmentTextRanges(remaining, nextText) : remaining
+      })
     },
     [attachments, isSubmitting, text],
   )
@@ -1162,27 +1161,25 @@ function InputBoxComponent({
     [handleFilesSelected],
   )
 
-  // 粘贴处理 — 根据模型能力过滤可粘贴的文件类型
+  // 粘贴处理 — 所有剪贴板文件统一交给 handleFilesSelected 校验，确保不支持类型也有明确提示
   const handlePaste = useCallback(
     (e: React.ClipboardEvent) => {
-      if (supportsAnyFile) {
-        const items = e.clipboardData?.items
-        const files: File[] = []
+      const items = e.clipboardData?.items
+      const files: File[] = []
 
-        if (items) {
-          for (let i = 0; i < items.length; i++) {
-            if (items[i].kind === 'file') {
-              const file = items[i].getAsFile()
-              if (file && isFileSupported(ensureFileMime(file).type, fileCaps)) files.push(file)
-            }
+      if (items) {
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].kind === 'file') {
+            const file = items[i].getAsFile()
+            if (file) files.push(file)
           }
         }
+      }
 
-        if (files.length > 0) {
-          e.preventDefault()
-          void handleFilesSelected(files)
-          return
-        }
+      if (files.length > 0) {
+        e.preventDefault()
+        void handleFilesSelected(files)
+        return
       }
 
       // 大文本粘贴：超过阈值时按偏好询问/自动处理，避免长内容撑爆输入框
@@ -1227,8 +1224,6 @@ function InputBoxComponent({
       // 普通文本粘贴：让 textarea 默认处理（天然支持换行和 undo）
     },
     [
-      supportsAnyFile,
-      fileCaps,
       handleFilesSelected,
       largePasteBehavior,
       applyLargePasteAsAttachment,
@@ -1796,8 +1791,8 @@ function InputBoxComponent({
             data-floating-actions
             className={
               isCollapsed
-                ? 'flex justify-center pb-2'
-                : 'absolute bottom-full left-0 right-0 flex justify-center pb-2 pointer-events-none'
+                ? 'relative z-20 flex justify-center pb-2'
+                : 'absolute bottom-full left-0 right-0 z-20 flex justify-center pb-2 pointer-events-none'
             }
           >
             <div className={isCollapsed ? undefined : 'pointer-events-auto'}>
@@ -1808,6 +1803,10 @@ function InputBoxComponent({
                 onRedoAll={onRedoAll}
                 collapsedPermission={collapsedPermission}
                 collapsedQuestion={collapsedQuestion}
+                showScrollToBottom={
+                  !isAtBottom && !isCollapsed && !isDockOverlayActive && !mentionOpen && !slashOpen
+                }
+                onScrollToBottom={onScrollToBottom}
                 heavyContent={heavyContent}
               />
             </div>

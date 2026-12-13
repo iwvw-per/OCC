@@ -197,6 +197,7 @@ function SessionListItemComponent({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
     if (e.key === 'Enter') {
       if (isSaving) return
       void handleSaveEdit()
@@ -642,13 +643,15 @@ function SessionListItemComponent({
       >
         <div
           className={`flex-1 min-w-0 transition-[padding] duration-200 ${
-            showActions
-              ? 'pr-[132px] md:pr-[88px]'
-              : preferTouchUi
-                ? // 触屏端行尾有绝对定位的 ⋯ 按钮(right-2 + w-9 = 44px),
-                  // 未展开操作时也要让出等宽留白,否则标题末尾会压在 ⋯ 上。
-                  'pr-11'
-                : 'pr-1 group-hover:pr-[132px] md:group-hover:pr-[88px]'
+            isEditMode
+              ? 'pr-1'
+              : showActions
+                ? 'pr-[132px] md:pr-[88px]'
+                : preferTouchUi
+                  ? // 触屏端行尾有绝对定位的 ⋯ 按钮(right-2 + w-9 = 44px),
+                    // 未展开操作时也要让出等宽留白,否则标题末尾会压在 ⋯ 上。
+                    'pr-11'
+                  : 'pr-1 group-hover:pr-[132px] md:group-hover:pr-[88px]'
           }`}
         >
           <NativeTooltip>
@@ -697,7 +700,7 @@ function SessionListItemComponent({
             {session.time?.updated && (
               <span className="shrink-0 opacity-60 tabular-nums">{formatRelativeTime(session.time.updated)}</span>
             )}
-            {showStats && session.summary && (
+            {hasSummaryStats && session.summary && (
               <>
                 <span className="opacity-30">·</span>
                 <span className="flex items-center gap-1.5 font-mono shrink-0">

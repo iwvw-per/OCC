@@ -86,7 +86,7 @@ export function StepDetailControl({ value, onChange }: StepDetailControlProps) {
           </span>
         }
         description={t('chat.stepDetail.desc')}
-        searchContext={t('chat.stepDetail.title')}
+        searchLabel={t('chat.stepDetail.title')}
       >
         <SegmentedControl
           value={matchedPreset ?? 'custom'}

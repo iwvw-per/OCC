@@ -193,8 +193,8 @@ export const CodeBlock = memo(function CodeBlock({
     ? 'overflow-y-auto overflow-x-hidden custom-scrollbar select-text'
     : 'overflow-auto custom-scrollbar select-text'
 
-  // Padding: reasoning is tighter; default reserves top for label row and right for copy button
-  const contentPad = isReasoning ? 'p-3' : showLabel ? 'pt-0 pb-3.5 px-3.5' : 'p-4'
+  // Padding: reasoning is tighter; default reserves top spacing below label divider
+  const contentPad = isReasoning ? 'p-3' : showLabel ? 'pt-3 pb-3.5 px-3.5' : 'p-4'
   const requireTapToRevealCopy = preferTouchUi && !isReasoning && !showLabel
 
   const handleTouchStartCapture = useCallback(
@@ -267,12 +267,13 @@ export const CodeBlock = memo(function CodeBlock({
         </div>
       ) : (
         <div
-          className={`absolute top-2 right-2 z-10 opacity-0 group-hover/code:opacity-100 group-focus-within/code:opacity-100 ${requireTapToRevealCopy ? '[@media(hover:none)]:opacity-0' : '[@media(hover:none)]:opacity-100'} transition-opacity`}
+          className={`absolute top-2 right-2 z-10 inline-flex items-center gap-0.5 opacity-0 ${requireTapToRevealCopy ? '[@media(hover:none)]:opacity-0' : '[@media(hover:none)]:opacity-100'} group-hover/code:opacity-100 group-focus-within/code:opacity-100 transition-opacity duration-150`}
         >
+          {headerActions}
           <CopyButton
             text={code}
             position="static"
-            className="!h-8 !w-8 !p-2 rounded-md bg-bg-300/90"
+            className="!size-7 !p-1.5 rounded-md border border-edge/60 bg-bg-200/90"
           />
         </div>
       )}

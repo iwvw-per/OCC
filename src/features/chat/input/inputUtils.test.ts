@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ensureFileMime, getMimeFromPath, isFileSupported, isTextLikeMime } from './inputUtils'
+import {
+  ensureFileMime,
+  getMimeFromPath,
+  isFileSupported,
+  isTextLikeMime,
+  reconcileAttachmentTextRanges,
+} from './inputUtils'
 import type { FileCapabilities } from '../../../api'
 
 /**
@@ -71,5 +77,35 @@ describe('text file extensions resolve to a supported mime', () => {
   it('ensureFileMime fills the type for a .md File with empty type', () => {
     const file = new File(['# hi'], 'note.md', { type: '' })
     expect(ensureFileMime(file).type).toBe('text/markdown')
+  })
+})
+
+describe('reconcileAttachmentTextRanges', () => {
+  it('shifts subsequent mention ranges when text is inserted before them', () => {
+    const prev = [
+      { id: '1', textRange: { start: 0, end: 7, value: '@foo.ts' } },
+      { id: '2', textRange: { start: 8, end: 15, value: '@bar.ts' } },
+      { id: 'img', url: 'data:image/png;base64,xxx' },
+    ]
+    const next = reconcileAttachmentTextRanges(prev, 'check @foo.ts @bar.ts')
+    expect(next).toEqual([
+      { id: '1', textRange: { start: 6, end: 13, value: '@foo.ts' } },
+      { id: '2', textRange: { start: 14, end: 21, value: '@bar.ts' } },
+      { id: 'img', url: 'data:image/png;base64,xxx' },
+    ])
+  })
+
+  it('drops only the damaged mention while keeping intact shifted mentions', () => {
+    const prev = [
+      { id: '1', textRange: { start: 0, end: 7, value: '@foo.ts' } },
+      { id: '2', textRange: { start: 8, end: 15, value: '@bar.ts' } },
+    ]
+    const next = reconcileAttachmentTextRanges(prev, '@fo.ts @bar.ts')
+    expect(next).toEqual([{ id: '2', textRange: { start: 7, end: 14, value: '@bar.ts' } }])
+  })
+
+  it('returns the same array reference when nothing changed', () => {
+    const prev = [{ id: '1', textRange: { start: 0, end: 7, value: '@foo.ts' } }]
+    expect(reconcileAttachmentTextRanges(prev, '@foo.ts hello')).toBe(prev)
   })
 })

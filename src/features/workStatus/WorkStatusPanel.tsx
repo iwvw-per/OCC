@@ -226,7 +226,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
           title={t('chat:workStatus.sections.open')}
           size="sm"
           onClick={() => setSectionsDialogOpen(true)}
-          className="absolute right-2 top-2 z-10 text-text-400 hover:text-text-100"
+          className="absolute right-2 top-2 z-10 bg-card text-text-400 hover:bg-bg-200 hover:text-text-100"
         >
           <Settings2Icon size={14} />
         </IconButton>
@@ -242,7 +242,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
           onScroll={handleScroll}
           // 板块返回 null 时不留 DOM 节点，所以给首个渲染出的标题行预留配置按钮的位置，
           // 与保存的顺序无关
-          className="oc-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden divide-y divide-edge-muted/50 [&>section:first-child>[data-work-status-heading]]:pr-6"
+          className="oc-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden divide-y divide-edge-muted/50 [&>section:first-child>[data-work-status-heading]]:pr-8"
         >
           {sectionOrder.map(id => {
             if (!sectionVisible(id)) return null

@@ -1,5 +1,7 @@
 import { memo, type ReactNode } from 'react'
-import { PermissionListIcon, QuestionIcon } from '../../../components/Icons'
+import { useTranslation } from 'react-i18next'
+import { ArrowDownIcon, PermissionListIcon, QuestionIcon } from '../../../components/Icons'
+import { NativeTooltip } from '../../../components/ui'
 import { UndoStatus } from './UndoStatus'
 import { usePresence } from '../../../hooks'
 import type { CollapsedDialogInfo } from '../InputBox'
@@ -24,8 +26,8 @@ export function PresenceItem({ show, children }: { show: boolean; children: Reac
 
 // ============================================
 // FloatingActions — 输入框上方的浮动操作栏
-// permission capsule / question capsule / undo status
-// （滚动到底部已迁到右下角的 ChatFab，见 InputBox）
+// permission capsule / question capsule / undo status / scroll-to-bottom
+// （移动端收起态回底由右下角 ChatFab 承担；展开态与桌面端在此显示悬浮回底按钮）
 // ============================================
 
 interface FloatingActionsProps {
@@ -35,6 +37,9 @@ interface FloatingActionsProps {
   onRedoAll?: () => void
   collapsedPermission?: CollapsedDialogInfo
   collapsedQuestion?: CollapsedDialogInfo
+  /** 离开底部且未收起时显示快速回到底部按钮 */
+  showScrollToBottom?: boolean
+  onScrollToBottom?: () => void
   /**
    * 会话里堆积的「重型内联内容」提示。
    *
@@ -53,10 +58,30 @@ export const FloatingActions = memo(function FloatingActions({
   onRedoAll,
   collapsedPermission,
   collapsedQuestion,
+  showScrollToBottom,
+  onScrollToBottom,
   heavyContent,
 }: FloatingActionsProps) {
+  const { t } = useTranslation('chat')
   return (
     <div className="flex items-center justify-center gap-2 pointer-events-none">
+      {/* Scroll to Bottom — 桌面端及展开态离开底部时快速回底 */}
+      <PresenceItem show={Boolean(showScrollToBottom && onScrollToBottom)}>
+        {onScrollToBottom && (
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={onScrollToBottom}
+              title={t('inputActions.scrollToBottom')}
+              aria-label={t('inputActions.scrollToBottom')}
+              data-haptic="light"
+              className="inline-flex size-8 items-center justify-center rounded-full border border-edge bg-bg-000 text-text-200 shadow-raised transition-colors duration-150 hover:bg-bg-200 hover:text-text-100 active:bg-bg-300"
+            >
+              <ArrowDownIcon size={15} />
+            </button>
+          </NativeTooltip>
+        )}
+      </PresenceItem>
       {/* Collapsed Permission Capsule */}
       <PresenceItem show={!!collapsedPermission}>
         {collapsedPermission && (

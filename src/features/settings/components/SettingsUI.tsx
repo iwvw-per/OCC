@@ -137,6 +137,7 @@ export interface SettingRowProps {
   onClick?: () => void
   className?: string
   disabled?: boolean
+  searchLabel?: string
   searchContext?: string
 }
 
@@ -148,11 +149,13 @@ export function SettingRow({
   onClick,
   className,
   disabled,
+  searchLabel,
   searchContext,
 }: SettingRowProps) {
+  const resolvedSearchLabel = searchLabel ?? (typeof label === 'string' ? label : undefined)
   return (
     <div
-      data-setting-label={typeof label === 'string' ? label : undefined}
+      data-setting-label={resolvedSearchLabel}
       data-setting-context={searchContext}
       data-setting-row
       data-haptic={onClick && !disabled ? 'light' : undefined}
@@ -180,7 +183,7 @@ export function SettingRow({
             )}
           </div>
         </div>
-        <SettingLabelContext.Provider value={typeof label === 'string' ? label : undefined}>
+        <SettingLabelContext.Provider value={resolvedSearchLabel}>
           <div data-setting-control className="shrink-0 flex items-center self-center">
             {children}
           </div>

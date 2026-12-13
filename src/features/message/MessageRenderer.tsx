@@ -38,6 +38,7 @@ import {
   AssistantMessageFooter,
   ExportImageActionButton,
   ForkActionButton,
+  MESSAGE_ACTION_BUTTON_CLASS,
   MessageActionBar,
   PinActionButton,
 } from './MessageActionBar'
@@ -532,6 +533,8 @@ interface MessageRendererProps {
   sessionId?: string | null
   /** 本回合聚合的改动文件，仅在最终回复（final）消息上渲染 */
   turnFiles?: ChangedFile[]
+  /** 最新一轮对话始终保留底部操作栏可见 */
+  alwaysShowActions?: boolean
 }
 
 export const MessageRenderer = memo(function MessageRenderer({
@@ -547,6 +550,7 @@ export const MessageRenderer = memo(function MessageRenderer({
   onEntryGrowComplete,
   sessionId,
   turnFiles,
+  alwaysShowActions = false,
 }: MessageRendererProps) {
   const { info } = message
   const isUser = info.role === 'user'
@@ -561,6 +565,7 @@ export const MessageRenderer = memo(function MessageRenderer({
         canUndo={canUndo}
         onEntryGrowComplete={onEntryGrowComplete}
         sessionId={sessionId}
+        alwaysShowActions={alwaysShowActions}
       />
     )
   }
@@ -576,6 +581,7 @@ export const MessageRenderer = memo(function MessageRenderer({
       forkMessageId={forkMessageId}
       sessionId={sessionId}
       turnFiles={turnFiles}
+      alwaysShowActions={alwaysShowActions}
     />
   )
 })
@@ -783,6 +789,7 @@ interface UserMessageViewProps {
   canUndo?: boolean
   onEntryGrowComplete?: (messageId: string) => void
   sessionId?: string | null
+  alwaysShowActions?: boolean
 }
 
 const UserMessageView = memo(function UserMessageView({
@@ -793,6 +800,7 @@ const UserMessageView = memo(function UserMessageView({
   canUndo,
   onEntryGrowComplete,
   sessionId,
+  alwaysShowActions = false,
 }: UserMessageViewProps) {
   const { t } = useTranslation('message')
   // content[] 里只有 text（含 synthetic）；用户附件挂在 info.attachments
@@ -883,18 +891,19 @@ const UserMessageView = memo(function UserMessageView({
           </div>
         )}
 
-        {/* Action buttons — PC 悬浮消息显示；触控设备始终显示 */}
-        <MessageActionBar>
+        {/* Action buttons — PC 悬浮消息显示；触控设备或最新一轮始终显示 */}
+        <MessageActionBar alwaysVisible={alwaysShowActions}>
           {/* Undo button */}
           {canUndo && onUndo && (
             <NativeTooltip>
               <button
+                type="button"
                 onClick={() => onUndo(info.id)}
-                className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:text-text-200"
+                className={MESSAGE_ACTION_BUTTON_CLASS}
                 title={t('undoFromHere')}
                 aria-label={t('undoFromHere')}
               >
-                <UndoIcon />
+                <UndoIcon size={14} />
               </button>
             </NativeTooltip>
           )}
@@ -988,6 +997,7 @@ const AssistantMessageView = memo(function AssistantMessageView({
   forkMessageId,
   sessionId,
   turnFiles,
+  alwaysShowActions = false,
 }: {
   message: Message
   allowStreamingLayoutAnimation?: boolean
@@ -998,6 +1008,7 @@ const AssistantMessageView = memo(function AssistantMessageView({
   forkMessageId?: string
   sessionId?: string | null
   turnFiles?: ChangedFile[]
+  alwaysShowActions?: boolean
 }) {
   const { content, isStreaming, info } = message
   const { actionsOnLatestAssistantOnly } = useTheme()
@@ -1122,6 +1133,7 @@ const AssistantMessageView = memo(function AssistantMessageView({
           turnDuration={turnDuration}
           isTurnLatestAssistant={isTurnLatestAssistant}
           showActions={showMessageActions}
+          alwaysShowActions={alwaysShowActions}
           copyText={fullText}
           onFork={onFork}
           forkMessageId={forkMessageId}

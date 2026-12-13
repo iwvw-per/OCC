@@ -30,6 +30,7 @@ export interface ProcessShellNodeProps {
   allowStreamingLayoutAnimation: boolean
   sessionId?: string | null
   onHydrateTurn?: (turnUserMessageId: string) => void | Promise<void>
+  alwaysShowActions?: boolean
 }
 
 export const ProcessShellNode = memo(function ProcessShellNode({
@@ -45,6 +46,7 @@ export const ProcessShellNode = memo(function ProcessShellNode({
   allowStreamingLayoutAnimation,
   sessionId,
   onHydrateTurn,
+  alwaysShowActions = false,
 }: ProcessShellNodeProps) {
   const { t } = useTranslation('message')
 
@@ -112,6 +114,7 @@ export const ProcessShellNode = memo(function ProcessShellNode({
             processContentScope="final"
             sessionId={sessionId}
             turnFiles={finalIdx === finalList.length - 1 ? turnFiles : undefined}
+            alwaysShowActions={alwaysShowActions && finalIdx === finalList.length - 1}
           />
         ))}
 

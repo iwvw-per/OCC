@@ -681,84 +681,6 @@ export function AppearanceSettings() {
         </SettingsSection>
       )}
 
-      <SettingsSection plain title={t('appearance.customCss')} description={t('appearance.customCssDesc')}>
-        <CustomCSSEditor
-          value={customCSS}
-          onChange={setCustomCSS}
-          onImportFile={handleImportCSS}
-          onLoadTemplate={handleImportCSS}
-          onClear={() => {
-            clearActiveCustomCSSSnippet()
-            setCustomCSS('')
-          }}
-          t={t}
-        />
-
-        <SettingField label={t('appearance.savedOverrides')} description={t('appearance.savedOverridesDesc')}>
-          <div className="space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <input
-                value={snippetName}
-                onChange={e => setSnippetDraft({ snippetId: activeSnippetId, name: e.target.value })}
-                placeholder={t('appearance.overrideNamePlaceholder')}
-                className={`${settingsFieldClass} sm:min-w-0 sm:flex-1`}
-              />
-
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="!h-8"
-                  onClick={handleSaveNewSnippet}
-                  disabled={!snippetName.trim() || !customCSS.trim()}
-                >
-                  {t('appearance.saveAsNewOverride')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="!h-8"
-                  onClick={handleRenameSnippet}
-                  disabled={!activeSnippet || !snippetName.trim() || snippetName.trim() === activeSnippet.name}
-                >
-                  {t('appearance.renameOverride')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="!h-8"
-                  onClick={handleUpdateSnippet}
-                  disabled={!activeSnippet || !hasUnsavedSnippetChanges}
-                >
-                  {t('appearance.updateOverride')}
-                </Button>
-              </div>
-            </div>
-
-            {customCSSSnippets.length > 0 ? (
-              <div className="space-y-2">
-                {customCSSSnippets.map(snippet => (
-                  <SavedSnippetItem
-                    key={snippet.id}
-                    snippet={snippet}
-                    isActive={snippet.id === activeCustomCSSSnippetId}
-                    isDirty={snippet.id === activeCustomCSSSnippetId && hasUnsavedSnippetChanges}
-                    onApply={() => applyCustomCSSSnippet(snippet.id)}
-                    onExport={() => handleExportSnippet(snippet)}
-                    onDelete={() => handleDeleteSnippet(snippet)}
-                    t={t}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-lg border border-dashed border-edge px-3 py-3 text-ui-caption text-text-400">
-                {t('appearance.noSavedOverrides')}
-              </div>
-            )}
-          </div>
-        </SettingField>
-      </SettingsSection>
-
       <SettingsSection title={t('appearance.display')} description={t('appearance.displayDesc')}>
         <SettingRow label={t('appearance.colorMode')}>
           <SegmentedControl
@@ -839,6 +761,84 @@ export function AppearanceSettings() {
       </SettingsSection>
 
       <CodeBlockThemeSettings />
+
+      <SettingsSection plain title={t('appearance.customCss')} description={t('appearance.customCssDesc')}>
+        <CustomCSSEditor
+          value={customCSS}
+          onChange={setCustomCSS}
+          onImportFile={handleImportCSS}
+          onLoadTemplate={handleImportCSS}
+          onClear={() => {
+            clearActiveCustomCSSSnippet()
+            setCustomCSS('')
+          }}
+          t={t}
+        />
+
+        <SettingField label={t('appearance.savedOverrides')} description={t('appearance.savedOverridesDesc')}>
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                value={snippetName}
+                onChange={e => setSnippetDraft({ snippetId: activeSnippetId, name: e.target.value })}
+                placeholder={t('appearance.overrideNamePlaceholder')}
+                className={`${settingsFieldClass} sm:min-w-0 sm:flex-1`}
+              />
+
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="!h-8"
+                  onClick={handleSaveNewSnippet}
+                  disabled={!snippetName.trim() || !customCSS.trim()}
+                >
+                  {t('appearance.saveAsNewOverride')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="!h-8"
+                  onClick={handleRenameSnippet}
+                  disabled={!activeSnippet || !snippetName.trim() || snippetName.trim() === activeSnippet.name}
+                >
+                  {t('appearance.renameOverride')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="!h-8"
+                  onClick={handleUpdateSnippet}
+                  disabled={!activeSnippet || !hasUnsavedSnippetChanges}
+                >
+                  {t('appearance.updateOverride')}
+                </Button>
+              </div>
+            </div>
+
+            {customCSSSnippets.length > 0 ? (
+              <div className="space-y-2">
+                {customCSSSnippets.map(snippet => (
+                  <SavedSnippetItem
+                    key={snippet.id}
+                    snippet={snippet}
+                    isActive={snippet.id === activeCustomCSSSnippetId}
+                    isDirty={snippet.id === activeCustomCSSSnippetId && hasUnsavedSnippetChanges}
+                    onApply={() => applyCustomCSSSnippet(snippet.id)}
+                    onExport={() => handleExportSnippet(snippet)}
+                    onDelete={() => handleDeleteSnippet(snippet)}
+                    t={t}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-edge px-3 py-3 text-ui-caption text-text-400">
+                {t('appearance.noSavedOverrides')}
+              </div>
+            )}
+          </div>
+        </SettingField>
+      </SettingsSection>
     </div>
   )
 }

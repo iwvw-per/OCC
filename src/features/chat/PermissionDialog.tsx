@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ApiPermissionRequest, PermissionReply } from '../../api'
 import { useTranslation } from 'react-i18next'
 import { PermissionListIcon, UsersIcon, ReturnIcon, ChevronDownIcon } from '../../components/Icons'
@@ -26,9 +27,37 @@ export function PermissionDialog({
   queueLength = 1,
   isReplying = false,
   currentSessionId,
+  collapsed = false,
   onCollapsedChange,
 }: PermissionDialogProps) {
   const { t } = useTranslation(['chat', 'common'])
+
+  // 展开态响应弹窗标注的 Enter（允许一次）与 Esc（拒绝）快捷键；
+  // 挂在捕获阶段以优先于 ChatPane 的「按 Esc 中止会话」监听。
+  useEffect(() => {
+    if (collapsed || isReplying) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onReply('reject')
+        return
+      }
+      if (e.key === 'Enter') {
+        const target = e.target instanceof HTMLElement ? e.target : null
+        if (target && target.closest('textarea, input, select, button, a, [contenteditable="true"]')) {
+          return
+        }
+        e.preventDefault()
+        e.stopPropagation()
+        onReply('once')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
+  }, [collapsed, isReplying, onReply])
   // 从 metadata 中提取 diff 信息
   const metadata = request.metadata
   const filepath = metadata?.filepath as string | undefined

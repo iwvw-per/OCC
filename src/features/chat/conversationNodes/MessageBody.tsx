@@ -24,6 +24,8 @@ export interface MessageBodyProps {
   sessionId?: string | null
   /** 本回合聚合的改动文件,仅在最终回复(final)消息上渲染 */
   turnFiles?: ChangedFile[]
+  /** 最新一轮对话始终保留底部操作栏可见 */
+  alwaysShowActions?: boolean
 }
 
 export const MessageBody = memo(function MessageBody({
@@ -40,6 +42,7 @@ export const MessageBody = memo(function MessageBody({
   onEntryGrowComplete,
   sessionId,
   turnFiles,
+  alwaysShowActions,
 }: MessageBodyProps) {
   const messageId = message.info.id
   const isUser = message.info.role === 'user'
@@ -64,6 +67,7 @@ export const MessageBody = memo(function MessageBody({
             onEntryGrowComplete={isUser ? onEntryGrowComplete : undefined}
             sessionId={sessionId}
             turnFiles={turnFiles}
+            alwaysShowActions={alwaysShowActions}
           />
         </div>
       </div>

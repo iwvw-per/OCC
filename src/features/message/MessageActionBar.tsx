@@ -17,6 +17,10 @@ import { uiErrorHandler } from '../../utils/errorHandling'
 import { formatCompletedAt, formatDetailedDateTime, formatDuration } from '../../utils/formatUtils'
 import { exportNodeAsImage } from '../../utils/imageExport'
 
+/** 统一消息底部操作按钮样式：28×28 正方命中区 + 14px 图标，无外框干扰。 */
+export const MESSAGE_ACTION_BUTTON_CLASS =
+  'inline-flex size-7 items-center justify-center rounded-md text-text-400 transition-colors duration-150 hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-default disabled:opacity-40'
+
 interface ForkActionButtonProps {
   message: Message
   onFork?: (message: Message, forkMessageId?: string) => Promise<void> | void
@@ -52,11 +56,11 @@ export const ForkActionButton = memo(function ForkActionButton({
       <button
         onClick={() => void handleFork()}
         disabled={isForking}
-        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-default disabled:text-text-500"
+        className={MESSAGE_ACTION_BUTTON_CLASS}
         title={isForking ? t('forkingFromHere') : t('forkFromHere')}
         aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
       >
-        {isForking ? <Spinner size="xs" tone="current" /> : <SplitIcon />}
+        {isForking ? <Spinner size="xs" tone="current" /> : <SplitIcon size={14} />}
       </button>
     </NativeTooltip>
   )
@@ -92,14 +96,16 @@ export const PinActionButton = memo(function PinActionButton({ message, sessionI
     <NativeTooltip>
       <button
         onClick={handleToggle}
-        className={`p-1.5 rounded-md transition-colors duration-150 hover:bg-hover active:bg-selected ${
-          pinned ? 'text-accent-main-100' : 'text-text-400 hover:text-text-100'
-        }`}
+        className={
+          pinned
+            ? 'inline-flex size-7 items-center justify-center rounded-md text-accent-main-100 bg-accent-main-100/10 transition-colors duration-150 hover:bg-accent-main-100/15 active:bg-accent-main-100/20'
+            : MESSAGE_ACTION_BUTTON_CLASS
+        }
         title={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
         aria-label={pinned ? t('chat:workStatus.pinned.unpin') : t('chat:workStatus.pinned.pin')}
         aria-pressed={pinned}
       >
-        <PinIcon />
+        <PinIcon size={14} />
       </button>
     </NativeTooltip>
   )
@@ -139,24 +145,30 @@ export const ExportImageActionButton = memo(function ExportImageActionButton({
         ref={buttonRef}
         onClick={() => void handleExport()}
         disabled={isExporting}
-        className="p-1.5 rounded-md transition-colors duration-150 text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-default disabled:text-text-500"
+        className={MESSAGE_ACTION_BUTTON_CLASS}
         title={isExporting ? t('exportingImage') : t('exportImage')}
         aria-label={isExporting ? t('exportingImage') : t('exportImage')}
       >
-        {isExporting ? <Spinner size="xs" tone="current" /> : <ImageIcon />}
+        {isExporting ? <Spinner size="xs" tone="current" /> : <ImageIcon size={14} />}
       </button>
     </NativeTooltip>
   )
 })
 
-/** PC 精细指针：默认隐藏，悬浮消息/聚焦时显示；触控优先设备始终显示 */
-export function MessageActionBar({ children }: { children: ReactNode }) {
+/** PC 精细指针：默认隐藏，悬浮消息/聚焦时显示；触控优先设备或最新一轮始终显示 */
+export function MessageActionBar({
+  children,
+  alwaysVisible = false,
+}: {
+  children: ReactNode
+  alwaysVisible?: boolean
+}) {
   const { preferTouchUi } = useInputCapabilities()
-  const baseClass =
-    'inline-flex items-center gap-0.5 rounded-lg border border-edge-muted/65 bg-card/85 px-1 py-0.5 shadow-raised transition-opacity duration-150'
-  const actionBarClass = preferTouchUi
-    ? baseClass
-    : `${baseClass} opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto`
+  const baseClass = 'inline-flex items-center gap-0.5 transition-opacity duration-150'
+  const actionBarClass =
+    preferTouchUi || alwaysVisible
+      ? baseClass
+      : `${baseClass} opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto focus-within:pointer-events-auto`
   return (
     <div className={actionBarClass} data-message-actions>
       {children}
@@ -169,6 +181,8 @@ export interface AssistantMessageFooterProps {
   turnDuration?: number
   isTurnLatestAssistant?: boolean
   showActions?: boolean
+  /** 最新一轮对话始终保留操作栏可见 */
+  alwaysShowActions?: boolean
   copyText?: string
   onFork?: (message: Message, forkMessageId?: string) => Promise<void> | void
   forkMessageId?: string
@@ -180,6 +194,7 @@ export const AssistantMessageFooter = memo(function AssistantMessageFooter({
   turnDuration,
   isTurnLatestAssistant = true,
   showActions = true,
+  alwaysShowActions = false,
   copyText,
   onFork,
   forkMessageId,
@@ -198,13 +213,31 @@ export const AssistantMessageFooter = memo(function AssistantMessageFooter({
 
   const resolvedCopyText = copyText ?? getMessageText(message)
   const hasCopyableText = resolvedCopyText.trim().length > 0
+  const showActionBar = showActions
+  const showMeta = showTurnDurationFooter || showCompletedAtFooter
+
+  if (!showActionBar && !showMeta) return null
 
   return (
-    <>
-      {(showTurnDurationFooter || showCompletedAtFooter) && (
-        <div className="flex items-center gap-3 py-0.5 text-ui-xs text-text-500">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-0.5">
+      {showActionBar && (
+        <MessageActionBar alwaysVisible={alwaysShowActions}>
+          <ForkActionButton message={message} onFork={onFork} forkMessageId={forkMessageId} />
+          <PinActionButton message={message} sessionId={sessionId} />
+          {hasCopyableText && <CopyButton text={resolvedCopyText} position="static" />}
+          <ExportImageActionButton fileName={`message-${message.info.id}`} sessionId={sessionId} />
+        </MessageActionBar>
+      )}
+
+      {showMeta && (
+        <div className="inline-flex items-center gap-1.5 text-ui-xs tabular-nums text-text-400">
           {showTurnDurationFooter && (
             <span>{t('stepFinish.totalDuration', { duration: formatDuration(turnDuration!) })}</span>
+          )}
+          {showTurnDurationFooter && showCompletedAtFooter && (
+            <span aria-hidden="true" className="text-text-500">
+              ·
+            </span>
           )}
           {showCompletedAtFooter && (
             <NativeTooltip>
@@ -213,15 +246,6 @@ export const AssistantMessageFooter = memo(function AssistantMessageFooter({
           )}
         </div>
       )}
-
-      {showActions && hasCopyableText && (
-        <MessageActionBar>
-          <ForkActionButton message={message} onFork={onFork} forkMessageId={forkMessageId} />
-          <PinActionButton message={message} sessionId={sessionId} />
-          <CopyButton text={resolvedCopyText} position="static" />
-          <ExportImageActionButton fileName={`message-${message.info.id}`} sessionId={sessionId} />
-        </MessageActionBar>
-      )}
-    </>
+    </div>
   )
 })

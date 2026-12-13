@@ -15,7 +15,6 @@ export function WorkspaceSettings() {
     manualTerminalTitles,
     setManualTerminalTitles,
   } = useTheme()
-  const sidebarFolderRecents = useLayoutSelector(s => s.sidebarFolderRecents)
   const sidebarFolderRecentsShowDiff = useLayoutSelector(s => s.sidebarFolderRecentsShowDiff)
   const sidebarChildSessions = useLayoutSelector(s => s.sidebarChildSessions)
   const terminalCopyOnSelect = useLayoutSelector(s => s.terminalCopyOnSelect)
@@ -58,14 +57,6 @@ export function WorkspaceSettings() {
           <Toggle enabled={codeWordWrap} onChange={() => setCodeWordWrap(!codeWordWrap)} />
         </SettingRow>
 
-        <SettingRow
-          label={t('workspace.manualTerminalTitles')}
-          description={t('workspace.manualTerminalTitlesDesc')}
-          onClick={toggleManualTerminalTitles}
-        >
-          <Toggle enabled={manualTerminalTitles} onChange={toggleManualTerminalTitles} />
-        </SettingRow>
-
         <SettingRow label={t('appearance.diffStyle')} description={t('appearance.diffStyleDesc')}>
           <SegmentedControl
             value={diffStyle}
@@ -79,6 +70,14 @@ export function WorkspaceSettings() {
       </SettingsSection>
 
       <SettingsSection title={t('workspace.terminal')} description={t('workspace.terminalDesc')}>
+        <SettingRow
+          label={t('workspace.manualTerminalTitles')}
+          description={t('workspace.manualTerminalTitlesDesc')}
+          onClick={toggleManualTerminalTitles}
+        >
+          <Toggle enabled={manualTerminalTitles} onChange={toggleManualTerminalTitles} />
+        </SettingRow>
+
         <SettingRow
           label={t('workspace.terminalCopyOnSelect')}
           description={t('workspace.terminalCopyOnSelectDesc')}
@@ -103,17 +102,6 @@ export function WorkspaceSettings() {
       </SettingsSection>
 
       <SettingsSection title={t('workspace.sidebar')} description={t('workspace.sidebarDesc')}>
-        <SettingRow
-          label={t('appearance.folderStyleRecents')}
-          description={t('appearance.folderStyleRecentsDesc')}
-          onClick={() => layoutStore.setSidebarFolderRecents(!sidebarFolderRecents)}
-        >
-          <Toggle
-            enabled={sidebarFolderRecents}
-            onChange={() => layoutStore.setSidebarFolderRecents(!sidebarFolderRecents)}
-          />
-        </SettingRow>
-
         <SettingRow
           label={t('appearance.folderStyleRecentsShowDiff')}
           description={t('appearance.folderStyleRecentsShowDiffDesc')}

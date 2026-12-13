@@ -54,10 +54,12 @@ export function CopyButton({ text, className, position = 'absolute', groupName }
         onClick={handleCopy}
         className={clsx(
           'inline-flex items-center justify-center',
-          'h-7 w-7 p-1.5 rounded-md',
+          'size-7 rounded-md',
           'transition-colors duration-150',
           // State styles
-          copied ? 'text-success-100' : 'text-text-400 hover:text-text-200',
+          copied
+            ? 'text-success-100 hover:bg-hover active:bg-selected'
+            : 'text-text-400 hover:bg-hover hover:text-text-100 active:bg-selected',
           // Position variant
           position === 'absolute' && `absolute top-2 right-2 z-10 opacity-0 ${hoverClass}`,
           className,
@@ -65,7 +67,7 @@ export function CopyButton({ text, className, position = 'absolute', groupName }
         title={copied ? t('copied') : t('copy')}
         aria-label={copied ? t('copied') : t('copyToClipboard')}
       >
-        {copied ? <CheckIcon /> : <CopyIcon />}
+        {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
       </button>
     </NativeTooltip>
   )

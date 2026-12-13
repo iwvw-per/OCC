@@ -53,6 +53,7 @@ export interface TurnStepsNodeProps {
   forkMap: Map<string, string | undefined>
   turnDurationMap: Map<string, number>
   sessionId?: string | null
+  alwaysShowActions?: boolean
 }
 
 const FileStepGroupView = memo(function FileStepGroupView({
@@ -169,6 +170,7 @@ export interface TurnStepsBodyProps {
   forkMessageId?: string
   sessionId?: string | null
   serverId?: string | null
+  alwaysShowActions?: boolean
 }
 
 export const TurnStepsBody = memo(function TurnStepsBody({
@@ -187,6 +189,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
   forkMessageId,
   sessionId,
   serverId,
+  alwaysShowActions = false,
 }: TurnStepsBodyProps) {
   const { t } = useTranslation('message')
   const { stepDetail: rawStepDetail, inlineToolRequests } = useTheme()
@@ -350,6 +353,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
             turnDuration={turnDuration}
             isTurnLatestAssistant
             showActions
+            alwaysShowActions={alwaysShowActions}
             onFork={onFork}
             forkMessageId={forkMessageId}
             sessionId={sessionId}
@@ -368,6 +372,7 @@ export const TurnStepsNode = memo(function TurnStepsNode({
   forkMap,
   turnDurationMap,
   sessionId,
+  alwaysShowActions = false,
 }: TurnStepsNodeProps) {
   const finalMessageIds = useMemo(() => new Set(item.finalMessageIds), [item.finalMessageIds])
 
@@ -410,6 +415,7 @@ export const TurnStepsNode = memo(function TurnStepsNode({
           forkMessageId={anchorId ? forkMap.get(anchorId) : undefined}
           sessionId={sessionId}
           serverId={serverId}
+          alwaysShowActions={alwaysShowActions}
         />
       </div>
     </div>

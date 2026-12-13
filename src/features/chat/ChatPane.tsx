@@ -1410,6 +1410,7 @@ export const ChatPane = memo(function ChatPane({
           dockOverlay={
             !inlineToolRequests && pendingPermissionRequests.length > 0 ? (
               <PermissionDialog
+                key={pendingPermissionRequests[0].id}
                 request={pendingPermissionRequests[0]}
                 onReply={reply =>
                   handlePermissionReply(
@@ -1429,6 +1430,7 @@ export const ChatPane = memo(function ChatPane({
               pendingPermissionRequests.length === 0 &&
               pendingQuestionRequests.length > 0 ? (
               <QuestionDialog
+                key={pendingQuestionRequests[0].id}
                 request={pendingQuestionRequests[0]}
                 onReply={answers => handleQuestionReply(pendingQuestionRequests[0].id, answers, effectiveDirectory)}
                 onReject={() => handleQuestionReject(pendingQuestionRequests[0].id, effectiveDirectory)}

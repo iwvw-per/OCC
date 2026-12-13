@@ -72,4 +72,20 @@ describe('InlineQuestion', () => {
     expect(opt.className).toContain('items-center')
     expect(opt.className).not.toContain('items-start')
   })
+
+  it('ignores Escape while replying and disables submit when questions list is empty', () => {
+    const onReject = vi.fn()
+    render(
+      <InlineQuestion
+        request={{ id: 'req-empty', sessionID: 'ses-1', questions: [] }}
+        onReply={vi.fn()}
+        onReject={onReject}
+        isReplying={true}
+      />,
+    )
+    const submitBtn = screen.getByRole('button', { name: '提交' })
+    expect(submitBtn).toBeDisabled()
+    fireEvent.keyDown(submitBtn, { key: 'Escape' })
+    expect(onReject).not.toHaveBeenCalled()
+  })
 })
