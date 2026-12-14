@@ -1847,7 +1847,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   const variantClass = isReasoning
     ? 'text-ui-caption leading-5 text-text-500'
     : isCommentary
-      ? 'text-ui-sm leading-[1.6] text-text-300 [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0'
+      ? 'markdown-commentary text-ui-sm leading-[1.6] text-text-300 [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0'
       : 'text-ui-base leading-relaxed text-text-100'
   const projectionKey = useId()
   const renderHtmlImmediately = isStreaming && STREAMING_HTML_CONTENT_PATTERN.test(content)

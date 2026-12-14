@@ -17,6 +17,7 @@ import { Dialog, IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 import { OpenDirectoryButton } from './OpenDirectoryButton'
+import { HeaderRunningIndicator } from './HeaderRunningIndicator'
 import { messageStore, useHeaderSessionMeta } from '../../store'
 import { useLayoutSelector, layoutStore } from '../../store/layoutStore'
 import { serverStore } from '../../store/serverStore'
@@ -309,6 +310,12 @@ export function Header({
           )}
           {/* min-w-0 允许收缩；宽度贴合标题内容，不撑满容器。 */}
           <div className="min-w-0 shrink">{titleControl}</div>
+          <HeaderRunningIndicator
+            sessionId={sessionId}
+            directory={targetDirectory}
+            serverId={targetServerId}
+            compact
+          />
         </div>
 
         <div data-tauri-drag-region className="h-full min-w-0 flex-1" />
@@ -454,7 +461,20 @@ export function Header({
           </IconButton>
         )}
 
-        <div className={cn('min-w-0 flex-1', isMobileLayout ? '' : 'max-w-[min(720px,72%)]')}>{titleControl}</div>
+        <div
+          className={cn(
+            'min-w-0 flex-1 flex items-center gap-1.5',
+            isMobileLayout ? '' : 'max-w-[min(720px,72%)]',
+          )}
+        >
+          <div className="min-w-0 shrink">{titleControl}</div>
+          <HeaderRunningIndicator
+            sessionId={sessionId}
+            directory={targetDirectory}
+            serverId={targetServerId}
+            compact={isCompact || isMobileLayout}
+          />
+        </div>
       </div>
 
       {sessionId && (

@@ -17,13 +17,19 @@ function goal(overrides: Partial<GoalState> = {}): GoalState {
 }
 
 describe('GoalBar', () => {
-  it('renders the objective, status and rounds', () => {
+  it('renders the objective, status and rounds when continuing', () => {
     const { container } = render(<GoalBar goal={goal()} onCommand={() => {}} />)
     const bar = container.querySelector('[data-goal-bar]')
     expect(bar).toBeTruthy()
     expect(bar?.getAttribute('data-goal-status')).toBe('active')
     expect(screen.getByText('把文档补齐')).toBeTruthy()
     expect(bar?.textContent).toContain('3/50')
+  })
+
+  it('hides rounds before any continuation (rounds === 0)', () => {
+    const { container } = render(<GoalBar goal={goal({ rounds: 0 })} onCommand={() => {}} />)
+    const bar = container.querySelector('[data-goal-bar]')
+    expect(bar?.textContent).not.toContain('0/50')
   })
 
   it('sends /goal pause while active and /goal resume when paused', () => {
@@ -45,8 +51,34 @@ describe('GoalBar', () => {
     expect(onCommand).toHaveBeenCalledWith('/goal clear')
   })
 
-  it('shows the reason when present', () => {
+  it('shows the reason on a separate footer line when present', () => {
     const { container } = render(<GoalBar goal={goal({ status: 'paused', reason: '等待外部依赖' })} onCommand={() => {}} />)
-    expect(container.textContent).toContain('等待外部依赖')
+    const reasonEl = container.querySelector('[data-goal-reason]')
+    expect(reasonEl?.textContent).toBe('等待外部依赖')
+  })
+
+  it('opens a details dialog showing full objective and result', () => {
+    render(
+      <GoalBar
+        goal={goal({
+          status: 'complete',
+          objective: '分析程序所有代码并精简冗余实现',
+          reason: 'Verified work across all parts of the objective.',
+        })}
+        onCommand={() => {}}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /details|详情/i }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toContain('分析程序所有代码并精简冗余实现')
+    expect(dialog.textContent).toContain('Verified work across all parts of the objective.')
+  })
+
+  it('shows empty result placeholder in details dialog when reason is absent', () => {
+    render(<GoalBar goal={goal({ status: 'active', reason: undefined })} onCommand={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /details|详情/i }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toMatch(/暂无结果说明|No result note yet/)
   })
 })

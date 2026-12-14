@@ -24,7 +24,14 @@
     "splitVertical": "垂直分栏",
     "closePane": "关闭分栏",
     "variantMenu": "模型变体菜单",
-    "sessionFallback": "会话 {{id}}"
+    "sessionFallback": "会话 {{id}}",
+    "runningTasks": {
+      "title": "正在运行",
+      "triggerLabel": "正在运行 {{count}} 项任务",
+      "commands": "运行中的命令",
+      "subagents": "运行中的子代理",
+      "empty": "当前没有正在运行的任务"
+    }
   },
   "chatArea": {
     "loadingSession": "加载会话中...",
@@ -537,7 +544,17 @@
   },
   "goal": {
     "title": "目标",
-    "rounds": "第 {{rounds}}/{{max}} 轮",
+    "rounds": "续跑 {{rounds}}/{{max}} 轮",
+    "details": "详情",
+    "detailsTitle": "目标详情",
+    "objectiveLabel": "目标",
+    "resultLabel": {
+      "active": "当前说明",
+      "paused": "暂停原因",
+      "complete": "完成结果"
+    },
+    "emptyResult": "暂无结果说明",
+    "updatedAt": "更新于 {{time}}",
     "pause": "暂停",
     "resume": "继续",
     "clear": "清除",

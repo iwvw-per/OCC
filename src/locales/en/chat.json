@@ -24,7 +24,14 @@
     "splitVertical": "Split vertical",
     "closePane": "Close pane",
     "variantMenu": "Variant menu",
-    "sessionFallback": "Session {{id}}"
+    "sessionFallback": "Session {{id}}",
+    "runningTasks": {
+      "title": "Running",
+      "triggerLabel": "{{count}} running tasks",
+      "commands": "Running commands",
+      "subagents": "Running subagents",
+      "empty": "No tasks currently running"
+    }
   },
   "chatArea": {
     "loadingSession": "Loading session...",
@@ -538,6 +545,16 @@
   "goal": {
     "title": "Goal",
     "rounds": "round {{rounds}}/{{max}}",
+    "details": "Details",
+    "detailsTitle": "Goal details",
+    "objectiveLabel": "Objective",
+    "resultLabel": {
+      "active": "Latest note",
+      "paused": "Pause reason",
+      "complete": "Result"
+    },
+    "emptyResult": "No result note yet",
+    "updatedAt": "Updated {{time}}",
     "pause": "Pause",
     "resume": "Resume",
     "clear": "Clear",
