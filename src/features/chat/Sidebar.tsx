@@ -186,6 +186,7 @@ export const Sidebar = memo(function Sidebar({
             layout.sidebar.resizeMaxWidth,
           )
           sidebar.style.width = `${newWidth}px`
+          sidebar.style.setProperty('--sidebar-open-width', `${newWidth}px`)
           currentWidthRef.current = newWidth
         })
       }
@@ -227,6 +228,7 @@ export const Sidebar = memo(function Sidebar({
             layout.sidebar.resizeMaxWidth,
           )
           sidebar.style.width = `${newWidth}px`
+          sidebar.style.setProperty('--sidebar-open-width', `${newWidth}px`)
           currentWidthRef.current = newWidth
         })
       }

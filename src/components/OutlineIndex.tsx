@@ -136,7 +136,7 @@ const DESKTOP_VISUAL: VisualConfig = {
   pointerHitWidth: 12,
   zonePadLeft: 200,
   labelClassName:
-    'rounded-md border border-popover-border bg-menu px-2.5 py-1 text-ui-xs font-medium leading-none text-text-100 shadow-floating',
+    'rounded-md border border-popover-border bg-menu px-2.5 py-1 text-ui-sm font-medium leading-none text-text-100 shadow-floating',
   overlayClassName: 'text-ui-lg font-semibold text-text-100',
   fisheye: DESKTOP_FISHEYE,
   railLabelMax: 24,
@@ -151,7 +151,7 @@ const COMPACT_VISUAL: VisualConfig = {
   pointerHitWidth: 10,
   zonePadLeft: 140,
   labelClassName:
-    'rounded-md border border-popover-border bg-menu px-2 py-0.5 text-ui-xs font-medium leading-none text-text-100 shadow-floating',
+    'rounded-md border border-popover-border bg-menu px-2 py-0.5 text-ui-sm font-medium leading-none text-text-100 shadow-floating',
   overlayClassName: 'text-ui-base font-semibold text-text-100',
   fisheye: COMPACT_FISHEYE,
   railLabelMax: 14,
@@ -245,6 +245,13 @@ interface TickRailProps {
   buckets: OutlineBucket<OutlineEntry>[]
   visual: VisualConfig
   side: OutlineSide
+  /**
+   * 悬停标题胶囊的点击回调（仅指针端提供）。
+   *
+   * 胶囊本身定位在索引点左侧、且默认 pointer-events:none，此前点击会直接穿透，
+   * 只有点索引点才跳转。提供回调时胶囊在吸附态变为可点击，点击直达该轮次。
+   */
+  onLabelSelect?: (messageId: string) => void
 }
 
 const TICK_COLORS = {
@@ -289,6 +296,9 @@ function repaintRail(
     if (label) {
       label.style.opacity = isFocused ? '1' : '0'
       label.style.transform = isFocused ? 'translateX(0px)' : `translateX(${hiddenShift})`
+      // 只有指针端（可点击）且在吸附态才接收点击，其余时刻保持穿透，
+      // 否则隐藏的胶囊会挡住下方正文的点击。
+      label.style.pointerEvents = isFocused && label.dataset.oiClickable === '1' ? 'auto' : 'none'
     }
   }
 }
@@ -323,7 +333,7 @@ function buildLabelStyle(fisheye: FisheyeConfig, side: OutlineSide): CSSProperti
   }
 }
 
-function TickRail({ buckets, visual, side }: TickRailProps) {
+function TickRail({ buckets, visual, side, onLabelSelect }: TickRailProps) {
   const dotItemStyle = buildItemStyle(visual.fisheye, false)
   const segItemStyle = buildItemStyle(visual.fisheye, true)
   const dotTickStyle = buildTickStyle(visual.fisheye, false)
@@ -349,12 +359,25 @@ function TickRail({ buckets, visual, side }: TickRailProps) {
               {/* 单条模式保留轻量胶囊；聚合桶悬停时改由 Group Popover Card 承接完整列表 */}
               <div
                 data-oi-label
+                data-oi-clickable={onLabelSelect ? '1' : undefined}
                 className={
                   grouped
                     ? 'hidden'
                     : `absolute ${labelAnchorClass} whitespace-nowrap pointer-events-none ${visual.labelClassName}`
                 }
                 style={labelStyle}
+                onMouseDown={e => {
+                  // 阻止 mousedown 抢焦点导致吸附态提前丢失，让 click 能正常落到胶囊上
+                  if (onLabelSelect) e.preventDefault()
+                }}
+                onClick={
+                  onLabelSelect
+                    ? e => {
+                        e.stopPropagation()
+                        onLabelSelect(first.messageId)
+                      }
+                    : undefined
+                }
               >
                 {first.railLabel}
               </div>
@@ -635,6 +658,20 @@ const PointerFisheye = memo(function PointerFisheye({
     [deactivate],
   )
 
+  /**
+   * 点击悬停胶囊：直达该轮次。
+   *
+   * 胶囊只覆盖吸附中的那一条，直接用它自己的 messageId 跳转，不再按光标位置
+   * 二次吸附（胶囊在索引点左侧，光标坐标与轨道不在同一列）。
+   */
+  const handleLabelSelect = useCallback(
+    (messageId: string) => {
+      deactivate()
+      onSelectRef.current(messageId)
+    },
+    [deactivate],
+  )
+
   const isLeft = side === 'left'
   const hoveredBucket = hoveredGroupIndex >= 0 ? buckets[hoveredGroupIndex] : undefined
   const hitColWidth = visual.pointerHitWidth + visual.hitPadLeft + visual.rightOffset
@@ -731,7 +768,7 @@ const PointerFisheye = memo(function PointerFisheye({
           className={`pointer-events-none flex flex-col ${isLeft ? 'items-start' : 'items-end'}`}
           style={{ gap: `${visual.fisheye.margin.min * 2}px` }}
         >
-          <TickRail buckets={buckets} visual={visual} side={side} />
+          <TickRail buckets={buckets} visual={visual} side={side} onLabelSelect={handleLabelSelect} />
         </div>
 
         {/* 底部左右切换箭头：仅悬停轨道时显现 */}

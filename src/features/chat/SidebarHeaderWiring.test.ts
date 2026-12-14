@@ -36,3 +36,15 @@ describe('web sidebar top bar', () => {
     expect(block).toContain('hideHeader={getDesktopPlatform()')
   })
 })
+
+/**
+ * 拖拽调宽时内容必须跟着实时重排：内容层宽度取 var(--sidebar-open-width)，
+ * 该变量只在松手落盘时由 React 重渲染更新。若拖拽过程只改外层宽度、
+ * 不同步该变量，用户看到的是「容器在动、内容不动」，松手后才一次性跳变。
+ */
+describe('sidebar width drag', () => {
+  it('updates the content width variable while dragging (mouse + touch)', () => {
+    const updates = source.match(/setProperty\('--sidebar-open-width'/g)?.length ?? 0
+    expect(updates).toBeGreaterThanOrEqual(2)
+  })
+})

@@ -75,7 +75,7 @@ export const FloatingActions = memo(function FloatingActions({
               title={t('inputActions.scrollToBottom')}
               aria-label={t('inputActions.scrollToBottom')}
               data-haptic="light"
-              className="inline-flex size-8 items-center justify-center rounded-full border border-edge bg-bg-000 text-text-200 shadow-raised transition-colors duration-150 hover:bg-hover hover:text-text-100 active:bg-selected"
+              className="inline-flex size-8 items-center justify-center rounded-full border border-edge bg-menu text-text-200 shadow-raised transition-[background-color,color,box-shadow] duration-150 hover:bg-menu-hover hover:text-text-100 active:bg-menu-hover active:shadow-[inset_0_1px_2px_hsl(var(--always-black)/0.18)]"
             >
               <ArrowDownIcon size={15} />
             </button>

@@ -255,6 +255,16 @@ export function SidePanel({
   const showLabels = isExpanded || isMobile
   const newChatShortcut = useKeybindingLabel('newSession')
 
+  // 底部主机资源条一旦显示过就保持挂载，折叠侧栏时只隐藏它。
+  // 否则每次展开都会重新挂载 HostMetricsBar：重建 WebSocket 订阅、重拉 REST
+  // 与实例列表，表现为「折叠/展开一次就重新加载一次」。
+  // 用「渲染期调整状态」而不是 useEffect：后者在 effect 内同步 setState 会多触发一轮
+  // 级联渲染（且被 react-hooks/set-state-in-effect 告警）。
+  const [hostBarMounted, setHostBarMounted] = useState(showLabels)
+  if (showLabels && !hostBarMounted) {
+    setHostBarMounted(true)
+  }
+
   // 收起态点搜索：展开后再聚焦输入框
   useEffect(() => {
     if (!showLabels) return
@@ -1179,10 +1189,12 @@ export function SidePanel({
       {/* Spacer for collapsed */}
       {!showLabels && <div className="flex-1" />}
 
-      {/* ===== 当前主机资源监控与主机快速切换条（统一卡片，仅展开显示；固定展开宽度避免动画期间逐帧重排） ===== */}
-      {showLabels && (
+      {/* ===== 当前主机资源监控与主机快速切换条（统一卡片，仅展开显示；固定展开宽度避免动画期间逐帧重排）=====
+          折叠态不卸载（只 display:none）：HostMetricsBar 的 WebSocket 订阅与指标数据
+          都挂在组件实例上，卸载一次就重连一次；保持挂载后折叠/展开不再触发重新加载。 */}
+      {hostBarMounted && (
         <div
-          className="shrink-0"
+          className={cn('shrink-0', !showLabels && 'hidden')}
           style={{
             width: isMobile ? undefined : 'var(--sidebar-open-width, 100%)',
             contain: 'layout paint',
