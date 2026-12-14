@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.58] - 2026-12-14
+
+- fix(chat): live sidebar resize, keep host metrics mounted, and polish outline rail (b1dd4cd8)
+
 ## [v2.2.57] - 2026-12-14
 
 - feat(chat): add header running-tasks indicator and goal details dialog (dc46bc8c)
