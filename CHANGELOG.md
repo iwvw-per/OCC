@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.59] - 2026-12-14
+
+- feat(surface): add host usage stats workspace with yearly heatmap (40194d43)
+
 ## [v2.2.58] - 2026-12-14
 
 - fix(chat): live sidebar resize, keep host metrics mounted, and polish outline rail (b1dd4cd8)
