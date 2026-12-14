@@ -19,7 +19,7 @@
 
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AutomationIcon, CloseIcon, ServerIcon, TerminalIcon } from '../../components/Icons'
+import { AutomationIcon, CloseIcon, ServerIcon, StatsIcon, TerminalIcon } from '../../components/Icons'
 import { IconButton, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
@@ -32,6 +32,7 @@ import type { SurfaceId } from '../../store/surfaceStore'
 import { openSurface } from '../../store/surfaceStore'
 import { AutomationsSurface } from './AutomationsSurface'
 import { BackgroundTasksSurface } from './BackgroundTasksSurface'
+import { UsageStatsSurface } from './UsageStatsSurface'
 
 interface SurfacePageProps {
   active: SurfaceId | null
@@ -50,6 +51,7 @@ interface SurfaceDescriptor {
 const SURFACES: SurfaceDescriptor[] = [
   { id: 'automations', icon: <AutomationIcon size={15} />, labelKey: 'surface.automations' },
   { id: 'backgroundJobs', icon: <TerminalIcon size={15} />, labelKey: 'surface.backgroundJobs' },
+  { id: 'usage', icon: <StatsIcon size={15} />, labelKey: 'surface.usage.title' },
 ]
 
 export function SurfacePage({
@@ -174,6 +176,8 @@ export function SurfacePage({
               defaultDirectory={automationsDirectory}
               defaultSessionId={automationsSessionId}
             />
+          ) : active === 'usage' ? (
+            <UsageStatsSurface serverId={serverId} />
           ) : (
             <BackgroundTasksSurface serverId={serverId} />
           )}

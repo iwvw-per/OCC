@@ -122,6 +122,29 @@ vi.mock('../../api/opencodeFeatures', () => ({
   cancelBackgroundJob: vi.fn(),
 }))
 
+vi.mock('../../api/usageStats', () => ({
+  getUsageStats: vi.fn().mockResolvedValue({
+    range: { from: 0, to: 1 },
+    sessions: 0,
+    subagents: 0,
+    prompts: 0,
+    steps: 0,
+    tokens: {},
+    cost: 0,
+    tools: { mode: 'summary', totals: { calls: 0, succeeded: 0, failed: 0, unfinished: 0 } },
+    activeDays: 0,
+    streak: 0,
+    activity: [],
+    models: [],
+  }),
+  isUsageStatsUnsupported: () => false,
+  localTimezone: () => 'UTC',
+}))
+
+vi.mock('../../api', () => ({
+  getProjects: vi.fn().mockResolvedValue([]),
+}))
+
 describe('Surface components', () => {
   beforeEach(() => {
     openSurfaceMock.mockReset()
@@ -144,6 +167,13 @@ describe('Surface components', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'surface.close' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('SurfacePage mounts the usage stats surface when active', async () => {
+    render(<SurfacePage active="usage" onClose={vi.fn()} automationsDirectory="/repo/occ" />)
+
+    expect(screen.getByRole('button', { name: 'surface.usage.title' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByText('settings:surface.usage.hint')).toBeInTheDocument()
   })
 
   /**

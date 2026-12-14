@@ -16,6 +16,8 @@ export interface PaletteCommandActions {
   openProject: () => void
   openSettingsTab: (tab: 'keybindings') => void
   openAutomations: () => void
+  /** 打开「用量统计」承载页（主机维度 token / 花费 / 工具可靠性） */
+  openUsageStats: () => void
   toggleSidebar: () => void
   toggleRightPanel: () => void
   newTerminal: () => void
@@ -91,6 +93,13 @@ export function usePaletteCommands(
         description: t('commands:openAutomationsDesc', { defaultValue: '管理服务端定时/事件自动化' }),
         category: t('commands:categories.general'),
         action: actions.openAutomations,
+      },
+      {
+        id: 'openUsageStats',
+        label: t('commands:openUsageStats', { defaultValue: '用量统计' }),
+        description: t('commands:openUsageStatsDesc', { defaultValue: '查看本主机的 Token、花费与工具可靠性' }),
+        category: t('commands:categories.general'),
+        action: actions.openUsageStats,
       },
       {
         id: 'toggleSidebar',

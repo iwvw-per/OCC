@@ -9,6 +9,8 @@
   "openShortcutsSettingsDesc": "打开设置的快捷键标签页",
   "openAutomations": "自动化任务",
   "openAutomationsDesc": "管理服务端定时/事件自动化",
+  "openUsageStats": "用量统计",
+  "openUsageStatsDesc": "查看本主机的 Token、花费与工具可靠性",
   "toggleSidebar": "切换侧边栏",
   "toggleSidebarDesc": "显示或隐藏侧边栏",
   "toggleRightPanel": "切换右侧面板",

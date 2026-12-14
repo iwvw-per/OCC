@@ -457,6 +457,10 @@ function App() {
     closeSettings()
     openSurface('automations')
   }, [closeSettings])
+  const openUsageStats = useCallback(() => {
+    closeSettings()
+    openSurface('usage')
+  }, [closeSettings])
   // 侧栏按钮的「再点一下关闭」:当前就在自动化页时点它 = 关闭
   const toggleAutomations = useCallback(() => {
     if (getActiveSurface() === 'automations') {
@@ -590,6 +594,7 @@ function App() {
       openProject,
       openSettingsTab,
       openAutomations,
+      openUsageStats,
       toggleSidebar: handleToggleSidebar,
       toggleRightPanel: handleToggleRightPanel,
       newTerminal: handleNewTerminal,
@@ -600,6 +605,7 @@ function App() {
       openProject,
       openSettingsTab,
       openAutomations,
+      openUsageStats,
       handleToggleSidebar,
       handleToggleRightPanel,
       handleNewTerminal,

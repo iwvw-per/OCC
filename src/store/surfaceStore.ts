@@ -15,7 +15,7 @@
 
 import { useSyncExternalStore } from 'react'
 
-export type SurfaceId = 'automations' | 'backgroundJobs'
+export type SurfaceId = 'automations' | 'backgroundJobs' | 'usage'
 
 const listeners = new Set<() => void>()
 let active: SurfaceId | null = null
