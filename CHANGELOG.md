@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.57] - 2026-12-14
+
+- feat(chat): add header running-tasks indicator and goal details dialog (dc46bc8c)
+
 ## [v2.2.56] - 2026-12-13
 
 - refactor(ui): add semantic haptic levels, prune dead code, and tighten timing (a8c92a35)
