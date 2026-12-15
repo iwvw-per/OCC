@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.61] - 2026-12-15
+
+- feat(chat): add side conversations, session step stats panel, and interrupted-session auto resume (a52f9b8b)
+
 ## [v2.2.60] - 2026-12-15
 
 - feat(chat): add reasoning process machine translation with settings and sync (a1d59235)
