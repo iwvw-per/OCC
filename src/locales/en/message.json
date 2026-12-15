@@ -41,7 +41,12 @@
     "thinkingWithDuration": "Thinking {{duration}}",
     "thinkingLabel": "Thinking",
     "thoughtFor": "Thought for {{duration}}",
-    "thoughtProcess": "Thought process"
+    "thoughtProcess": "Thought process",
+    "viewOriginal": "View original",
+    "viewTranslation": "View translation",
+    "translating": "Translating reasoning",
+    "translationFailed": "Translation failed. Showing the original.",
+    "translationRetry": "Retry"
   },
   "readGroup": {
     "label": "Read",

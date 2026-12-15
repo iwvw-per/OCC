@@ -244,56 +244,54 @@ export function ChatSettings() {
 
         {showInputStatusBar &&
           INPUT_STATUS_BAR_FIELDS.map(({ key, label, desc }) => (
-            <SettingRow
-              key={key}
-              label={t(label)}
-              description={t(desc)}
-              onClick={() => setInputStatusBarFields({ [key]: !inputStatusBarFields[key] })}
-            >
-              <Toggle
-                enabled={inputStatusBarFields[key]}
-                onChange={() => setInputStatusBarFields({ [key]: !inputStatusBarFields[key] })}
-              />
-            </SettingRow>
-          ))}
-
-        {showInputStatusBar && inputStatusBarFields.sessionStats && (
-          <div className="mx-4 my-2 rounded-lg bg-bg-200/25 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-3 pb-1 border-b border-edge">
-              <span className="text-ui-sm font-medium text-text-300">{t('chat.sessionStatsDevice')}</span>
-              <div className="w-48">
-                <SegmentedControl
-                  value={sessionStatsDeviceTab}
-                  options={[
-                    { value: 'desktop', label: t('chat.sessionStatsDeviceDesktop') },
-                    { value: 'mobile', label: t('chat.sessionStatsDeviceMobile') },
-                  ]}
-                  onChange={v => setSessionStatsDeviceTab(v as 'desktop' | 'mobile')}
+            <div key={key} className="border-t border-edge-muted/75 first:border-t-0">
+              <SettingRow
+                label={t(label)}
+                description={t(desc)}
+                onClick={() => setInputStatusBarFields({ [key]: !inputStatusBarFields[key] })}
+              >
+                <Toggle
+                  enabled={inputStatusBarFields[key]}
+                  onChange={() => setInputStatusBarFields({ [key]: !inputStatusBarFields[key] })}
                 />
-              </div>
-            </div>
+              </SettingRow>
 
-            <div className="space-y-1">
-              {SESSION_STATS_METRIC_FIELDS.map(({ key, label, desc }) => {
-                const isDesktop = sessionStatsDeviceTab === 'desktop'
-                const currentFields = isDesktop ? sessionStatsFieldsDesktop : sessionStatsFieldsMobile
-                const setFields = isDesktop ? setSessionStatsFieldsDesktop : setSessionStatsFieldsMobile
-                const enabled = currentFields[key]
+              {key === 'sessionStats' && inputStatusBarFields.sessionStats && (
+                <div className="border-t border-edge-muted/75">
+                  <div className="ml-4 flex flex-col border-l border-edge pl-3">
+                    <SettingRow label={t('chat.sessionStatsDevice')}>
+                      <SegmentedControl
+                        value={sessionStatsDeviceTab}
+                        options={[
+                          { value: 'desktop', label: t('chat.sessionStatsDeviceDesktop') },
+                          { value: 'mobile', label: t('chat.sessionStatsDeviceMobile') },
+                        ]}
+                        onChange={v => setSessionStatsDeviceTab(v as 'desktop' | 'mobile')}
+                      />
+                    </SettingRow>
 
-                return (
-                  <SettingRow
-                    key={key}
-                    label={t(label)}
-                    description={t(desc)}
-                    onClick={() => setFields({ [key]: !enabled })}
-                  >
-                    <Toggle enabled={enabled} onChange={() => setFields({ [key]: !enabled })} />
-                  </SettingRow>
-                )
-              })}
+                    {SESSION_STATS_METRIC_FIELDS.map(({ key: metricKey, label: metricLabel, desc: metricDesc }) => {
+                      const isDesktop = sessionStatsDeviceTab === 'desktop'
+                      const currentFields = isDesktop ? sessionStatsFieldsDesktop : sessionStatsFieldsMobile
+                      const setFields = isDesktop ? setSessionStatsFieldsDesktop : setSessionStatsFieldsMobile
+                      const enabled = currentFields[metricKey]
+
+                      return (
+                        <SettingRow
+                          key={metricKey}
+                          label={t(metricLabel)}
+                          description={t(metricDesc)}
+                          onClick={() => setFields({ [metricKey]: !enabled })}
+                        >
+                          <Toggle enabled={enabled} onChange={() => setFields({ [metricKey]: !enabled })} />
+                        </SettingRow>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          ))}
       </SettingsSection>
 
       {/* 5. 路径格式 */}

@@ -4,6 +4,12 @@ import { autoApproveStore } from '../../../store'
 import type { AlwaysAllowMode, QuestionAutoSelectTimeout } from '../../../store/autoApproveStore'
 import { useTheme } from '../../../hooks/useTheme'
 import { themeStore, type ReasoningDisplayMode, type ToolCardStyle } from '../../../store/themeStore'
+import {
+  isValidTargetLanguage,
+  reasoningTranslationStore,
+  useReasoningTranslationSettings,
+} from '../../../store/reasoningTranslationStore'
+import type { ReasoningTranslationProvider } from '../../../utils/reasoningTranslator'
 import { ExpandableSection } from '../../../components/ui'
 import { ChevronDownIcon } from '../../../components/Icons'
 import { cn } from '../../../utils/cn'
@@ -25,6 +31,17 @@ export function AgentSettings() {
   const [toolCardStyle, setToolCardStyle] = useState(themeStore.toolCardStyle)
   const [compactInlinePermission, setCompactInlinePermission] = useState(themeStore.compactInlinePermission)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const translationSettings = useReasoningTranslationSettings()
+  const [targetLanguageDraft, setTargetLanguageDraft] = useState<string | null>(null)
+  const targetLanguageValue = targetLanguageDraft ?? translationSettings.targetLanguage
+  const targetLanguageInvalid = targetLanguageDraft !== null && !isValidTargetLanguage(targetLanguageDraft)
+
+  const commitTargetLanguage = (raw: string) => {
+    const trimmed = raw.trim()
+    if (!isValidTargetLanguage(trimmed)) return
+    setTargetLanguageDraft(null)
+    reasoningTranslationStore.setTargetLanguage(trimmed)
+  }
 
   const handleAlwaysAllowModeChange = (mode: AlwaysAllowMode) => {
     const hasFrontendRules = autoApproveStore.getDebugInfo().sessions.some(session => session.rules.length > 0)
@@ -143,6 +160,73 @@ export function AgentSettings() {
             }}
           />
         </SettingRow>
+
+        <SettingRow
+          label={t('chat.reasoningTranslation')}
+          description={t('chat.reasoningTranslationDesc')}
+          onClick={() => reasoningTranslationStore.setEnabled(!translationSettings.enabled)}
+        >
+          <Toggle
+            enabled={translationSettings.enabled}
+            onChange={() => reasoningTranslationStore.setEnabled(!translationSettings.enabled)}
+          />
+        </SettingRow>
+
+        <ExpandableSection show={translationSettings.enabled}>
+          <div className="ml-4 flex flex-col border-l border-edge pl-3">
+            <SettingRow
+              label={t('chat.reasoningTranslationProvider')}
+              description={t('chat.reasoningTranslationProviderDesc')}
+            >
+              <SegmentedControl
+                value={translationSettings.provider}
+                options={[
+                  { value: 'bing', label: 'Bing' },
+                  { value: 'google', label: 'Google' },
+                ]}
+                onChange={v => reasoningTranslationStore.setProvider(v as ReasoningTranslationProvider)}
+              />
+            </SettingRow>
+
+            <SettingRow
+              label={t('chat.reasoningTranslationTargetLang')}
+              description={
+                targetLanguageInvalid
+                  ? t('chat.reasoningTranslationInvalidLang')
+                  : t('chat.reasoningTranslationTargetLangDesc')
+              }
+            >
+              <input
+                type="text"
+                value={targetLanguageValue}
+                aria-label={t('chat.reasoningTranslationTargetLang')}
+                aria-invalid={targetLanguageInvalid}
+                placeholder="auto"
+                onChange={e => {
+                  const val = e.target.value
+                  if (isValidTargetLanguage(val)) {
+                    setTargetLanguageDraft(null)
+                    reasoningTranslationStore.setTargetLanguage(val)
+                  } else {
+                    setTargetLanguageDraft(val)
+                  }
+                }}
+                onBlur={() => commitTargetLanguage(targetLanguageValue)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur()
+                  }
+                }}
+                className={cn(
+                  'w-28 rounded-md border bg-bg-100 px-2.5 py-1 text-ui-caption text-text-100 outline-none transition-colors',
+                  targetLanguageInvalid
+                    ? 'border-danger-100 focus:border-danger-100'
+                    : 'border-border-200 focus:border-accent-main-100',
+                )}
+              />
+            </SettingRow>
+          </div>
+        </ExpandableSection>
 
         <SettingRow
           label={t('agent.toolAdvanced')}

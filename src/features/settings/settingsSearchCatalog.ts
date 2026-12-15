@@ -39,8 +39,14 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'chat.processCollapse',
     'chat.stepDetail.title',
     'chat.thinkingDisplay',
+    'chat.reasoningTranslation',
     'agent.toolAdvanced',
   ]),
+  ...['chat.reasoningTranslationProvider', 'chat.reasoningTranslationTargetLang'].map(labelKey => ({
+    tab: 'agent' as const,
+    labelKey,
+    fallbackKey: 'chat.reasoningTranslation',
+  })),
   ...['chat.compactInlinePermission', 'chat.toolCardStyle'].map(labelKey => ({
     tab: 'agent' as const,
     labelKey,

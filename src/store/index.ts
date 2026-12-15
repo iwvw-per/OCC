@@ -75,6 +75,12 @@ export type { ServiceSettingsBackup } from './serviceStore'
 
 export { modelVisibilityStore, useHiddenModelKeys, useHiddenProviderNames } from './modelVisibilityStore'
 
+export {
+  reasoningTranslationStore,
+  useReasoningTranslationSettings,
+  REASONING_TRANSLATION_STORAGE_KEY,
+} from './reasoningTranslationStore'
+export type { ReasoningTranslationSettings } from './reasoningTranslationStore'
 export { aiRenameModelStore, useAiRenameModelKey, AI_RENAME_MODEL_STORAGE_KEY } from './aiRenameModelStore'
 
 export { soundStore, useSoundSettings, exportSoundBackup, importSoundBackup } from './soundStore'

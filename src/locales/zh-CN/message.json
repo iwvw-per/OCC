@@ -41,7 +41,12 @@
     "thinkingWithDuration": "思考中 {{duration}}",
     "thinkingLabel": "思考",
     "thoughtFor": "思考了 {{duration}}",
-    "thoughtProcess": "思考过程"
+    "thoughtProcess": "思考过程",
+    "viewOriginal": "查看原文",
+    "viewTranslation": "查看译文",
+    "translating": "正在翻译思考内容",
+    "translationFailed": "翻译暂不可用，已显示原文",
+    "translationRetry": "重试"
   },
   "readGroup": {
     "label": "读取",

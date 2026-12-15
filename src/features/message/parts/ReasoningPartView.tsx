@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LightbulbIcon } from '../../../components/Icons'
+import { LightbulbIcon, SpinnerIcon } from '../../../components/Icons'
 import { ScrollArea, DisclosureRow } from '../../../components/ui'
 import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
 import { useDelayedRender } from '../../../hooks/useDelayedRender'
@@ -12,6 +12,67 @@ import { MSG_SPACING } from '../messageSpacing'
 import { MessageExpandPanel } from '../messageExpand'
 import { useMessageExpandRender } from '../messageExpandShared'
 import { firstMeaningfulLine } from './reasoningSummary'
+import { useReasoningTranslation } from './useReasoningTranslation'
+
+interface ReasoningTranslationToolbarProps {
+  showOriginal: boolean
+  pending: boolean
+  failed: boolean
+  onToggleView: () => void
+  onRetry: () => void
+  className?: string
+}
+
+function ReasoningTranslationToolbar({
+  showOriginal,
+  pending,
+  failed,
+  onToggleView,
+  onRetry,
+  className,
+}: ReasoningTranslationToolbarProps) {
+  const { t } = useTranslation('message')
+  return (
+    <div
+      className={`flex items-center flex-wrap gap-1.5 mb-1.5 ${className ?? ''}`}
+      data-cot-translation="true"
+      data-translation-state={failed ? 'failed' : pending ? 'pending' : 'ready'}
+      data-translation-view={showOriginal ? 'original' : 'translated'}
+    >
+      <button
+        type="button"
+        disabled={failed}
+        onClick={onToggleView}
+        className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-micro leading-4 text-text-400 bg-bg-200/60 hover:bg-bg-200 hover:text-text-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {showOriginal ? t('reasoning.viewTranslation') : t('reasoning.viewOriginal')}
+      </button>
+      {pending && (
+        <span
+          role="status"
+          aria-label={t('reasoning.translating')}
+          className="inline-flex items-center text-text-400"
+        >
+          <SpinnerIcon size={12} className="animate-spin" />
+        </span>
+      )}
+      {failed && (
+        <>
+          <span role="status" className="text-ui-micro leading-4 text-text-400">
+            {t('reasoning.translationFailed')}
+          </span>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-micro leading-4 text-text-300 hover:bg-bg-200 hover:text-text-100 transition-colors"
+          >
+            {t('reasoning.translationRetry')}
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
 
 interface ReasoningPartViewProps {
   part: ReasoningPart
@@ -404,6 +465,21 @@ export const ReasoningPartView = memo(function ReasoningPartView({
   const blockKeepMounted = useDelayedRender(blockStreaming, BLOCK_COLLAPSE_MS)
   const blockCollapsing = blockKeepMounted && !blockStreaming
 
+  const isInlineDisplayMode =
+    reasoningDisplayMode === 'italic' ||
+    reasoningDisplayMode === 'markdown' ||
+    reasoningDisplayMode === 'ticker' ||
+    reasoningDisplayMode === 'block'
+  const shouldUseToggle = isInlineDisplayMode ? isPartStreaming || hasLineBreak || summaryOverflow : true
+  const isBodyVisible =
+    !tickerStreaming && !(isBlockMode && blockKeepMounted) && (shouldUseToggle ? shouldRenderBody : true)
+  const translation = useReasoningTranslation({
+    text: rawText,
+    running: !!isPartStreaming,
+    visible: isBodyVisible,
+  })
+  const bodyText = translation.displayText
+
 
   const measureSummaryOverflow = useCallback(() => {
     if (
@@ -550,15 +626,9 @@ export const ReasoningPartView = memo(function ReasoningPartView({
     )
   }
 
-  if (
-    reasoningDisplayMode === 'italic' ||
-    reasoningDisplayMode === 'markdown' ||
-    reasoningDisplayMode === 'ticker' ||
-    reasoningDisplayMode === 'block'
-  ) {
+  if (isInlineDisplayMode) {
     const isMarkdownMode =
       reasoningDisplayMode === 'markdown' || reasoningDisplayMode === 'ticker' || reasoningDisplayMode === 'block'
-    const shouldUseToggle = isPartStreaming || hasLineBreak || summaryOverflow
     const expandedMetaText = isPartStreaming
       ? t('reasoning.thinking')
       : thoughtDurationLabel
@@ -659,13 +729,31 @@ export const ReasoningPartView = memo(function ReasoningPartView({
           {shouldRenderBody &&
             (isMarkdownMode ? (
               <div className={`${MSG_SPACING.body} text-ui-caption`}>
-                <MarkdownRenderer content={displayText} variant="reasoning" isStreaming={isPartStreaming} />
+                {translation.active && (
+                  <ReasoningTranslationToolbar
+                    showOriginal={translation.showOriginal}
+                    pending={translation.pending}
+                    failed={translation.failed}
+                    onToggleView={translation.toggleView}
+                    onRetry={translation.retry}
+                  />
+                )}
+                <MarkdownRenderer content={bodyText} variant="reasoning" isStreaming={isPartStreaming} />
               </div>
             ) : (
-              <div
-                className={`${MSG_SPACING.body} text-ui-caption leading-6 italic whitespace-pre-wrap break-words overflow-x-hidden text-text-400`}
-              >
-                {displayText}
+              <div className={MSG_SPACING.body}>
+                {translation.active && (
+                  <ReasoningTranslationToolbar
+                    showOriginal={translation.showOriginal}
+                    pending={translation.pending}
+                    failed={translation.failed}
+                    onToggleView={translation.toggleView}
+                    onRetry={translation.retry}
+                  />
+                )}
+                <div className="text-ui-caption leading-6 italic whitespace-pre-wrap break-words overflow-x-hidden text-text-400">
+                  {bodyText}
+                </div>
               </div>
             ))}
         </MessageExpandPanel>
@@ -684,11 +772,20 @@ export const ReasoningPartView = memo(function ReasoningPartView({
           ref={summaryContainerRef}
           className={`relative min-w-0 overflow-hidden ${MSG_SPACING.header} text-ui-caption`}
         >
+          {translation.active && (
+            <ReasoningTranslationToolbar
+              showOriginal={translation.showOriginal}
+              pending={translation.pending}
+              failed={translation.failed}
+              onToggleView={translation.toggleView}
+              onRetry={translation.retry}
+            />
+          )}
           {isMarkdownMode ? (
-            <MarkdownRenderer content={displayText} variant="reasoning" isStreaming={isPartStreaming} />
+            <MarkdownRenderer content={bodyText} variant="reasoning" isStreaming={isPartStreaming} />
           ) : (
             <span className="block min-w-0 text-ui-caption leading-5 italic whitespace-pre-wrap break-words text-text-400">
-              {displayText}
+              {bodyText}
             </span>
           )}
           <span
@@ -754,8 +851,19 @@ export const ReasoningPartView = memo(function ReasoningPartView({
       >
         {shouldRenderBody && (
           <ScrollArea ref={scrollAreaRef} maxHeight={192} className="border-t border-edge-strong bg-bg-200/30">
-            <div className="px-2 py-2 text-text-400 text-ui-caption font-mono whitespace-pre-wrap break-words overflow-x-hidden">
-              {displayText}
+            <div className="px-2 py-2">
+              {translation.active && (
+                <ReasoningTranslationToolbar
+                  showOriginal={translation.showOriginal}
+                  pending={translation.pending}
+                  failed={translation.failed}
+                  onToggleView={translation.toggleView}
+                  onRetry={translation.retry}
+                />
+              )}
+              <div className="text-text-400 text-ui-caption font-mono whitespace-pre-wrap break-words overflow-x-hidden">
+                {bodyText}
+              </div>
             </div>
           </ScrollArea>
         )}
