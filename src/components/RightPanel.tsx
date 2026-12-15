@@ -6,7 +6,7 @@ import { createPtySession, removePtySession } from '../api/pty'
 import type { TerminalTab } from '../store/layoutStore'
 import { useKeybindingLabel } from '../hooks'
 import { ShortcutBadge, ResizablePanel } from './ui'
-import { FolderIcon, GitCommitIcon, GitWorktreeIcon, McpIcon, SkillsIcon, TerminalIcon } from './Icons'
+import { FolderIcon, GitCommitIcon, GitWorktreeIcon, McpIcon, SkillsIcon, StatsIcon, TerminalIcon } from './Icons'
 import { logger } from '../utils/logger'
 import { normalizeToForwardSlash, uiErrorHandler } from '../utils'
 import { useChatViewport } from '../features/chat/chatViewport'
@@ -21,6 +21,10 @@ const Terminal = lazy(() => import('./Terminal').then(module => ({ default: modu
 const McpPanel = lazy(() => import('./McpPanel').then(module => ({ default: module.McpPanel })))
 const SkillPanel = lazy(() => import('./SkillPanel').then(module => ({ default: module.SkillPanel })))
 const WorktreePanel = lazy(() => import('./WorktreePanel').then(module => ({ default: module.WorktreePanel })))
+const SessionStatsPanel = lazy(() =>
+  import('./SessionStatsPanel').then(module => ({ default: module.SessionStatsPanel })),
+)
+const SidechatPanel = lazy(() => import('./SidechatPanel').then(module => ({ default: module.SidechatPanel })))
 
 function PanelFallback() {
   const { t } = useTranslation(['components', 'common'])
@@ -89,6 +93,15 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
       shortcut: undefined,
       onClick: () => layoutStore.addWorktreeTab('right'),
     },
+    sessionId
+      ? {
+          key: 'stats',
+          icon: <StatsIcon size={14} />,
+          label: t('panelContainer.stats'),
+          shortcut: undefined,
+          onClick: () => layoutStore.addStatsTab('right'),
+        }
+      : null,
   ].filter((action): action is NonNullable<typeof action> => action !== null)
 
   return (
@@ -120,6 +133,8 @@ interface RightPanelProps {
   renderPanelContent?: boolean
   /** 桌面端伴随圆角嵌板模式 */
   inset?: boolean
+  /** 侧边对话点击「在主窗口打开」时回调 */
+  onOpenSession?: (sessionId: string, directory?: string, serverId?: string) => void
 }
 
 export const RightPanel = memo(function RightPanel({
@@ -129,6 +144,7 @@ export const RightPanel = memo(function RightPanel({
   inline = false,
   renderPanelContent = true,
   inset = false,
+  onOpenSession,
 }: RightPanelProps) {
   const { t } = useTranslation(['components', 'common'])
   const rightPanelOpen = useLayoutSelector(s => s.rightPanelOpen)
@@ -260,11 +276,32 @@ export const RightPanel = memo(function RightPanel({
                 <WorktreePanel isResizing={isPanelResizing} />
               </Suspense>
             ) : null}
+
+            {activeTab.type === 'stats' ? (
+              <Suspense fallback={<PanelFallback />}>
+                <SessionStatsPanel sessionId={sessionId} isResizing={isPanelResizing} />
+              </Suspense>
+            ) : null}
+
+            {activeTab.type === 'sidechat' && activeTab.sidechatSessionId ? (
+              <Suspense fallback={<PanelFallback />}>
+                <SidechatPanel
+                  key={activeTab.sidechatSessionId}
+                  sessionId={activeTab.sidechatSessionId}
+                  parentSessionId={activeTab.sidechatParentSessionId}
+                  title={activeTab.title}
+                  directory={activeTab.sidechatDirectory ?? normalizedDirectory}
+                  serverId={activeTab.serverId ?? serverId}
+                  anchorMessageCount={activeTab.sidechatAnchorMessageCount}
+                  onOpenInMain={onOpenSession}
+                />
+              </Suspense>
+            ) : null}
           </>
         </ErrorBoundary>
       )
     },
-    [normalizedDirectory, sessionId, isPanelResizing, t, serverId, handleNewTerminal],
+    [normalizedDirectory, sessionId, isPanelResizing, t, serverId, handleNewTerminal, onOpenSession],
   )
 
   if (inline) {

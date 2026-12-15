@@ -6,6 +6,8 @@
   "undoFromHere": "Undo from here",
   "forkFromHere": "Fork from here",
   "forkingFromHere": "Forking...",
+  "sidechatFromHere": "Ask in sidechat",
+  "openingSidechat": "Opening sidechat...",
   "exportImage": "Export as image",
   "exportingImage": "Exporting...",
   "exportImageFailed": "Failed to export image",

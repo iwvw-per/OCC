@@ -213,6 +213,7 @@
   },
   "sessionStats": {
     "title": "会话统计",
+    "openDetail": "步级明细",
     "modelTime": "模型用时",
     "toolTime": "工具调用用时",
     "ttft": "首 token 平均（TTFT）",

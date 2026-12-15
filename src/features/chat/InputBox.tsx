@@ -1157,6 +1157,18 @@ function InputBoxComponent({
     [text.length],
   )
 
+  // 响应侧边对话「插入到主对话」事件，立即把引用插入当前主会话输入框
+  useEffect(() => {
+    if (!sessionId) return
+    const onInsertDraft = (event: Event) => {
+      const detail = (event as CustomEvent<{ sessionId?: string; text?: string }>).detail
+      if (!detail || detail.sessionId !== sessionId || !detail.text) return
+      insertInlineText(detail.text)
+    }
+    window.addEventListener('occ:insert-draft', onInsertDraft)
+    return () => window.removeEventListener('occ:insert-draft', onInsertDraft)
+  }, [insertInlineText, sessionId])
+
   // 把大文本作为 .txt 附件加入
   const applyLargePasteAsAttachment = useCallback(
     async (value: string) => {

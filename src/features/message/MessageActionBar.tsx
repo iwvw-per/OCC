@@ -5,10 +5,13 @@
  */
 import { memo, useCallback, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ImageIcon, PinIcon, SplitIcon } from '../../components/Icons'
+import { ImageIcon, MessageSquareIcon, PinIcon, SplitIcon } from '../../components/Icons'
 import { CopyButton, NativeTooltip, Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useTheme } from '../../hooks/useTheme'
+import { forkSession } from '../../api/session'
+import { layoutStore } from '../../store/layoutStore'
+import { messageStore } from '../../store/messageStore'
 import { messageCompletedAt } from '../../store/messagePartMerge'
 import { notificationStore } from '../../store/notificationStore'
 import { buildPinnedMessageExcerpt, pinnedMessagesStore, usePinnedMessage } from '../../store/pinnedMessagesStore'
@@ -61,6 +64,62 @@ export const ForkActionButton = memo(function ForkActionButton({
         aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
       >
         {isForking ? <Spinner size="xs" tone="current" /> : <SplitIcon size={14} />}
+      </button>
+    </NativeTooltip>
+  )
+})
+
+interface SidechatActionButtonProps {
+  message: Message
+  sessionId?: string | null
+  forkMessageId?: string
+  enabled?: boolean
+}
+
+export const SidechatActionButton = memo(function SidechatActionButton({
+  message,
+  sessionId,
+  forkMessageId,
+  enabled = true,
+}: SidechatActionButtonProps) {
+  const { t } = useTranslation('message')
+  const [isOpening, setIsOpening] = useState(false)
+
+  const handleOpenSidechat = useCallback(async () => {
+    if (!sessionId || !enabled || isOpening) return
+    setIsOpening(true)
+    try {
+      const targetMessageId = forkMessageId ?? message.info.id
+      const sessionState = messageStore.getSessionState(sessionId)
+      const anchorIdx = sessionState?.messages.findIndex(m => m.info.id === targetMessageId) ?? -1
+      const anchorMessageCount = anchorIdx >= 0 ? anchorIdx + 1 : (sessionState?.messages.length ?? 0)
+      const forked = await forkSession(sessionId, targetMessageId)
+      layoutStore.openSidechatTab({
+        sessionId: forked.id,
+        parentSessionId: sessionId,
+        title: forked.title,
+        directory: forked.directory,
+        anchorMessageCount,
+      })
+    } catch (err) {
+      uiErrorHandler('open sidechat', err)
+    } finally {
+      setIsOpening(false)
+    }
+  }, [enabled, forkMessageId, isOpening, message.info.id, sessionId])
+
+  if (!enabled || !sessionId) return null
+
+  return (
+    <NativeTooltip>
+      <button
+        onClick={() => void handleOpenSidechat()}
+        disabled={isOpening}
+        className={MESSAGE_ACTION_BUTTON_CLASS}
+        title={isOpening ? t('openingSidechat') : t('sidechatFromHere')}
+        aria-label={isOpening ? t('openingSidechat') : t('sidechatFromHere')}
+      >
+        {isOpening ? <Spinner size="xs" tone="current" /> : <MessageSquareIcon size={14} />}
       </button>
     </NativeTooltip>
   )
@@ -223,6 +282,12 @@ export const AssistantMessageFooter = memo(function AssistantMessageFooter({
       {showActionBar && (
         <MessageActionBar alwaysVisible={alwaysShowActions}>
           <ForkActionButton message={message} onFork={onFork} forkMessageId={forkMessageId} />
+          <SidechatActionButton
+            message={message}
+            sessionId={sessionId}
+            forkMessageId={forkMessageId}
+            enabled={Boolean(onFork)}
+          />
           <PinActionButton message={message} sessionId={sessionId} />
           {hasCopyableText && <CopyButton text={resolvedCopyText} position="static" />}
           <ExportImageActionButton fileName={`message-${message.info.id}`} sessionId={sessionId} />

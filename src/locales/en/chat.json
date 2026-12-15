@@ -213,6 +213,7 @@
   },
   "sessionStats": {
     "title": "Session statistics",
+    "openDetail": "Step details",
     "modelTime": "Model time",
     "toolTime": "Tool time",
     "ttft": "Avg time to first token (TTFT)",

@@ -6,6 +6,8 @@
   "undoFromHere": "从此处撤销",
   "forkFromHere": "从此处分叉",
   "forkingFromHere": "正在分叉...",
+  "sidechatFromHere": "在侧边栏追问",
+  "openingSidechat": "正在打开侧边对话...",
   "exportImage": "导出为图片",
   "exportingImage": "正在导出...",
   "exportImageFailed": "导出图片失败",

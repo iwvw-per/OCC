@@ -9,6 +9,7 @@ import {
   reasoningTranslationStore,
   useReasoningTranslationSettings,
 } from '../../../store/reasoningTranslationStore'
+import { sessionAutoResumeStore, useSessionAutoResume } from '../../../store/sessionAutoResumeStore'
 import type { ReasoningTranslationProvider } from '../../../utils/reasoningTranslator'
 import { ExpandableSection } from '../../../components/ui'
 import { ChevronDownIcon } from '../../../components/Icons'
@@ -32,6 +33,7 @@ export function AgentSettings() {
   const [compactInlinePermission, setCompactInlinePermission] = useState(themeStore.compactInlinePermission)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const translationSettings = useReasoningTranslationSettings()
+  const { enabled: autoResumeEnabled } = useSessionAutoResume()
   const [targetLanguageDraft, setTargetLanguageDraft] = useState<string | null>(null)
   const targetLanguageValue = targetLanguageDraft ?? translationSettings.targetLanguage
   const targetLanguageInvalid = targetLanguageDraft !== null && !isValidTargetLanguage(targetLanguageDraft)
@@ -116,6 +118,17 @@ export function AgentSettings() {
               { value: '120', label: t('chat.questionAutoSelect2m') },
             ]}
             onChange={handleQuestionAutoSelectTimeoutChange}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label={t('chat.sessionAutoResume')}
+          description={t('chat.sessionAutoResumeDesc')}
+          onClick={() => sessionAutoResumeStore.setEnabled(!autoResumeEnabled)}
+        >
+          <Toggle
+            enabled={autoResumeEnabled}
+            onChange={() => sessionAutoResumeStore.setEnabled(!autoResumeEnabled)}
           />
         </SettingRow>
       </SettingsSection>

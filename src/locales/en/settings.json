@@ -109,6 +109,8 @@
     "questionAutoSelectOff": "Off",
     "questionAutoSelect1m": "1 min",
     "questionAutoSelect2m": "2 min",
+    "sessionAutoResume": "Interrupted Session Recovery",
+    "sessionAutoResumeDesc": "Detect sessions that were running before exit and prompt to continue them on startup",
     "sidebarRecents": "Sidebar Recents",
     "sidebarRecentsDesc": "Optional folder view for recent chats",
     "folderStyleRecents": "Folder-Style Recents",

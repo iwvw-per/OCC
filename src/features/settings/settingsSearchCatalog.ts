@@ -35,6 +35,7 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'chat.alwaysAllowMode',
     'chat.approvePendingOnFullAuto',
     'chat.questionAutoSelect',
+    'chat.sessionAutoResume',
     'chat.inlineToolRequests',
     'chat.processCollapse',
     'chat.stepDetail.title',

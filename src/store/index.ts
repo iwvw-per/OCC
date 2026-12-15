@@ -76,6 +76,13 @@ export type { ServiceSettingsBackup } from './serviceStore'
 export { modelVisibilityStore, useHiddenModelKeys, useHiddenProviderNames } from './modelVisibilityStore'
 
 export {
+  sessionAutoResumeStore,
+  useSessionAutoResume,
+  AUTO_RESUME_RUNNING_STORAGE_KEY,
+  AUTO_RESUME_ENABLED_STORAGE_KEY,
+} from './sessionAutoResumeStore'
+export type { AutoResumeItem, AutoResumeItemStatus, SessionAutoResumeState } from './sessionAutoResumeStore'
+export {
   reasoningTranslationStore,
   useReasoningTranslationSettings,
   REASONING_TRANSLATION_STORAGE_KEY,

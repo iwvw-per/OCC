@@ -20,6 +20,10 @@ const FilePreviewTab = lazy(() => import('./FileExplorer').then(module => ({ def
 const McpPanel = lazy(() => import('./McpPanel').then(module => ({ default: module.McpPanel })))
 const SkillPanel = lazy(() => import('./SkillPanel').then(module => ({ default: module.SkillPanel })))
 const WorktreePanel = lazy(() => import('./WorktreePanel').then(module => ({ default: module.WorktreePanel })))
+const SessionStatsPanel = lazy(() =>
+  import('./SessionStatsPanel').then(module => ({ default: module.SessionStatsPanel })),
+)
+const SidechatPanel = lazy(() => import('./SidechatPanel').then(module => ({ default: module.SidechatPanel })))
 
 interface BottomPanelProps {
   directory?: string
@@ -233,6 +237,26 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
           {activeTab.type === 'worktree' ? (
             <Suspense fallback={<PanelFallback />}>
               <WorktreePanel isResizing={isPanelResizing} />
+            </Suspense>
+          ) : null}
+
+          {activeTab.type === 'stats' ? (
+            <Suspense fallback={<PanelFallback />}>
+              <SessionStatsPanel sessionId={sessionId} isResizing={isPanelResizing} />
+            </Suspense>
+          ) : null}
+
+          {activeTab.type === 'sidechat' && activeTab.sidechatSessionId ? (
+            <Suspense fallback={<PanelFallback />}>
+              <SidechatPanel
+                key={activeTab.sidechatSessionId}
+                sessionId={activeTab.sidechatSessionId}
+                parentSessionId={activeTab.sidechatParentSessionId}
+                title={activeTab.title}
+                directory={activeTab.sidechatDirectory ?? directory}
+                serverId={activeTab.serverId ?? serverId}
+                anchorMessageCount={activeTab.sidechatAnchorMessageCount}
+              />
             </Suspense>
           ) : null}
         </>

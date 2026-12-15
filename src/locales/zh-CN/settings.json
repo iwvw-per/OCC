@@ -109,6 +109,8 @@
     "questionAutoSelectOff": "关闭",
     "questionAutoSelect1m": "1 分钟",
     "questionAutoSelect2m": "2 分钟",
+    "sessionAutoResume": "异常中断会话续跑",
+    "sessionAutoResumeDesc": "重启后检测退出前仍在运行的会话，并弹出恢复卡片询问是否继续",
     "sidebarRecents": "侧边栏最近记录",
     "sidebarRecentsDesc": "最近对话的可选文件夹视图",
     "folderStyleRecents": "文件夹式最近记录",

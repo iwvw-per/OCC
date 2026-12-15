@@ -43,7 +43,7 @@ function ReasoningTranslationToolbar({
         type="button"
         disabled={failed}
         onClick={onToggleView}
-        className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-micro leading-4 text-text-400 bg-bg-200/60 hover:bg-bg-200 hover:text-text-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-xs leading-4 text-text-400 bg-bg-200/60 hover:bg-bg-200 hover:text-text-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {showOriginal ? t('reasoning.viewTranslation') : t('reasoning.viewOriginal')}
       </button>
@@ -58,13 +58,13 @@ function ReasoningTranslationToolbar({
       )}
       {failed && (
         <>
-          <span role="status" className="text-ui-micro leading-4 text-text-400">
+          <span role="status" className="text-ui-xs leading-4 text-text-400">
             {t('reasoning.translationFailed')}
           </span>
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-micro leading-4 text-text-300 hover:bg-bg-200 hover:text-text-100 transition-colors"
+            className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-xs leading-4 text-text-300 hover:bg-bg-200 hover:text-text-100 transition-colors"
           >
             {t('reasoning.translationRetry')}
           </button>

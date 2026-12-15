@@ -5,6 +5,7 @@ import { Sidebar } from './features/chat'
 import { ChatPane } from './features/chat/ChatPane'
 import { SplitContainer } from './features/chat/SplitContainer'
 import { ToastContainer } from './components/ToastContainer'
+import { SessionAutoResumeCard } from './components/SessionAutoResumeCard'
 import { RightPanel } from './components/RightPanel'
 import { BottomPanel } from './components/BottomPanel'
 import { DesktopTitlebar } from './components/DesktopTitlebar'
@@ -17,10 +18,14 @@ import { useAppKeybindings, type AppKeybindingActions } from './hooks/useAppKeyb
 import { useMainSwipe } from './hooks/useMainSwipe'
 import { useAppDialogs } from './hooks/useAppDialogs'
 import { useAppShell } from './hooks/useAppShell'
+import { sessionAutoResumeStore, type AutoResumeItem } from './store/sessionAutoResumeStore'
+import { sendMessageAsync } from './api/message'
 import { usePaletteCommands, type PaletteCommandActions } from './hooks/usePaletteCommands'
 import {
   layoutStore,
+  messageStore,
   paneLayoutStore,
+  activeSessionStore,
   useLayoutSelector,
   usePaneController,
   usePaneControllers,
@@ -339,6 +344,54 @@ function App() {
     },
     [paneLayout.focusedPaneId, navigatePaneToSession],
   )
+
+  useEffect(() => {
+    const syncAutoResume = () => {
+      if (!activeSessionStore.getSnapshot().initialized) return
+      const serverId = serverStore.getActiveServerId()
+      const running = activeSessionStore.getBusySessions().filter(entry => entry.source === 'server')
+      sessionAutoResumeStore.reconcileOnStartup(
+        new Set(running.map(entry => entry.sessionId)),
+        serverId,
+      )
+      sessionAutoResumeStore.recordRunningSessions(running, serverId)
+    }
+    syncAutoResume()
+    return activeSessionStore.subscribe(syncAutoResume)
+  }, [])
+
+  const handleOpenAutoResumeSession = useCallback(
+    (targetSessionId: string, targetDirectory?: string) => {
+      handleSelectSession({ id: targetSessionId, directory: targetDirectory })
+    },
+    [handleSelectSession],
+  )
+
+  const handleResumeInterruptedSession = useCallback(async (item: AutoResumeItem, continuationText: string) => {
+    const msgs = messageStore.getSessionState(item.sessionId)?.messages ?? []
+    let model = { providerID: '', modelID: '' }
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const info = msgs[i].info
+      if (info.role === 'assistant' && info.providerID && info.modelID) {
+        model = { providerID: info.providerID, modelID: info.modelID }
+        break
+      }
+      if (info.role === 'user' && info.model?.providerID && info.model?.modelID) {
+        model = { providerID: info.model.providerID, modelID: info.model.modelID }
+        break
+      }
+    }
+    await sendMessageAsync(
+      {
+        sessionId: item.sessionId,
+        text: continuationText,
+        attachments: [],
+        model,
+        directory: item.directory,
+      },
+      item.serverId,
+    )
+  }, [])
 
   const handleNewSession = useCallback(
     (target?: { serverId?: string; directory?: string }) => {
@@ -712,6 +765,9 @@ function App() {
             sessionId={paneLayout.focusedSessionId}
             serverId={focusedServerId}
             inset={false}
+            onOpenSession={(targetId, targetDir, targetServerId) =>
+              handleSelectSession({ id: targetId, directory: targetDir, serverId: targetServerId })
+            }
           />
         </div>
       ) : (
@@ -726,6 +782,9 @@ function App() {
                   sessionId={paneLayout.focusedSessionId}
                   serverId={focusedServerId}
                   inset={false}
+                  onOpenSession={(targetId, targetDir, targetServerId) =>
+                    handleSelectSession({ id: targetId, directory: targetDir, serverId: targetServerId })
+                  }
                 />
               </div>
             </div>
@@ -748,6 +807,9 @@ function App() {
                   sessionId={paneLayout.focusedSessionId}
                   serverId={focusedServerId}
                   inset={false}
+                  onOpenSession={(targetId, targetDir, targetServerId) =>
+                    handleSelectSession({ id: targetId, directory: targetDir, serverId: targetServerId })
+                  }
                 />
               </div>
             </div>
@@ -821,6 +883,10 @@ function App() {
           </>
         )}
         <ToastContainer onOpenAbout={openAboutSettings} />
+        <SessionAutoResumeCard
+          onOpenSession={handleOpenAutoResumeSession}
+          onResumeSession={handleResumeInterruptedSession}
+        />
 
         <Suspense fallback={null}>
           {settingsMounted ? (

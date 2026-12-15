@@ -22,8 +22,8 @@ export function isChildSessionsDisplayMode(value: unknown): value is ChildSessio
 }
 
 // 面板内容类型
-export type PanelTabType = 'terminal' | 'files' | 'file' | 'changes' | 'mcp' | 'skill' | 'worktree'
-type PersistedPanelTabType = Exclude<PanelTabType, 'terminal' | 'file'>
+export type PanelTabType = 'terminal' | 'files' | 'file' | 'changes' | 'mcp' | 'skill' | 'worktree' | 'stats' | 'sidechat'
+type PersistedPanelTabType = Exclude<PanelTabType, 'terminal' | 'file' | 'sidechat'>
 
 // 统一的面板标签
 export interface PanelTab {
@@ -41,6 +41,12 @@ export interface PanelTab {
   ptyId?: string
   /** 终端所属服务器（PTY 创建时记录；连接/恢复时用该服务器，而不是当前焦点服务器） */
   serverId?: string
+  /** Sidechat 特有属性 */
+  sidechatSessionId?: string
+  sidechatParentSessionId?: string
+  sidechatDirectory?: string
+  /** 创建侧边对话时继承的消息条数，用于渲染「以上为继承历史」分割线 */
+  sidechatAnchorMessageCount?: number
   title?: string
   shellTitle?: string
   customTitle?: string
@@ -289,7 +295,7 @@ function isSamePersistedTerminalDirectoryLayout(
 }
 
 const PANEL_POSITIONS: PanelPosition[] = ['bottom', 'right']
-const PERSISTED_PANEL_TAB_TYPES: PersistedPanelTabType[] = ['files', 'changes', 'mcp', 'skill', 'worktree']
+const PERSISTED_PANEL_TAB_TYPES: PersistedPanelTabType[] = ['files', 'changes', 'mcp', 'skill', 'worktree', 'stats']
 
 function isPanelPosition(value: unknown): value is PanelPosition {
   return typeof value === 'string' && PANEL_POSITIONS.includes(value as PanelPosition)
@@ -967,6 +973,47 @@ export class LayoutStore {
   // 添加 Worktree 标签
   addWorktreeTab(position: PanelPosition) {
     return this.addSingletonTab('worktree', position, 'worktree')
+  }
+
+  // 添加步级统计标签
+  addStatsTab(position: PanelPosition = 'right') {
+    return this.addSingletonTab('stats', position, 'stats')
+  }
+
+  // 打开或聚焦侧边对话标签
+  openSidechatTab(params: {
+    sessionId: string
+    parentSessionId?: string
+    title?: string
+    directory?: string
+    serverId?: string
+    anchorMessageCount?: number
+    position?: PanelPosition
+  }) {
+    const position = params.position ?? 'right'
+    const existing = this.state.panelTabs.find(
+      t => t.type === 'sidechat' && t.sidechatSessionId === params.sessionId,
+    )
+    if (existing) {
+      if (params.title) existing.title = params.title
+      if (params.directory) existing.sidechatDirectory = params.directory
+      if (params.serverId) existing.serverId = params.serverId
+      this.state.activeTabId[existing.position] = existing.id
+      this.setPanelOpen(existing.position, true)
+      this.notify()
+      return existing.id
+    }
+    return this.addTab({
+      id: `sidechat-${params.sessionId}`,
+      type: 'sidechat',
+      position,
+      sidechatSessionId: params.sessionId,
+      sidechatParentSessionId: params.parentSessionId,
+      sidechatDirectory: params.directory,
+      sidechatAnchorMessageCount: params.anchorMessageCount,
+      title: params.title,
+      serverId: params.serverId,
+    })
   }
 
   // 移除 tab

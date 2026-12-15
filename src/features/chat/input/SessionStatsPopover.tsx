@@ -7,6 +7,7 @@
 // ============================================
 
 import { useTranslation } from 'react-i18next'
+import { layoutStore } from '../../../store/layoutStore'
 import { Popover, PopoverTrigger, PopoverContent } from '../../../components/ui'
 import { StatsIcon, GaugeIcon, DatabaseIcon } from '../../../components/Icons'
 import { formatDuration, formatNumber as formatTokenCount, formatTokenRate } from '../../../utils/formatUtils'
@@ -131,9 +132,18 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
         sideOffset={10}
         className="w-64 p-0 rounded-xl border border-popover-border bg-menu shadow-floating overflow-hidden"
       >
-        <div className="flex items-center gap-2 border-b border-edge-muted px-3.5 py-2.5 text-ui-caption font-medium text-text-100">
-          <StatsIcon size={13} className="shrink-0 text-text-400" />
-          <span>{t('sessionStats.title')}</span>
+        <div className="flex items-center justify-between gap-2 border-b border-edge-muted px-3.5 py-2.5 text-ui-caption font-medium text-text-100">
+          <div className="flex items-center gap-2">
+            <StatsIcon size={13} className="shrink-0 text-text-400" />
+            <span>{t('sessionStats.title')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => layoutStore.addStatsTab('right')}
+            className="rounded px-1.5 py-0.5 text-ui-xs font-normal text-text-400 hover:bg-hover hover:text-text-100 transition-colors"
+          >
+            {t('sessionStats.openDetail')}
+          </button>
         </div>
 
         <dl className="flex flex-col gap-2 px-3.5 py-3">

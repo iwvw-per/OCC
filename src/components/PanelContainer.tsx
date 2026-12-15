@@ -19,6 +19,8 @@ import {
   TeachIcon,
   GitWorktreeIcon,
   PlusIcon,
+  StatsIcon,
+  MessageSquareIcon,
 } from './Icons'
 import { getMaterialIconUrl } from '../utils/materialIcons'
 import { layoutStore, useLayoutStore, type PanelTab, type PanelPosition, type PanelTabType } from '../store/layoutStore'
@@ -56,6 +58,8 @@ const TAB_ICONS: Record<PanelTabType, React.ReactNode> = {
   mcp: <PlugIcon size={12} />,
   skill: <TeachIcon size={12} />,
   worktree: <GitWorktreeIcon size={12} />,
+  stats: <StatsIcon size={12} />,
+  sidechat: <MessageSquareIcon size={12} />,
 }
 
 // Tab 显示名称
@@ -84,6 +88,10 @@ function getTabLabel(tab: PanelTab, tabs: PanelTab[], t: (key: string) => string
       return t('panelContainer.skills')
     case 'worktree':
       return t('panelContainer.worktrees')
+    case 'stats':
+      return t('panelContainer.stats')
+    case 'sidechat':
+      return tab.title || t('panelContainer.sidechat')
     default:
       return t('panelContainer.tab')
   }
@@ -489,6 +497,15 @@ export const PanelContainer = memo(function PanelContainer({
               }}
             >
               {t('panelContainer.worktrees')}
+            </ContextMenuItem>
+            <ContextMenuItem
+              icon={<StatsIcon size={12} />}
+              onClick={() => {
+                layoutStore.addStatsTab(position)
+                setAddMenuPos(null)
+              }}
+            >
+              {t('panelContainer.stats')}
             </ContextMenuItem>
           </div>,
           document.body,
