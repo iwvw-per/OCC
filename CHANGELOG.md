@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.60] - 2026-12-15
+
+- feat(chat): add reasoning process machine translation with settings and sync (a1d59235)
+
 ## [v2.2.59] - 2026-12-14
 
 - feat(surface): add host usage stats workspace with yearly heatmap (40194d43)
