@@ -108,7 +108,7 @@ export interface WriteOptions {
   expectedMembershipRevision?: number
 }
 
-const MAX_BUCKETS = 200
+const MAX_BUCKETS = 500
 const MAX_SESSIONS_PER_BUCKET = 500
 const EMPTY_SESSIONS: ApiSession[] = []
 /** 侧栏标题本地持久化键（只存前 5 条精简标题元数据，用于冷启动 0ms 首帧上屏） */

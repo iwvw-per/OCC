@@ -48,6 +48,8 @@ import { interactive } from '../../../utils/interaction'
 import { hapticTap } from '../../../utils/haptics'
 
 const DIRECTORY_PAGE_SIZE = 5
+/** 悬停预拉取延迟：避免滚过几十上百个项目行时瞬间发出一大堆并发请求挤占连接池 */
+const PREFETCH_HOVER_DELAY_MS = 180
 
 /** 长项目名：溢出时右侧渐隐（替代生硬的 ellipsis 截断），不 hover 也生效 */
 function ProjectNameTitle({
@@ -910,26 +912,39 @@ function FolderRecentSection({
       const worktree = (project.worktree || '').toLowerCase()
       return name.includes(term) || worktree.includes(term)
     })
+  const prefetchTimerRef = useRef<number | null>(null)
+  const cancelPrefetchTimer = useCallback(() => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current)
+      prefetchTimerRef.current = null
+    }
+  }, [])
+  useEffect(() => cancelPrefetchTimer, [cancelPrefetchTimer])
+
   const handlePrefetchProjectSessions = useCallback(() => {
     if (isExpanded || hasActivated || !project.worktree) return
-    const targetServerId = serverId ?? serverStore.getActiveServerId()
-    const dirs = hasWorkspaceTree && workspaceDirectories ? workspaceDirectories : [project.worktree]
-    for (const rawDir of dirs) {
-      const dir = rawDir.replace(/\\/g, '/').replace(/\/$/, '')
-      const bucket = { serverId: targetServerId, directory: dir, view: 'active' as const, scope: 'sidebar' }
-      // 已有新鲜数据则跳过
-      if (sessionListIndexStore.getFetchedAt(bucket) > 1) continue
-      void getSessions({ roots: true, limit: DIRECTORY_PAGE_SIZE + 1, directory: dir }, serverId)
-        .then(list => {
-          sessionListIndexStore.seed(bucket, list, {
-            limit: DIRECTORY_PAGE_SIZE,
-            hasMore: list.length > DIRECTORY_PAGE_SIZE,
-            fresh: true,
+    cancelPrefetchTimer()
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null
+      const targetServerId = serverId ?? serverStore.getActiveServerId()
+      const dirs = hasWorkspaceTree && workspaceDirectories ? workspaceDirectories : [project.worktree]
+      for (const rawDir of dirs) {
+        const dir = rawDir.replace(/\\/g, '/').replace(/\/$/, '')
+        const bucket = { serverId: targetServerId, directory: dir, view: 'active' as const, scope: 'sidebar' }
+        // 已有新鲜数据则跳过
+        if (sessionListIndexStore.getFetchedAt(bucket) > 1) continue
+        void getSessions({ roots: true, limit: DIRECTORY_PAGE_SIZE + 1, directory: dir }, serverId)
+          .then(list => {
+            sessionListIndexStore.seed(bucket, list, {
+              limit: DIRECTORY_PAGE_SIZE,
+              hasMore: list.length > DIRECTORY_PAGE_SIZE,
+              fresh: true,
+            })
           })
-        })
-        .catch(() => {})
-    }
-  }, [isExpanded, hasActivated, project.worktree, serverId, hasWorkspaceTree, workspaceDirectories])
+          .catch(() => {})
+      }
+    }, PREFETCH_HOVER_DELAY_MS)
+  }, [cancelPrefetchTimer, isExpanded, hasActivated, project.worktree, serverId, hasWorkspaceTree, workspaceDirectories])
 
   if (searchTerms.length > 0 && !projectMatchesSearch && filteredSessions.length === 0) return null
 
@@ -947,6 +962,7 @@ function FolderRecentSection({
         {/* 文件夹行 — 选中用圆角底，连续选中拼成一条；整行可直接拖拽重排（点击仍是展开/收起） */}
         <div
           onPointerEnter={handlePrefetchProjectSessions}
+          onPointerLeave={cancelPrefetchTimer}
           onPointerDown={canDrag ? onDragStart : undefined}
           onContextMenu={handleContextMenu}
           onTouchStart={handleProjectTouchStart}
@@ -989,6 +1005,10 @@ function FolderRecentSection({
                   // 管理模式：点文件夹 = 选中；Shift 点可范围选
                   onToggleProjectCheck?.({ shiftKey: e.shiftKey })
                   return
+                }
+                if (!isExpanded) {
+                  cancelPrefetchTimer()
+                  setHasActivated(true)
                 }
                 onSelectProject()
                 onToggle()
@@ -1114,6 +1134,10 @@ function FolderRecentSection({
                 onPointerDown={e => e.stopPropagation()}
                 onClick={e => {
                   e.stopPropagation()
+                  if (!isExpanded) {
+                    cancelPrefetchTimer()
+                    setHasActivated(true)
+                  }
                   onToggle()
                 }}
                 className={cn(
@@ -1192,7 +1216,7 @@ function FolderRecentSection({
         <ExpandableSection show={isExpanded}>
           {shouldRenderBody && (
             <div className="pt-0.5 pb-1.5" onTouchStart={e => e.stopPropagation()}>
-              {!hasActivated || isLoading ? (
+              {!hasActivated || (isLoading && sessions.length === 0) ? (
                 // 与 minimal SessionListItem 等高（h-9 md:h-8）的骨架行，避免展开时内容跳动
                 <div className="flex flex-col gap-0.5" aria-busy="true" aria-label={t('sidebar.loadingChats')}>
                   {['w-[64%]', 'w-[48%]', 'w-[56%]'].map((barWidth, idx) => (

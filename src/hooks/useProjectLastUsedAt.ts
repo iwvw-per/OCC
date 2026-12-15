@@ -29,7 +29,7 @@ const cache = new Map<string, { at: number; updated?: number }>()
  * 因此改为**优先一次取全量**（见 fetchAllDirectoryLastUsed），只有全量失败
  * 时才退回按目录查。这条路径在项目多时能省掉绝大部分往返。
  */
-const MAX_CONCURRENT_FETCHES = 3
+const MAX_CONCURRENT_FETCHES = 2
 
 async function runWithConcurrency<T>(
   items: T[],
@@ -226,17 +226,20 @@ export function useProjectLastUsedAt(
         }
         if (missing.length > 0) {
           await runWithConcurrency(missing, MAX_CONCURRENT_FETCHES, async worktree => {
+            if (cancelled) return
             const result = await fetchDirectoryLastUsed(serverId, worktree)
-            if (!result.ok) return // 补查也失败：保留 ok:false，交给上层重试
+            if (cancelled || !result.ok) return // 补查也失败：保留 ok:false，交给上层重试
             const index = results.findIndex(entry => entry[0] === worktree)
             if (index !== -1) results[index] = [worktree, result] as const
           })
           if (cancelled) return
         }
       } else {
-        // 全量失败才退回按目录查（并发 3）
+        // 全量失败才退回按目录查（并发 2）
         await runWithConcurrency(directories, MAX_CONCURRENT_FETCHES, async worktree => {
+          if (cancelled) return
           const result = await fetchDirectoryLastUsed(serverId, worktree)
+          if (cancelled) return
           results.push([worktree, result] as const)
         })
         if (cancelled) return
