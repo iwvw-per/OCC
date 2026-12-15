@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.62] - 2026-12-15
+
+- fix(sidebar): fix older project sessions failing to load when many projects exist (327a39ee)
+
 ## [v2.2.61] - 2026-12-15
 
 - feat(chat): add side conversations, session step stats panel, and interrupted-session auto resume (a52f9b8b)
