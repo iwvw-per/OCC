@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.65] - 2026-12-17
+
+- fix(ui): refine Windows backdrop readability, debounce process collapse, brighten sidebar running indicator, and auto-open files tab (2e833440)
+
 ## [v2.2.64] - 2026-12-17
 
 - fix(windows): fix workbench backdrop bleed-through and modal blur tearing under Mica (8625ded8)
