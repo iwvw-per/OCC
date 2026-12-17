@@ -109,6 +109,7 @@ export function SurfacePage({
 
   return (
     <div
+      data-surface-page=""
       className="absolute inset-0 z-20 flex bg-bg-100"
       style={isMobile ? { paddingTop: 'var(--app-safe-top, 0px)' } : undefined}
       role="region"
@@ -126,7 +127,7 @@ export function SurfacePage({
       ) : null}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-11 shrink-0 flex items-center gap-2.5 px-4 border-b border-edge-muted bg-bg-100">
+        <header data-surface-header="" className="h-11 shrink-0 flex items-center gap-2.5 px-4 border-b border-edge-muted bg-bg-100">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span className="shrink-0 text-text-400">{current.icon}</span>
             <h2 className="truncate text-ui-sm font-semibold text-text-100">{t(current.labelKey)}</h2>

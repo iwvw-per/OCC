@@ -706,6 +706,7 @@ function App() {
   const chatSurfaceNode = (
     <div
       ref={surfaceRef}
+      data-desktop-inset-shell={isDesktopInsetShell && !desktopFullHeightSidebar ? '' : undefined}
       className={`relative flex-1 flex flex-col min-w-0 overflow-hidden ${webMainAreaTopBar ? 'z-20' : ''} ${
         isDesktopInsetShell && !desktopFullHeightSidebar
           ? 'rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'
@@ -713,7 +714,7 @@ function App() {
       }`}
       style={{ minWidth: `${CHAT_SURFACE_MIN_WIDTH}px` }}
     >
-      <div className="flex-1 min-h-0">
+      <div className={`flex-1 min-h-0 ${activeSurface ? 'invisible pointer-events-none' : ''}`}>
         <SplitContainer
           node={paneLayout.root}
           renderLeaf={renderPaneLeaf}
@@ -724,7 +725,7 @@ function App() {
       <BottomPanel
         directory={focusedDirectory}
         serverId={focusedServerId}
-        className="transition-[padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]"
+        className={`transition-[padding] duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${activeSurface ? 'invisible pointer-events-none' : ''}`}
         style={{ paddingRight: 'var(--right-drawer-width, 0px)' }}
       />
 
@@ -759,6 +760,7 @@ function App() {
 
       {desktopFullHeightSidebar ? (
         <div
+          data-desktop-inset-shell={isDesktopInsetShell ? '' : undefined}
           className={`flex-1 flex min-w-0 h-full overflow-hidden ${
             isDesktopInsetShell
               ? 'rounded-xl border border-edge-muted bg-bg-100 shadow-[0_1px_2px_0_rgb(0_0_0/0.03)]'

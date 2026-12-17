@@ -203,6 +203,8 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
 
   return createPortal(
     <div
+      data-modal-backdrop=""
+      data-shown={isVisible ? 'true' : 'false'}
       className="command-palette-safe-top fixed inset-0 flex items-start justify-center px-3"
       style={{
         zIndex: LAYER_DIALOG,

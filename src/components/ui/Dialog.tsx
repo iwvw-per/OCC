@@ -287,6 +287,8 @@ export function Dialog({
 
   return createPortal(
     <div
+      data-modal-backdrop=""
+      data-shown={shown ? 'true' : 'false'}
       className="fixed inset-0"
       style={{
         zIndex: LAYER_DIALOG,
