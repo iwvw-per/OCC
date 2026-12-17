@@ -80,6 +80,7 @@ export const ProcessShellNode = memo(function ProcessShellNode({
           durationMs={item.durationMs}
           isActive={item.isActive}
           forceExpanded={hasRawAll}
+          hasFinalOutput={finalMessages.length > 0}
           serverId={serverId}
           stepCount={processStepCount(item.children)}
           reasoningCount={processReasoningCount(item.children)}

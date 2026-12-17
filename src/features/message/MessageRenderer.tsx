@@ -208,12 +208,23 @@ const MAX_ATTEMPTED_KEYS = 2000
 const HYDRATE_UI_TIMEOUT_MS = 45_000
 
 /** 过程折叠块：动画与 tool steps 一致（grid-rows + delayed body） */
+/**
+ * 自动收起宽限期（毫秒）。
+ *
+ * Agent 在工具循环换步间隙、SSE 短暂重连或服务端运行态抖动时，
+ * `isActive` 可能瞬时从 true 跌回 false 并在 1~4 秒内恢复。
+ * 若尚未产出最终回复（`hasFinalOutput === false`），延迟收起可完全吸收这类抖动，
+ * 避免「工作途中莫名收起、几秒后又自动弹开」的跳变。
+ */
+export const PROCESS_AUTO_COLLAPSE_GRACE_MS = 5000
+
 export function ProcessCollapseBlock({
   children,
   durationMs,
   startedAt,
   isActive,
   forceExpanded = false,
+  hasFinalOutput = false,
   stateKey,
   stepCount = 0,
   reasoningCount = 0,
@@ -235,6 +246,8 @@ export function ProcessCollapseBlock({
    * 折起来只剩一行「已处理」就本末倒置了。
    */
   forceExpanded?: boolean
+  /** 本轮是否已在壳外产出最终回复；为 true 时结束即刻收起过程区，为 false 时走防抖宽限期 */
+  hasFinalOutput?: boolean
   stateKey: string
   /** 折叠时在 header 右侧显示的统计（工具调用数 / 思考段数） */
   stepCount?: number
@@ -369,10 +382,30 @@ export function ProcessCollapseBlock({
       })
   }, [])
 
+  const shouldExpand = isActive || forceExpanded
+  const wasAutoExpandedRef = useRef(shouldExpand)
   useEffect(() => {
-    // forceExpanded：内容原样输出，跟随「是否进行中」强制展开，不受用户折叠记忆影响
-    setExpanded(isActive || forceExpanded, { touched: false, respectUser: !forceExpanded })
-  }, [isActive, forceExpanded, setExpanded])
+    const prev = wasAutoExpandedRef.current
+    wasAutoExpandedRef.current = shouldExpand
+
+    if (shouldExpand) {
+      // forceExpanded：内容原样输出，跟随「是否进行中」强制展开，不受用户折叠记忆影响
+      setExpanded(true, { touched: false, respectUser: !forceExpanded })
+      return
+    }
+
+    // 首次挂载即为非进行中（历史轮次）或已产出壳外最终回复：立即对齐折叠态
+    if (!prev || hasFinalOutput) {
+      setExpanded(false, { touched: false, respectUser: true })
+      return
+    }
+
+    // 从进行中跌落且尚无最终回复：走宽限期防抖，吸收工具换步/SSE 瞬时抖动
+    const timer = window.setTimeout(() => {
+      setExpanded(false, { touched: false, respectUser: true })
+    }, PROCESS_AUTO_COLLAPSE_GRACE_MS)
+    return () => window.clearTimeout(timer)
+  }, [shouldExpand, forceExpanded, hasFinalOutput, setExpanded])
 
   /**
    * 自动展开时补一次回拉。

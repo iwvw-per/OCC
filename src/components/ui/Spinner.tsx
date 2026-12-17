@@ -84,20 +84,19 @@ function SparkSpinner({ size }: { size: number }) {
             y2={arc.y2}
             gradientUnits="userSpaceOnUse"
           >
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
-            <stop offset="45%" stopColor="currentColor" stopOpacity="0.45" />
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.12" />
+            <stop offset="45%" stopColor="currentColor" stopOpacity="0.72" />
             <stop offset="100%" stopColor="currentColor" stopOpacity="1" />
           </linearGradient>
         ))}
       </defs>
-      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.6" />
       <g className="loader-spark-arc">
         {SPARK_TRIPLE_ARCS.map((arc, index) => (
           <path
             key={index}
             d={`M${arc.x1} ${arc.y1}A9.5 9.5 0 0 1 ${arc.x2} ${arc.y2}`}
             stroke={`url(#${id}-${index})`}
-            strokeWidth="1.9"
+            strokeWidth="2.2"
             strokeLinecap="round"
           />
         ))}

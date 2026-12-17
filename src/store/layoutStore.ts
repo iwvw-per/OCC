@@ -1149,10 +1149,20 @@ export class LayoutStore {
   }
 
   setRightPanelView(view: RightPanelView) {
-    // 找到该 view 对应的 tab 并激活
+    // 找到该 view 对应的 tab 并激活；若用户此前关闭了该 tab，自动新建并激活，避免右侧面板打开为空
     const tab = this.state.panelTabs.find(t => t.type === view && t.position === 'right')
     if (tab) {
       this.state.activeTabId.right = tab.id
+      this.notify()
+      return
+    }
+    if (view === 'files') {
+      this.addFilesTab('right')
+      return
+    }
+    if (view === 'changes') {
+      this.addChangesTab('right')
+      return
     }
     this.notify()
   }

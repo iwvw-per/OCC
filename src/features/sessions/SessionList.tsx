@@ -440,18 +440,23 @@ function SessionListItemComponent({
               }`}
             >
               {isWorking ? (
-                <Spinner size="xs" tone="accent" variant="spark" />
+                <Spinner
+                  size="sm"
+                  tone="accent"
+                  variant="spark"
+                  className="brightness-125 drop-shadow-[0_0_4px_hsl(var(--accent-main-100)/0.55)]"
+                />
               ) : activeStatus?.kind === 'question' ? (
                 <QuestionIcon size={14} className="text-info-100 shrink-0" />
               ) : activeStatus ? (
-                <>
-                  <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot}`} />
-                  {activeStatus.pulse && (
-                    <span className={`absolute w-1.5 h-1.5 rounded-full ${activeStatus.dot} animate-pulse opacity-50`} />
-                  )}
-                </>
+                <span className="relative flex size-2 items-center justify-center">
+                  <span
+                    className={`absolute inline-flex h-full w-full animate-ping rounded-full ${activeStatus.dot} opacity-65 motion-reduce:animate-none`}
+                  />
+                  <span className={`relative inline-flex size-2 rounded-full ${activeStatus.dot}`} />
+                </span>
               ) : hasUnreadCompletedNotification ? (
-                <span className="absolute w-1.5 h-1.5 rounded-full bg-accent-main-100" />
+                <span className="size-2 rounded-full bg-accent-main-100" />
               ) : null}
             </span>
             {/* pin：独立图标按钮；桌面端 hover 淡入，触屏端当前选中或已置顶且无状态指示时直接显示 */}

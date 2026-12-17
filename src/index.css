@@ -54,45 +54,145 @@
 }
 
 /* ============================================
- * Windows DWM 系统材质（Mica / Mica Alt / Acrylic）适配
+ * Windows DWM 系统材质（Mica / Mica Alt / Acrylic）分级透感与可读性体系
  * ============================================
  * 仅当 Rust 宿主确认系统支持并实际应用了 DWM 材质时，
  * 才会在 <html> 上设置 data-win-backdrop="mica|mica-alt|acrylic"。
- * - 壳层（标题栏、侧边栏）直接透出原生 Mica/Acrylic，避免多层叠加变暗；
- * - 主对话卡片（.bg-background）采用单层半透明合成色，既透出材质又保持高可读性；
- * - 侧栏滚动列表改用 mask-image 真透明羽化，替代实色渐变遮罩（避免黑边）。
+ *
+ * 设计原则（可读性优先、层次分明、绝不透底）：
+ * 1. 分级不透明度按「壳层 < 主内容画布 < 卡片/输入 < 浮层/菜单/弹窗」递增，
+ *    且深色模式（含 system 跟随系统深色）整体再压稳一档，确保任意桌面壁纸/窗口下正文高对比可读。
+ * 2. 保留各自语义色板（--surface-sidebar / --surface-background / --surface-card / --surface-input / --surface-menu / --surface-popover），
+ *    避免全部压成同色导致界面层次扁平化。
+ * 3. 浮层/菜单/输入框采用「高不透明度 + backdrop-filter 模糊」配合，既柔化背后轮廓防透底，又保留精致磨砂质感。
+ * 4. 精确匹配类名与语义 data-* 属性，不用宽泛子串 `[class*='bg-...']` 误伤 `hover:bg-*`、半透明叠加层或外层壳体。
  */
+html.tauri-app[data-win-backdrop] {
+  /* 默认：浅色 + Mica / Mica Alt */
+  --win-shell-alpha: 0%;
+  --win-canvas-alpha: 60%;
+  --win-card-alpha: 76%;
+  --win-tray-alpha: 40%;
+  --win-input-alpha: 84%;
+  --win-capsule-alpha: 82%;
+  --win-overlay-alpha: 92%;
+  --win-overlay-blur: 18px;
+}
+
+/* 浅色 + Acrylic：底层实时透出背后窗口，壳层补一层轻雾防止背景杂乱导致侧栏文字失焦 */
+html.tauri-app[data-win-backdrop='acrylic'] {
+  --win-shell-alpha: 26%;
+  --win-canvas-alpha: 66%;
+  --win-card-alpha: 78%;
+  --win-tray-alpha: 46%;
+  --win-input-alpha: 82%;
+  --win-capsule-alpha: 80%;
+  --win-overlay-alpha: 90%;
+  --win-overlay-blur: 20px;
+}
+
+/* 深色模式（显式 dark）：浅色文字对亮背景更敏感，各层级再稳一档 */
+html.tauri-app[data-win-backdrop][data-mode='dark'] {
+  --win-shell-alpha: 0%;
+  --win-canvas-alpha: 62%;
+  --win-card-alpha: 80%;
+  --win-tray-alpha: 42%;
+  --win-input-alpha: 88%;
+  --win-capsule-alpha: 86%;
+  --win-overlay-alpha: 95%;
+}
+
+html.tauri-app[data-win-backdrop='acrylic'][data-mode='dark'] {
+  --win-shell-alpha: 32%;
+  --win-canvas-alpha: 70%;
+  --win-card-alpha: 82%;
+  --win-tray-alpha: 48%;
+  --win-input-alpha: 86%;
+  --win-capsule-alpha: 84%;
+  --win-overlay-alpha: 93%;
+}
+
+/* 深色模式（跟随系统 system 且系统为深色，此时 html 上无 data-mode 属性） */
+@media (prefers-color-scheme: dark) {
+  html.tauri-app[data-win-backdrop]:not([data-mode='light']) {
+    --win-shell-alpha: 0%;
+    --win-canvas-alpha: 62%;
+    --win-card-alpha: 80%;
+    --win-tray-alpha: 42%;
+    --win-input-alpha: 88%;
+    --win-capsule-alpha: 86%;
+    --win-overlay-alpha: 95%;
+  }
+
+  html.tauri-app[data-win-backdrop='acrylic']:not([data-mode='light']) {
+    --win-shell-alpha: 32%;
+    --win-canvas-alpha: 70%;
+    --win-card-alpha: 82%;
+    --win-tray-alpha: 48%;
+    --win-input-alpha: 86%;
+    --win-capsule-alpha: 84%;
+    --win-overlay-alpha: 93%;
+  }
+}
+
 html.tauri-app[data-win-backdrop],
 html.tauri-app[data-win-backdrop] body,
 html.tauri-app[data-win-backdrop] #root {
   background-color: transparent !important;
 }
 
-/* 壳层（顶栏、侧栏、桌面内嵌外壳）：直接透出原生材质，仅极轻微染色 */
+/* 1. 壳层（顶栏、侧栏）：Mica 下直透原生材质，Acrylic 下叠加轻微可读性面纱 */
 html.tauri-app[data-win-backdrop] .desktop-titlebar,
 html.tauri-app[data-win-backdrop] .bg-sidebar {
-  background-color: transparent !important;
+  background-color: color-mix(in srgb, hsl(var(--surface-sidebar)) var(--win-shell-alpha), transparent) !important;
 }
 
-/* 外层圆角容器不重复叠色，由内层 .bg-background / [data-surface-page] 统一承担一层通透底色。
- * 仅作用于桌面内嵌外壳，绝不全局覆写 .bg-bg-100（避免工作台、设置弹窗等覆盖层变透明）。 */
+/* 外层圆角容器不重复叠色，由内层 .bg-background / [data-surface-page] 统一承担一层底色 */
 html.tauri-app[data-win-backdrop] [data-desktop-inset-shell] {
   background-color: transparent !important;
 }
 
-/* 主对话区域与工作台承载页：柔和透出 Mica / Mica Alt / Acrylic 材质，同时与侧栏形成清晰层次 */
+/* 2. 主内容画布（主对话区、工作台承载页）：高可读性通透底板，兼顾长文/代码对比度与材质色相 */
 html.tauri-app[data-win-backdrop] .bg-background,
 html.tauri-app[data-win-backdrop] [data-surface-page] {
-  background-color: color-mix(in srgb, hsl(var(--surface-background)) 54%, transparent) !important;
-}
-
-html.tauri-app[data-win-backdrop='acrylic'] .bg-background,
-html.tauri-app[data-win-backdrop='acrylic'] [data-surface-page] {
-  background-color: color-mix(in srgb, hsl(var(--surface-background)) 42%, transparent) !important;
+  background-color: color-mix(in srgb, hsl(var(--surface-background)) var(--win-canvas-alpha), transparent) !important;
 }
 
 html.tauri-app[data-win-backdrop] [data-surface-header] {
   background-color: transparent !important;
+}
+
+/* 3. 卡片面：保留 --surface-card 语义层次，略高于主画布不透明度 */
+html.tauri-app[data-win-backdrop] .bg-card {
+  background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-card-alpha), transparent) !important;
+}
+
+/* 4. 浮层（菜单、弹窗、下拉、气泡、毛玻璃）：高不透明度 + 强模糊压住底层轮廓，绝不透底 */
+html.tauri-app[data-win-backdrop] .bg-menu {
+  background-color: color-mix(in srgb, hsl(var(--surface-menu)) var(--win-overlay-alpha), transparent) !important;
+  -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+}
+
+html.tauri-app[data-win-backdrop] .bg-popover {
+  background-color: color-mix(in srgb, hsl(var(--surface-popover)) var(--win-overlay-alpha), transparent) !important;
+  -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+}
+
+html.tauri-app[data-win-backdrop] .glass {
+  background-color: color-mix(in srgb, hsl(var(--surface-popover)) var(--win-overlay-alpha), transparent) !important;
+  -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+}
+
+/* 模态对话框内部：外层 Dialog 已经承担了高不透明度与模糊，内部子面不再叠加嵌套模糊，
+ * 避免 Chromium/WebView2 嵌套 backdrop-filter 失效或闪烁。 */
+html.tauri-app[data-win-backdrop] [role='dialog'] .bg-menu,
+html.tauri-app[data-win-backdrop] [role='dialog'] .bg-popover,
+html.tauri-app[data-win-backdrop] [role='dialog'] .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Windows 透明 WebView2 + DWM 材质下，全屏模态遮罩的 backdrop-filter: blur() 会因透明壳层
@@ -103,7 +203,7 @@ html.tauri-app[data-win-backdrop] [data-modal-backdrop] {
 }
 
 html.tauri-app[data-win-backdrop] [data-modal-backdrop][data-shown='true'] {
-  background-color: hsl(var(--always-black) / 0.36) !important;
+  background-color: hsl(var(--always-black) / 0.38) !important;
 }
 
 /* 侧边栏滚动列表渐隐：在透明材质下隐藏实色渐变遮罩，改用真透明 mask-image */
@@ -159,7 +259,7 @@ html.tauri-app[data-win-backdrop]
 /* 输入框外层托盘：保留柔和半透明托盘外框，不加 backdrop-filter 避免嵌套模糊；
  * 收起态或展开↔胶囊变形期间淡出为透明，避免全宽外框在动画中途抢跑或引起 4px 跳动。 */
 html.tauri-app[data-win-backdrop] [data-input-tray] {
-  background-color: color-mix(in srgb, hsl(var(--surface-sidebar)) 38%, transparent) !important;
+  background-color: color-mix(in srgb, hsl(var(--surface-sidebar)) var(--win-tray-alpha), transparent) !important;
 }
 
 html.tauri-app[data-win-backdrop] [data-input-tray][data-tray-hidden] {
@@ -167,26 +267,46 @@ html.tauri-app[data-win-backdrop] [data-input-tray][data-tray-hidden] {
   border-color: transparent !important;
 }
 
-/* 输入框主体与收起胶囊：单层半透明磨砂玻璃；变形期间（data-morphing）临时关闭模糊保证满帧 */
+/* 输入框主体与收起胶囊：高可读性单层磨砂玻璃；变形期间（data-morphing）临时关闭模糊保证满帧 */
 html.tauri-app[data-win-backdrop] [data-input-box] {
-  background-color: color-mix(in srgb, hsl(var(--surface-input)) 72%, transparent) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-html.tauri-app[data-win-backdrop='acrylic'] [data-input-box] {
-  background-color: color-mix(in srgb, hsl(var(--surface-input)) 62%, transparent) !important;
+  background-color: color-mix(in srgb, hsl(var(--surface-input)) var(--win-input-alpha), transparent) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
 }
 
 html.tauri-app[data-win-backdrop] [data-input-box][data-collapsed] {
-  background-color: color-mix(in srgb, hsl(var(--surface-input)) 68%, transparent) !important;
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  background-color: color-mix(in srgb, hsl(var(--surface-input)) var(--win-capsule-alpha), transparent) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
 }
 
 html.tauri-app[data-win-backdrop] [data-input-box][data-morphing] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* 拖拽改宽期间关闭浮层模糊，避免逐帧重算导致掉帧 */
+html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .glass) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 系统开启「降低透明效果」时，全部材质面自动退回 100% 实色、关闭模糊 */
+@media (prefers-reduced-transparency: reduce) {
+  html.tauri-app[data-win-backdrop] {
+    --win-shell-alpha: 100%;
+    --win-canvas-alpha: 100%;
+    --win-card-alpha: 100%;
+    --win-tray-alpha: 100%;
+    --win-input-alpha: 100%;
+    --win-capsule-alpha: 100%;
+    --win-overlay-alpha: 100%;
+  }
+
+  html.tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .glass, [data-input-box]) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 /* 导航到消息时保留顶部空间，避免被对话标题栏遮挡。

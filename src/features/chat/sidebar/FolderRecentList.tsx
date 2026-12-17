@@ -725,6 +725,7 @@ function FolderRecentSection({
     const directory = project.worktree
     if (!directory) return
     if (!(await canOpenDirectoryNatively(serverId, directory))) {
+      onSelectProject()
       layoutStore.openRightPanel('files')
       return
     }
@@ -734,7 +735,7 @@ function FolderRecentSection({
     } catch (e) {
       uiErrorHandler('open project directory', e)
     }
-  }, [project.worktree, serverId])
+  }, [onSelectProject, project.worktree, serverId])
 
   const contextMenuNode = contextMenu ? (
     <ProjectContextMenu
@@ -1024,9 +1025,23 @@ function FolderRecentSection({
                 <FolderDisplayIcon
                   size={15}
                   className={`transition-opacity duration-150 group-hover/folder:opacity-0 ${
-                    isProjectActive ? 'text-accent-brand' : 'text-text-400'
+                    folderStatus?.kind === 'working'
+                      ? 'text-accent-main-100'
+                      : folderStatus?.kind === 'permission' || folderStatus?.kind === 'retry'
+                        ? 'text-warning-100'
+                        : folderStatus?.kind === 'question'
+                          ? 'text-info-100'
+                          : isProjectActive
+                            ? 'text-accent-brand'
+                            : 'text-text-400'
                   }`}
-                  {...(isProjectActive ? { fill: 'currentColor', fillOpacity: 0.16 } : {})}
+                  {...(isProjectActive ||
+                  folderStatus?.kind === 'working' ||
+                  folderStatus?.kind === 'permission' ||
+                  folderStatus?.kind === 'question' ||
+                  folderStatus?.kind === 'retry'
+                    ? { fill: 'currentColor', fillOpacity: 0.18 }
+                    : {})}
                 />
                 <ChevronDownIcon
                   size={13}
@@ -1038,7 +1053,16 @@ function FolderRecentSection({
               </span>
               <ProjectNameTitle
                 text={projectName}
-                className={isProjectActive || isExpanded ? 'text-text-200' : 'text-text-300'}
+                className={
+                  folderStatus?.kind === 'working' ||
+                  folderStatus?.kind === 'permission' ||
+                  folderStatus?.kind === 'question' ||
+                  folderStatus?.kind === 'retry'
+                    ? 'text-text-100 font-medium'
+                    : isProjectActive || isExpanded
+                      ? 'text-text-200'
+                      : 'text-text-300'
+                }
                 reserveRightPx={projectActionsWidth}
               />
             </button>
@@ -1167,15 +1191,56 @@ function FolderRecentSection({
           {folderStatus ? (
             <NativeTooltip>
               <span
-                className="shrink-0 flex items-center justify-center w-4 h-4 md:group-hover/folder:hidden"
+                data-folder-status={folderStatus.kind}
+                className={cn(
+                  'shrink-0 inline-flex items-center justify-center gap-1 pr-0.5 md:group-hover/folder:hidden',
+                  folderStatus.kind === 'working'
+                    ? 'text-accent-main-100'
+                    : folderStatus.kind === 'permission' || folderStatus.kind === 'retry'
+                      ? 'text-warning-100'
+                      : folderStatus.kind === 'question'
+                        ? 'text-info-100'
+                        : 'w-4 h-4',
+                )}
                 title={folderStatus.count ? `${folderStatus.label} (${folderStatus.count})` : folderStatus.label}
               >
                 {folderStatus.kind === 'working' ? (
-                  <Spinner size="xs" tone="accent" variant="spark" />
+                  <>
+                    <Spinner
+                      size="sm"
+                      tone="accent"
+                      variant="spark"
+                      className="brightness-125 drop-shadow-[0_0_4px_hsl(var(--accent-main-100)/0.55)]"
+                    />
+                    {folderStatus.count && folderStatus.count > 1 ? (
+                      <span className="font-mono text-ui-xs font-semibold leading-none tabular-nums">
+                        {folderStatus.count}
+                      </span>
+                    ) : null}
+                  </>
                 ) : folderStatus.kind === 'question' ? (
-                  <QuestionIcon size={14} className="text-info-100 shrink-0" />
+                  <>
+                    <QuestionIcon size={14} className="text-info-100 shrink-0" />
+                    {folderStatus.count && folderStatus.count > 1 ? (
+                      <span className="font-mono text-ui-xs font-semibold leading-none tabular-nums">
+                        {folderStatus.count}
+                      </span>
+                    ) : null}
+                  </>
+                ) : folderStatus.kind === 'permission' || folderStatus.kind === 'retry' ? (
+                  <>
+                    <span className="relative flex size-2 items-center justify-center">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning-100 opacity-65 motion-reduce:animate-none" />
+                      <span className="relative inline-flex size-2 rounded-full bg-warning-100" />
+                    </span>
+                    {folderStatus.count && folderStatus.count > 1 ? (
+                      <span className="font-mono text-ui-xs font-semibold leading-none tabular-nums">
+                        {folderStatus.count}
+                      </span>
+                    ) : null}
+                  </>
                 ) : (
-                  <span className={`w-1.5 h-1.5 rounded-full ${folderStatus.dot}`} />
+                  <span className="size-2 rounded-full bg-accent-main-100" />
                 )}
               </span>
             </NativeTooltip>

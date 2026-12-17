@@ -442,4 +442,22 @@ describe('LayoutStore reloadFromStorage', () => {
     const restored = new LayoutStore()
     expect(restored.getState().panelTabs.some(t => t.type === 'file')).toBe(false)
   })
+
+  it('auto-creates files or changes tab when openRightPanel targets a closed tab', () => {
+    const store = new LayoutStore()
+    for (const tab of [...store.getTabsForPosition('right')]) {
+      store.removeTab(tab.id)
+    }
+    expect(store.getTabsForPosition('right')).toEqual([])
+
+    store.openRightPanel('files')
+    const afterFiles = store.getState()
+    expect(afterFiles.rightPanelOpen).toBe(true)
+    const filesTab = store.getActiveTab('right')
+    expect(filesTab?.type).toBe('files')
+
+    store.openRightPanel('changes')
+    const changesTab = store.getActiveTab('right')
+    expect(changesTab?.type).toBe('changes')
+  })
 })

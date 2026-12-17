@@ -1,6 +1,6 @@
 import { render, screen, waitFor, act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ProcessCollapseBlock } from './MessageRenderer'
+import { PROCESS_AUTO_COLLAPSE_GRACE_MS, ProcessCollapseBlock } from './MessageRenderer'
 
 /**
  * 回归：最新那条「正在进行的回复」展开后一直空白。
@@ -290,5 +290,96 @@ describe('折叠块反复挂载卸载不应重复回拉（闪烁）', () => {
 
     // 关键：重挂不重拉
     expect(onExpand).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ProcessCollapseBlock 进行中瞬时抖动防误收起', () => {
+  it('工作途中 isActive 短暂跌落再恢复（无最终回复）时，不收起过程框', () => {
+    vi.useFakeTimers()
+    try {
+      const key = freshKey()
+      const { rerender } = render(
+        <ProcessCollapseBlock stateKey={key} isActive forceExpanded hasFinalOutput={false}>
+          <div>步骤 1</div>
+        </ProcessCollapseBlock>,
+      )
+
+      const toggleBtn = screen.getByRole('button')
+      expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+
+      // 模拟工具换步 / SSE 抖动：isActive 与 forceExpanded 短暂变 false，但尚无最终回复
+      rerender(
+        <ProcessCollapseBlock stateKey={key} isActive={false} forceExpanded={false} hasFinalOutput={false}>
+          <div>步骤 1</div>
+        </ProcessCollapseBlock>,
+      )
+
+      // 2.5 秒后仍应保持展开
+      act(() => {
+        vi.advanceTimersByTime(2500)
+      })
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+
+      // 下一步到达恢复 isActive=true：取消待收起定时器，持续保持展开
+      rerender(
+        <ProcessCollapseBlock stateKey={key} isActive forceExpanded hasFinalOutput={false}>
+          <div>步骤 1 + 步骤 2</div>
+        </ProcessCollapseBlock>,
+      )
+
+      act(() => {
+        vi.advanceTimersByTime(PROCESS_AUTO_COLLAPSE_GRACE_MS + 1000)
+      })
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('无最终回复且超过宽限期仍未恢复时，自动收起', () => {
+    vi.useFakeTimers()
+    try {
+      const key = freshKey()
+      const { rerender } = render(
+        <ProcessCollapseBlock stateKey={key} isActive forceExpanded hasFinalOutput={false}>
+          <div>步骤 1</div>
+        </ProcessCollapseBlock>,
+      )
+
+      rerender(
+        <ProcessCollapseBlock stateKey={key} isActive={false} forceExpanded={false} hasFinalOutput={false}>
+          <div>步骤 1</div>
+        </ProcessCollapseBlock>,
+      )
+
+      act(() => {
+        vi.advanceTimersByTime(PROCESS_AUTO_COLLAPSE_GRACE_MS)
+      })
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('已产出壳外最终回复时，结束即刻自动收起', () => {
+    vi.useFakeTimers()
+    try {
+      const key = freshKey()
+      const { rerender } = render(
+        <ProcessCollapseBlock stateKey={key} isActive forceExpanded hasFinalOutput={false}>
+          <div>步骤 1</div>
+        </ProcessCollapseBlock>,
+      )
+
+      rerender(
+        <ProcessCollapseBlock stateKey={key} isActive={false} forceExpanded={false} hasFinalOutput>
+          <div>步骤 1</div>
+        </ProcessCollapseBlock>,
+      )
+
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
