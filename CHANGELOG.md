@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.64] - 2026-12-17
+
+- fix(windows): fix workbench backdrop bleed-through and modal blur tearing under Mica (8625ded8)
+
 ## [v2.2.63] - 2026-12-17
 
 - feat(windows): add native Mica/Acrylic backdrop, taskbar progress, Jump List, tray, and global hotkey (5346e502)
