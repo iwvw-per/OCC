@@ -9,6 +9,8 @@ mod dir_state;
 #[cfg(not(target_os = "android"))]
 mod memory;
 mod service;
+#[cfg(not(target_os = "android"))]
+mod windows_native;
 
 use bridge::BridgeState;
 use serde::{Deserialize, Serialize};
@@ -264,7 +266,7 @@ fn fullscreen_state() -> &'static std::sync::Mutex<std::collections::HashMap<Str
 #[cfg(not(target_os = "android"))]
 fn finish_desktop_window_setup(window: &tauri::WebviewWindow) {
     #[cfg(windows)]
-    let _ = window.set_decorations(false);
+    windows_native::apply_window_frame_and_corners(window);
 
     // macOS：初始定位红绿灯，使其与自定义标题栏对齐
     #[cfg(target_os = "macos")]
@@ -322,6 +324,14 @@ fn configure_desktop_window_builder<'a, R: tauri::Runtime, M: tauri::Manager<R>>
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(12.0, 14.0));
 
+    // Windows：创建阶段直接声明无边框 + 原生阴影 + 透明底板，
+    // 由 Tauri 2 / tao 原生管线完整接管 WM_NCCALCSIZE、最大化动画、圆角阴影与 Mica/Acrylic。
+    #[cfg(target_os = "windows")]
+    let window_builder = window_builder
+        .decorations(false)
+        .shadow(true)
+        .transparent(true);
+
     window_builder
 }
 
@@ -371,6 +381,12 @@ pub fn run() {
                 finish_desktop_window_setup(&main_window);
                 restore_window_state(&main_window);
 
+                #[cfg(target_os = "windows")]
+                {
+                    windows_native::init_system_tray(&app.handle());
+                    windows_native::start_global_hotkey_listener(app.handle().clone());
+                }
+
                 #[cfg(debug_assertions)]
                 main_window.open_devtools();
             }
@@ -407,9 +423,16 @@ pub fn run() {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     save_window_state(window);
 
-                    // 只在最后一个窗口关闭时询问是否停止服务
+                    // 只在最后一个窗口关闭时决定是最小化到托盘还是询问停止服务
                     let is_last = window.app_handle().webview_windows().len() <= 1;
                     if is_last {
+                        #[cfg(target_os = "windows")]
+                        if windows_native::is_close_to_tray_enabled() {
+                            api.prevent_close();
+                            let _ = window.hide();
+                            return;
+                        }
+
                         let state = window.state::<service::ServiceState>();
                         if state.we_started.load(Ordering::SeqCst) {
                             api.prevent_close();
@@ -507,6 +530,12 @@ pub fn run() {
             commands::credentials::credential_set,
             commands::credentials::credential_has,
             commands::credentials::credential_delete,
+            commands::windows::windows_get_capabilities,
+            commands::windows::windows_set_backdrop,
+            commands::windows::windows_set_taskbar_progress,
+            commands::windows::windows_update_jump_list,
+            commands::windows::windows_set_close_to_tray,
+            commands::windows::windows_set_global_hotkey,
         ]);
 
     // Android: 注册 bridge commands

@@ -1911,10 +1911,12 @@ function InputBoxComponent({
                   交界融合时用 border-t-transparent 替代 border-t-0（避免 1px 高度跳动），
                   并让顶部圆角 26px ↔ 0px 与浮层进出场同步 180ms 过渡，消除瞬间切直角的突兀感。 */}
               <div
-                className={`relative transition-[border-radius,border-color,background-color] duration-[180ms] ease-[var(--motion-popup-easing)] ${
-                  isCollapsed
-                    ? ''
-                    : `p-1 bg-sidebar border border-edge-muted ${
+                data-input-tray=""
+                data-tray-hidden={isCollapsed || isMorphing ? '' : undefined}
+                className={`relative p-1 border transition-[border-radius,border-color,background-color] duration-[180ms] ease-[var(--motion-popup-easing)] ${
+                  isCollapsed || isMorphing
+                    ? 'rounded-[26px] border-transparent bg-transparent'
+                    : `bg-sidebar border-edge-muted ${
                         slashOpen || mentionOpen || isDockOverlayActive
                           ? 'rounded-t-none rounded-b-[26px] border-t-transparent'
                           : 'rounded-[26px]'
@@ -2143,6 +2145,7 @@ function InputBoxComponent({
             - 设置项 showInputStatusBar 关闭（默认）：用户不想看这条信息栏。 */}
         <div
           ref={footerRef}
+          data-input-footer
           onPointerDown={handleContainerPointerDown}
           className={`h-8 ${isCollapsed ? 'hidden' : 'flex items-center justify-center'} bg-background`}
           aria-hidden={isCollapsed || undefined}

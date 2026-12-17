@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { DESKTOP_MACOS_TRAFFIC_LIGHTS_WIDTH, DESKTOP_TITLEBAR_HEIGHT, DESKTOP_TITLEBAR_Z_INDEX } from '../constants'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../hooks/useTheme'
@@ -71,6 +72,36 @@ function WinCloseGlyph() {
 const WindowsControls = memo(function WindowsControls() {
   const { t } = useTranslation('components')
   const [maximized, setMaximized] = useState(false)
+  const snapHoverTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (snapHoverTimerRef.current !== null) {
+        window.clearTimeout(snapHoverTimerRef.current)
+      }
+    }
+  }, [])
+
+  const triggerSnapOverlay = useCallback(() => {
+    void invoke('plugin:decorum|show_snap_overlay').catch(() => {})
+  }, [])
+
+  const handleMaximizeMouseEnter = useCallback(() => {
+    if (snapHoverTimerRef.current !== null) {
+      window.clearTimeout(snapHoverTimerRef.current)
+    }
+    snapHoverTimerRef.current = window.setTimeout(() => {
+      snapHoverTimerRef.current = null
+      triggerSnapOverlay()
+    }, 350)
+  }, [triggerSnapOverlay])
+
+  const handleMaximizeMouseLeave = useCallback(() => {
+    if (snapHoverTimerRef.current !== null) {
+      window.clearTimeout(snapHoverTimerRef.current)
+      snapHoverTimerRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -136,6 +167,12 @@ const WindowsControls = memo(function WindowsControls() {
         <button
           type="button"
           onClick={handleToggleMaximize}
+          onMouseEnter={handleMaximizeMouseEnter}
+          onMouseLeave={handleMaximizeMouseLeave}
+          onContextMenu={e => {
+            e.preventDefault()
+            triggerSnapOverlay()
+          }}
           className={DESKTOP_TITLEBAR_BUTTON}
           title={maximized ? t('desktopTitlebar.restore') : t('desktopTitlebar.maximize')}
           aria-label={maximized ? t('desktopTitlebar.restore') : t('desktopTitlebar.maximize')}

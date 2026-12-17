@@ -12,6 +12,7 @@ import {
 import { SunIcon, MoonIcon, SystemIcon, CheckIcon, GlobeIcon, UndoIcon } from '../../../components/Icons'
 import { settingsFieldClass, Toggle, SegmentedControl, SettingRow, SettingField, SettingsSection } from './SettingsUI'
 import { CodeBlockThemeSettings } from './CodeBlockThemeSettings'
+import { WindowsNativeSettings } from './WindowsNativeSettings'
 import { useTheme } from '../../../hooks'
 import { getThemePreset } from '../../../themes'
 import type { CustomCSSSnippet } from '../../../store/themeStore'
@@ -761,6 +762,8 @@ export function AppearanceSettings() {
       </SettingsSection>
 
       <CodeBlockThemeSettings />
+
+      <WindowsNativeSettings />
 
       <SettingsSection plain title={t('appearance.customCss')} description={t('appearance.customCssDesc')}>
         <CustomCSSEditor

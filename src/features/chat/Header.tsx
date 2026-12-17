@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, Suspense, lazy } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   PanelRightOpenIcon,
@@ -9,11 +9,9 @@ import {
   SplitHorizontalIcon,
   MaximizeIcon,
   MinimizeIcon,
-  McpIcon,
-  SpinnerIcon,
   GaugeIcon,
 } from '../../components/Icons'
-import { Dialog, IconButton, NativeTooltip } from '../../components/ui'
+import { IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 import { OpenDirectoryButton } from './OpenDirectoryButton'
@@ -40,9 +38,6 @@ interface HeaderProps {
   /** 桌面端标题栏内嵌模式：不占独立行高，去掉背景/边框，嵌入 DesktopTitlebar */
   embedded?: boolean
 }
-
-/** MCP 面板较重（拉状态 + resources）：仅在打开弹窗时才加载 */
-const McpPanel = lazy(() => import('../../components/McpPanel').then(module => ({ default: module.McpPanel })))
 
 interface SessionTitleControlProps {
   compact: boolean
@@ -184,7 +179,6 @@ export function Header({
     layoutStore.toggleBottomPanel()
   }
 
-  const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [editTitle, setEditTitle] = useState('')
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -399,39 +393,9 @@ export function Header({
             <GaugeIcon size={15} />
           </IconButton>
 
-          <IconButton
-            aria-label={t('header.mcpStatus')}
-            title={t('header.mcpStatus')}
-            onClick={() => setMcpDialogOpen(true)}
-            className={embeddedBtnClass}
-          >
-            <McpIcon size={15} />
-          </IconButton>
-
             <span className="h-3.5 w-px bg-edge-muted ml-1" aria-hidden="true" />
           </div>
         )}
-
-        <Dialog
-          isOpen={mcpDialogOpen}
-          onClose={() => setMcpDialogOpen(false)}
-          title={t('header.mcpStatus')}
-          width="min(560px, calc(100vw - 24px))"
-          className="max-h-[70vh]!"
-          rawContent
-        >
-          {mcpDialogOpen && (
-            <Suspense
-              fallback={
-                <div className="flex items-center justify-center py-12 text-text-400">
-                  <SpinnerIcon size={16} className="animate-spin" />
-                </div>
-              }
-            >
-              <McpPanel onClose={() => setMcpDialogOpen(false)} />
-            </Suspense>
-          )}
-        </Dialog>
       </div>
     )
   }
@@ -563,45 +527,9 @@ export function Header({
             </IconButton>
           )}
 
-          {/* MCP 连接状态与开关：弹窗内嵌 McpPanel（懒加载）。移动端隐藏。 */}
-          {!isMobileLayout && (
-            <IconButton
-              aria-label={t('header.mcpStatus')}
-              title={t('header.mcpStatus')}
-              onClick={() => setMcpDialogOpen(true)}
-              className={cn('text-text-300 hover:text-text-100', interactive.subtle)}
-            >
-              <McpIcon size={16} />
-            </IconButton>
-          )}
-
           </div>
         </div>
       )}
-
-      {/* MCP 服务器状态与开关。
-          高度：McpPanel 根节点是 h-full，弹窗必须给出确定高度，否则内部列表的 overflow-auto 不生效；
-          这里让它按内容自适应、上限 70vh（Dialog 的 inline max-height:100% 需用 important 覆盖）。 */}
-      <Dialog
-        isOpen={mcpDialogOpen}
-        onClose={() => setMcpDialogOpen(false)}
-        title={t('header.mcpStatus')}
-        width="min(560px, calc(100vw - 24px))"
-        className="max-h-[70vh]!"
-        rawContent
-      >
-        {mcpDialogOpen && (
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center py-12 text-text-400">
-                <SpinnerIcon size={16} className="animate-spin" />
-              </div>
-            }
-          >
-            <McpPanel onClose={() => setMcpDialogOpen(false)} />
-          </Suspense>
-        )}
-      </Dialog>
 
       {/* 测量锚点，不是装饰：斜杠菜单 / @ 提及菜单用它的底边作为弹出层
           不可越过的上边界（见 SlashCommandMenu / MentionMenu）。

@@ -1582,7 +1582,12 @@ export const ChatPane = memo(function ChatPane({
         // paddingTop、工作状态卡片上边距、右面板下移都读它）。分屏下若不置零，
         // 这些消费方会再让出一份顶栏高度，顶栏被顶出可视区、消息区顶部出现重叠。
         // 在这里局部覆盖，只影响本 pane 子树，不影响主视图与其它 pane。
-        style={showCompactShell ? ({ '--chat-header-height': '0px' } as React.CSSProperties) : undefined}
+        style={
+          {
+            ...(showCompactShell ? { '--chat-header-height': '0px' } : {}),
+            ...(inputBoxHeight > 0 ? { '--chat-input-dock-height': `${Math.round(inputBoxHeight)}px` } : {}),
+          } as React.CSSProperties
+        }
       >
         {showCompactShell && (
           <PaneHeader

@@ -9,3 +9,5 @@ pub mod opencode;
 pub mod updater;
 #[cfg(not(target_os = "android"))]
 pub mod utils;
+#[cfg(not(target_os = "android"))]
+pub mod windows;

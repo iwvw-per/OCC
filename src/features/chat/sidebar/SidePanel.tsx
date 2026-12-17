@@ -598,12 +598,22 @@ export function SidePanel({
     const scroller = root.querySelector<HTMLElement>('.overflow-y-auto') ?? (root.firstElementChild as HTMLElement | null)
     if (!scroller) return
 
+    let lastHasTop: boolean | null = null
+    let lastHasBottom: boolean | null = null
     const syncFade = () => {
       const { scrollTop, scrollHeight, clientHeight } = scroller
       const hasTop = scrollTop > 2
       const hasBottom = scrollHeight - clientHeight - scrollTop > 2
-      if (topFadeRef.current) topFadeRef.current.style.opacity = hasTop ? '1' : '0'
-      if (bottomFadeRef.current) bottomFadeRef.current.style.opacity = hasBottom ? '1' : '0'
+      if (hasTop !== lastHasTop) {
+        lastHasTop = hasTop
+        if (topFadeRef.current) topFadeRef.current.style.opacity = hasTop ? '1' : '0'
+        scroller.setAttribute('data-scroll-fade-top', hasTop ? 'true' : 'false')
+      }
+      if (hasBottom !== lastHasBottom) {
+        lastHasBottom = hasBottom
+        if (bottomFadeRef.current) bottomFadeRef.current.style.opacity = hasBottom ? '1' : '0'
+        scroller.setAttribute('data-scroll-fade-bottom', hasBottom ? 'true' : 'false')
+      }
     }
 
     syncFade()
@@ -1173,12 +1183,14 @@ export function SidePanel({
             <div
               ref={topFadeRef}
               aria-hidden
+              data-sidebar-fade="top"
               style={{ opacity: 0 }}
               className="pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-sidebar to-transparent transition-opacity duration-150"
             />
             <div
               ref={bottomFadeRef}
               aria-hidden
+              data-sidebar-fade="bottom"
               style={{ opacity: 0 }}
               className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-sidebar to-transparent transition-opacity duration-150"
             />

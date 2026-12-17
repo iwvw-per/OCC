@@ -293,38 +293,44 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
   const hasAnyMetric = shown?.cpuPercent != null || shown?.memPercent != null
   const visible = !!instanceId && hasAnyMetric && !collapsed
 
+  const contentRef = useRef<HTMLDivElement>(null)
+  const [contentHeight, setContentHeight] = useState(0)
+
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el) return
+    const measure = () => {
+      const next = Math.ceil(el.scrollHeight)
+      setContentHeight(prev => (prev === next ? prev : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [shown?.cpuPercent, shown?.memPercent])
+
   const warn = currentStale || currentFailed
   const warnText = currentFailed && !currentStale ? t('sidebar.hostMetricsOffline') : t('sidebar.hostMetricsStale')
 
   return (
-    /**
-     * 高度动画用 grid 行过渡（`grid-template-rows: 0fr → 1fr`）。
-     *
-     * 只做 opacity/scale 不够：收起时元素仍占着高度，下面的主机按钮不会跟着
-     * 上移，观感上就是「点了没反应」。grid 行能从 0 高度平滑过渡，且不需要
-     * 预先知道内容的固定高度。
-     *
-     * 折叠时面板留在 DOM 里（不 return null），否则没有可动画的退出过程。
-     */
     <div
       id="host-metrics-panel"
       aria-hidden={!visible}
       data-state={visible ? 'expanded' : 'collapsed'}
-      className="shrink-0 grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+      className={cn(
+        'shrink-0 overflow-hidden transition-[height,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        embedded && (visible ? 'border-b border-edge-muted/75' : 'border-b border-transparent'),
+      )}
       style={{
-        // 0fr 完全收起、1fr 按内容撑开 —— 不叠加 opacity 过渡，避免展开结束时文字合成层抖动
-        gridTemplateRows: visible ? '1fr' : '0fr',
-        // 收起后不该再占据高度与交互（否则会挡住下方主机按钮的点击）
+        height: visible ? (contentHeight > 0 ? `${contentHeight}px` : 'auto') : '0px',
         pointerEvents: visible ? undefined : 'none',
       }}
     >
-      <div className="overflow-hidden">
-        <div
-          className={cn(
-            'flex flex-col gap-2.5',
-            embedded ? 'border-b border-edge-muted/75 px-2.5 pt-2.5 pb-2.5' : 'px-3 pt-2 pb-2',
-          )}
-        >
+      <div
+        ref={contentRef}
+        className={cn('flex flex-col gap-2.5', embedded ? 'px-2.5 pt-2.5 pb-2.5' : 'px-3 pt-2 pb-2')}
+      >
           {shown?.cpuPercent != null && (
             <MetricRow
               label={t('sidebar.hostMetricsCpu')}
@@ -357,7 +363,6 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
               }
             />
           )}
-        </div>
       </div>
     </div>
   )

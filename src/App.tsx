@@ -47,6 +47,7 @@ import { hostWorkspaceStore } from './store/hostWorkspaceStore'
 import { serverStore } from './store/serverStore'
 import { initNotificationSound } from './utils/notificationSoundBridge'
 import { initLiveUpdateSync } from './utils/liveUpdateSync'
+import { initWindowsNativeSync, syncWindowsJumpList } from './utils/windowsNative'
 import { initBackgroundMemoryTrim } from './utils/memoryTrim'
 import { desktopAutoUpdate } from './utils/desktopAutoUpdate'
 import { scheduleTunnelWarmup, rescheduleTunnelWarmup } from './utils/tunnelWarmup'
@@ -136,6 +137,11 @@ function App() {
 
   // Android 实况通知（ColorOS 流体云）：会话进行中时发布/更新，结束时取消。
   useEffect(() => initLiveUpdateSync(), [])
+  // Windows 桌面端原生特性：Mica/Acrylic 材质、主题同步、任务栏进度、系统托盘与全局热键。
+  useEffect(() => initWindowsNativeSync(), [])
+  useEffect(() => {
+    syncWindowsJumpList(savedDirectories.map(d => d.path))
+  }, [savedDirectories])
   useEffect(() => initBackgroundMemoryTrim(), [])
 
   /**
