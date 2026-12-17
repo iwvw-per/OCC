@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.63] - 2026-12-17
+
+- feat(windows): add native Mica/Acrylic backdrop, taskbar progress, Jump List, tray, and global hotkey (5346e502)
+
 ## [v2.2.62] - 2026-12-15
 
 - fix(sidebar): fix older project sessions failing to load when many projects exist (327a39ee)
