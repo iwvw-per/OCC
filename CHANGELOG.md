@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.66] - 2026-12-18
+
+- fix(sidebar): refine project running count badge placement and style (c87b549c)
+- feat(chat,settings): add queue-followup mode and localize Windows native settings (424d984d)
+
 ## [v2.2.65] - 2026-12-17
 
 - fix(ui): refine Windows backdrop readability, debounce process collapse, brighten sidebar running indicator, and auto-open files tab (2e833440)

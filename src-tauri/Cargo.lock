@@ -3003,7 +3003,7 @@ dependencies = [
 
 [[package]]
 name = "occ"
-version = "2.2.65"
+version = "2.2.66"
 dependencies = [
  "futures-util",
  "log",
