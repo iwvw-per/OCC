@@ -155,6 +155,8 @@
     "sendModeDesc": "Pick the send key; the other inserts a newline",
     "sendModeEnter": "Enter to send",
     "sendModeShiftEnter": "Shift+Enter to send",
+    "queueFollowupMessages": "Follow-up messages while running",
+    "queueFollowupMessagesDesc": "When on, new messages queue until the current turn finishes; when off, the current turn is interrupted and the message is sent immediately (Alt+Enter flips this temporarily)",
     "largePaste": "Large text paste",
     "largePasteDesc": "Action when pasting over 2,000 chars or 25 lines",
     "largePasteAsk": "Ask",
@@ -720,6 +722,27 @@
         "all": "All time"
       }
     }
+  },
+  "windowsNative": {
+    "sectionTitle": "Windows Native Features",
+    "sectionDescription": "Native window materials, system accent color, taskbar indicators, system tray, and global hotkey for Windows 11/10.",
+    "backdrop": "Window Material (DWM Backdrop)",
+    "backdropNone": "None",
+    "backdropMica": "Mica",
+    "backdropMicaAlt": "Mica Alt",
+    "backdropAcrylic": "Acrylic",
+    "backdropUnsupported": "This system ({{build}}) does not support native Windows 11 Mica materials; the window automatically falls back to a solid background.",
+    "backdropHint": "Enables native Windows 11 DWM materials and rounded shadows for the borderless window, following light and dark themes automatically (active: {{applied}} · {{build}}).",
+    "buildLabel": "Windows Build {{build}}",
+    "desktopLabel": "Windows Desktop",
+    "followAccentColor": "Follow Windows accent color",
+    "followAccentColorDesc": "Reads the Windows personalization accent color and applies it to the main UI accent.",
+    "taskbarProgress": "Taskbar progress and status indicators",
+    "taskbarProgressDesc": "Shows a progress pulse on the taskbar icon while a session is running, turns yellow when waiting for approval or a question, and red on retry errors.",
+    "closeToTray": "Minimize to system tray on close",
+    "closeToTrayDesc": "Hides the window to the system tray when clicking the close button so it keeps running; click the tray icon to restore it.",
+    "globalHotkey": "Global hotkey ({{hotkey}})",
+    "globalHotkeyDesc": "Press the hotkey in any application to show and focus the OCC window."
   },
   "keybindings": {
     "title": "Keyboard Shortcuts",

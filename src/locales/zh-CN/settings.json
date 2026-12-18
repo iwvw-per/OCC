@@ -155,6 +155,8 @@
     "sendModeDesc": "选择发送快捷键，另一个键用于换行",
     "sendModeEnter": "Enter 发送",
     "sendModeShiftEnter": "Shift+Enter 发送",
+    "queueFollowupMessages": "运行中发送跟进消息",
+    "queueFollowupMessagesDesc": "开启后新消息默认排队，等当前轮次结束再发送；关闭则中断当前轮次立即发送（Alt+Enter 可临时反向）",
     "largePaste": "大文本粘贴",
     "largePasteDesc": "粘贴超过 2000 字符或 25 行时的处理方式",
     "largePasteAsk": "询问",
@@ -720,6 +722,27 @@
         "all": "全部"
       }
     }
+  },
+  "windowsNative": {
+    "sectionTitle": "Windows 系统特性",
+    "sectionDescription": "适配 Windows 11/10 原生窗口材质、系统强调色、任务栏指示、系统托盘与全局唤起快捷键。",
+    "backdrop": "窗口材质（DWM Backdrop）",
+    "backdropNone": "无",
+    "backdropMica": "Mica",
+    "backdropMicaAlt": "Mica Alt",
+    "backdropAcrylic": "Acrylic",
+    "backdropUnsupported": "当前系统（{{build}}）不支持 Windows 11 原生 Mica 材质，已自动降级为纯色背景。",
+    "backdropHint": "为无边框窗口启用 Windows 11 DWM 原生材质与圆角阴影，自动跟随深浅色主题切换（当前生效：{{applied}} · {{build}}）。",
+    "buildLabel": "Windows Build {{build}}",
+    "desktopLabel": "Windows 桌面",
+    "followAccentColor": "跟随 Windows 系统强调色",
+    "followAccentColorDesc": "读取 Windows 个性化主题色并应用到界面主强调色。",
+    "taskbarProgress": "任务栏进度与状态指示",
+    "taskbarProgressDesc": "会话运行中在任务栏图标显示进度脉冲；等待权限审批或提问时亮黄灯提醒；重试异常时亮红灯。",
+    "closeToTray": "关闭窗口时最小化到系统托盘",
+    "closeToTrayDesc": "点击右上角关闭按钮时隐藏至右下角托盘继续运行，单击托盘图标可快速恢复窗口。",
+    "globalHotkey": "全局唤起快捷键（{{hotkey}}）",
+    "globalHotkeyDesc": "在任意应用中按下快捷键即可快速显示并聚焦 OCC 窗口。"
   },
   "keybindings": {
     "title": "键盘快捷键",

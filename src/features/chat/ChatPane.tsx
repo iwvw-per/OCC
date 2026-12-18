@@ -453,6 +453,7 @@ export const ChatPane = memo(function ChatPane({
     compactionDelta,
     queuedInbox,
     handleCancelQueued,
+    handlePromoteQueued,
     retryStatus,
     effectiveDirectory,
     sessionLoadedFromSkeleton,
@@ -1487,7 +1488,11 @@ export const ChatPane = memo(function ChatPane({
                 <ChevronUpIcon size={13} className="ml-auto shrink-0 text-text-400" />
               </button>
             ) : visibleQueuedInbox && visibleQueuedInbox.length > 0 ? (
-              <QueuedInboxBar items={visibleQueuedInbox} onCancel={handleCancelQueued} />
+              <QueuedInboxBar
+                items={visibleQueuedInbox}
+                onCancel={handleCancelQueued}
+                onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
+              />
             ) : sessionGoal ? (
               <GoalBar goal={sessionGoal} onCommand={handleCommand} />
             ) : undefined
@@ -1510,6 +1515,8 @@ export const ChatPane = memo(function ChatPane({
             paneId,
             onInputPopupOpenChange: setInputPopupOpen,
             onSend: handleSend,
+            hasQueuedMessages: (visibleQueuedInbox?.length ?? 0) > 0,
+            onPromoteQueued: () => handlePromoteQueued(undefined, { agent: selectedAgent, variant: selectedVariant }),
             onAbort: handleAbort,
             onCommand: handleCommand,
             disabled: inputDisabled,

@@ -541,6 +541,7 @@
   "queuedInbox": {
     "title": "排队中({{count}})",
     "cancel": "取消",
+    "sendNow": "立即发送",
     "attachmentOnly": "(仅附件)"
   },
   "goal": {

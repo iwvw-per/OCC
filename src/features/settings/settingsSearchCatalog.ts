@@ -56,6 +56,7 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
   ...definitions('chat', [
     'chat.inputAndSend',
     'chat.sendMode',
+    'chat.queueFollowupMessages',
     'chat.largePaste',
     'chat.collapsedInputDock',
     'chat.conversationExperience',
@@ -125,6 +126,12 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'appearance.codeBlockThemes',
     'appearance.codeBlockThemeLight',
     'appearance.codeBlockThemeDark',
+    'windowsNative.sectionTitle',
+    'windowsNative.backdrop',
+    'windowsNative.followAccentColor',
+    'windowsNative.taskbarProgress',
+    'windowsNative.closeToTray',
+    'windowsNative.globalHotkey',
   ]),
   {
     tab: 'notifications',

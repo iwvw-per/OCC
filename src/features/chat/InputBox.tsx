@@ -138,8 +138,10 @@ export interface InputBoxProps {
   onSend: (
     text: string,
     attachments: Attachment[],
-    options?: { agent?: string; variant?: string },
+    options?: { agent?: string; variant?: string; deliveryMode?: 'queue' | 'immediate' },
   ) => Promise<boolean> | boolean
+  hasQueuedMessages?: boolean
+  onPromoteQueued?: () => void | Promise<unknown>
   onAbort?: () => void
   onCommand?: (command: string) => Promise<boolean> | boolean // 斜杠命令回调，接收完整命令字符串如 "/help"
   disabled?: boolean
@@ -257,9 +259,12 @@ function InputBoxComponent({
   dockOverlayOpen = false,
   resumeStatus = 'idle',
   onInputPopupOpenChange,
+  hasQueuedMessages = false,
+  onPromoteQueued,
 }: InputBoxProps) {
   const { t } = useTranslation('chat')
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
+  const queueFollowupMessages = useLayoutSelector(s => s.queueFollowupMessages)
   const { preferTouchUi } = useInputCapabilities()
   // 触屏设备没有 Shift 键，若沿用「Enter 发送」，用户将无法输入多行文本。
   // 因此触摸端强制走「Enter 换行、点发送按钮发送」——与微信/Telegram 等消息应用
@@ -704,8 +709,9 @@ function InputBoxComponent({
     [isSubmitting],
   )
 
-  const handleSend = useCallback((origin?: 'keyboard') => {
-    if (!canSend || isSubmitting) return
+  const handleSend = useCallback(
+    (origin?: 'keyboard', deliveryMode?: 'queue' | 'immediate') => {
+      if (!canSend || isSubmitting) return
 
     // 键盘发送（Enter / Shift+Enter / 自定义发送键）没有一次真实点击，
     // 全局点击监听收不到；这里补一记 medium，与点发送按钮的触感一致。
@@ -759,12 +765,13 @@ function InputBoxComponent({
     const draftSnapshot: HistoryEntry = { text, attachments: [...attachments] }
     resetDraft()
 
-    void runSubmit(
-      () =>
-        onSend(text, attachments, {
-          agent: mentionedAgent || selectedAgent,
-          variant: selectedVariant,
-        }),
+      void runSubmit(
+        () =>
+          onSend(text, attachments, {
+            agent: mentionedAgent || selectedAgent,
+            variant: selectedVariant,
+            ...(deliveryMode ? { deliveryMode } : {}),
+          }),
       () => {
         onClearRevert?.()
         // 发送成功：清掉该会话的草稿桶，切回来不会显示已发送的旧预输入
@@ -897,6 +904,21 @@ function InputBoxComponent({
         return
       }
 
+      // Alt+Enter：
+      // - 输入框为空且存在排队消息时，立即发送队列中的下一条；
+      // - 输入框有内容时，按当前「排队消息」设置的反向动作投递（排队↔立即发送）。
+      const isAltEnter = e.key === 'Enter' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+      if (isAltEnter && !isImeComposing) {
+        e.preventDefault()
+        if (!canSend && hasQueuedMessages && onPromoteQueued) {
+          hapticTap('medium')
+          void onPromoteQueued()
+        } else if (canSend) {
+          handleSend('keyboard', queueFollowupMessages ? 'immediate' : 'queue')
+        }
+        return
+      }
+
       // 发送消息：发送方式设置决定 Enter / Shift+Enter 哪个是发送键；
       // 另一个键保留默认换行。自定义 sendMessage 键（默认 Ctrl+Enter）始终可用。
       const sendKey = keybindingStore.getKey('sendMessage')
@@ -935,6 +957,10 @@ function InputBoxComponent({
       attachments,
       handleHistoryKeyDown,
       enterSends,
+      canSend,
+      hasQueuedMessages,
+      onPromoteQueued,
+      queueFollowupMessages,
     ],
   )
 

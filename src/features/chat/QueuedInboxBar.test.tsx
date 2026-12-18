@@ -33,4 +33,22 @@ describe('QueuedInboxBar', () => {
     fireEvent.click(screen.getAllByRole('button')[0])
     expect(onCancel).toHaveBeenCalledWith('a')
   })
+
+  it('提供立即发送入口时点击每条消息的提升按钮会回调对应 id', () => {
+    const onPromote = vi.fn()
+    render(<QueuedInboxBar items={[item({ id: 'a' }), item({ id: 'b' })]} onCancel={() => {}} onPromote={onPromote} />)
+
+    fireEvent.click(screen.getAllByRole('button')[0])
+    expect(onPromote).toHaveBeenCalledWith('a')
+  })
+
+  it('纯附件项只显示取消，不显示立即发送按钮', () => {
+    const onPromote = vi.fn()
+    render(<QueuedInboxBar items={[item({ id: 'a', text: '' })]} onCancel={() => {}} onPromote={onPromote} />)
+
+    const buttons = screen.getAllByRole('button')
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0])
+    expect(onPromote).not.toHaveBeenCalled()
+  })
 })

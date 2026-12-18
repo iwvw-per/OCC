@@ -153,6 +153,8 @@ interface LayoutState {
   sidebarExpandedProjects: string[]
   /** 发送消息快捷键：Enter（默认 true）或 Shift+Enter（false） */
   sendOnEnter: boolean
+  /** 运行中发送跟进消息的默认方式：true = 排队等待（queue），false = 立即发送（中断当前轮次，默认） */
+  queueFollowupMessages: boolean
 
   // 右侧栏
   rightPanelOpen: boolean
@@ -208,6 +210,7 @@ function writeLocalCollapsedExpandedProjects(names: string[]): void {
   }
 }
 const STORAGE_KEY_SEND_ON_ENTER = 'opencode-send-on-enter'
+const STORAGE_KEY_QUEUE_FOLLOWUP = 'opencode-queue-followup'
 const STORAGE_KEY_PANEL_LAYOUT = 'opencode-panel-layout'
 const STORAGE_KEY_TERMINAL_LAYOUT = 'opencode-terminal-layout'
 const STORAGE_KEY_RIGHT_PANEL_WIDTH = 'opencode-right-panel-width'
@@ -441,6 +444,7 @@ export class LayoutStore {
     sidebarProjectSortDesc: DEFAULT_PROJECT_SORT_DESC,
     sidebarExpandedProjects: [],
     sendOnEnter: true,
+    queueFollowupMessages: false,
     rightPanelOpen: false,
     rightPanelWidth: 450,
     bottomPanelOpen: false,
@@ -642,6 +646,11 @@ export class LayoutStore {
         this.state.sendOnEnter = savedSendOnEnter !== 'false'
       }
 
+      const savedQueueFollowup = localStorage.getItem(STORAGE_KEY_QUEUE_FOLLOWUP)
+      if (savedQueueFollowup !== null) {
+        this.state.queueFollowupMessages = savedQueueFollowup === 'true'
+      }
+
       const savedWakeLock = localStorage.getItem(STORAGE_KEY_WAKE_LOCK)
       if (savedWakeLock !== null) {
         this.state.wakeLock = savedWakeLock === 'true'
@@ -840,6 +849,17 @@ export class LayoutStore {
     this.state.sendOnEnter = enabled
     try {
       localStorage.setItem(STORAGE_KEY_SEND_ON_ENTER, String(enabled))
+    } catch {
+      /* ignore */
+    }
+    this.notify()
+  }
+
+  setQueueFollowupMessages(enabled: boolean) {
+    if (this.state.queueFollowupMessages === enabled) return
+    this.state.queueFollowupMessages = enabled
+    try {
+      localStorage.setItem(STORAGE_KEY_QUEUE_FOLLOWUP, String(enabled))
     } catch {
       /* ignore */
     }
@@ -1593,6 +1613,7 @@ export interface LayoutBackup {
   sidebarProjectSortField: SessionSortField
   sidebarProjectSortDesc: boolean
   sendOnEnter: boolean
+  queueFollowupMessages?: boolean
   wakeLock: boolean
   rightPanelWidth: number
   bottomPanelHeight: number
@@ -1643,6 +1664,7 @@ export function exportLayoutBackup(): LayoutBackup {
     sidebarProjectSortField: state.sidebarProjectSortField,
     sidebarProjectSortDesc: state.sidebarProjectSortDesc,
     sendOnEnter: state.sendOnEnter,
+    queueFollowupMessages: state.queueFollowupMessages,
     wakeLock: state.wakeLock,
     rightPanelWidth: state.rightPanelWidth,
     bottomPanelHeight: state.bottomPanelHeight,
@@ -1704,6 +1726,7 @@ export function importLayoutBackup(raw: unknown): void {
     sidebarProjectSortDesc:
       typeof parsed?.sidebarProjectSortDesc === 'boolean' ? parsed.sidebarProjectSortDesc : DEFAULT_PROJECT_SORT_DESC,
     sendOnEnter: parsed?.sendOnEnter !== false,
+    queueFollowupMessages: parsed?.queueFollowupMessages === true,
     wakeLock: parsed?.wakeLock === true,
     rightPanelWidth,
     bottomPanelHeight,
@@ -1725,6 +1748,7 @@ export function importLayoutBackup(raw: unknown): void {
     JSON.stringify({ field: nextState.sidebarProjectSortField, desc: nextState.sidebarProjectSortDesc }),
   )
   localStorage.setItem(STORAGE_KEY_SEND_ON_ENTER, String(nextState.sendOnEnter))
+  localStorage.setItem(STORAGE_KEY_QUEUE_FOLLOWUP, String(nextState.queueFollowupMessages === true))
   localStorage.setItem(STORAGE_KEY_WAKE_LOCK, String(nextState.wakeLock))
   localStorage.setItem(STORAGE_KEY_RIGHT_PANEL_WIDTH, String(rightPanelWidth))
   localStorage.setItem(STORAGE_KEY_BOTTOM_PANEL_HEIGHT, String(bottomPanelHeight))

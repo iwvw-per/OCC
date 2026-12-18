@@ -64,6 +64,7 @@ export function ChatSettings() {
     setRenderUserMarkdown,
   } = useTheme()
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
+  const queueFollowupMessages = useLayoutSelector(s => s.queueFollowupMessages)
   const { behavior: largePasteBehavior } = useLargeTextPasteSettings()
   const { models, isLoading: modelsLoading } = useModels()
   const hiddenModelKeys = useHiddenModelKeys()
@@ -99,6 +100,17 @@ export function ChatSettings() {
               { value: 'shiftEnter', label: t('chat.sendModeShiftEnter') },
             ]}
             onChange={v => layoutStore.setSendOnEnter(v === 'enter')}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label={t('chat.queueFollowupMessages')}
+          description={t('chat.queueFollowupMessagesDesc')}
+          onClick={() => layoutStore.setQueueFollowupMessages(!queueFollowupMessages)}
+        >
+          <Toggle
+            enabled={queueFollowupMessages}
+            onChange={() => layoutStore.setQueueFollowupMessages(!queueFollowupMessages)}
           />
         </SettingRow>
 

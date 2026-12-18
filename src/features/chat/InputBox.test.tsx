@@ -1,10 +1,11 @@
 import { forwardRef, useImperativeHandle, type ForwardedRef } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InputBox } from './InputBox'
 import i18n from '../../i18n'
 import type { Command } from '../../api/command'
 import type { Message } from '../../types/message'
+import { layoutStore } from '../../store/layoutStore'
 
 let slashCommands: Command[] = []
 let messagesMock: Message[] = []
@@ -716,5 +717,70 @@ describe('InputBox 触摸端发送键', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' })
 
     expect(onSend).toHaveBeenCalledWith('desktop prompt', [], { agent: undefined, variant: undefined })
+  })
+})
+
+describe('InputBox Alt+Enter 投递方式', () => {
+  beforeEach(() => {
+    inputCaps.preferTouchUi = false
+    layoutStore.setQueueFollowupMessages(false)
+  })
+
+  afterEach(() => {
+    layoutStore.setQueueFollowupMessages(false)
+  })
+
+  it('输入框有内容且默认设置为立即发送时，Alt+Enter 改用排队投递', async () => {
+    const onSend = vi.fn().mockResolvedValue(true)
+    render(<InputBox paneId="pane-test" onSend={onSend} />)
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'follow up' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
+
+    await waitFor(() => {
+      expect(onSend).toHaveBeenCalledWith('follow up', [], {
+        agent: undefined,
+        variant: undefined,
+        deliveryMode: 'queue',
+      })
+    })
+  })
+
+  it('设置开启排队后，Alt+Enter 改用立即发送', async () => {
+    layoutStore.setQueueFollowupMessages(true)
+    const onSend = vi.fn().mockResolvedValue(true)
+    render(<InputBox paneId="pane-test" onSend={onSend} />)
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'send now' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
+
+    await waitFor(() => {
+      expect(onSend).toHaveBeenCalledWith('send now', [], {
+        agent: undefined,
+        variant: undefined,
+        deliveryMode: 'immediate',
+      })
+    })
+  })
+
+  it('输入框为空且存在排队消息时，Alt+Enter 触发立即发送队头', () => {
+    const onSend = vi.fn()
+    const onPromoteQueued = vi.fn()
+    render(
+      <InputBox
+        paneId="pane-test"
+        onSend={onSend}
+        hasQueuedMessages
+        onPromoteQueued={onPromoteQueued}
+      />,
+    )
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })
+
+    expect(onPromoteQueued).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
   })
 })

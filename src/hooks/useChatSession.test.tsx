@@ -29,6 +29,9 @@ const {
   activeSessionStatusMap,
   loadSessionMock,
   abortSessionMock,
+  cancelInboxItemMock,
+  recoverPendingInboxMock,
+  layoutState,
 } = vi.hoisted(() => ({
   createSessionMock: vi.fn(),
   summarizeSessionMock: vi.fn(),
@@ -65,6 +68,9 @@ const {
   activeSessionStatusMap: {} as Record<string, { type: string; attempt?: number; message?: string; next?: number }>,
   loadSessionMock: vi.fn(() => Promise.resolve()),
   abortSessionMock: vi.fn((..._args: unknown[]) => Promise.resolve(true)),
+  cancelInboxItemMock: vi.fn((..._args: unknown[]) => Promise.resolve(true)),
+  recoverPendingInboxMock: vi.fn((..._args: unknown[]) => Promise.resolve()),
+  layoutState: { queueFollowupMessages: false },
 }))
 
 const autoApproveState = vi.hoisted(() => ({
@@ -88,6 +94,7 @@ vi.mock('../store', () => ({
     recordCompactionResult: vi.fn(),
     setCompactionRunning: vi.fn(),
     getIsStreaming: vi.fn(() => false),
+    removeQueuedInbox: vi.fn(),
   },
   useSessionFamily: (sessionId: string | null) => useSessionFamilyMock(sessionId),
   useSessionState: (sessionId: string | null) => useSessionStateMock(sessionId),
@@ -113,6 +120,9 @@ vi.mock('../store', () => ({
   useSessionStatus: (sessionId: string | null) => (sessionId ? activeSessionStatusMap[sessionId] : undefined),
   notificationStore: {
     push: vi.fn(),
+  },
+  layoutStore: {
+    getState: () => ({ queueFollowupMessages: layoutState.queueFollowupMessages }),
   },
   activeSessionStore: {
     applyOptimisticBusy: vi.fn(),
@@ -165,6 +175,10 @@ vi.mock('./useNotification', () => ({
   useNotification: () => ({ sendNotification: sendNotificationMock }),
 }))
 
+vi.mock('../api/inboxRecovery', () => ({
+  recoverPendingInbox: (...args: unknown[]) => recoverPendingInboxMock(...args),
+}))
+
 vi.mock('../store/notificationEventSettingsStore', () => ({
   notificationEventSettingsStore: {
     isSystemEnabled: (type: string) => isSystemEnabledMock(type),
@@ -176,6 +190,8 @@ vi.mock('../api', () => ({
   getSessionMessages: vi.fn(),
   abortSession: (sessionId: string, directory?: string, serverId?: string) =>
     abortSessionMock(sessionId, directory, serverId),
+  backgroundSessionTools: vi.fn(() => Promise.resolve(true)),
+  cancelInboxItem: (...args: unknown[]) => cancelInboxItemMock(...args),
   getSelectableAgents: (...args: unknown[]) => getSelectableAgentsMock(...args),
   getPendingPermissions: vi.fn(() => Promise.resolve([])),
   getPendingQuestions: vi.fn(() => Promise.resolve([])),
@@ -834,5 +850,181 @@ describe('useChatSession 工作目录登记', () => {
     } finally {
       delete activeSessionStatusMap['session-1']
     }
+  })
+})
+
+describe('useChatSession 跟进消息投递与队列提升', () => {
+  beforeEach(async () => {
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.getSessionState).mockReset().mockReturnValue({ messages: [] } as never)
+    vi.mocked(messageStore.removeQueuedInbox).mockReset()
+    sendMessageAsyncMock.mockReset().mockResolvedValue(undefined)
+    cancelInboxItemMock.mockReset().mockResolvedValue(true)
+    recoverPendingInboxMock.mockReset().mockResolvedValue(undefined)
+    abortSessionMock.mockReset().mockResolvedValue(true)
+    errorHandlerMock.mockReset()
+    registerSessionConsumerMock.mockReset().mockReturnValue(vi.fn())
+    getSelectableAgentsMock.mockReset().mockResolvedValue([])
+    getPaneFullAutoModeMock.mockReset().mockReturnValue('off')
+    onFullAutoChangeMock.mockReset().mockReturnValue(vi.fn())
+    autoApproveSubscribeMock.mockReset().mockReturnValue(vi.fn())
+    useSessionFamilyMock.mockReset().mockReturnValue([])
+    useSessionStateMock.mockReset().mockReturnValue(null)
+    refreshPendingRequestsMock.mockReset().mockResolvedValue(undefined)
+    handlePermissionReplyMock.mockReset().mockResolvedValue(true)
+    layoutState.queueFollowupMessages = false
+    for (const key of Object.keys(activeSessionStatusMap)) {
+      delete activeSessionStatusMap[key]
+    }
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => window.setTimeout(() => cb(0), 16))
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => clearTimeout(id))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function renderSession() {
+    return renderHook(() =>
+      useChatSession({
+        paneId: 'pane-1',
+        chatAreaRef: { current: null },
+        currentModel: { id: 'model-1', providerId: 'provider-1', variants: [] } as never,
+        refetchModels: vi.fn(async () => {}),
+        sessionId: 'session-1',
+        navigateToSession: vi.fn(),
+        navigateHome: vi.fn(),
+      }),
+    )
+  }
+
+  it('会话忙碌且默认立即发送时，handleSend 先中断再以 steer 投递', async () => {
+    activeSessionStatusMap['session-1'] = { type: 'busy' }
+    const { result } = renderSession()
+
+    await act(async () => {
+      await result.current.handleSend('新消息', [])
+    })
+
+    expect(abortSessionMock).toHaveBeenCalled()
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '新消息', delivery: 'steer' }), 'local')
+  })
+
+  it('开启排队偏好后，会话忙碌时 handleSend 不中断并以 queue 投递', async () => {
+    layoutState.queueFollowupMessages = true
+    activeSessionStatusMap['session-1'] = { type: 'busy' }
+    const { result } = renderSession()
+
+    await act(async () => {
+      await result.current.handleSend('排队消息', [])
+    })
+
+    expect(abortSessionMock).not.toHaveBeenCalled()
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '排队消息', delivery: 'queue' }), 'local')
+  })
+
+  it('显式 deliveryMode 可覆盖偏好设置', async () => {
+    activeSessionStatusMap['session-1'] = { type: 'busy' }
+    const { result } = renderSession()
+
+    await act(async () => {
+      await result.current.handleSend('临时排队', [], { deliveryMode: 'queue' })
+    })
+
+    expect(abortSessionMock).not.toHaveBeenCalled()
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '临时排队', delivery: 'queue' }), 'local')
+  })
+
+  it('会话空闲时即使开启排队偏好也以 steer 发送且不中断', async () => {
+    layoutState.queueFollowupMessages = true
+    const { result } = renderSession()
+
+    await act(async () => {
+      await result.current.handleSend('空闲发送', [])
+    })
+
+    expect(abortSessionMock).not.toHaveBeenCalled()
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '空闲发送', delivery: 'steer' }), 'local')
+  })
+
+  it('handlePromoteQueued 默认取队头：取消失效队列项、中断当前轮次并立即重发', async () => {
+    activeSessionStatusMap['session-1'] = { type: 'busy' }
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.getSessionState).mockReturnValue({
+      messages: [],
+      queuedInbox: [
+        { id: 'q1', text: '队头消息', createdAt: 1 },
+        { id: 'q2', text: '第二条', createdAt: 2 },
+      ],
+    } as never)
+    const { result } = renderSession()
+
+    let ok = false
+    await act(async () => {
+      ok = await result.current.handlePromoteQueued()
+    })
+
+    expect(ok).toBe(true)
+    expect(messageStore.removeQueuedInbox).toHaveBeenCalledWith('session-1', 'q1')
+    expect(cancelInboxItemMock).toHaveBeenCalledWith('session-1', 'q1', '/workspace/demo', 'local')
+    expect(abortSessionMock).toHaveBeenCalled()
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '队头消息', delivery: 'steer' }), 'local')
+  })
+
+  it('handlePromoteQueued 指定 id 时提升对应条目', async () => {
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.getSessionState).mockReturnValue({
+      messages: [],
+      queuedInbox: [
+        { id: 'q1', text: '队头消息', createdAt: 1 },
+        { id: 'q2', text: '第二条', createdAt: 2 },
+      ],
+    } as never)
+    const { result } = renderSession()
+
+    await act(async () => {
+      await result.current.handlePromoteQueued('q2')
+    })
+
+    expect(cancelInboxItemMock).toHaveBeenCalledWith('session-1', 'q2', '/workspace/demo', 'local')
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '第二条' }), 'local')
+  })
+
+  it('纯附件排队项不会被提升，也不会被取消或移除', async () => {
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.getSessionState).mockReturnValue({
+      messages: [],
+      queuedInbox: [{ id: 'q1', text: '', createdAt: 1 }],
+    } as never)
+    const { result } = renderSession()
+
+    let ok = true
+    await act(async () => {
+      ok = await result.current.handlePromoteQueued()
+    })
+
+    expect(ok).toBe(false)
+    expect(messageStore.removeQueuedInbox).not.toHaveBeenCalled()
+    expect(cancelInboxItemMock).not.toHaveBeenCalled()
+    expect(sendMessageAsyncMock).not.toHaveBeenCalled()
+  })
+
+  it('取消服务端排队项失败时恢复队列且不发送', async () => {
+    cancelInboxItemMock.mockRejectedValue(new Error('cancel failed'))
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.getSessionState).mockReturnValue({
+      messages: [],
+      queuedInbox: [{ id: 'q1', text: '队头消息', createdAt: 1 }],
+    } as never)
+    const { result } = renderSession()
+
+    let ok = true
+    await act(async () => {
+      ok = await result.current.handlePromoteQueued()
+    })
+
+    expect(ok).toBe(false)
+    expect(recoverPendingInboxMock).toHaveBeenCalledWith('local')
+    expect(sendMessageAsyncMock).not.toHaveBeenCalled()
   })
 })

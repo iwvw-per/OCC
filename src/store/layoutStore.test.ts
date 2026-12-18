@@ -460,4 +460,15 @@ describe('LayoutStore reloadFromStorage', () => {
     const changesTab = store.getActiveTab('right')
     expect(changesTab?.type).toBe('changes')
   })
+
+  it('persists queueFollowupMessages preference and defaults to false', () => {
+    const store = new LayoutStore()
+    expect(store.getState().queueFollowupMessages).toBe(false)
+
+    store.setQueueFollowupMessages(true)
+    expect(store.getState().queueFollowupMessages).toBe(true)
+
+    const restored = new LayoutStore()
+    expect(restored.getState().queueFollowupMessages).toBe(true)
+  })
 })

@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ClockIcon, CloseIcon } from '../../components/Icons'
+import { ArrowUpIcon, ClockIcon, CloseIcon } from '../../components/Icons'
 import { NativeTooltip } from '../../components/ui'
 import { InputDockCard } from './input/InputDockCard'
 import type { QueuedInboxItem } from '../../store/messageStoreTypes'
@@ -8,6 +8,7 @@ import type { QueuedInboxItem } from '../../store/messageStoreTypes'
 interface QueuedInboxBarProps {
   items: QueuedInboxItem[]
   onCancel: (inboxId: string) => void
+  onPromote?: (inboxId: string) => void
 }
 
 /**
@@ -21,7 +22,7 @@ interface QueuedInboxBarProps {
  *
  * 外壳复用 InputDockCard，与「目标」条保持同款。
  */
-export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel }: QueuedInboxBarProps) {
+export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel, onPromote }: QueuedInboxBarProps) {
   const { t } = useTranslation('chat')
   if (items.length === 0) return null
 
@@ -39,6 +40,19 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({ items, onCancel }: 
             <span className="min-w-0 flex-1 truncate text-ui-base text-text-200">
               {item.text || t('queuedInbox.attachmentOnly')}
             </span>
+            {onPromote && item.text ? (
+              <NativeTooltip>
+                <button
+                  type="button"
+                  onClick={() => onPromote(item.id)}
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                  title={t('queuedInbox.sendNow')}
+                  aria-label={t('queuedInbox.sendNow')}
+                >
+                  <ArrowUpIcon size={14} />
+                </button>
+              </NativeTooltip>
+            ) : null}
             <NativeTooltip>
               <button
                 type="button"

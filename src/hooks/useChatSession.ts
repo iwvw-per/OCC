@@ -12,6 +12,7 @@ import {
   childSessionStore,
   activeSessionStore,
   notificationStore,
+  layoutStore,
   type RevertHistoryItem,
 } from '../store'
 import {
@@ -843,6 +844,7 @@ export function useChatSession({
        * 再开始新的。因此这里不需要等 idle 事件再发，串行两个请求即可。
        */
       interruptCurrentTurn?: boolean
+      delivery?: 'steer' | 'queue'
     }) => {
       let sessionId = input.sessionId ?? routeSessionId
 
@@ -966,7 +968,7 @@ export function useChatSession({
             // 所以这里必然走「空闲 → 立即执行」。显式写出来是为了：
             //   1. 服务端未来改默认值时行为不漂移；
             //   2. 读代码的人不必去翻服务端实现才知道语义。
-            delivery: 'steer',
+            delivery: input.delivery ?? 'steer',
           },
           paneServerId,
         )
@@ -1053,22 +1055,24 @@ export function useChatSession({
 
   // Send message handler
   const handleSend = useCallback(
-    async (content: string, attachments: Attachment[], options?: { agent?: string; variant?: string }) => {
+    async (
+      content: string,
+      attachments: Attachment[],
+      options?: { agent?: string; variant?: string; deliveryMode?: 'queue' | 'immediate' },
+    ) => {
       if (!currentModel) {
         void refetchModels().catch(() => {})
         handleError('send message', new Error('No model selected'))
         return false
       }
 
-      // 发送新消息 = 终止当前轮次，然后用这条新消息重新开始。
-      //
-      // 这是用户明确要的语义：不要让旧回复继续跑，也不要把新消息排到队列里等。
-      // 旧实现把这类消息塞进本机队列（id 为 `queued_*`，服务端不知道它存在），
-      // 于是刷新就丢、别的端也看不到 —— 那是「吞消息」的来源之一。
-      //
-      // 现在：先在服务端 abort 当前轮次（实测 abort 返回后立刻 prompt 完全可用，
-      // 服务端会先落定旧轮次再开始新的），再发这条消息。
-      const shouldInterrupt = !!routeSessionId && isSessionBusy
+      // 会话运行中时，根据用户设置（或快捷键显式指定的 deliveryMode）决定：
+      // - 'queue'：不中断当前轮次，以 delivery='queue' 排到当前轮次之后等待；
+      // - 'immediate'（默认）：先在服务端 abort 当前轮次，再立即发送新消息。
+      const isBusy = !!routeSessionId && isSessionBusy
+      const effectiveMode = options?.deliveryMode ?? (layoutStore.getState().queueFollowupMessages ? 'queue' : 'immediate')
+      const shouldQueue = isBusy && effectiveMode === 'queue'
+      const shouldInterrupt = isBusy && !shouldQueue
 
       return sendMessageNow({
         sessionId: routeSessionId,
@@ -1082,6 +1086,7 @@ export function useChatSession({
         directory: effectiveDirectory || '',
         allowCreateSession: true,
         interruptCurrentTurn: shouldInterrupt,
+        delivery: shouldQueue ? 'queue' : 'steer',
       })
     },
     [currentModel, routeSessionId, isSessionBusy, effectiveDirectory, sendMessageNow, refetchModels],
@@ -1350,6 +1355,57 @@ export function useChatSession({
     [routeSessionId, effectiveDirectory, paneServerId],
   )
 
+  /**
+   * 立即发送队列中的某一条消息（默认取队头）：
+   * 先从服务端取消该排队项，再中断当前轮次并立即以 steer 投递。
+   */
+  const handlePromoteQueued = useCallback(
+    async (inboxID?: string, options?: { agent?: string; variant?: string }) => {
+      if (!routeSessionId || !currentModel) return false
+      const list = messageStore.getSessionState(routeSessionId)?.queuedInbox
+      if (!list || list.length === 0) return false
+      const target = inboxID ? list.find(item => item.id === inboxID) : list[0]
+      if (!target || !target.text.trim()) return false
+
+      messageStore.removeQueuedInbox(routeSessionId, target.id)
+      try {
+        await cancelInboxItem(routeSessionId, target.id, effectiveDirectory, paneServerId)
+      } catch (err) {
+        handleError('promote queued message', err)
+        const serverId = sessionKeyToServerId(routeSessionId)
+        if (serverId) void recoverPendingInbox(serverId)
+        return false
+      }
+
+      return sendMessageNow({
+        sessionId: routeSessionId,
+        content: target.text,
+        attachments: [],
+        model: {
+          providerID: currentModel.providerId,
+          modelID: currentModel.id,
+        },
+        options: {
+          agent: options?.agent ?? selectedAgent,
+          variant: options?.variant,
+        },
+        directory: effectiveDirectory || '',
+        allowCreateSession: false,
+        interruptCurrentTurn: isSessionBusy,
+        delivery: 'steer',
+      })
+    },
+    [
+      routeSessionId,
+      currentModel,
+      effectiveDirectory,
+      paneServerId,
+      sendMessageNow,
+      selectedAgent,
+      isSessionBusy,
+    ],
+  )
+
   // Undo with animation
   const handleUndoWithAnimation = useCallback(
     async (userMessageId: string) => {
@@ -1536,6 +1592,7 @@ export function useChatSession({
     compactionDelta,
     queuedInbox,
     handleCancelQueued,
+    handlePromoteQueued,
     retryStatus,
     agents,
     selectedAgent,

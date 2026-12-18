@@ -541,6 +541,7 @@
   "queuedInbox": {
     "title": "Queued ({{count}})",
     "cancel": "Cancel",
+    "sendNow": "Send now",
     "attachmentOnly": "(attachment only)"
   },
   "goal": {
