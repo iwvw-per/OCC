@@ -949,6 +949,13 @@ function FolderRecentSection({
 
   if (searchTerms.length > 0 && !projectMatchesSearch && filteredSessions.length === 0) return null
 
+  const statusCount = folderStatus?.count && folderStatus.count > 1 ? folderStatus.count : null
+  const statusCountBadge = statusCount ? (
+    <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-current/12 px-1 font-mono text-ui-xs font-semibold leading-none tabular-nums">
+      {statusCount}
+    </span>
+  ) : null
+
   return (
     <div ref={inViewRef}>
       <div
@@ -1206,38 +1213,26 @@ function FolderRecentSection({
               >
                 {folderStatus.kind === 'working' ? (
                   <>
+                    {statusCountBadge}
                     <Spinner
                       size="sm"
                       tone="accent"
                       variant="spark"
                       className="brightness-125 drop-shadow-[0_0_4px_hsl(var(--accent-main-100)/0.55)]"
                     />
-                    {folderStatus.count && folderStatus.count > 1 ? (
-                      <span className="font-mono text-ui-xs font-semibold leading-none tabular-nums">
-                        {folderStatus.count}
-                      </span>
-                    ) : null}
                   </>
                 ) : folderStatus.kind === 'question' ? (
                   <>
+                    {statusCountBadge}
                     <QuestionIcon size={14} className="text-info-100 shrink-0" />
-                    {folderStatus.count && folderStatus.count > 1 ? (
-                      <span className="font-mono text-ui-xs font-semibold leading-none tabular-nums">
-                        {folderStatus.count}
-                      </span>
-                    ) : null}
                   </>
                 ) : folderStatus.kind === 'permission' || folderStatus.kind === 'retry' ? (
                   <>
+                    {statusCountBadge}
                     <span className="relative flex size-2 items-center justify-center">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning-100 opacity-65 motion-reduce:animate-none" />
                       <span className="relative inline-flex size-2 rounded-full bg-warning-100" />
                     </span>
-                    {folderStatus.count && folderStatus.count > 1 ? (
-                      <span className="font-mono text-ui-xs font-semibold leading-none tabular-nums">
-                        {folderStatus.count}
-                      </span>
-                    ) : null}
                   </>
                 ) : (
                   <span className="size-2 rounded-full bg-accent-main-100" />
