@@ -2456,6 +2456,10 @@ html[data-chat-width-dragging] .glass {
     --chat-fab-expanded-size: 36px;
     --chat-fab-right: 6px;
   }
+  .input-toolbar {
+    padding-left: 6px;
+    padding-bottom: 6px;
+  }
   .chat-fab[data-collapsed='false'] {
     bottom: 6px;
   }

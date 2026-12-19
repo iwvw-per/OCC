@@ -454,7 +454,9 @@ export const ModelSelector = memo(
           }}
           disabled={disabled || isLoading}
           aria-expanded={isOpen}
-          className={`flex h-7 items-center gap-1.5 rounded-full border pl-2 pr-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-pointer min-w-0 overflow-hidden w-full ${
+          className={`flex items-center gap-1.5 border px-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-pointer min-w-0 overflow-hidden w-full ${
+            preferTouchUi ? 'h-9 rounded-2xl' : 'h-7 rounded-full'
+          } ${
             isOpen
               ? 'border-edge-muted/80 bg-selected'
               : 'border-transparent hover:border-edge-muted/65 hover:bg-hover active:bg-selected'

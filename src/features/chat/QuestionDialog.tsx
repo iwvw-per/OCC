@@ -6,6 +6,8 @@ import type { ApiQuestionRequest, ApiQuestionInfo, QuestionAnswer } from '../../
 import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
 import { useQuestionAutoSelect } from '../../hooks/useQuestionAutoSelect'
 import { buildAutoSelectAnswers, canAutoSelect } from '../../utils/questionAutoSelect'
+import { OptionCopyFeedback } from './OptionCopyFeedback'
+import { useOptionCopy } from './useOptionCopy'
 
 interface QuestionDialogProps {
   request: ApiQuestionRequest
@@ -350,6 +352,7 @@ function QuestionItem({
   const allowCustom = question.custom !== false
   const hasDescriptions = question.options.some(opt => Boolean(opt.description))
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const { targetProps, feedback } = useOptionCopy(question)
 
   const adjustTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current
@@ -366,7 +369,7 @@ function QuestionItem({
   }, [isCustomEnabled])
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5" {...targetProps}>
       <div>
         {question.header && question.header !== question.question && (
           <p className="text-ui-xs text-text-400 mb-0.5">{question.header}</p>
@@ -383,6 +386,8 @@ function QuestionItem({
               <button
                 key={idx}
                 type="button"
+                data-question-option
+                data-option-index={idx}
                 onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
                 className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors duration-150 ${
                   isSelected
@@ -411,6 +416,8 @@ function QuestionItem({
               <button
                 key={idx}
                 type="button"
+                data-question-option
+                data-option-index={idx}
                 onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
                 className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-ui-sm transition-colors duration-150 ${
                   isSelected
@@ -458,6 +465,7 @@ function QuestionItem({
           />
         </div>
       )}
+      <OptionCopyFeedback feedback={feedback} />
     </div>
   )
 }

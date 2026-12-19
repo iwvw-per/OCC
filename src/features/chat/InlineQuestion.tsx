@@ -12,6 +12,8 @@ import type { ApiQuestionRequest, ApiQuestionInfo, QuestionAnswer } from '../../
 import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
 import { useQuestionAutoSelect } from '../../hooks/useQuestionAutoSelect'
 import { buildAutoSelectAnswers, canAutoSelect } from '../../utils/questionAutoSelect'
+import { OptionCopyFeedback } from './OptionCopyFeedback'
+import { useOptionCopy } from './useOptionCopy'
 
 interface InlineQuestionProps {
   request: ApiQuestionRequest
@@ -312,6 +314,7 @@ function InlineQuestionItem({
   const isMultiple = question.multiple || false
   const allowCustom = question.custom !== false
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const { targetProps, feedback } = useOptionCopy(question)
 
   useEffect(() => {
     if (isCustomEnabled && textareaRef.current) {
@@ -332,7 +335,7 @@ function InlineQuestionItem({
   const showHeader = trimmedHeader.length > 0 && trimmedHeader.toLowerCase() !== trimmedQuestion.toLowerCase()
 
   return (
-    <div className="space-y-3 py-0.5">
+    <div className="space-y-3 py-0.5" {...targetProps}>
       {/* 问题文字：header 与 question 同文时去重，避免两行重复标题 */}
       <div>
         {showHeader && (
@@ -348,7 +351,10 @@ function InlineQuestionItem({
           return (
             <NativeTooltip key={idx}>
               <button
+                key={idx}
                 type="button"
+                data-question-option
+                data-option-index={idx}
                 onClick={() => (isMultiple ? onToggleOption(option.label) : onSelectOption(option.label))}
                 title={option.description}
                 aria-pressed={isSelected}
@@ -425,6 +431,7 @@ function InlineQuestionItem({
           />
         </div>
       )}
+      <OptionCopyFeedback feedback={feedback} />
     </div>
   )
 }
