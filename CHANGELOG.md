@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.67] - 2026-12-19
+
+- fix(chat): direct option copy with feedback and concentric mobile model selector (e11493cf)
+
 ## [v2.2.66] - 2026-12-18
 
 - fix(sidebar): refine project running count badge placement and style (c87b549c)
