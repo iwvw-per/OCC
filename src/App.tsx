@@ -714,12 +714,18 @@ function App() {
       }`}
       style={{ minWidth: `${CHAT_SURFACE_MIN_WIDTH}px` }}
     >
-      <div className={`flex-1 min-h-0 ${activeSurface ? 'invisible pointer-events-none' : ''}`}>
-        <SplitContainer
-          node={paneLayout.root}
-          renderLeaf={renderPaneLeaf}
-          fullscreenPaneId={paneLayout.fullscreenPaneId}
-        />
+      <div
+        data-chat-surface-stack=""
+        data-covered={activeSurface ? '' : undefined}
+        className="flex-1 min-h-0"
+      >
+        <div className={`h-full ${activeSurface ? 'invisible pointer-events-none' : ''}`}>
+          <SplitContainer
+            node={paneLayout.root}
+            renderLeaf={renderPaneLeaf}
+            fullscreenPaneId={paneLayout.fullscreenPaneId}
+          />
+        </div>
       </div>
 
       <BottomPanel

@@ -1856,7 +1856,8 @@ function InputBoxComponent({
             </div>
           </div>
 
-          {/* Wrapper — 菜单在 glass 容器外，避免嵌套 backdrop-filter 导致模糊失效。
+          {/* Wrapper — 菜单与输入卡片是兄弟节点（不在其内部），避免父级 backdrop-filter
+              成为子级 backdrop-filter 的包含块而让模糊采样错位。
               收起态只做视觉隐藏，不能卸载输入区，否则移动端虚拟键盘会随焦点元素销毁而关闭。
               变形主体是容器本身（见下方 [data-input-box]），这里只负责菜单定位。 */}
           <div className="relative z-30">

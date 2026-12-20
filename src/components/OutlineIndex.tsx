@@ -956,7 +956,7 @@ const TouchFisheye = memo(function TouchFisheye({
     <div>
       <div
         ref={backdropRef}
-        className="absolute inset-0 z-[14] bg-bg-100/40 backdrop-blur-sm flex items-start justify-center pointer-events-none"
+        className="absolute inset-0 z-[14] bg-bg-100/40 flex items-start justify-center pointer-events-none"
         style={{ display: 'none', paddingTop: `calc(30% + var(--app-safe-top, 0px))` }}
       >
         <div

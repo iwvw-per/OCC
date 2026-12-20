@@ -162,12 +162,21 @@ html.tauri-app[data-win-backdrop] [data-surface-header] {
   background-color: transparent !important;
 }
 
+/* 对话主区被工作台 / 设置页等覆盖层盖住时的真实隐藏：只靠 inner 层的 invisible
+ * 拦不住外框上的材质底色（opacity:0 的元素仍会画出背景），弹窗出现后会在背后
+ * 留下一块比周围暗一截的半透明斑。这里把被覆盖时的画布底色与描边一并撤掉。 */
+html.tauri-app[data-win-backdrop] [data-chat-surface-stack][data-covered] .bg-background {
+  background-color: transparent !important;
+}
+
 /* 3. 卡片面：保留 --surface-card 语义层次，略高于主画布不透明度 */
 html.tauri-app[data-win-backdrop] .bg-card {
   background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-card-alpha), transparent) !important;
 }
 
-/* 4. 浮层（菜单、弹窗、下拉、气泡、毛玻璃）：高不透明度 + 强模糊压住底层轮廓，绝不透底 */
+/* 4. 浮层（菜单、弹窗、下拉、气泡、毛玻璃）：高不透明度 + 强模糊压住底层轮廓，绝不透底。
+ * 例外：本身就是不透明的面板（设置弹窗、命令面板）只做主题色压暗，不再叠模糊，
+ * 否则同屏会出现「不透明面板后方被二次模糊成发虚的块」这种斑驳感。 */
 html.tauri-app[data-win-backdrop] .bg-menu {
   background-color: color-mix(in srgb, hsl(var(--surface-menu)) var(--win-overlay-alpha), transparent) !important;
   -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
@@ -196,14 +205,41 @@ html.tauri-app[data-win-backdrop] [role='dialog'] .glass {
 }
 
 /* Windows 透明 WebView2 + DWM 材质下，全屏模态遮罩的 backdrop-filter: blur() 会因透明壳层
- * alpha=0 导致部分元素模糊、部分元素锐利的撕裂感；改为均匀的 Fluent 暗化遮罩，干净无撕裂。 */
+ * alpha=0 导致部分元素模糊、部分元素锐利的撕裂感；改为均匀的暗化遮罩，干净无撕裂。
+ * 遮罩色取压暗过的主题表面色而非纯黑：纯黑会把背后各层深浅不一的半透明面（侧栏、
+ * 输入框、右侧面板）压成明度各异的色块，再加上文本对比差异，观感就是「有的地方清楚、
+ * 有的地方糊」。统一成同一支暖暗色后，背景整体退回一个明度，层次交给弹窗本身。 */
+html.tauri-app[data-win-backdrop] {
+  --win-scrim: hsl(240 6% 8% / 0.42);
+  /* 素材化模式下的浮层模糊半径：菜单、下拉、输入框共用同一档，
+   * 避免同屏出现「一边糊得看不清、一边几乎不糊」的割裂感。 */
+  --win-overlay-blur: 14px;
+  --win-input-blur: 14px;
+}
+
+html.tauri-app[data-win-backdrop] #root {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.tauri-app[data-win-backdrop][data-mode='dark'],
+html.tauri-app[data-win-backdrop][data-contrast='high-dark'] {
+  --win-scrim: hsl(240 6% 5% / 0.58);
+}
+
+@media (prefers-color-scheme: dark) {
+  html.tauri-app[data-win-backdrop]:not([data-mode='light']) {
+    --win-scrim: hsl(240 6% 5% / 0.58);
+  }
+}
+
 html.tauri-app[data-win-backdrop] [data-modal-backdrop] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
 html.tauri-app[data-win-backdrop] [data-modal-backdrop][data-shown='true'] {
-  background-color: hsl(var(--always-black) / 0.38) !important;
+  background-color: var(--win-scrim) !important;
 }
 
 /* 侧边栏滚动列表渐隐：在透明材质下隐藏实色渐变遮罩，改用真透明 mask-image */
@@ -270,19 +306,39 @@ html.tauri-app[data-win-backdrop] [data-input-tray][data-tray-hidden] {
 /* 输入框主体与收起胶囊：高可读性单层磨砂玻璃；变形期间（data-morphing）临时关闭模糊保证满帧 */
 html.tauri-app[data-win-backdrop] [data-input-box] {
   background-color: color-mix(in srgb, hsl(var(--surface-input)) var(--win-input-alpha), transparent) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--win-input-blur)) saturate(1.25);
+  backdrop-filter: blur(var(--win-input-blur)) saturate(1.25);
 }
 
 html.tauri-app[data-win-backdrop] [data-input-box][data-collapsed] {
   background-color: color-mix(in srgb, hsl(var(--surface-input)) var(--win-capsule-alpha), transparent) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.3);
-  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(var(--win-input-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--win-input-blur)) saturate(1.3);
 }
 
 html.tauri-app[data-win-backdrop] [data-input-box][data-morphing] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* 浮层模糊只在「真的浮在内容之上」时才有意义。面板、整页容器、带滚动列表的下拉
+ * 一律不叠模糊，避免同屏出现一块清楚、一块发虚的斑驳感。 */
+html.tauri-app[data-win-backdrop] :is(
+    [data-desktop-inset-shell],
+    [data-surface-page],
+    [data-chat-surface-stack],
+    [data-chat-pane-root],
+    [data-chat-area],
+    [data-chat-scroll-root='true'],
+    [data-chat-column],
+    [data-chat-content-stack],
+    .bg-sidebar,
+    .bg-background,
+    .bg-bg-100,
+    .bg-bg-200
+  ) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* 拖拽改宽期间关闭浮层模糊，避免逐帧重算导致掉帧 */
@@ -301,6 +357,8 @@ html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-po
     --win-input-alpha: 100%;
     --win-capsule-alpha: 100%;
     --win-overlay-alpha: 100%;
+    --win-overlay-blur: 0px;
+    --win-input-blur: 0px;
   }
 
   html.tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .glass, [data-input-box]) {
@@ -2345,6 +2403,38 @@ html[data-chat-width-dragging] .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background-color: hsl(var(--bg-000));
+}
+
+/* 模糊只停留在叶子级浮层（菜单面板、输入卡片、提示条）上。
+ * 把模糊挂到壳层、侧栏、滚动区、列表容器这类包住整块内容的大容器，会让滚动内容与
+ * 滚动条一起被打糊：同屏一半清楚一半发虚，就是这些父级 backdrop-filter 采样后
+ * 再叠子级模糊造成的。这些容器一律保持锐利，——只让真正悬浮的小面板去模糊背后。 */
+html.tauri-app[data-win-backdrop][data-glass] :is(
+    #root,
+    .desktop-titlebar,
+    [data-sidebar],
+    .chat-topbar,
+    [data-bottom-sheet],
+    [data-input-tray],
+    [data-input-box],
+    [data-chat-scroll-root='true'],
+    [data-chat-column],
+    [data-chat-content-stack]
+  ) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.tauri-app[data-win-backdrop][data-glass] :is(.bg-menu, .bg-popover, .glass):has(.custom-scrollbar, .oc-hide-scrollbar) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 小徽标 / 提示条这类本就靠满不透明度可读的浮块，不再叠一层几乎看不出的模糊 */
+html.tauri-app[data-win-backdrop][data-glass] .backdrop-blur-sm,
+html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* 收起态：宽度与圆角由 JS 在打开过渡（data-morphing）的同一帧写成内联样式

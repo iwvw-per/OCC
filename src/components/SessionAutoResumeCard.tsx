@@ -57,7 +57,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
   return (
     <section
       aria-label={t('autoResume.panelLabel')}
-      className="fixed top-14 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-card/95 p-3 shadow-lg backdrop-blur-md space-y-3"
+      className="fixed top-14 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-card/95 p-3 shadow-lg space-y-3"
     >
       {awaiting.length > 0 && (
         <div className="space-y-2">
