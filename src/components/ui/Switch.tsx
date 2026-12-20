@@ -58,8 +58,11 @@ export const Switch = forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, 
         'data-[state=checked]:border-primary data-[state=checked]:bg-primary',
         'data-[state=checked]:hover:border-primary data-[state=checked]:hover:bg-primary/85',
         // 关闭态用更深的轨道 + 更实的描边,避免在浅色卡片上「和背景糊在一起」
-        'data-[state=unchecked]:border-edge-strong data-[state=unchecked]:bg-bg-400',
-        'data-[state=unchecked]:hover:border-edge-strong data-[state=unchecked]:hover:bg-text-500/45',
+        // 未选中态用 --color-bg-300（不是 bg-bg-400）：Tailwind v4 只为 index.css 里
+        // 实际声明的 --color-bg-* 生成类，写错的令牌名会被静默丢弃，轨道退化成空壳描边，
+        // 看起来就像「开关点了没反应」。
+        'data-[state=unchecked]:border-edge-strong data-[state=unchecked]:bg-bg-300',
+        'data-[state=unchecked]:hover:border-edge-strong data-[state=unchecked]:hover:bg-bg-300/60',
         className,
       )}
       style={{ width: TRACK_W, height: TRACK_H, ...props.style }}

@@ -2174,6 +2174,27 @@ body {
   translate: var(--switch-travel) 0;
 }
 
+/* 深色模式下反选态轨道需要一点可感知的填充，而不是只靠描边：
+ * --color-bg-300 在深色主题里与卡片底色几乎同值，单靠它会让轨道「看不见」。
+ * 用主题的表面高亮色（--surface-hover / --surface-selected 同源）保证两态都有底。 */
+:root[data-mode='dark'] [data-switch-track][data-state='unchecked'] {
+  background-color: hsl(var(--text-100) / 0.16);
+}
+
+:root[data-mode='dark'] [data-switch-track][data-state='unchecked']:hover {
+  background-color: hsl(var(--text-100) / 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode='light']) [data-switch-track][data-state='unchecked'] {
+    background-color: hsl(var(--text-100) / 0.16);
+  }
+
+  :root:not([data-mode='light']) [data-switch-track][data-state='unchecked']:hover {
+    background-color: hsl(var(--text-100) / 0.22);
+  }
+}
+
 /* 终端光标闪烁：BashRenderer 的 TerminalCursor 通过内联 animation 引用该 keyframes。 */
 @keyframes terminal-blink {
   0%,
