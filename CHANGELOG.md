@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.68] - 2026-12-20
+
+- fix(ui): unify Windows material blur and modal scrim (9ddd9651)
+
 ## [v2.2.67] - 2026-12-19
 
 - fix(chat): direct option copy with feedback and concentric mobile model selector (e11493cf)
