@@ -87,4 +87,19 @@ describe('frontend style guardrails', () => {
     )
     expect(hits).toEqual([])
   })
+
+  it('forbids content-sized rounded-full pills that carry horizontal padding', () => {
+    const hits: string[] = []
+    for (const [filePath, content] of ALL_ENTRIES) {
+      const lines = content.split(/\r?\n/)
+      for (let i = 0; i < lines.length; i++) {
+        const code = stripLineComments(lines[i])
+        if (!code || !/\brounded-full\b/.test(code)) continue
+        if (!/\bpx-/.test(code)) continue
+        if (/\bsize-|\bw-|\bmin-w-/.test(code)) continue
+        hits.push(`${filePath.replace(/^\.\.\/\.\.\//, 'src/')}:${i + 1}`)
+      }
+    }
+    expect(hits).toEqual([])
+  })
 })
