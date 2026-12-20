@@ -285,7 +285,7 @@ export const TaskAgentBadge = memo(function TaskAgentBadge({
         // data-compact 关掉移动端 button 的 32px 最小高度：徽标是行内小标签，
         // 被撑高后 chip 会贴在顶部、与同行文字错位。
         data-compact=""
-        className="inline-flex items-center cursor-pointer rounded-sm transition-opacity hover:opacity-80"
+        className="inline-flex items-center cursor-default-ui rounded-sm transition-opacity hover:opacity-80"
         title={t('task.openSession')}
       >
         <Chip tone={tone}>{label}</Chip>

@@ -352,7 +352,7 @@ function TickRail({ buckets, visual, side, onLabelSelect }: TickRailProps) {
               data-oi-item
               data-oi-loaded={isLoaded ? '1' : '0'}
               data-oi-grouped={grouped ? '1' : '0'}
-              className="relative flex w-3 items-center justify-center cursor-pointer"
+              className="relative flex w-3 items-center justify-center cursor-default-ui"
               style={grouped ? segItemStyle : dotItemStyle}
               title={grouped ? undefined : first.fullTitle}
             >

@@ -229,7 +229,7 @@ function sundayOf(date: string): string {
 
 /** 热图配色：0 档是空网格，1~4 档逐级加深；全部走主题令牌，跟随明暗模式。 */
 export const HEATMAP_LEVEL_CLASS: Record<HeatmapCell['level'], string> = {
-  0: 'bg-text-100/[0.055]',
+  0: 'bg-tint-strong',
   1: 'bg-accent-main-100/25',
   2: 'bg-accent-main-100/45',
   3: 'bg-accent-main-100/70',

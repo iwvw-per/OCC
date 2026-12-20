@@ -250,7 +250,7 @@ export const CodeBlock = memo(function CodeBlock({
   return (
     <div
       ref={ref}
-      className={`group/code relative rounded-xl overflow-hidden border border-edge-muted/90 bg-card/75 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] w-full max-w-full flex flex-col ${requireTapToRevealCopy ? 'focus:outline-none' : ''} ${className}`}
+      className={`group/code relative rounded-xl overflow-hidden border border-edge-muted/90 bg-card/75 shadow-inset-highlight w-full max-w-full flex flex-col ${requireTapToRevealCopy ? 'focus:outline-none' : ''} ${className}`}
       style={style}
       tabIndex={requireTapToRevealCopy ? 0 : undefined}
       onTouchStartCapture={requireTapToRevealCopy ? handleTouchStartCapture : undefined}

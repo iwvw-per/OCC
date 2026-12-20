@@ -91,14 +91,14 @@ export function SurfacePage({
           if (surface.id !== active) openSurface(surface.id)
         }}
         className={cn(
-          'flex items-center rounded-lg text-ui-sm font-medium cursor-pointer transition-[background-color,color,box-shadow] duration-150',
+          'flex items-center rounded-lg text-ui-sm font-medium cursor-default-ui transition-[background-color,color,box-shadow] duration-150',
           interactive.focusRingCompact,
           compact ? 'h-8 shrink-0 px-3 gap-1.5 whitespace-nowrap' : 'w-full h-8 px-2.5 gap-2.5',
           selected
-            ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+            ? 'bg-selected text-text-100 shadow-selected-inset'
             : compact
-              ? 'bg-text-100/[0.03] text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected'
-              : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected',
+              ? 'bg-tint text-text-300 hover:bg-hover active:bg-selected'
+              : 'text-text-300 hover:bg-hover active:bg-selected',
         )}
       >
         <span className={cn('shrink-0', selected ? 'text-accent-brand' : 'text-text-400')}>{surface.icon}</span>

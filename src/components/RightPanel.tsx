@@ -112,7 +112,7 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
             key={action.key}
             type="button"
             onClick={action.onClick}
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-ui-caption text-text-200 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-ui-caption text-text-200 transition-colors hover:bg-hover active:bg-selected"
           >
             <span className="shrink-0 text-text-400">{action.icon}</span>
             <span className="min-w-0 flex-1 truncate">{action.label}</span>

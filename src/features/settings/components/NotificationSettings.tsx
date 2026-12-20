@@ -113,7 +113,7 @@ function VolumeSlider({ value, onChange }: { value: number; onChange: (v: number
         max={100}
         value={value}
         onChange={e => onChange(Number(e.target.value))}
-        className="flex-1 h-1.5 rounded-full appearance-none cursor-pointer
+        className="flex-1 h-1.5 rounded-full appearance-none cursor-default-ui
           bg-bg-200
           [&::-webkit-slider-thumb]:appearance-none
           [&::-webkit-slider-thumb]:w-3.5
@@ -123,14 +123,14 @@ function VolumeSlider({ value, onChange }: { value: number; onChange: (v: number
           [&::-webkit-slider-thumb]:shadow-sm
           [&::-webkit-slider-thumb]:border-2
           [&::-webkit-slider-thumb]:border-bg-000
-          [&::-webkit-slider-thumb]:cursor-pointer
+          [&::-webkit-slider-thumb]:cursor-default-ui
           [&::-moz-range-thumb]:w-3.5
           [&::-moz-range-thumb]:h-3.5
           [&::-moz-range-thumb]:rounded-full
           [&::-moz-range-thumb]:bg-accent-main-100
           [&::-moz-range-thumb]:border-2
           [&::-moz-range-thumb]:border-bg-000
-          [&::-moz-range-thumb]:cursor-pointer
+          [&::-moz-range-thumb]:cursor-default-ui
           [&::-moz-range-track]:bg-bg-200
           [&::-moz-range-track]:rounded-full
           [&::-moz-range-track]:h-1.5"

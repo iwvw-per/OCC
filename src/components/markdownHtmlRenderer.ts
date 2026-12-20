@@ -309,8 +309,8 @@ function createMarkdownHtmlRenderer(isReasoning: boolean) {
 
   renderer.codespan = ({ text }) => {
     const className = isReasoning
-      ? 'rounded-[4px] bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.08)] align-baseline break-words'
-      : 'rounded-[5px] bg-text-100/[0.07] px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.12)] align-baseline break-words'
+      ? 'rounded-sm bg-tint px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-inset-edge align-baseline break-words'
+      : 'rounded-inline-code bg-tint-strong px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-inset-edge-strong align-baseline break-words'
     return `<code data-inline-code="true" class="${className}">${escapeHtml(text)}</code>`
   }
 

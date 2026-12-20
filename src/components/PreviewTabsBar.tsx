@@ -138,7 +138,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                     : cn(
                         'bg-transparent text-text-300',
                         // 拖拽落点用浅 accent 底提示，与 hover 底色可区分
-                        isDragOver ? 'bg-accent-main-100/8' : 'hover:bg-hover hover:text-text-100 active:bg-selected',
+                        isDragOver ? 'bg-accent-main-100/8' : 'hover:bg-hover active:bg-selected',
                       ),
                 )}
                 title={item.title}
@@ -146,7 +146,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                 <button
                   type="button"
                   onClick={() => onActivate(item.id)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden pl-2 pr-1 text-left"
+                  className="flex min-w-0 flex-1 cursor-default-ui items-center gap-1.5 overflow-hidden pl-2 pr-1 text-left"
                 >
                   {item.iconPath && (
                     <img

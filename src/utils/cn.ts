@@ -39,6 +39,48 @@ const twMerge = extendTailwindMerge({
           ],
         },
       ],
+      /**
+       * 自定义圆角档位（`src/index.css` 的 `@theme` 里以 `--radius-*` 定义）。
+       *
+       * tailwind-merge 只认识内建刻度，`rounded-tabs-sm` 这类派生 token 会被
+       * 判成「不认识的类」而不进 rounded 组 —— 结果是组件默认圆角与调用方传入
+       * 的圆角同时输出，谁生效取决于 CSS 顺序，覆盖关系失效。这里显式登记。
+       */
+      rounded: [
+        'rounded-micro',
+        'rounded-inline-code',
+        'rounded-capsule',
+        'rounded-composer',
+        'rounded-composer-tray',
+        'rounded-tabs-sm',
+        'rounded-tabs-sm-inner',
+        'rounded-tabs-md',
+        'rounded-tabs-md-inner',
+        'rounded-tabs-lg',
+        'rounded-tabs-lg-inner',
+      ],
+      /**
+       * 内高光/内描边阴影档位（`--shadow-inset-*` / `--shadow-selected-inset` 等）。
+       * 不登记时会被当成 shadow-color 组，与 `shadow-floating` 之类的 box-shadow
+       * 类共存，两条 `box-shadow` 声明互相覆盖。
+       */
+      shadow: [
+        'shadow-float',
+        'shadow-raised',
+        'shadow-floating',
+        'shadow-button',
+        'shadow-inset-highlight',
+        'shadow-inset-edge',
+        'shadow-inset-edge-strong',
+        'shadow-inset-border',
+        'shadow-inset-accent',
+        'shadow-inset-well',
+        'shadow-inset-raised',
+        'shadow-inset-raised-strong',
+        'shadow-selected-inset',
+        'shadow-toggle-inset',
+        'shadow-accent-inset',
+      ],
     },
   },
 })

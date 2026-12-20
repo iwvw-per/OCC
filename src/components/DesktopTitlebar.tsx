@@ -22,7 +22,9 @@ const DESKTOP_TITLEBAR_PILL_BASE =
 
 const DESKTOP_TITLEBAR_PILL = `${DESKTOP_TITLEBAR_PILL_BASE} group-hover:bg-hover group-hover:text-text-100 group-active:bg-selected`
 
-const DESKTOP_TITLEBAR_CLOSE_PILL = `${DESKTOP_TITLEBAR_PILL_BASE} group-hover:bg-[#c42b1c] group-hover:text-white group-active:bg-[#b12316] group-active:text-white`
+/* 关闭键的红色来自 `--color-window-close`(Windows 11 Fluent 系统语义,不随主题),
+   文字是 `--color-window-close-foreground`(永远白,压在任何 Windows 红上都可读)。 */
+const DESKTOP_TITLEBAR_CLOSE_PILL = `${DESKTOP_TITLEBAR_PILL_BASE} group-hover:bg-window-close group-hover:text-window-close-foreground group-active:bg-window-close-active group-active:text-window-close-foreground`
 
 /* Windows 11 Fluent 风格自绘三键：2× 坐标空间 + geometricPrecision + 微圆角，
    在 100% / 125% / 150% / 200% Windows 缩放下边缘均匀顺滑、无锯齿。 */

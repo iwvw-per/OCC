@@ -24,7 +24,7 @@ const SECTION_CLASS = 'flex flex-col px-2.5 py-2'
 const HEADING_CLASS = 'text-ui-sm font-normal tracking-[0.01em] text-text-200'
 
 const SUMMARY_BADGE_CLASS =
-  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-full bg-text-100/[0.055] px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-400'
+  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-full bg-tint-strong px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-400'
 
 export function WorkStatusSection({
   title,
@@ -174,11 +174,11 @@ export function WorkStatusRow({ icon, leading, label, value, muted, onClick, ari
       ) : (
         icon != null && <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400">{icon}</span>
       )}
-      <span className={cn('min-w-0 flex-1 truncate text-[12.5px] leading-snug', muted ? 'text-text-400' : 'text-text-200')}>
+      <span className={cn('min-w-0 flex-1 truncate text-ui-caption leading-snug', muted ? 'text-text-400' : 'text-text-200')}>
         {label}
       </span>
       {value !== undefined && value !== null ? (
-        <span className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-mono tabular-nums text-text-300">
+        <span className="flex shrink-0 items-center gap-1.5 text-ui-sm font-mono tabular-nums text-text-300">
           {value}
         </span>
       ) : null}
@@ -252,7 +252,7 @@ export function WorkStatusExpandableList<T>({
           type="button"
           onClick={() => setShowAll(prev => !prev)}
           aria-expanded={showAll}
-          className="mt-0.5 flex h-6 w-full items-center justify-center gap-1 rounded-md bg-text-100/[0.03] px-2 text-ui-xs font-medium text-text-400 transition-colors hover:bg-hover active:bg-selected"
+          className="mt-0.5 flex h-6 w-full items-center justify-center gap-1 rounded-md bg-tint px-2 text-ui-xs font-medium text-text-400 transition-colors hover:bg-hover active:bg-selected"
         >
           <span>{showAll ? '收起' : `展开其余 ${hiddenCount} 项`}</span>
           <ChevronDownIcon
@@ -343,7 +343,7 @@ export function WorkStatusRowAction({
 /** 上下文窗口占用：与行左右内边距精确对齐 */
 export function WorkStatusMeter({ percent, color }: { percent: number; color: string }) {
   return (
-    <div className="mx-1 mt-0.5 mb-0.5 h-1.5 overflow-hidden rounded-full bg-text-100/[0.08]">
+    <div className="mx-1 mt-0.5 mb-0.5 h-1.5 overflow-hidden rounded-full bg-track">
       <div
         className="h-full rounded-full transition-[width] duration-500 ease-out"
         style={{ width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }}

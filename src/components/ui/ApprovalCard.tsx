@@ -21,11 +21,11 @@ export const ApprovalCard = forwardRef<HTMLDivElement, ApprovalCardProps>(
     <div
       ref={ref}
       className={cn(
-        'rounded-xl border border-edge-muted/90 bg-card/85 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045),0_1px_2px_hsl(var(--always-black)/0.1)] overflow-hidden',
+        'rounded-xl border border-edge-muted/90 bg-card/85 shadow-inset-raised overflow-hidden',
         className,
       )}
     >
-      <div className="flex items-center gap-2 px-3.5 h-9 bg-text-100/[0.03] border-b border-edge-muted/70 text-ui-caption">
+      <div className="flex items-center gap-2 px-3.5 h-9 bg-tint border-b border-edge-muted/70 text-ui-caption">
         {header}
       </div>
       {children != null && <div className="px-3.5 py-2.5 text-ui-caption">{children}</div>}

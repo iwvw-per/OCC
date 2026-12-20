@@ -13,12 +13,13 @@ export const Checkbox = forwardRef<React.ElementRef<typeof CheckboxPrimitive.Roo
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        'inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border border-edge bg-text-100/[0.025] transition-[background-color,border-color,box-shadow] duration-150',
+        'inline-flex size-4 shrink-0 cursor-default-ui items-center justify-center rounded border border-edge bg-tint-subtle transition-[background-color,border-color,box-shadow] duration-150',
         'hover:border-edge-strong hover:bg-hover',
-        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-main-100/40',
+        // 键盘焦点环由 index.css 的全局 :focus-visible 规则统一绘制（accent 内描边，
+        // 不占盒模型、不覆盖 box-shadow），此处不再自带 ring，避免出现双重描边。
         'disabled:opacity-50 disabled:cursor-not-allowed',
-        'data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground data-[state=checked]:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.16),0_1px_2px_hsl(var(--always-black)/0.16)]',
-        'data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:text-primary-foreground data-[state=indeterminate]:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.16),0_1px_2px_hsl(var(--always-black)/0.16)]',
+        'data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground data-[state=checked]:shadow-inset-raised-strong',
+        'data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:text-primary-foreground data-[state=indeterminate]:shadow-inset-raised-strong',
         className,
       )}
       {...props}

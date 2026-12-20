@@ -160,9 +160,9 @@ export function SettingsSearch<T extends SearchMenuItem>({
                 }}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => select(item)}
-                className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left cursor-pointer transition-colors ${
+                className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left cursor-default-ui transition-colors ${
                   index === safeActiveIndex
-                    ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.06)]'
+                    ? 'bg-selected text-text-100 shadow-selected-inset'
                     : 'hover:bg-hover'
                 }`}
               >

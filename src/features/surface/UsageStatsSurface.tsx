@@ -152,7 +152,7 @@ function ActivityHeatmap({
                       data-date={cell.date}
                       data-steps={cell.steps}
                       className={cn(
-                        'size-[14px] shrink-0 rounded-[3px] transition-[filter,background-color] duration-150',
+                        'size-[14px] shrink-0 rounded-micro transition-[filter,background-color] duration-150',
                         cell.outside ? 'bg-transparent' : HEATMAP_LEVEL_CLASS[cell.level],
                         // 悬停用亮度而非 ring：仓库样式护栏禁止 hover:ring-*，
                         // 亮度对四级色阶都能给出可辨的反馈，也不改几何尺寸。
@@ -171,7 +171,7 @@ function ActivityHeatmap({
       <div className="flex items-center justify-end gap-1 text-ui-xs text-text-400">
         <span className="mr-1">{lessLabel}</span>
         {([0, 1, 2, 3, 4] as const).map(level => (
-          <span key={level} className={cn('size-[14px] rounded-[3px]', HEATMAP_LEVEL_CLASS[level])} />
+          <span key={level} className={cn('size-[14px] rounded-micro', HEATMAP_LEVEL_CLASS[level])} />
         ))}
         <span className="ml-1">{moreLabel}</span>
       </div>
@@ -192,7 +192,7 @@ function ModelRow({ item, maxSteps }: { item: UsageStatsInfo['models'][number]; 
           {formatNumber(item.steps)} 步 · {formatCost(item.cost)}
         </span>
       </div>
-      <div className="h-1 w-full overflow-hidden rounded-full bg-text-100/[0.11]">
+      <div className="h-1 w-full overflow-hidden rounded-full bg-track">
         <div
           className="h-full rounded-full bg-accent-main-100/70 transition-[width] duration-300"
           style={{ width: `${Math.max(2, Math.round(ratio * 100))}%` }}

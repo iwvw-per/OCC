@@ -351,7 +351,7 @@ function ClickToCopyCommand({ command }: { command: string }) {
   return (
     <NativeTooltip>
       <div
-        className="cursor-pointer group/cmd whitespace-pre-wrap break-all active:opacity-70"
+        className="cursor-default-ui group/cmd whitespace-pre-wrap break-all active:opacity-70"
         onClick={handleClick}
         title={copied ? t('copied') : t('clickToCopy')}
         data-haptic="light"
@@ -399,7 +399,7 @@ function HighlightedCommand({ command }: { command: string }) {
 function TerminalCursor() {
   return (
     <span
-      className="inline-block w-[6px] h-[14px] bg-text-300 rounded-[1px] align-middle ml-px"
+      className="inline-block w-[6px] h-[14px] bg-text-300 rounded-xs align-middle ml-px"
       style={{ animation: 'terminal-blink 1s step-end infinite' }}
     />
   )

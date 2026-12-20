@@ -428,7 +428,7 @@ export const ModelSelector = memo(
           }}
           disabled={disabled || isLoading}
           aria-expanded={isOpen}
-          className={`group flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected cursor-pointer ${triggerDisabledClasses}`}
+          className={`group flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected cursor-default-ui ${triggerDisabledClasses}`}
         >
           <ModelBrandIcon
             model={selectedModel?.id ?? selectedModel?.name}
@@ -454,7 +454,7 @@ export const ModelSelector = memo(
           }}
           disabled={disabled || isLoading}
           aria-expanded={isOpen}
-          className={`flex items-center gap-1.5 border px-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-pointer min-w-0 overflow-hidden w-full ${
+          className={`flex items-center gap-1.5 border px-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-default-ui min-w-0 overflow-hidden w-full ${
             preferTouchUi ? 'h-9 rounded-2xl' : 'h-7 rounded-full'
           } ${
             isOpen
@@ -584,7 +584,7 @@ export const ModelSelector = memo(
                   {model.supportsImages && (
                     <span
                       data-model-capability="vision"
-                      className="rounded-sm px-1.5 py-0.5 text-ui-xs font-medium leading-none bg-text-100/[0.07] text-text-300"
+                      className="rounded-sm px-1.5 py-0.5 text-ui-xs font-medium leading-none bg-tint-strong text-text-300"
                     >
                       {t('modelSelector.vision')}
                     </span>
@@ -592,7 +592,7 @@ export const ModelSelector = memo(
                   {model.supportsReasoning && (
                     <span
                       data-model-capability="thinking"
-                      className="rounded-sm px-1.5 py-0.5 text-ui-xs font-medium leading-none bg-text-100/[0.07] text-text-300"
+                      className="rounded-sm px-1.5 py-0.5 text-ui-xs font-medium leading-none bg-tint-strong text-text-300"
                     >
                       {t('modelSelector.thinking')}
                     </span>
@@ -619,7 +619,7 @@ export const ModelSelector = memo(
           </div>
           <div className={`thought-slider relative h-5 w-full ${thoughtLevels.length < 2 ? 'opacity-50' : ''}`}>
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-text-100/12" />
+              <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-track" />
               <div
                 className="thought-slider-fill absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-accent-main-100 transition-[width] duration-150"
                 style={{
@@ -660,7 +660,7 @@ export const ModelSelector = memo(
               onPointerUp={event => {
                 handleVariantSliderChange(thoughtLevels[Number(event.currentTarget.value)]?.value)
               }}
-              className="thought-slider-range absolute inset-0 m-0 h-5 w-full cursor-pointer appearance-none bg-transparent outline-none disabled:cursor-default"
+              className="thought-slider-range absolute inset-0 m-0 h-5 w-full cursor-default-ui appearance-none bg-transparent outline-none disabled:cursor-default"
             />
           </div>
           {thoughtLevels.length >= 2 && thoughtLevels.length <= 5 && (
@@ -670,7 +670,7 @@ export const ModelSelector = memo(
                   key={level.value ?? '__default'}
                   type="button"
                   onClick={() => handleVariantSliderChange(level.value)}
-                  className={`text-ui-xs leading-none transition-colors duration-100 hover:text-text-100 ${
+                  className={`-mx-1 rounded-sm px-1 text-ui-xs leading-none transition-colors duration-100 hover:bg-hover active:bg-selected ${
                     index === thoughtIndex ? 'font-medium text-text-100' : 'text-text-400'
                   }`}
                 >

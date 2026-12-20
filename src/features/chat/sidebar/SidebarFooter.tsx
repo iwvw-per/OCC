@@ -190,13 +190,13 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                 closeMenu()
                 setContextDialogOpen(true)
               }}
-              className="inline-flex h-6 shrink-0 items-center rounded-md px-2 text-ui-xs font-medium text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+              className="inline-flex h-6 shrink-0 items-center rounded-md px-2 text-ui-xs font-medium text-text-300 transition-colors hover:bg-hover active:bg-selected"
             >
               {t('sidebar.viewDetails')}
             </button>
           </div>
         </div>
-        <div className="w-full h-1.5 bg-text-100/10 rounded-full overflow-hidden relative mb-2">
+        <div className="w-full h-1.5 bg-track rounded-full overflow-hidden relative mb-2">
           <div
             className={`absolute inset-0 ${statsColor} transition-transform duration-500 ease-out origin-left`}
             style={{ transform: `scaleX(${contextKnown ? Math.min(100, stats.contextPercent!) / 100 : 0})` }}
@@ -234,7 +234,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             closeMenu()
             setArchivedDialogOpen(true)
           }}
-          className="w-full flex h-10 md:h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors text-left"
+          className="w-full flex h-10 md:h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover active:bg-selected transition-colors text-left"
         >
           <ArchiveIcon size={14} />
           <span>{t('sidebar.archivedChats')}</span>
@@ -246,7 +246,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             closeMenu()
             onOpenSettings?.()
           }}
-          className="w-full flex h-10 md:h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected transition-colors text-left"
+          className="w-full flex h-10 md:h-8 items-center gap-2 px-2 rounded-md text-ui-caption text-text-300 hover:bg-hover active:bg-selected transition-colors text-left"
         >
           <CogIcon size={14} />
           <span>{t('sidebar.settings')}</span>

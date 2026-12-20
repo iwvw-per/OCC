@@ -43,7 +43,7 @@ function ReasoningTranslationToolbar({
         type="button"
         disabled={failed}
         onClick={onToggleView}
-        className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-xs leading-4 text-text-400 bg-bg-200/60 hover:bg-bg-200 hover:text-text-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-xs leading-4 text-text-400 bg-bg-200/60 hover:bg-bg-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {showOriginal ? t('reasoning.viewTranslation') : t('reasoning.viewOriginal')}
       </button>
@@ -64,7 +64,7 @@ function ReasoningTranslationToolbar({
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-xs leading-4 text-text-300 hover:bg-bg-200 hover:text-text-100 transition-colors"
+            className="inline-flex items-center rounded px-1.5 py-0.5 text-ui-xs leading-4 text-text-300 hover:bg-bg-200 transition-colors"
           >
             {t('reasoning.translationRetry')}
           </button>
@@ -637,7 +637,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
     // 展开态状态行：inline-block 按文字宽度铺渐变（block 会铺满父级，短词像整段闪）
     // italic 模式保留斜体；扫光靠 layout，不靠去掉 italic
     const expandedMetaClassName = [
-      'inline-block text-ui-caption leading-5',
+      'inline-block text-ui-caption leading-5 tabular-nums',
       isMarkdownMode ? '' : 'italic',
       isPartStreaming ? 'reasoning-shimmer-text' : 'text-text-500',
     ]

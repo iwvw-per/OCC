@@ -143,14 +143,14 @@ export const HeaderRunningIndicator = memo(function HeaderRunningIndicator({
               data-running-indicator=""
               aria-label={triggerLabel}
               className={cn(
-                'inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border transition-[background-color,border-color,color,box-shadow] duration-150 select-none',
+                'inline-flex shrink-0 cursor-default-ui items-center gap-1.5 rounded-md border transition-[background-color,border-color,color,box-shadow] duration-150 select-none',
                 open
-                  ? 'border-accent-main-100/45 bg-bg-000 text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.08),0_0_0_2px_hsl(var(--accent-main-100)/0.12)]'
+                  ? 'border-accent-main-100/45 bg-bg-000 text-text-100 shadow-accent-inset'
                   : cn(
                       'border-edge-muted/90 bg-bg-000/90 text-text-200',
-                      'shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_1px_2px_hsl(var(--always-black)/0.06)]',
-                      'hover:border-edge-strong/80 hover:bg-bg-000 hover:text-text-100 hover:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.08),0_2px_4px_hsl(var(--always-black)/0.08)]',
-                      'active:border-edge-strong active:bg-bg-100 active:text-text-100 active:shadow-[inset_0_1px_2px_hsl(var(--always-black)/0.08)]',
+                      'shadow-inset-raised',
+                      'hover:border-edge-strong/80 hover:bg-bg-000 hover:shadow-inset-raised',
+                      'active:border-edge-strong active:bg-bg-100 active:shadow-inset-well',
                     ),
                 interactive.focusRingCompact,
                 compact ? 'h-6 px-2 text-ui-xs' : 'h-7 px-2.5 text-ui-xs',
@@ -207,7 +207,7 @@ export const HeaderRunningIndicator = memo(function HeaderRunningIndicator({
                             )}
                           >
                             <Spinner size="xs" tone="accent" variant="ring" />
-                            <span className="min-w-0 flex-1 truncate text-ui-sm md:text-ui-caption text-text-200 group-hover:text-text-100">
+                            <span className="min-w-0 flex-1 truncate text-ui-sm md:text-ui-caption text-text-200">
                               {child.title}
                             </span>
                             <ChevronRightIcon
@@ -245,7 +245,7 @@ export const HeaderRunningIndicator = memo(function HeaderRunningIndicator({
                             )}
                           >
                             <Spinner size="xs" tone="accent" variant="ring" />
-                            <span className="min-w-0 flex-1 truncate font-mono text-ui-caption md:text-ui-xs text-text-200 group-hover:text-text-100">
+                            <span className="min-w-0 flex-1 truncate font-mono text-ui-caption md:text-ui-xs text-text-200">
                               {job.title}
                             </span>
                             <ChevronRightIcon

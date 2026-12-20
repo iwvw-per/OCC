@@ -769,7 +769,7 @@ const CollapsibleUserText = memo(function CollapsibleUserText({
   return (
     <div
       ref={rootRef}
-      className={`px-4 py-2.5 bg-card border border-edge-muted/85 rounded-2xl shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045),0_1px_2px_hsl(var(--always-black)/0.1)] max-w-full ${hasHtmlArtifact ? 'w-full max-w-2xl' : ''}`}
+      className={`px-4 py-2.5 bg-card border border-edge-muted/85 rounded-2xl shadow-inset-raised max-w-full ${hasHtmlArtifact ? 'w-full max-w-2xl' : ''}`}
     >
       <div className="relative">
         <div

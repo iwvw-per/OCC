@@ -104,7 +104,7 @@ describe('MarkdownRenderer', () => {
     const codeEl = screen.getByText('code')
     expect(codeEl.className).not.toMatch(/border/)
     expect(codeEl.className).not.toMatch(/bg-accent-main/)
-    expect(codeEl.className).toMatch(/bg-text-100\/\[0\.07\]/)
+    expect(codeEl.className).toMatch(/bg-tint-strong/)
     expect(codeEl.className).toMatch(/font-mono/)
     expect(codeEl.className).toMatch(/text-text-100/)
   })
@@ -1610,7 +1610,7 @@ $$`
 
     const codeInCell = container.querySelector('tbody td code')
     expect(codeInCell).not.toBeNull()
-    expect(codeInCell?.className).toMatch(/bg-text-100\/\[0\.07\]/)
+    expect(codeInCell?.className).toMatch(/bg-tint-strong/)
     expect(codeInCell?.className).toMatch(/text-text-100/)
   })
 

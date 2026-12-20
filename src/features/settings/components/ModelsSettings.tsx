@@ -46,7 +46,7 @@ function ModelVisibilityButton({
           if (!disabled) onChange()
         }}
         className={`h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md transition-all
-        hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/40
+        hover:bg-hover
         ${
           enabled
             ? `text-text-300 opacity-60 hover:opacity-100 ${
@@ -54,7 +54,7 @@ function ModelVisibilityButton({
               }`
             : 'text-text-500 opacity-70 hover:opacity-100'
         }
-        ${disabled ? '!opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
+        ${disabled ? '!opacity-30 cursor-not-allowed' : 'cursor-default-ui'}`}
       >
         {enabled ? <EyeIcon size={14} /> : <EyeOffIcon size={14} />}
       </button>
@@ -250,7 +250,7 @@ export function ModelsSettings() {
                     type="button"
                     aria-current={isActive ? 'true' : undefined}
                     onClick={() => setActiveProvider(group.providerName)}
-                    className="min-w-0 flex-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-main-100 rounded-md"
+                    className="min-w-0 flex-1 text-left rounded-md"
                   >
                     <div
                       className={`truncate text-ui-sm font-medium ${
@@ -300,7 +300,7 @@ export function ModelsSettings() {
                       }}
                       data-haptic={disabled ? undefined : 'light'}
                       className={`group w-full flex items-start justify-between gap-3 px-2.5 py-2 rounded-lg transition-colors select-none
-                        ${disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-hover active:bg-selected'}`}
+                        ${disabled ? 'cursor-not-allowed' : 'cursor-default-ui hover:bg-hover active:bg-selected'}`}
                     >
                       <NativeTooltip>
                         <button
@@ -312,7 +312,7 @@ export function ModelsSettings() {
                             if (disabled && !e.shiftKey && !isModClick(e)) return
                             handleModelActivate(model, e)
                           }}
-                          className="min-w-0 flex-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-main-100 rounded-md"
+                          className="min-w-0 flex-1 text-left rounded-md"
                         >
                           <div className="h-7 flex items-center min-w-0">
                             <div

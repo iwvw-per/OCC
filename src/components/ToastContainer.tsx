@@ -79,7 +79,7 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
         transform: show ? 'translateY(0) translateX(0) scale(1)' : 'translateY(-4px) translateX(12px) scale(0.98)',
         pointerEvents: show ? 'auto' : 'none',
       }}
-      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-menu border border-popover-border rounded-xl shadow-floating cursor-pointer hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-toast border border-popover-border rounded-xl shadow-floating cursor-default-ui hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={onClick}
       role="alert"
       data-haptic="light"
@@ -129,7 +129,7 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
       style={{
         animation: 'toast-update-enter 200ms var(--motion-popup-easing)',
       }}
-      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-menu border border-popover-border rounded-xl shadow-floating cursor-pointer hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-toast border border-popover-border rounded-xl shadow-floating cursor-default-ui hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
       onClick={() => {
         updateStore.hideToastForCurrentVersion()
         onOpenAbout()
@@ -214,7 +214,7 @@ export function ToastContainer({ onOpenAbout }: { onOpenAbout: () => void }) {
         <div className="flex justify-end pointer-events-auto">
           <button
             type="button"
-            className="text-ui-xs font-medium text-text-300 bg-menu border border-popover-border shadow-floating px-2.5 py-1 rounded-md hover:text-text-100 hover:border-edge-strong active:bg-selected transition-colors duration-150"
+            className="text-ui-xs font-medium text-text-300 bg-toast border border-popover-border shadow-floating px-2.5 py-1 rounded-md hover:bg-hover hover:border-edge-strong active:bg-selected transition-colors duration-150"
             onClick={() => notificationStore.dismissAllToasts()}
           >
             {t('toast.clearAll')}

@@ -92,7 +92,7 @@ export function PermissionDialog({
     : null
 
   return (
-    <div className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/95 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] overflow-hidden">
+    <div className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/95 shadow-inset-raised overflow-hidden">
       <div>
         <div>
             {/* Header */}
@@ -182,7 +182,7 @@ export function PermissionDialog({
                 onClick={() => onReply('once')}
                 disabled={isReplying}
                 data-haptic="strong"
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-[inset_0_1px_0_hsl(var(--always-white)/0.14),0_1px_2px_hsl(var(--always-black)/0.18)] hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-inset-raised-strong hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>{isReplying ? t('common:sending') : t('permissionDialog.allowOnce')}</span>
                 {!isReplying && <ReturnIcon />}

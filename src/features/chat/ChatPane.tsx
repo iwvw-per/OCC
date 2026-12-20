@@ -1447,7 +1447,7 @@ export const ChatPane = memo(function ChatPane({
               <button
                 type="button"
                 onClick={() => setPermissionCollapsed(false)}
-                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] transition-colors duration-150 hover:bg-hover active:bg-selected"
+                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-inset-raised transition-colors duration-150 hover:bg-hover active:bg-selected"
               >
                 <PermissionListIcon size={13} className="shrink-0 text-warning-100" />
                 <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-text-200">
@@ -1469,7 +1469,7 @@ export const ChatPane = memo(function ChatPane({
               <button
                 type="button"
                 onClick={() => setQuestionCollapsed(false)}
-                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] transition-colors duration-150 hover:bg-hover active:bg-selected"
+                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-inset-raised transition-colors duration-150 hover:bg-hover active:bg-selected"
               >
                 <QuestionIcon size={13} className="shrink-0 text-info-100" />
                 <span className="shrink-0 text-ui-caption font-medium text-text-200">

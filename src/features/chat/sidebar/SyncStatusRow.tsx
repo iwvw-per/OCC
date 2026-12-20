@@ -77,7 +77,7 @@ export function SyncStatusIcon() {
         title={tooltip}
         className={cn(
           'group/sync flex size-6 shrink-0 items-center justify-center rounded-md max-md:size-7 transition-colors',
-          view.kind === 'syncing' ? 'cursor-default text-accent-main-100' : 'cursor-pointer hover:bg-hover',
+          view.kind === 'syncing' ? 'cursor-default text-accent-main-100' : 'cursor-default-ui hover:bg-hover',
           interactive.focusRingCompact,
         )}
       >

@@ -25,47 +25,55 @@ const listBase: Record<TabsVariant, string> = {
 /**
  * 容器圆角按尺寸取值。
  *
- * 紧凑的 sm 整体只有约 25px 高（11px 文字 + py-1 + p-0.5 + 边框），
- * 若与 md 同用 8px 会占高度 32%，明显偏圆；故降一档取 4px。
- * 内层相应取 2px，满足同心：内层 = 外层 − p-0.5 的 2px。
+ * 三段刻度定义在 `src/index.css` 的 `@theme`（`--radius-tabs-*`）：
+ * 紧凑控件的圆角占高度比例比大控件更高，sm/md/lg 各收一档，
+ * 且内层严格满足「内层 = 外层 − p-[3px]」的同心关系。
  *
- * lg 用于装图标的分段控件（如侧栏底部的主题切换）：字号 text-ui-caption、
- * 内边距更大，整体约 34px 高，容器取 6px 更协调。
+ * 之前这里写的是 `rounded-[7px]` 一类任意值 —— 值本身是对的（规范正文也
+ * 逐档列过），但它们绕过了 @theme，全局微调圆角时改不到。补成 token 后
+ * 与其余刻度同一套机制。
  */
 const listRadius: Record<TabsSize, string> = {
-  sm: 'rounded-[7px]',
-  md: 'rounded-[9px]',
-  lg: 'rounded-[10px]',
+  sm: 'rounded-tabs-sm',
+  md: 'rounded-tabs-md',
+  lg: 'rounded-tabs-lg',
 }
 
 /** 内层 trigger 的圆角，与外层保持同心（外层值 − padding 3px） */
 const triggerRadius: Record<TabsSize, string> = {
-  sm: 'rounded-[4px]',
-  md: 'rounded-[6px]',
-  lg: 'rounded-[7px]',
+  sm: 'rounded-tabs-sm-inner',
+  md: 'rounded-tabs-md-inner',
+  lg: 'rounded-tabs-lg-inner',
 }
 
-const triggerBase = 'inline-flex items-center gap-1 whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/40 disabled:opacity-40 disabled:cursor-not-allowed'
+// 键盘焦点环由 index.css 的全局 :focus-visible 规则统一绘制（role=tab 在名单内）。
+const triggerBase =
+  'inline-flex items-center gap-1 whitespace-nowrap transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
 
-const triggerVariant: Record<TabsVariant, { base: string; active: string; inactive: string }> = {
+/**
+ * trigger 的静态样式。激活态样式统一放 `triggerActive`（用 data-state 前缀表达），
+ * 这里只留 base 与「未激活项」的交互反馈。
+ *
+ * 为什么 hover 底色要加 `data-[state=inactive]:` 前缀：inactive 片段对所有 trigger
+ * 生效；不加限定时，悬停**已激活**的那一项会把它的 thumb 底色（segmented）或滑块
+ * 指示层（slider）盖成 hover 色，表现为"鼠标一碰选中项就掉色"。
+ */
+const triggerVariant: Record<TabsVariant, { base: string; inactive: string }> = {
   segmented: {
     // 圆角按尺寸取值，见 triggerRadius
-    base: 'font-medium border border-transparent cursor-pointer',
-    active:
-      'bg-[var(--tabs-thumb-bg)] text-text-100 border-[var(--tabs-thumb-ring)] shadow-[var(--tabs-thumb-shadow)]',
-    inactive: 'text-text-400 hover:text-text-200',
+    base: 'font-medium border border-transparent cursor-default-ui',
+    inactive: 'text-text-400 data-[state=inactive]:hover:bg-hover data-[state=inactive]:active:bg-selected',
   },
   slider: {
     // 激活态由 TabsList 的滑动指示层呈现，trigger 自身只负责文字色。
     // 在 grid 布局下需要自己居中内容。
-    base: 'relative z-10 justify-center font-medium cursor-pointer',
-    active: 'text-text-100',
-    inactive: 'text-text-400 hover:text-text-200',
+    base: 'relative z-10 justify-center font-medium cursor-default-ui',
+    inactive: 'text-text-400 data-[state=inactive]:hover:bg-hover data-[state=inactive]:active:bg-selected',
   },
   underline: {
-    base: 'rounded-none border-b-2 -mb-px font-medium cursor-pointer',
-    active: 'border-accent-brand text-text-100',
-    inactive: 'border-transparent text-text-400 hover:text-text-200',
+    base: 'rounded-none border-b-2 -mb-px font-medium cursor-default-ui',
+    inactive:
+      'border-transparent text-text-400 data-[state=inactive]:hover:bg-hover data-[state=inactive]:active:bg-selected',
   },
 }
 

@@ -181,7 +181,7 @@ export function QuestionDialog({
   return (
     <div
       onKeyDown={handleKeyDown}
-      className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/85 px-4 py-3 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.08)] overflow-hidden"
+      className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/85 px-4 py-3 shadow-inset-raised overflow-hidden"
     >
       {/* Header — 遵循 InputDockCard 的轻量层次：靠字号与色彩区分，不加硬分隔线与通栏灰底 */}
       <div className="flex items-center justify-between gap-2 pb-2">
@@ -472,7 +472,7 @@ function QuestionItem({
 
 function Indicator({ type, checked }: { type: 'radio' | 'checkbox'; checked: boolean }) {
   const baseClass = 'flex-shrink-0 w-4 h-4 border-[1.5px] flex items-center justify-center transition-colors'
-  const shapeClass = type === 'radio' ? 'rounded-full' : 'rounded-[4px]'
+  const shapeClass = type === 'radio' ? 'rounded-full' : 'rounded-sm'
   const stateClass = checked ? 'border-accent-main-100 bg-accent-main-100 text-oncolor-100' : 'border-edge-strong'
 
   return <span className={`${baseClass} ${shapeClass} ${stateClass}`}>{checked && <CheckIcon size={10} />}</span>

@@ -81,7 +81,7 @@ function MetricRow({ label, percent, detail }: { label: string; percent: number;
       </div>
       {/* 轨道用「与平面无关的半透明浮层」而不是固定的 bg-bg-300:
           用 text-100/11 做叠加,暗色下变亮、亮色下变暗,任何平面都能读到清晰轨道。 */}
-      <div className="h-1 w-full rounded-full bg-text-100/[0.11] overflow-hidden">
+      <div className="h-1 w-full rounded-full bg-track overflow-hidden">
         <div
           className={`h-full rounded-full ${barColor(clamped)} transition-[width] duration-500 ease-out`}
           style={{ width: `${clamped}%` }}

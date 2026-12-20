@@ -386,7 +386,7 @@ export const PanelContainer = memo(function PanelContainer({
               className={cn(
                 'h-7 w-7',
                 addMenuPos
-                  ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                  ? 'bg-selected text-text-100 shadow-selected-inset'
                   : 'text-text-400 hover:text-text-100',
               )}
             >
@@ -603,10 +603,10 @@ const PanelTabButton = memo(function PanelTabButton({
       onDoubleClick={canRename ? onDoubleClick : undefined}
       className={cn(
         'group flex h-7 items-center gap-1.5 px-2 rounded-md text-ui-caption shrink-0',
-        'cursor-pointer select-none transition-colors duration-150',
+        'cursor-default-ui select-none transition-colors duration-150',
         isActive
-          ? 'bg-selected text-text-100 font-medium shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
-          : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected',
+          ? 'bg-selected text-text-100 font-medium shadow-selected-inset'
+          : 'text-text-300 hover:bg-hover active:bg-selected',
         isDragging && 'opacity-40',
         isDragOver && 'bg-accent-brand/12',
       )}

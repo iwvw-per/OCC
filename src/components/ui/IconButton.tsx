@@ -27,7 +27,7 @@ const variantStyles: Record<IconButtonVariant, string> = {
   // hover 只用底色，不用 ring（ring 专供键盘焦点）
   ghost: 'bg-transparent text-text-400 hover:bg-hover hover:text-text-100',
   solid:
-    'bg-primary text-primary-foreground shadow-[inset_0_1px_0_hsl(var(--always-white)/0.14),0_1px_2px_hsl(var(--always-black)/0.18)] hover:bg-primary/90 active:bg-primary/80 active:shadow-[inset_0_1px_2px_hsl(var(--always-black)/0.2)]',
+    'bg-primary text-primary-foreground shadow-inset-raised-strong hover:bg-primary/90 active:bg-primary/80 active:shadow-inset-well',
   danger: 'bg-transparent text-text-400 hover:bg-danger-100/12 hover:text-danger-100 active:bg-danger-100/20',
 }
 
@@ -41,7 +41,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         data-icon-button
         data-haptic={variant === 'danger' ? 'strong' : 'light'}
         className={cn(
-          'inline-flex shrink-0 cursor-pointer items-center justify-center transition-[background-color,color,box-shadow] duration-150',
+          'inline-flex shrink-0 cursor-default-ui items-center justify-center transition-[background-color,color,box-shadow] duration-150',
           // 按下反馈用底色，不用 scale —— 点击不应改变元素边界
           'active:bg-selected disabled:active:bg-transparent',
           interactive.focusRingCompact,

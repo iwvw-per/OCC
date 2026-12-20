@@ -41,8 +41,8 @@ const STATUS_PILL_STYLE: Record<LiveBackgroundJob['status'], { pill: string; dot
   running: { pill: 'bg-accent-main-100/12 text-accent-main-100', dot: 'bg-accent-main-100' },
   completed: { pill: 'bg-success-100/12 text-success-100', dot: 'bg-success-100' },
   error: { pill: 'bg-danger-100/12 text-danger-100', dot: 'bg-danger-100' },
-  cancelled: { pill: 'bg-text-100/[0.06] text-text-400', dot: 'bg-text-400' },
-  unknown: { pill: 'bg-text-100/[0.06] text-text-400', dot: 'bg-text-400' },
+  cancelled: { pill: 'bg-tint-strong text-text-400', dot: 'bg-text-400' },
+  unknown: { pill: 'bg-tint-strong text-text-400', dot: 'bg-text-400' },
 }
 
 function StatusPill({ status, label }: { status: LiveBackgroundJob['status']; label: string }) {
@@ -225,8 +225,8 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
         </div>
 
         {rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge-muted bg-text-100/[0.015] px-4 py-12">
-            <span className="flex size-9 items-center justify-center rounded-lg border border-edge-muted/70 bg-text-100/[0.03] text-text-400">
+          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge-muted bg-tint-subtle px-4 py-12">
+            <span className="flex size-9 items-center justify-center rounded-lg border border-edge-muted/70 bg-tint text-text-400">
               <TerminalIcon size={18} />
             </span>
             <p className="text-center text-ui-caption text-text-400">
@@ -237,7 +237,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
           <div className="overflow-x-auto rounded-xl border border-card-border bg-card/85 shadow-raised custom-scrollbar">
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-edge-muted bg-text-100/[0.025] text-ui-xs uppercase tracking-wider text-text-400/90">
+                <tr className="border-b border-edge-muted bg-tint-subtle text-ui-xs uppercase tracking-wider text-text-400/90">
                   <th className="px-3.5 py-2.5 font-medium">{t('settings:surface.colProject', { defaultValue: '项目' })}</th>
                   <th className="px-3.5 py-2.5 font-medium">{t('settings:surface.colSession', { defaultValue: '会话' })}</th>
                   <th className="px-3.5 py-2.5 font-medium">{t('settings:surface.colJob', { defaultValue: '任务' })}</th>
@@ -249,7 +249,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
                 {rows.map(row => (
                   <tr
                     key={`${row.key}:${row.job.id}`}
-                    className="group cursor-pointer border-b border-edge-muted/60 last:border-b-0 transition-colors duration-150 hover:bg-hover/70"
+                    className="group cursor-default-ui border-b border-edge-muted/60 last:border-b-0 transition-colors duration-150 hover:bg-hover/70"
                     onClick={() =>
                       setSelected({
                         key: row.key,
@@ -386,7 +386,7 @@ function JobDetail({
         </div>
 
         {!job ? (
-          <div className="rounded-xl border border-dashed border-edge-muted bg-text-100/[0.015] py-12 text-center text-ui-caption text-text-400">
+          <div className="rounded-xl border border-dashed border-edge-muted bg-tint-subtle py-12 text-center text-ui-caption text-text-400">
             {t('settings:surface.jobGone', { defaultValue: '该任务已不在列表中。' })}
           </div>
         ) : (
@@ -401,7 +401,7 @@ function JobDetail({
                 <span className="inline-flex items-center gap-2">
                   <StatusPill status={job.status} label={t(statusKey(job.status))} />
                   {job.exit != null ? (
-                    <span className="rounded-sm bg-text-100/[0.06] px-1.5 py-0.5 font-mono text-ui-xs text-text-300">
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 font-mono text-ui-xs text-text-300">
                       {t('chat:workStatus.backgroundJob.detailExit', { code: job.exit })}
                     </span>
                   ) : null}
@@ -414,7 +414,7 @@ function JobDetail({
               <DetailRow label={t('settings:surface.colSession')}>{sessionLabel}</DetailRow>
               <DetailRow label={t('chat:workStatus.backgroundJob.detailId')}>
                 <span className="inline-flex items-center gap-1">
-                  <code className="rounded-sm bg-text-100/[0.06] px-1.5 py-0.5 font-mono text-ui-xs text-text-300">
+                  <code className="rounded-sm bg-tint-strong px-1.5 py-0.5 font-mono text-ui-xs text-text-300">
                     {job.id}
                   </code>
                   <CopyButton text={job.id} position="static" className="shrink-0" />
@@ -454,7 +454,7 @@ function JobDetail({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-edge-muted bg-text-100/[0.015] px-4 py-3">
+            <div className="flex items-center justify-between gap-2 border-t border-edge-muted bg-tint-subtle px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 {job.status === 'running' ? (
                   <Button

@@ -404,8 +404,8 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
     <div
       ref={menuRef}
       data-dropdown-open={isOpen || undefined}
-      className={`absolute inset-x-0 bottom-full -mb-px z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] p-1 pb-0.5 overflow-hidden ${
-        isVisible ? 'rounded-b-none' : 'rounded-b-[26px]'
+      className={`absolute inset-x-0 bottom-full -mb-px z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-composer-tray p-1 pb-0.5 overflow-hidden ${
+        isVisible ? 'rounded-b-none' : 'rounded-b-composer-tray'
       }`}
       style={{
         opacity: isVisible ? 1 : 0,
@@ -417,7 +417,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
-      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-[22px] overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-composer overflow-hidden relative">
       {/* 顶部渐隐：与斜杠菜单同一手法，列表上滚后淡出上边缘 */}
       <div
         aria-hidden="true"
@@ -441,7 +441,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         {currentPath !== '.' && (
           <NativeTooltip>
             <button
-              className="w-full px-3 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-[16px] transition-colors text-text-300 hover:bg-hover mb-0.5"
+              className="w-full px-3 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors text-text-300 hover:bg-hover mb-0.5"
               onClick={() => {
                 if (onNavigate) {
                   const pathParts = normalizePath(currentPath).split('/')
@@ -462,7 +462,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
 
         {items.map((item, index) => {
           // 列表项样式与 SlashCommandMenu 逐项对齐：
-          // 桌面单行紧凑（py-1.5 / rounded-[16px] / bg-selected 选中），
+          // 桌面单行紧凑（py-1.5 / rounded-2xl / bg-selected 选中），
           // 移动端放大到 min-h-11 并允许两行，避免窄屏描述被挤没。
           const isActive = index === selectedIndex
           return (
@@ -473,10 +473,10 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
                   ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
                       isActive ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
                     }`
-                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-[16px] transition-colors ${
+                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
                       // 与斜杠菜单同一选中态：中性底 + 细内描边，不用强调色
                       isActive
-                        ? 'bg-selected text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                        ? 'bg-selected text-text-100 shadow-inset-edge'
                         : 'text-text-200 hover:bg-hover'
                     }`
               }

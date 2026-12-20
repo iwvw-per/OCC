@@ -77,8 +77,8 @@ describe('ContextMenuItem', () => {
     expect(button.className).toContain('hover:bg-hover')
     // 不用 border：border 占布局空间，hover 进出会推动相邻元素
     expect(button.className).not.toContain('hover:border')
-    // 也不用 ring：ring 在本项目里是「键盘焦点」的专用表达（focus-visible:ring-*），
-    // 若 hover 也加 ring，鼠标悬停与键盘聚焦将无法区分。
+    // 也不用 ring：键盘焦点由 index.css 的全局 :focus-visible outline 统一绘制，
+    // ring 若也用在 hover 上，鼠标悬停与键盘聚焦将无法区分。
     expect(button.className).not.toContain('hover:ring')
   })
 

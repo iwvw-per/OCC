@@ -22,8 +22,8 @@ export const SelectTrigger = forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex h-8 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-edge-muted/90 bg-text-100/[0.03] px-3',
-      'text-ui-caption text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] transition-[background-color,border-color,box-shadow] duration-150',
+      'inline-flex h-8 min-w-0 cursor-default-ui items-center justify-between gap-2 rounded-lg border border-edge-muted/90 bg-tint px-3',
+      'text-ui-caption text-text-100 shadow-inset-highlight transition-[background-color,border-color,box-shadow] duration-150',
       'hover:border-edge hover:bg-hover active:bg-selected',
       'focus-visible:border-edge-strong focus-visible:outline-none',
       'disabled:opacity-40 disabled:cursor-not-allowed',
@@ -91,7 +91,7 @@ export const SelectItem = forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 pr-7',
+      'relative flex w-full cursor-default-ui select-none items-center gap-2 rounded-md px-2.5 py-1.5 pr-7',
       'text-ui-caption text-text-200 outline-none transition-colors duration-150',
       'data-[highlighted]:bg-hover data-[highlighted]:text-text-100',
       'data-[state=checked]:font-medium data-[state=checked]:text-text-100',

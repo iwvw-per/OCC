@@ -55,12 +55,12 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
 
   return (
     <div className="shrink-0 px-2 py-1.5">
-      <div className="overflow-hidden rounded-[10px] border border-edge/85 bg-bg-000/95 shadow-[0_1px_3px_hsl(var(--always-black)/0.07),inset_0_1px_0_hsl(var(--always-white)/0.06)]">
+      <div className="overflow-hidden rounded-capsule border border-edge/85 bg-bg-000/95 shadow-inset-raised">
         {topSlot}
         <div
           role="group"
           aria-label="主机切换"
-          className="flex min-w-0 flex-wrap items-center gap-0.5 bg-text-100/[0.045] p-1"
+          className="flex min-w-0 flex-wrap items-center gap-0.5 bg-tint p-1"
         >
           {visibleServers.map(server => (
             <HostQuickHostRow
@@ -105,10 +105,10 @@ function HostQuickHostRow({
         {...(isActive ? { 'aria-expanded': metricsExpanded, 'aria-controls': 'host-metrics-panel' } : {})}
         title={isActive ? `${name} · ${metricsExpanded ? '点击收起资源监控' : '点击展开资源监控'}` : name}
         className={cn(
-          'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-ui-xs leading-none transition-[background-color,color,box-shadow] duration-150',
+          'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-ui-xs leading-none transition-[background-color,color,box-shadow] duration-150',
           isActive
-            ? 'bg-bg-000 text-text-100 font-medium shadow-[0_1px_2px_hsl(var(--always-black)/0.12),inset_0_1px_0_hsl(var(--always-white)/0.08)] ring-1 ring-inset ring-edge/80'
-            : 'text-text-300 hover:bg-hover hover:text-text-100 active:bg-selected',
+            ? 'bg-bg-000 text-text-100 font-medium shadow-inset-raised ring-1 ring-inset ring-edge/80'
+            : 'text-text-300 hover:bg-hover active:bg-selected',
           interactive.focusRingCompact,
         )}
       >

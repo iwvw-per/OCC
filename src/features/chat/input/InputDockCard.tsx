@@ -62,7 +62,7 @@ export function InputDockCard({
         // 内嵌式微光而非浮层投影：功能条是托盘内部的一个区块，不是浮在页面上的弹层。
         // 用 shadow-lg 会让它在托盘里「凸起」，与下方输入卡片抢层级；
         // 顶部 1px 高光 + 底部 1px 暗边足以表达「这是个独立区块」。
-        'bg-bg-000/70 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_1px_0_hsl(var(--always-black)/0.12)]',
+        'bg-bg-000/70 shadow-inset-raised',
         className,
       )}
       data-input-dock-card

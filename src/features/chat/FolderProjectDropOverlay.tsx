@@ -15,7 +15,7 @@ export const FolderProjectDropOverlay = memo(function FolderProjectDropOverlay({
   return (
     <div className="pointer-events-none absolute inset-0 z-30">
       <div
-        className="absolute flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-accent-main-100 bg-accent-main-100/12 shadow-[inset_0_0_0_1px_hsl(var(--accent-main-100)/0.15)] transition-opacity duration-150 ease-out"
+        className="absolute flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-accent-main-100 bg-accent-main-100/12 shadow-inset-accent transition-opacity duration-150 ease-out"
         style={PANE_CENTER_STYLE}
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-accent-main-100/15 text-accent-main-100">

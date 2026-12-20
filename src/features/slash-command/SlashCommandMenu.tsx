@@ -286,8 +286,8 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     <div
       ref={menuRef}
       data-dropdown-open={isOpen || undefined}
-      className={`absolute inset-x-0 bottom-full -mb-px z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-[26px] p-1 pb-0.5 overflow-hidden ${
-        isVisible ? 'rounded-b-none' : 'rounded-b-[26px]'
+      className={`absolute inset-x-0 bottom-full -mb-px z-50 flex flex-col bg-sidebar border border-edge-muted border-b-0 rounded-t-composer-tray p-1 pb-0.5 overflow-hidden ${
+        isVisible ? 'rounded-b-none' : 'rounded-b-composer-tray'
       }`}
       style={{
         opacity: isVisible ? 1 : 0,
@@ -299,7 +299,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
-      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-[22px] overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-composer overflow-hidden relative">
       {/* 顶部渐隐：列表向上滚动后淡出上边缘，暗示「上面还有内容」。
           与底部提示条的渐隐同一手法（from-input 到透明），保持上下呼应。
           放在列表外层而非滚动容器内，避免随内容一起滚动。 */}
@@ -328,12 +328,12 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
                   ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
                       index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
                     }`
-                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-[16px] transition-colors ${
+                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
                       // 选中态只用中性底 + 提亮文字，不再染强调色：
                       // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
                       // 和「可执行动作」两种语义混在一起，视觉上过重。
                       index === activeIndex
-                        ? 'bg-selected text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.07)]'
+                        ? 'bg-selected text-text-100 shadow-inset-edge'
                         : 'text-text-200 hover:bg-hover'
                     }`
               }

@@ -268,7 +268,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
         </p>
 
         {state.status === 'unsupported' ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-edge-muted bg-text-100/[0.025] px-3.5 py-2.5 text-ui-caption text-text-300">
+          <div className="flex items-start gap-2.5 rounded-xl border border-edge-muted bg-tint-subtle px-3.5 py-2.5 text-ui-caption text-text-300">
             <AlertCircleIcon size={15} className="mt-0.5 shrink-0 text-text-400" />
             <span>
               {t('automations.unsupported', {
@@ -349,11 +349,11 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
             </div>
 
             {visibleItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge-muted bg-text-100/[0.015] px-4 py-12">
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge-muted bg-tint-subtle px-4 py-12">
                 {state.status === 'loading' ? (
                   <Spinner size="sm" tone="muted" />
                 ) : (
-                  <span className="flex size-9 items-center justify-center rounded-lg border border-edge-muted/70 bg-text-100/[0.03] text-text-400">
+                  <span className="flex size-9 items-center justify-center rounded-lg border border-edge-muted/70 bg-tint text-text-400">
                     <AutomationIcon size={18} />
                   </span>
                 )}
@@ -367,7 +367,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
               <div className="overflow-x-auto rounded-xl border border-card-border bg-card/85 shadow-raised custom-scrollbar">
                 <table className="w-full min-w-[900px] border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-edge-muted bg-text-100/[0.025] text-ui-xs uppercase tracking-wider text-text-400/90">
+                    <tr className="border-b border-edge-muted bg-tint-subtle text-ui-xs uppercase tracking-wider text-text-400/90">
                       <th className="px-3.5 py-2.5 font-medium">{t('automations.name', { defaultValue: '名称' })}</th>
                       <th className="px-3.5 py-2.5 font-medium">{t('automations.id', { defaultValue: 'ID' })}</th>
                       {showProjectColumn ? (
@@ -388,7 +388,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                           ? 'bg-success-100/12 text-success-100'
                           : item.status === 'paused'
                             ? 'bg-warning-100/12 text-warning-100'
-                            : 'bg-text-100/[0.06] text-text-400'
+                            : 'bg-tint-strong text-text-400'
                       const statusDotClass =
                         item.status === 'active'
                           ? 'bg-success-100'
@@ -414,7 +414,7 @@ export function AutomationsSurface({ serverId, defaultDirectory, defaultSessionI
                           <td className="px-3.5 py-2.5 align-middle">
                             <div className="flex items-center gap-1">
                               <code
-                                className="min-w-0 max-w-[180px] truncate rounded-md bg-text-100/[0.045] px-1.5 py-0.5 font-mono text-ui-xs text-text-400"
+                                className="min-w-0 max-w-[180px] truncate rounded-md bg-tint px-1.5 py-0.5 font-mono text-ui-xs text-text-400"
                                 title={item.id}
                               >
                                 {item.id}
@@ -567,11 +567,11 @@ function AutomationEditor({
 
   return (
     <div className="mx-auto flex w-full max-w-[680px] flex-col overflow-hidden rounded-xl border border-card-border bg-card/85 shadow-raised">
-      <div className="flex items-center justify-between gap-2 border-b border-edge-muted bg-text-100/[0.02] px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b border-edge-muted bg-tint-subtle px-4 py-3">
         <h3 className="text-ui-sm font-semibold text-text-100">
           {draft.editId ? t('automations.edit', { defaultValue: '编辑' }) : t('automations.new', { defaultValue: '新建自动化' })}
         </h3>
-        <span className="inline-flex max-w-[220px] items-center gap-1 rounded-md bg-text-100/[0.05] px-2 py-0.5 text-ui-xs font-medium text-text-300">
+        <span className="inline-flex max-w-[220px] items-center gap-1 rounded-md bg-tint px-2 py-0.5 text-ui-xs font-medium text-text-300">
           <FolderIcon size={12} className="shrink-0 text-text-400" />
           <span className="truncate">{projectLabel}</span>
         </span>
@@ -702,7 +702,7 @@ function AutomationEditor({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-1 rounded-lg border border-edge-muted/60 bg-text-100/[0.025] px-3 py-2 text-ui-xs text-text-400">
+        <div className="flex flex-col gap-1 rounded-lg border border-edge-muted/60 bg-tint-subtle px-3 py-2 text-ui-xs text-text-400">
           <span>
             {t('automations.project', { defaultValue: '项目' })}: <span className="text-text-300">{projectLabel}</span>
           </span>
@@ -729,7 +729,7 @@ function AutomationEditor({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-edge-muted bg-text-100/[0.015] px-4 py-3">
+      <div className="flex items-center justify-end gap-2 border-t border-edge-muted bg-tint-subtle px-4 py-3">
         <Button variant="ghost" size="md" onClick={onCancel}>
           {t('common:cancel', { defaultValue: '取消' })}
         </Button>

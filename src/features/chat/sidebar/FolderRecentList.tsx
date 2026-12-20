@@ -1283,11 +1283,11 @@ function FolderRecentSection({
                     <div key={idx} className="flex h-9 md:h-8 items-center gap-2 pl-2 pr-2.5">
                       <span className="size-5 shrink-0" aria-hidden="true" />
                       <span
-                        className={`h-3 ${barWidth} rounded-md bg-text-100/[0.06] animate-pulse`}
+                        className={`h-3 ${barWidth} rounded-md bg-tint-strong animate-pulse`}
                         style={{ animationDelay: `${idx * 90}ms` }}
                       />
                       <span
-                        className="ml-auto h-2.5 w-7 shrink-0 rounded bg-text-100/[0.045] animate-pulse"
+                        className="ml-auto h-2.5 w-7 shrink-0 rounded bg-tint animate-pulse"
                         style={{ animationDelay: `${idx * 90 + 45}ms` }}
                       />
                     </div>

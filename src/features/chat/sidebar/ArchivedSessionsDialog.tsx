@@ -189,7 +189,7 @@ function ArchivedSessionsBody({ serverId }: { serverId?: string }) {
         <button
           type="button"
           onClick={() => toggleAll()}
-          className="text-ui-xs text-text-400 hover:text-text-200 transition-colors"
+          className="rounded-sm px-1.5 py-0.5 text-ui-xs text-text-400 transition-colors hover:bg-hover active:bg-selected"
         >
           {t('chat:archived.selectAll', { defaultValue: 'Select all' })}
         </button>

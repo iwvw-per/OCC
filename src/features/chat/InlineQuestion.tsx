@@ -360,8 +360,8 @@ function InlineQuestionItem({
                 aria-pressed={isSelected}
                 className={`inline-flex min-h-8 items-center rounded-lg border px-3 py-1.5 text-ui-sm leading-5 transition-[background-color,border-color,color,box-shadow] duration-150 ${
                   isSelected
-                    ? 'border-accent-main-100/70 bg-accent-main-100/14 text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.08)]'
-                    : 'border-edge-muted/90 bg-text-100/[0.03] text-text-200 hover:border-edge-strong/80 hover:bg-hover/80 hover:text-text-100'
+                    ? 'border-accent-main-100/70 bg-accent-main-100/14 text-text-100 shadow-inset-highlight'
+                    : 'border-edge-muted/90 bg-tint text-text-200 hover:border-edge-strong/80 hover:bg-hover/80'
                 }`}
               >
                 <span className="inline-flex min-w-0 items-start gap-2">

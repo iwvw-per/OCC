@@ -24,12 +24,12 @@ export const ContextMenuItem = forwardRef<HTMLButtonElement, ContextMenuItemProp
       disabled={disabled}
       data-haptic={tone === 'danger' ? 'strong' : 'light'}
       className={cn(
-        'group flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left',
+        'group flex w-full cursor-default-ui items-center gap-2 rounded-lg px-2.5 py-1.5 text-left',
         'text-ui-caption transition-colors duration-150',
         tone === 'danger'
           ? 'text-danger-100 hover:bg-danger-100/12 active:bg-danger-100/20'
-          : 'text-text-200 hover:bg-hover hover:text-text-100 active:bg-selected',
-        disabled && 'cursor-not-allowed opacity-40 hover:bg-transparent hover:text-text-200',
+          : 'text-text-200 hover:bg-hover active:bg-selected',
+        disabled && 'cursor-not-allowed opacity-40 hover:bg-transparent',
         className,
       )}
       {...props}

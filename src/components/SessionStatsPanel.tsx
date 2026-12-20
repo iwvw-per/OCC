@@ -54,7 +54,7 @@ function StepDetailRow({ step, open, onToggle }: StepDetailRowProps) {
         onClick={hasTools ? onToggle : undefined}
         className={cn(
           'flex w-full items-center gap-2 px-3 py-1.5 text-left text-ui-xs transition-colors',
-          hasTools ? 'cursor-pointer hover:bg-hover/60' : 'cursor-default',
+          hasTools ? 'cursor-default-ui hover:bg-hover/60' : 'cursor-default',
         )}
       >
         <span className="inline-flex w-3.5 shrink-0 items-center justify-center text-text-400">
@@ -259,35 +259,35 @@ export const SessionStatsPanel = memo(function SessionStatsPanel({ sessionId }: 
       <div className="grid grid-cols-3 gap-2 border-b border-edge-muted px-3 py-2.5 bg-bg-100/40">
         <div>
           <div className="text-ui-xs text-text-400">{t('sessionStatsPanel.turnsSteps')}</div>
-          <div className="font-mono text-ui-caption font-medium text-text-100">
+          <div className="font-mono text-ui-caption font-medium text-text-100 tabular-nums">
             {totals.turns} / {totals.steps}
           </div>
         </div>
         <div>
           <div className="text-ui-xs text-text-400">{t('sessionStatsPanel.context')}</div>
-          <div className="font-mono text-ui-caption font-medium text-text-100">
+          <div className="font-mono text-ui-caption font-medium text-text-100 tabular-nums">
             {formatCompactTokens(contextMode === 'latest' ? totals.latestContextTokens : totals.cumulativeInputTokens)}
           </div>
         </div>
         <div>
           <div className="text-ui-xs text-text-400">{t('sessionStatsPanel.cacheHit')}</div>
-          <div className="font-mono text-ui-caption font-medium text-text-100">
+          <div className="font-mono text-ui-caption font-medium text-text-100 tabular-nums">
             {totals.cacheHitPercent !== null ? `${totals.cacheHitPercent}%` : '—'}
           </div>
         </div>
         <div>
           <div className="text-ui-xs text-text-400">{t('sessionStatsPanel.modelTime')}</div>
-          <div className="font-mono text-ui-caption font-medium text-text-100">{formatDuration(totals.modelMs)}</div>
+          <div className="font-mono text-ui-caption font-medium text-text-100 tabular-nums">{formatDuration(totals.modelMs)}</div>
         </div>
         <div>
           <div className="text-ui-xs text-text-400">{t('sessionStatsPanel.toolTime')}</div>
-          <div className="font-mono text-ui-caption font-medium text-text-100">{formatDuration(totals.toolMs)}</div>
+          <div className="font-mono text-ui-caption font-medium text-text-100 tabular-nums">{formatDuration(totals.toolMs)}</div>
         </div>
         <div>
           <div className="text-ui-xs text-text-400">
             {totals.cost > 0 ? t('sessionStatsPanel.cost') : t('sessionStatsPanel.output')}
           </div>
-          <div className="font-mono text-ui-caption font-medium text-text-100">
+          <div className="font-mono text-ui-caption font-medium text-text-100 tabular-nums">
             {totals.cost > 0
               ? formatCost(totals.cost)
               : formatCompactTokens(totals.outputTokens + totals.reasoningTokens)}
@@ -301,7 +301,7 @@ export const SessionStatsPanel = memo(function SessionStatsPanel({ sessionId }: 
           <button
             type="button"
             onClick={() => setContextMode(m => (m === 'latest' ? 'cumulative' : 'latest'))}
-            className="rounded px-1.5 py-0.5 text-text-300 bg-bg-200/60 hover:bg-bg-200 hover:text-text-100 transition-colors"
+            className="rounded px-1.5 py-0.5 text-text-300 bg-bg-200/60 hover:bg-bg-200 transition-colors"
           >
             {contextMode === 'latest' ? t('sessionStatsPanel.contextLatest') : t('sessionStatsPanel.contextCumulative')}
           </button>
@@ -314,7 +314,7 @@ export const SessionStatsPanel = memo(function SessionStatsPanel({ sessionId }: 
                 'rounded px-1.5 py-0.5 transition-colors',
                 showContextDelta
                   ? 'bg-accent-main-100/15 text-accent-main-100'
-                  : 'bg-bg-200/60 text-text-400 hover:text-text-200',
+                  : 'bg-bg-200/60 text-text-400 hover:bg-hover active:bg-selected',
               )}
             >
               {t('sessionStatsPanel.contextDelta')}
@@ -324,7 +324,7 @@ export const SessionStatsPanel = memo(function SessionStatsPanel({ sessionId }: 
         <button
           type="button"
           onClick={toggleAll}
-          className="rounded px-1.5 py-0.5 text-text-400 hover:bg-hover hover:text-text-100 transition-colors"
+          className="rounded px-1.5 py-0.5 text-text-400 hover:bg-hover transition-colors"
         >
           {allExpanded ? t('sessionStatsPanel.collapseAll') : t('sessionStatsPanel.expandAll')}
         </button>

@@ -28,8 +28,8 @@ export const CommandChip = memo(function CommandChip({ attachment, className }: 
     <span
       className={cn(
         'inline-flex h-6 max-w-full shrink-0 items-center gap-1 rounded-md px-2',
-        'bg-text-100/[0.055] text-ui-caption text-text-200',
-        'shadow-[inset_0_0_0_1px_hsl(var(--border-200)/0.35)]',
+        'bg-tint-strong text-ui-caption text-text-200',
+        'shadow-inset-border',
         'transition-colors duration-150',
         interactive.subtle,
         className,

@@ -111,7 +111,7 @@ function SessionTitleControl({
         // 编辑态同样不撑满，由量测出的 inputWidth 决定。
         'w-fit',
         // hover 只用底色，不用 border：border 占盒模型空间，悬停加边框会撑大 1~2px 推动相邻元素。
-        isEditingTitle ? 'bg-bg-000 shadow-[inset_0_0_0_1px_hsl(var(--border-200)/0.65)]' : cn('bg-transparent', interactive.subtle),
+        isEditingTitle ? 'bg-bg-000 shadow-inset-border' : cn('bg-transparent', interactive.subtle),
       )}
     >
       {isEditingTitle ? (

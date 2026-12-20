@@ -446,7 +446,7 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
         autoFocus
         disabled={isLoading}
       />
-      <label className="flex items-center gap-1.5 mt-2 cursor-pointer select-none">
+      <label className="flex items-center gap-1.5 mt-2 cursor-default-ui select-none">
         <input
           type="checkbox"
           checked={autoOpen}
@@ -509,7 +509,7 @@ const WorktreeItem = memo(function WorktreeItem({
   return (
     <div className={cn('group flex items-center gap-2.5 px-2 py-2 rounded-md', interactive.subtle)}>
       {/* Icon */}
-      <div className="w-7 h-7 rounded-md bg-text-100/[0.06] flex items-center justify-center shrink-0">
+      <div className="w-7 h-7 rounded-md bg-tint-strong flex items-center justify-center shrink-0">
         <FolderIcon size={14} className="text-text-400" />
       </div>
 

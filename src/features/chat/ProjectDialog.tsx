@@ -504,7 +504,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
     >
       {/* Header */}
       <div className="px-3.5 pt-1.5 pb-2.5 md:pt-3.5 shrink-0">
-        <div className="relative h-10 md:h-9 rounded-lg border border-edge-muted bg-text-100/[0.04] focus-within:border-edge focus-within:bg-text-100/[0.06] transition-colors flex items-center px-3">
+        <div className="relative h-10 md:h-9 rounded-lg border border-edge-muted bg-tint focus-within:border-edge focus-within:bg-tint-strong transition-colors flex items-center px-3">
           <FolderIcon className="text-text-400 w-4 h-4 shrink-0 mr-2.5" />
           <input
             ref={inputRef}
@@ -540,7 +540,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
         {/* 输入框不是绝对路径：说明后端不会接受，提示改成绝对路径 */}
         {!error && relativeInput ? (
           <div
-            className="rounded-lg border border-edge-muted bg-text-100/[0.03] px-3 py-2 text-ui-xs text-text-400"
+            className="rounded-lg border border-edge-muted bg-tint px-3 py-2 text-ui-xs text-text-400"
             data-testid="relative-path-hint"
           >
             {t('projectDialog.invalidPath')}
@@ -601,7 +601,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
                         e.stopPropagation()
                         handleSelectFolder(item.path)
                       }}
-                      className="flex h-7 md:h-6 shrink-0 items-center gap-1 rounded-md border border-edge-muted/80 bg-text-100/[0.06] px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:border-transparent hover:bg-accent-main-100 hover:text-oncolor-100 active:bg-accent-main-200 active:text-oncolor-100"
+                      className="flex h-7 md:h-6 shrink-0 items-center gap-1 rounded-md border border-edge-muted/80 bg-tint-strong px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:border-transparent hover:bg-accent-main-100 hover:text-oncolor-100 active:bg-accent-main-200 active:text-oncolor-100"
                     >
                       <PlusIcon className="w-3 h-3" />
                       {t('common:add')}
@@ -734,7 +734,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
               title={t('projectDialog.pickInFileManager')}
               aria-label={t('projectDialog.pickInFileManager')}
               className={cn(
-                'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover active:bg-selected shrink-0 whitespace-nowrap transition-colors',
+                'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-tint px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover active:bg-selected shrink-0 whitespace-nowrap transition-colors',
                 interactive.subtle,
               )}
             >
@@ -751,7 +751,7 @@ export function ProjectDialog({ isOpen, onClose, onSelect, initialPath = '', ser
             title={t('projectDialog.cloneGit')}
             aria-label={t('projectDialog.cloneGit')}
             className={cn(
-              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-text-100/[0.04] px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover active:bg-selected shrink-0 whitespace-nowrap transition-colors',
+              'flex h-8 md:h-7 items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-tint px-2.5 max-sm:w-8 max-sm:px-0 text-ui-xs font-medium text-text-200 hover:bg-hover active:bg-selected shrink-0 whitespace-nowrap transition-colors',
               interactive.subtle,
             )}
           >
@@ -806,11 +806,11 @@ function ListItem({ id, icon, label, muted, isSelected, onClick, onMouseEnter, o
       onPointerDown={onPointerDown}
       data-haptic="light"
       className={cn(
-        'flex h-10 md:h-9 items-center justify-between gap-2 px-3 rounded-md cursor-pointer transition-colors duration-150',
+        'flex h-10 md:h-9 items-center justify-between gap-2 px-3 rounded-md cursor-default-ui transition-colors duration-150',
         isSelected
           ? 'bg-selected text-text-100'
           : muted
-            ? 'text-text-400 hover:bg-hover hover:text-text-200 active:bg-selected'
+            ? 'text-text-400 hover:bg-hover active:bg-selected'
             : 'text-text-200 hover:bg-hover active:bg-selected',
       )}
     >

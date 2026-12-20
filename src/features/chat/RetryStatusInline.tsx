@@ -47,7 +47,7 @@ export const RetryStatusInline = memo(function RetryStatusInline({ status }: { s
       {hasMessage ? (
         <button
           type="button"
-          className="flex w-full items-center gap-2 min-w-0 text-left cursor-pointer"
+          className="flex w-full items-center gap-2 min-w-0 text-left cursor-default-ui"
           onClick={() => setExpanded(prev => !prev)}
         >
           <RetryIcon className="w-4 h-4 text-warning-100 flex-shrink-0" />

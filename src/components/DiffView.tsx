@@ -148,7 +148,7 @@ export const DiffView = memo(function DiffView({
     <div className="border border-edge rounded-md overflow-hidden bg-bg-100 font-mono text-[length:var(--fs-code)]">
       {/* Header */}
       <div
-        className="flex items-center gap-3 px-3 h-8 bg-bg-200/50 cursor-pointer hover:bg-hover active:bg-selected transition-colors select-none"
+        className="flex items-center gap-3 px-3 h-8 bg-bg-200/50 cursor-default-ui hover:bg-hover active:bg-selected transition-colors select-none"
         onClick={() => setCollapsed(!collapsed)}
         data-haptic="light"
       >

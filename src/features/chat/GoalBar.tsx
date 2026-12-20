@@ -125,7 +125,7 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                 type="button"
                 data-goal-action="details"
                 onClick={() => setDetailOpen(true)}
-                className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
                 title={t('goal.details', { defaultValue: '详情' })}
                 aria-label={t('goal.details', { defaultValue: '详情' })}
               >
@@ -140,7 +140,7 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                   type="button"
                   data-goal-action="pause"
                   onClick={() => onCommand('/goal pause')}
-                  className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                  className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
                   title={t('goal.pause', { defaultValue: '暂停' })}
                   aria-label={t('goal.pause', { defaultValue: '暂停' })}
                 >
@@ -154,7 +154,7 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                   type="button"
                   data-goal-action="resume"
                   onClick={() => onCommand('/goal resume')}
-                  className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                  className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
                   title={t('goal.resume', { defaultValue: '继续' })}
                   aria-label={t('goal.resume', { defaultValue: '继续' })}
                 >

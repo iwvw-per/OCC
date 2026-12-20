@@ -162,7 +162,7 @@ export function SettingRow({
       className={cn(
         // 卡片内的一行：内边距 + 上细分隔线（首行不画）。
         'w-full border-t border-edge-muted/75 px-4 py-3 first:border-t-0 transition-colors duration-150',
-        onClick && !disabled ? 'cursor-pointer hover:bg-hover/65 active:bg-selected' : '',
+        onClick && !disabled ? 'cursor-default-ui hover:bg-hover/65 active:bg-selected' : '',
         disabled ? 'opacity-55' : '',
         className,
       )}
@@ -302,7 +302,7 @@ export function SettingsSection({
       ) : (
         <div
           className={cn(
-            'flex flex-col overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04),0_1px_2px_hsl(var(--always-black)/0.08)]',
+            'flex flex-col overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised',
             contentClassName,
           )}
         >

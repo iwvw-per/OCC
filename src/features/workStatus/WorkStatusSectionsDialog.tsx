@@ -120,7 +120,7 @@ export const WorkStatusSectionsEditor = memo(function WorkStatusSectionsEditor({
                 aria-label={label}
               />
 
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-text-200">{label}</span>
+              <span className="min-w-0 flex-1 truncate text-ui-caption text-text-200">{label}</span>
             </li>
           )
         })}

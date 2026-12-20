@@ -265,7 +265,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
                 setQuery('')
                 setSelectedIndex(0)
               }}
-              className="text-text-400 hover:bg-hover hover:text-text-100 rounded-md px-2 py-0.5 text-ui-xs transition-colors cursor-pointer"
+              className="text-text-400 hover:bg-hover rounded-md px-2 py-0.5 text-ui-xs transition-colors cursor-default-ui"
             >
               {t('common:clear')}
             </button>
@@ -287,12 +287,12 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
                 onClick={() => executeCommand(cmd)}
                 onMouseEnter={() => setSelectedIndex(index)}
                 className={`
-                  w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left cursor-pointer
+                  w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left cursor-default-ui
                   transition-[background-color,color,box-shadow] duration-150
                   ${
                     index === activeIndex
-                      ? 'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.06)]'
-                      : 'text-text-300 hover:bg-hover hover:text-text-100'
+                      ? 'bg-selected text-text-100 shadow-selected-inset'
+                      : 'text-text-300 hover:bg-hover'
                   }
                 `}
               >

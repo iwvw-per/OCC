@@ -30,4 +30,19 @@ describe('cn', () => {
   it('ignores falsy inputs', () => {
     expect(cn('a', undefined, null, false, '', 'b')).toBe('a b')
   })
+
+  it('treats derived radius tokens as the same group as built-in radii', () => {
+    expect(cn('rounded-tabs-sm', 'rounded-lg')).toBe('rounded-lg')
+    expect(cn('rounded-composer-tray', 'rounded-xl')).toBe('rounded-xl')
+  })
+
+  it('treats inset shadows as the same group as elevation shadows', () => {
+    expect(cn('shadow-floating', 'shadow-selected-inset')).toBe('shadow-selected-inset')
+    expect(cn('shadow-inset-highlight shadow-inset-edge', 'shadow-raised')).toBe('shadow-raised')
+  })
+
+  it('treats elevation tokens as the same group as built-in shadows', () => {
+    expect(cn('shadow-floating', 'shadow-lg')).toBe('shadow-lg')
+    expect(cn('shadow-raised', 'shadow-floating')).toBe('shadow-floating')
+  })
 })

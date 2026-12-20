@@ -244,7 +244,7 @@ export const DiffChips = memo(function DiffChips({ files, variant = 'chips', cla
       <div
         ref={containerRef}
         className={cn(
-          'rounded-xl border border-edge-muted/90 bg-card/75 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] overflow-hidden',
+          'rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-highlight overflow-hidden',
           className,
         )}
         onMouseLeave={preferTouchUi ? undefined : scheduleClose}
@@ -291,7 +291,7 @@ export const DiffChips = memo(function DiffChips({ files, variant = 'chips', cla
               event.stopPropagation()
               handleReviewClick()
             }}
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-edge-muted bg-bg-100/70 px-2.5 text-ui-sm font-medium text-text-200 transition-colors hover:bg-hover hover:text-text-100"
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-edge-muted bg-bg-100/70 px-2.5 text-ui-sm font-medium text-text-200 transition-colors hover:bg-hover"
           >
             <GitDiffIcon size={13} className="text-text-300" />
             <span>{t('diffChips.review', { defaultValue: 'Review' })}</span>

@@ -336,7 +336,7 @@ export function OpenCodeCapabilities() {
             <Button variant="secondary" size="sm" disabled={!sessionId} onClick={() => void handleExport()}>
               {L('导出当前会话', 'Export current session')}
             </Button>
-            <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-edge bg-card px-3 text-ui-caption font-medium text-text-200 transition-colors hover:bg-hover hover:text-text-100">
+            <label className="inline-flex h-8 cursor-default-ui items-center rounded-md border border-edge bg-card px-3 text-ui-caption font-medium text-text-200 transition-colors hover:bg-hover">
               {L('导入 JSON', 'Import JSON')}
               <input
                 type="file"

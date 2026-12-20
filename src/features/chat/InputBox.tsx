@@ -1917,8 +1917,8 @@ function InputBoxComponent({
                   从输入框顶边向上无缝延伸，绝不挤占 composerMaxHeight。 */}
               {shouldRenderDockOverlay && dockOverlay && !slashOpen && !mentionOpen && (
                 <div
-                  className={`absolute inset-x-0 bottom-full -mb-px z-40 rounded-t-[26px] border border-b-0 border-edge-muted bg-sidebar p-1 pb-0.5 overflow-hidden ${
-                    dockOverlayVisible ? 'rounded-b-none' : 'rounded-b-[26px]'
+                  className={`absolute inset-x-0 bottom-full -mb-px z-40 rounded-t-composer-tray border border-b-0 border-edge-muted bg-sidebar p-1 pb-0.5 overflow-hidden ${
+                    dockOverlayVisible ? 'rounded-b-none' : 'rounded-b-composer-tray'
                   }`}
                   style={{
                     opacity: dockOverlayVisible ? 1 : 0,
@@ -1934,7 +1934,7 @@ function InputBoxComponent({
               )}
 
               {/* 双层嵌套托盘式输入框（桌面端与移动端统一）：
-                  外层柔和托盘（rounded-[26px], p-1, bg-sidebar）包裹顶部上下文槽位与内层输入卡片（rounded-composer 22px）。
+                  外层柔和托盘（rounded-composer-tray, p-1, bg-sidebar）包裹顶部上下文槽位与内层输入卡片（rounded-composer 22px）。
                   交界融合时用 border-t-transparent 替代 border-t-0（避免 1px 高度跳动），
                   并让顶部圆角 26px ↔ 0px 与浮层进出场同步 180ms 过渡，消除瞬间切直角的突兀感。 */}
               <div
@@ -1942,11 +1942,11 @@ function InputBoxComponent({
                 data-tray-hidden={isCollapsed || isMorphing ? '' : undefined}
                 className={`relative p-1 border transition-[border-radius,border-color,background-color] duration-[180ms] ease-[var(--motion-popup-easing)] ${
                   isCollapsed || isMorphing
-                    ? 'rounded-[26px] border-transparent bg-transparent'
+                    ? 'rounded-composer-tray border-transparent bg-transparent'
                     : `bg-sidebar border-edge-muted ${
                         slashOpen || mentionOpen || isDockOverlayActive
-                          ? 'rounded-t-none rounded-b-[26px] border-t-transparent'
-                          : 'rounded-[26px]'
+                          ? 'rounded-t-none rounded-b-composer-tray border-t-transparent'
+                          : 'rounded-composer-tray'
                       }`
                 }`}
               >
@@ -1995,7 +1995,7 @@ function InputBoxComponent({
                   className={`bg-input rounded-composer relative overflow-hidden focus-within:outline-none transition-[border-color,box-shadow,background-color] duration-150 ${
                     isCollapsed
                       ? 'pointer-events-auto active:bg-selected shadow-raised'
-                      : 'shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045)]'
+                      : 'shadow-inset-highlight'
                   } ${
                     isDragging || isInternalFileDragging
                       ? 'border border-accent-brand ring-2 ring-accent-brand/25'

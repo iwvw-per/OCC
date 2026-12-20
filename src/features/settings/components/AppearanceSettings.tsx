@@ -80,8 +80,8 @@ function PresetCard({
       className={`flex items-start gap-3 p-3 rounded-xl border transition-[background-color,border-color,box-shadow] duration-150 text-left w-full
         ${
           isActive
-            ? 'border-accent-brand/55 bg-selected/65 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05)]'
-            : 'border-edge-muted bg-text-100/[0.02] hover:border-edge hover:bg-hover active:bg-selected'
+            ? 'border-accent-brand/55 bg-selected/65 shadow-inset-highlight'
+            : 'border-edge-muted bg-tint-subtle hover:border-edge hover:bg-hover active:bg-selected'
         }`}
     >
       <div
@@ -116,7 +116,7 @@ function PresetCard({
 // Font Scale Slider
 // ============================================
 
-const sliderCls = `flex-1 h-1.5 rounded-full appearance-none cursor-pointer
+const sliderCls = `flex-1 h-1.5 rounded-full appearance-none cursor-default-ui
   bg-bg-200
   [&::-webkit-slider-thumb]:appearance-none
   [&::-webkit-slider-thumb]:w-3.5
@@ -126,14 +126,14 @@ const sliderCls = `flex-1 h-1.5 rounded-full appearance-none cursor-pointer
   [&::-webkit-slider-thumb]:shadow-sm
   [&::-webkit-slider-thumb]:border-2
   [&::-webkit-slider-thumb]:border-bg-000
-  [&::-webkit-slider-thumb]:cursor-pointer
+  [&::-webkit-slider-thumb]:cursor-default-ui
   [&::-moz-range-thumb]:w-3.5
   [&::-moz-range-thumb]:h-3.5
   [&::-moz-range-thumb]:rounded-full
   [&::-moz-range-thumb]:bg-accent-main-100
   [&::-moz-range-thumb]:border-2
   [&::-moz-range-thumb]:border-bg-000
-  [&::-moz-range-thumb]:cursor-pointer
+  [&::-moz-range-thumb]:cursor-default-ui
   [&::-moz-range-track]:bg-bg-200
   [&::-moz-range-track]:rounded-full
   [&::-moz-range-track]:h-1.5`

@@ -40,9 +40,17 @@
  * 3. **交互态不得改变文字样式（含颜色）。**
  *    禁止 `hover:text-*` / `active:text-*` / `group-hover:text-*` /
  *    `focus:text-*` / `focus-visible:text-*` 让文字加粗、缩放或改色的写法，
- *    交互反馈只由底色承担。例外：**纯图标按钮**（子元素只有图标、无文字）
- *    与正文链接可以用文字色表达 hover。选中/激活等持久态的"选中指示色"
- *    （如 `bg-bg-200 text-text-100`）不属于交互反馈，保留。
+ *    交互反馈只由底色承担。例外：**纯图标按钮**（子元素只有图标、无文字）、
+ *    正文链接、`DisclosureRow` 等无底色折叠标题可以用文字色表达 hover。
+ *    选中/激活等持久态的"选中指示色"（如 `bg-bg-200 text-text-100`）不属于
+ *    交互反馈，保留。
+ *
+ *    判定方式（此前 134 处 `hover:text-text-*` 里混着大量合规的图标按钮）：
+ *    看这个元素**有没有文字**，而不是看它有没有 `hover:bg-*`。
+ *      - 只有 <svg>/<Icon>：提亮文字色 = 唯一反馈，合规。
+ *      - 带 label 的行/胶囊/按钮：文字色必须恒定，反馈交给 `bg-hover`
+ *        / `bg-selected`；同时写 `hover:bg-hover hover:text-text-100` 是重复
+ *        表达，应删掉后者。
  */
 export const interactive = {
   /**
@@ -50,7 +58,12 @@ export const interactive = {
    *
    * 选中态见 `rowSelected`：两者同底色，靠文字色区分层级。
    */
-  row: ['cursor-pointer select-none', 'transition-colors duration-150', 'hover:bg-hover', 'active:bg-selected'].join(
+  row: [
+    'cursor-default-ui select-none',
+    'transition-colors duration-150',
+    'hover:bg-hover',
+    'active:bg-selected',
+  ].join(
     ' ',
   ),
 
@@ -63,7 +76,7 @@ export const interactive = {
    * 上底色，按行尾操作按钮则不会。用法：行用本类，主体按钮加 `data-row-main`。
    */
   rowPress: [
-    'cursor-pointer select-none',
+    'cursor-default-ui select-none',
     'transition-colors duration-150',
     'hover:bg-hover',
     '[&:has([data-row-main]:active)]:bg-selected',
@@ -78,16 +91,18 @@ export const interactive = {
    * 一眼可辨。若选中改用 accent 浅底,会与 hover 形成两种色相,在侧边栏这类
    * 大色块区域显得杂乱;同色系、只加重量 + 提亮文字最干净。
    */
-  rowSelected:
-    'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.06)]',
+  rowSelected: 'bg-selected text-text-100 shadow-selected-inset',
 
   /**
    * 面板行 / 工具栏按钮：与 row 同强度。保留独立档位是因为语义不同
    * （密集排布的工具控件 vs 列表项），便于将来单独调整而不波及列表。
    */
-  subtle: ['cursor-pointer select-none', 'transition-colors duration-150', 'hover:bg-hover', 'active:bg-selected'].join(
-    ' ',
-  ),
+  subtle: [
+    'cursor-default-ui select-none',
+    'transition-colors duration-150',
+    'hover:bg-hover',
+    'active:bg-selected',
+  ].join(' '),
 
   /**
    * 内容行（消息流里的过程壳 header 等）：与 row 同样式，但左侧留出
@@ -99,7 +114,7 @@ export const interactive = {
    */
   contentRow: [
     'px-1.5 -mx-1.5',
-    'cursor-pointer select-none',
+    'cursor-default-ui select-none',
     'transition-colors duration-150',
     'hover:bg-hover',
     'active:bg-selected',
@@ -110,7 +125,7 @@ export const interactive = {
    * 文字色保持中性（交互态不得改文字色，见文件头部约定 3）。
    */
   danger: [
-    'cursor-pointer select-none',
+    'cursor-default-ui select-none',
     'transition-colors duration-150',
     'hover:bg-danger-100/10',
     'active:bg-danger-100/20',
@@ -121,7 +136,7 @@ export const interactive = {
    * 文字色保持中性（交互态不得改文字色，见文件头部约定 3）。
    */
   warning: [
-    'cursor-pointer select-none',
+    'cursor-default-ui select-none',
     'transition-colors duration-150',
     'hover:bg-warning-100/10',
     'active:bg-warning-100/20',
@@ -132,7 +147,7 @@ export const interactive = {
    * 文字色保持中性（交互态不得改文字色，见文件头部约定 3）。
    */
   accent: [
-    'cursor-pointer select-none',
+    'cursor-default-ui select-none',
     'transition-colors duration-150',
     'hover:bg-accent-main-100/10',
     'active:bg-accent-main-100/20',
@@ -143,24 +158,27 @@ export const interactive = {
    * 与 row 同强度（全不透明 bg-200），避免大色块 hover 反而更轻。
    */
   card: [
-    'cursor-pointer',
+    'cursor-default-ui',
     'transition-[background-color,border-color,box-shadow] duration-150',
     'hover:bg-hover',
     'active:bg-selected',
   ].join(' '),
 
   /**
-   * 焦点环。键盘导航时出现（focus-visible），鼠标点击不显示。
+   * 焦点环。键盘导航（:focus-visible）时出现，鼠标点击不显示。
    *
-   * 产品决定：按钮不再显示键盘焦点高亮（用户要求去掉那一圈 accent 色描边）。
-   * 这里保留常量给调用点复用，但只关掉轮廓、不再画 ring。
+   * 环本身由 `src/index.css` 顶部的全局 `:focus-visible` 规则统一绘制：
+   * accent 2px 内描边，用 outline 实现，不占盒模型、不覆盖组件 shadow。
+   * 因此这里不再向元素写入任何类 —— 常量保留是为了让调用点声明「这是可
+   * 聚焦控件」的意图，以及避免将来又有人手写 `outline-none` 把无极障重新关掉。
+   *
+   * 历史：曾把焦点环整体关掉（取值 `outline-none`），导致键盘用户完全无法
+   * 定位焦点（WCAG 2.4.7 失败），已按清单 P0-2 恢复。
    */
-  focusRing: 'outline-none',
+  focusRing: '',
 
-  /**
-   * 紧凑控件的焦点环（尺寸小的按钮 / 图标按钮），与 focusRing 同步去掉高亮。
-   */
-  focusRingCompact: 'outline-none',
+  /** 紧凑控件的焦点环，与 focusRing 一致（同样由全局规则提供）。 */
+  focusRingCompact: '',
 
   /**
    * 禁用态统一写法。放在交互态之后，用 `disabled:` 保证优先级不依赖顺序。
@@ -178,15 +196,13 @@ export const interactive = {
    * （用 selected 叠一层 hover），内描边与顶部高光给一点实体感，
    * 保证与相邻未激活按钮一眼可分。内描边取 `--text-100` 低透明，随主题自动反转。
    */
-  toggleActive:
-    'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),inset_0_0_0_1px_hsl(var(--text-100)/0.09),inset_0_0_0_2px_hsl(var(--text-100)/0.03)]',
+  toggleActive: 'bg-selected text-text-100 shadow-toggle-inset',
 
   /**
    * 同 toggleActive，但内描边更淡。用于「菜单已展开 / 开关已开启」这类
    * 比持久布局态更轻的临时态。
    */
-  toggleActiveNeutral:
-    'bg-selected text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),inset_0_0_0_1px_hsl(var(--text-100)/0.07)]',
+  toggleActiveNeutral: 'bg-selected text-text-100 shadow-selected-inset',
 } as const
 
 /**

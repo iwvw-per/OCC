@@ -140,7 +140,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
           <button
             type="button"
             onClick={() => layoutStore.addStatsTab('right')}
-            className="rounded px-1.5 py-0.5 text-ui-xs font-normal text-text-400 hover:bg-hover hover:text-text-100 transition-colors"
+            className="rounded px-1.5 py-0.5 text-ui-xs font-normal text-text-400 hover:bg-hover transition-colors"
           >
             {t('sessionStats.openDetail')}
           </button>

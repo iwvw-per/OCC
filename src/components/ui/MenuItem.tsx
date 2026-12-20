@@ -42,10 +42,10 @@ export function MenuItem({
         interactive.disabled,
         disabled
           ? 'text-text-500'
-          : cn('cursor-pointer hover:bg-hover active:bg-selected', interactive.focusRingCompact),
+          : cn('cursor-default-ui hover:bg-hover active:bg-selected', interactive.focusRingCompact),
         selected &&
           !disabled &&
-          'bg-selected/75 text-text-100 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.045),inset_0_0_0_1px_hsl(var(--text-100)/0.06)]',
+          'bg-selected/75 text-text-100 shadow-selected-inset',
       )}
     >
       {icon && (
@@ -60,7 +60,7 @@ export function MenuItem({
       )}
       <div className="flex-1 min-w-0">
         <div
-          className={`text-ui-caption ${disabled ? 'text-text-500' : selected ? 'font-medium text-text-100' : 'text-text-200 group-hover:text-text-100'}`}
+          className={`text-ui-caption ${disabled ? 'text-text-500' : selected ? 'font-medium text-text-100' : 'text-text-200'}`}
         >
           {label}
         </div>

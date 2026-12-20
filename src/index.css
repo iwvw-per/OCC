@@ -11,11 +11,36 @@
   cursor: default;
 }
 
+/* 语义别名:显式声明「这里是可点元素,但按桌面原生惯例使用箭头光标」。
+ * 新代码用 cursor-default-ui,不要再用语义反转的 cursor-pointer
+ * (那个类名读起来是「手型」,实际被上面覆盖成箭头,只会误导后来人)。
+ */
+@utility cursor-default-ui {
+  cursor: default;
+}
+
 /* ============================================
- * 全局焦点描边：去除浏览器默认黑色/蓝色 focus 框
+ * 全局焦点描边：鼠标静音，键盘可见
  * ============================================
- * 覆盖 :focus 与 :focus-visible（弹窗关闭回焦等场景会触发 :focus），
- * 避免点击按钮/侧栏底栏/菜单项后出现突兀的浏览器默认黑框。
+ * 分两层处理:
+ *   1. `:focus` 一律去掉浏览器默认黑/蓝框(点击、弹窗关闭回焦都会命中),
+ *      避免鼠标操作后元素上残留一圈突兀的系统描边。
+ *   2. `:focus-visible`(键盘导航)绘制主题感知的 accent 焦点环,
+ *      满足 WCAG 2.4.7 Focus Visible。
+ *
+ * 为什么用 outline 而不是 box-shadow:
+ *   - outline 不占盒模型,按下/聚焦不会推动相邻元素;
+ *   - 不会覆盖组件自身的 shadow-* 与 inset 高光(否则获得焦点的选中行
+ *     会瞬间掉一层立体感);
+ *   - 负 offset 让环画在元素内侧,不会被 overflow:hidden 的滚动容器裁掉。
+ *
+ * 文本输入类控件(input / textarea / select / [contenteditable])不画环:
+ * 它们用边框 + 底色提亮表达聚焦(见 Input / Textarea / 输入托盘),而且这类
+ * 元素在鼠标点击时同样命中 :focus-visible —— 画环会让每次点击都闪一圈 accent。
+ *
+ * 可聚焦容器(带 tabindex 的面板/TabsContent/滚动区)也不画环:它们是"焦点
+ * 落点"而非"操作目标"，给整块面板描边会把界面切成一格格。自定义控件若确实
+ * 需要环，标注 `data-focus-ring` 显式加入。
  */
 :is(
   button,
@@ -35,6 +60,26 @@
   [tabindex]
 ):is(:focus, :focus-visible) {
   outline: none;
+}
+
+:is(
+  button,
+  a,
+  summary,
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  [role='option'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='link'],
+  [data-focus-ring]
+):focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
 /* ============================================
@@ -189,6 +234,14 @@ html.tauri-app[data-win-backdrop] .bg-popover {
   backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
 }
 
+/* Toast 走独立的 --surface-toast(缺省=popover 灰阶),材质档与浮层一致:
+ * 它悬在任意内容之上,必须比菜单更实,不允许透出背后正文轮廓。 */
+html.tauri-app[data-win-backdrop] .bg-toast {
+  background-color: color-mix(in srgb, hsl(var(--surface-toast)) var(--win-overlay-alpha), transparent) !important;
+  -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+}
+
 html.tauri-app[data-win-backdrop] .glass {
   background-color: color-mix(in srgb, hsl(var(--surface-popover)) var(--win-overlay-alpha), transparent) !important;
   -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
@@ -199,6 +252,7 @@ html.tauri-app[data-win-backdrop] .glass {
  * 避免 Chromium/WebView2 嵌套 backdrop-filter 失效或闪烁。 */
 html.tauri-app[data-win-backdrop] [role='dialog'] .bg-menu,
 html.tauri-app[data-win-backdrop] [role='dialog'] .bg-popover,
+html.tauri-app[data-win-backdrop] [role='dialog'] .bg-toast,
 html.tauri-app[data-win-backdrop] [role='dialog'] .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -342,7 +396,7 @@ html.tauri-app[data-win-backdrop] :is(
 }
 
 /* 拖拽改宽期间关闭浮层模糊，避免逐帧重算导致掉帧 */
-html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .glass) {
+html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .bg-toast, .glass) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -361,7 +415,7 @@ html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-po
     --win-input-blur: 0px;
   }
 
-  html.tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .glass, [data-input-box]) {
+  html.tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .bg-toast, .glass, [data-input-box]) {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -728,8 +782,10 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
 }
 
 .desktop-titlebar button#decorum-tb-close:hover {
-  background: hsl(var(--danger-100));
-  color: hsl(var(--always-white, 0 0% 100%));
+  /* 与 React 自绘关闭键共用同一组 token（见 @theme 的 --color-window-close-*），
+   * 保证两套标题栏实现的系统红是同一个红。 */
+  background: var(--color-window-close);
+  color: var(--color-window-close-foreground);
 }
 
 /* Browser/PWA: keyboard inset via visualViewport (Tauri uses native insets) */
@@ -844,6 +900,17 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --color-tooltip-tag: hsl(var(--bg-200));
   --color-tooltip-tag-foreground: hsl(var(--text-300));
 
+  /**
+   * 窗口关闭键:Windows 11 Fluent 原生语义 —— 悬停变系统红、叉形图标为白色,
+   * 与操作系统标题栏一致,不随 8 套主题色板走(换了就不是 Windows 了)。
+   * 此前以 `bg-[#c42b1c]` / `group-hover:text-white` 硬编码在标题栏组件里,
+   * 是全项目最后的任意色值 + 硬编码白色文字。
+   */
+  /* 直接用 Windows 11 系统色值(与系统标题栏像素一致),不做 hsl 换算以免偏差 1 个色阶。 */
+  --color-window-close: #c42b1c;
+  --color-window-close-active: #b12316;
+  --color-window-close-foreground: hsl(var(--always-white));
+
   /* ============================================
    * Semantic surface tokens — 对齐 ZCode 的命名表面
    * ============================================
@@ -873,11 +940,29 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --color-sidebar: hsl(var(--surface-sidebar));
   --color-hover: hsl(var(--surface-hover));
   --color-selected: hsl(var(--surface-selected));
+  /**
+   * 中性微底托(tint)与轨道(track)。
+   *
+   * `bg-text-100/[0.0N]` 这种写法此前散落 59 处、12 种透明度(0.015…0.11),
+   * 语义上是「中性微底托 / 中性内衬」,却借用了前景色 + 任意透明度,
+   * 既无法解释档位差异,也无法一处生效。收敛成四档:
+   *   - tint-subtle: 页面级极淡色带(空态、底部条)
+   *   - tint:        静息态中性底托(三级按钮、触发器、头栏)
+   *   - tint-strong: 需要与正文分出层次的内衬(行内代码、标签、输入内底色)
+   *   - track:       细进度条/计量条的轨道(要比 tint 更实才看得见)
+   * 都低于 `bg-hover`,保证「静息 < 悬停 < 选中」的重量次序不被打破。
+   */
+  --color-tint-subtle: hsl(var(--text-100) / 0.025);
+  --color-tint: hsl(var(--text-100) / 0.05);
+  --color-tint-strong: hsl(var(--text-100) / 0.07);
+  --color-track: hsl(var(--text-100) / 0.1);
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
   --color-secondary: hsl(var(--surface-secondary));
   --color-secondary-foreground: hsl(var(--text-100));
-  --color-toast: hsl(var(--surface-popover));
+  /* Toast 与 Popover 层级不同(全局短暂提示 vs 锚定浮层):拆成独立表面,
+   * 默认仍取 popover 的灰阶,但主题可在透明材质/强背景场景下给更高不透明度。 */
+  --color-toast: hsl(var(--surface-toast));
   --color-edge: hsl(var(--border-200) / 0.7);
   /**
    * 次级线:只用于「网格」(表格单元格、代码行号栏),不作为区域/条目分隔。
@@ -914,6 +999,25 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --radius-3xl: 24px;
   --radius-full: 9999px;
 
+  /**
+   * 派生档位:刻度表之外必须存在、且已在多个组件里形成的固定几何。
+   *
+   * 此前这些值散落在业务代码里写成 `rounded-[26px]` 之类任意值(共 34 处),
+   * 其中 26px「输入区外层托盘」是全项目第二高频圆角却不在刻度里,而规范
+   * 正文又把它当作既定约定引用。补成 token 后调用点不再有魔法数字。
+   */
+  --radius-micro: 3px; /* 微型色块:热力图格子、极紧凑徽标(≤ 16px) */
+  --radius-inline-code: 5px; /* 行内代码胶囊(见规范第二节「行内代码」) */
+  --radius-capsule: 10px; /* 气泡/胶囊托盘:Tooltip 气泡、主机切换托盘 */
+  --radius-composer-tray: 26px; /* 输入区外层托盘(与 composer 同心:26 − 4) */
+  /* Tabs 紧凑刻度:内层 = 外层 − p-[3px],见规范「紧凑控件需要收一档」 */
+  --radius-tabs-sm: 7px;
+  --radius-tabs-sm-inner: 4px;
+  --radius-tabs-md: 9px;
+  --radius-tabs-md-inner: 6px;
+  --radius-tabs-lg: 10px;
+  --radius-tabs-lg-inner: 7px;
+
   /* ============================================
    * Shadows
    * ============================================ */
@@ -925,6 +1029,37 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --shadow-raised: var(--elevation-raised);
   --shadow-floating: var(--elevation-floating);
   --shadow-button: var(--elevation-button);
+
+  /**
+   * 内高光 / 内描边 —— 抬起面与选中态的固定档位。
+   *
+   * 此前这类阴影在 28 个文件里手写了 45 处、29 种组合:白色高光透明度出现
+   * 0.04 / 0.045 / 0.05 / 0.06 / 0.08 / 0.14 六档,内描边出现
+   * 0.06 / 0.07 / 0.08 / 0.09 / 0.12 / 0.15 六档,没有任何规则能解释
+   * 为什么是这一档。这里收敛成「一档高光 + 一档内描边」,再由组合 token
+   * 表达强度差异,调用点只选语义档位。
+   */
+  --shadow-inset-highlight: inset 0 1px 0 hsl(var(--always-white) / 0.06);
+  --shadow-inset-edge: inset 0 0 0 1px hsl(var(--text-100) / 0.07);
+  --shadow-inset-edge-strong: inset 0 0 0 1px hsl(var(--text-100) / 0.12);
+  --shadow-inset-border: inset 0 0 0 1px hsl(var(--border-200) / 0.65);
+  --shadow-inset-accent: inset 0 0 0 1px hsl(var(--accent-main-100) / 0.15);
+  /* 内凹/按下:用于滑块槽、按压态等「陷进去」的表面 */
+  --shadow-inset-well: inset 0 1px 2px hsl(var(--always-black) / 0.2);
+  /* 抬起面:顶部高光 + 底部 1px 暗线,给实心块一点厚度 */
+  --shadow-inset-raised: var(--shadow-inset-highlight), 0 1px 0 hsl(var(--always-black) / 0.08);
+  /* 实色填充面(primary / danger / 勾选态)专用:底色本身没有明度差,高光要更亮
+   * 才读得出"这是一颗实体按钮",所以单独一档,而不是把普通抬起面整体拉亮。 */
+  --shadow-inset-raised-strong:
+    inset 0 1px 0 hsl(var(--always-white) / 0.14), 0 1px 2px hsl(var(--always-black) / 0.18);
+  /* 选中行 / 激活项:顶部高光 + 1px 中性内描边 */
+  --shadow-selected-inset: var(--shadow-inset-highlight), var(--shadow-inset-edge);
+  /* 工具栏「开」态:比选中行再重一档(1px + 2px 双层内描边) */
+  --shadow-toggle-inset:
+    var(--shadow-inset-highlight), inset 0 0 0 1px hsl(var(--text-100) / 0.09),
+    inset 0 0 0 2px hsl(var(--text-100) / 0.03);
+  /* 强调内描边:捕获态/编辑态,高光 + accent 外圈 */
+  --shadow-accent-inset: var(--shadow-inset-highlight), 0 0 0 2px hsl(var(--accent-main-100) / 0.12);
 
   /* ============================================
    * Sizing - Collapsible Components
@@ -1124,6 +1259,9 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --surface-raised-border: var(--border-100);
   --surface-popover: var(--bg-000);
   --surface-popover-border: var(--border-200);
+  /* Toast 单独一档:默认与 popover 同灰阶,主题可覆盖成更高的不透明度
+   * (Toast 悬在任意内容之上,不需要像菜单那样透出背后材质)。 */
+  --surface-toast: var(--surface-popover);
   --surface-menu: var(--bg-000);
   --surface-menu-hover: var(--bg-200);
   --surface-input: var(--bg-000);
@@ -1153,6 +1291,14 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --always-black: 0 0% 0%;
   --always-white: 0 0% 100%;
   --oncolor-100: 0 0% 100%;
+
+  /**
+   * 键盘焦点环。只在 :focus-visible(键盘导航)时绘制,鼠标点击不出现。
+   * 用 outline 实现,不占盒模型、也不覆盖组件自身的 shadow;负 offset 让环
+   * 画在内侧,避免被滚动容器裁切。见 index.css 顶部「全局焦点描边」。
+   */
+  --focus-ring-width: 2px;
+  --focus-ring-color: hsl(var(--accent-main-100) / 0.7);
 
   /* ============================================
    * UI 字号 — 与 ZCode 对齐
@@ -2446,7 +2592,7 @@ html.tauri-app[data-win-backdrop][data-glass] :is(
   backdrop-filter: none !important;
 }
 
-html.tauri-app[data-win-backdrop][data-glass] :is(.bg-menu, .bg-popover, .glass):has(.custom-scrollbar, .oc-hide-scrollbar) {
+html.tauri-app[data-win-backdrop][data-glass] :is(.bg-menu, .bg-popover, .bg-toast, .glass):has(.custom-scrollbar, .oc-hide-scrollbar) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }

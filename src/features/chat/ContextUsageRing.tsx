@@ -121,7 +121,7 @@ export function ContextUsageRing({
           </span>
         </div>
 
-        <div className="h-1.5 w-full rounded-full bg-text-100/10 overflow-hidden mb-2.5">
+        <div className="h-1.5 w-full rounded-full bg-track overflow-hidden mb-2.5">
           <div
             className={cn('h-full rounded-full transition-[width] duration-300 ease-out', barColor)}
             style={{ width: `${known ? percent : 0}%` }}
@@ -159,7 +159,7 @@ export function ContextUsageRing({
                 onCompact()
               }}
               className={cn(
-                'flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-bg-100/60 px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:bg-hover hover:text-text-100',
+                'flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-edge-muted bg-bg-100/60 px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:bg-hover',
                 interactive.disabled,
               )}
             >

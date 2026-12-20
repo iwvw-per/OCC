@@ -1488,13 +1488,13 @@ function ImagePreview({ dataUrl, fileName }: ImagePreviewProps) {
         <span className="w-px h-3 bg-border-200 mx-1" />
         <button
           onClick={zoomFit}
-          className={`px-2 py-0.5 rounded-sm transition-colors ${isFit ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${isFit ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('fileExplorer.fit')}
         </button>
         <button
           onClick={zoomActual}
-          className={`px-2 py-0.5 rounded-sm transition-colors ${isActual ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${isActual ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('fileExplorer.oneToOne')}
         </button>
@@ -1558,13 +1558,13 @@ function TextMediaPreview({
       <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
         <button
           onClick={() => setMode('preview')}
-          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('common:preview')}
         </button>
         <button
           onClick={() => setMode('code')}
-          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('common:code')}
         </button>
@@ -1618,14 +1618,14 @@ function HtmlFilePreview({
         <button
           type="button"
           onClick={() => setMode('preview')}
-          className={`rounded-sm px-2 py-0.5 transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`rounded-sm px-2 py-0.5 transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('common:preview')}
         </button>
         <button
           type="button"
           onClick={() => setMode('code')}
-          className={`rounded-sm px-2 py-0.5 transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`rounded-sm px-2 py-0.5 transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('common:code')}
         </button>
@@ -1679,13 +1679,13 @@ function MarkdownFilePreview({
       <div className="shrink-0 flex items-center gap-0.5 px-2 py-1 border-b border-edge-muted bg-bg-100/50 text-ui-xs">
         <button
           onClick={() => setMode('preview')}
-          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'preview' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('common:preview')}
         </button>
         <button
           onClick={() => setMode('code')}
-          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover hover:text-text-200'}`}
+          className={`px-2 py-0.5 rounded-sm transition-colors ${mode === 'code' ? 'bg-selected text-text-100 font-medium' : 'text-text-400 hover:bg-hover'}`}
         >
           {t('common:code')}
         </button>

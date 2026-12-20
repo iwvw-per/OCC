@@ -95,7 +95,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
                   <button
                     type="button"
                     onClick={() => onOpenSession(item.sessionId, item.directory)}
-                    className="min-w-0 flex-1 truncate text-left text-ui-caption text-text-200 hover:text-text-100"
+                    className="min-w-0 flex-1 truncate text-left text-ui-caption text-text-200"
                     title={label}
                   >
                     {label}
@@ -110,7 +110,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
               type="button"
               disabled={submitting}
               onClick={() => sessionAutoResumeStore.dismiss()}
-              className="rounded-md px-2.5 py-1 text-ui-sm text-text-300 hover:bg-hover hover:text-text-100 transition-colors"
+              className="rounded-md px-2.5 py-1 text-ui-sm text-text-300 hover:bg-hover transition-colors"
             >
               {t('autoResume.dismiss')}
             </button>
@@ -144,7 +144,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
               <button
                 type="button"
                 onClick={() => sessionAutoResumeStore.closeReport()}
-                className="rounded px-2 py-0.5 text-ui-sm text-text-300 hover:bg-hover hover:text-text-100 transition-colors"
+                className="rounded px-2 py-0.5 text-ui-sm text-text-300 hover:bg-hover transition-colors"
               >
                 {t('autoResume.close')}
               </button>
@@ -181,7 +181,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
                     <button
                       type="button"
                       onClick={() => onOpenSession(item.sessionId, item.directory)}
-                      className="min-w-0 flex-1 truncate text-left text-text-200 hover:text-text-100"
+                      className="min-w-0 flex-1 truncate text-left text-text-200 hover:bg-hover active:bg-selected"
                       title={label}
                     >
                       {label}

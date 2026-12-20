@@ -467,7 +467,7 @@ function SessionListItemComponent({
                   data-compact
                   onClick={handlePin}
                   className={cn(
-                    'absolute inset-0 flex items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150 focus-visible:ring-1 focus-visible:ring-border-200 focus-visible:ring-inset',
+                    'absolute inset-0 flex items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150',
                     interactive.subtle,
                     preferTouchUi
                       ? actionsVisible

@@ -809,7 +809,7 @@ const MarkdownTable = memo(function MarkdownTable({
   }
 
   return (
-    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-xl overflow-hidden border border-border-300/85 bg-card/55 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.04)] w-full">
+    <div className="group/table relative my-5 first:mt-0 last:mb-0 rounded-xl overflow-hidden border border-border-300/85 bg-card/55 shadow-inset-highlight w-full">
       <div className="overflow-x-auto">
         <table className="w-full text-ui-base border-collapse">{children}</table>
       </div>
@@ -969,8 +969,8 @@ function renderInlineTokensToReact(
           data-inline-code={insideInteractive ? undefined : 'true'}
           className={
             _isReasoning
-              ? 'rounded-[4px] bg-text-100/[0.06] px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.08)] align-baseline break-words'
-              : 'rounded-[5px] bg-text-100/[0.07] px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-[inset_0_0_0_1px_hsl(var(--text-100)/0.12)] align-baseline break-words'
+              ? 'rounded-sm bg-tint px-1 py-0.5 font-mono text-ui-sm text-text-300 shadow-inset-edge align-baseline break-words'
+              : 'rounded-inline-code bg-tint-strong px-1.5 py-[1px] font-mono text-[0.875em] font-medium text-text-100 shadow-inset-edge-strong align-baseline break-words'
           }
         >
           {String(item.text ?? '')}

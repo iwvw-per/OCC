@@ -91,6 +91,8 @@ export interface ThemeColors {
     raisedBorder?: string
     popover?: string
     popoverBorder?: string
+    /** 全局短暂提示面。缺省回落到 popover;需要更高不透明度的主题可单独给值。 */
+    toast?: string
     menu?: string
     menuHover?: string
     input?: string
@@ -1473,6 +1475,7 @@ export function themeColorsToCSSVars(theme: ThemeColors): string {
       ['--surface-raised-border', s.raisedBorder],
       ['--surface-popover', s.popover],
       ['--surface-popover-border', s.popoverBorder],
+      ['--surface-toast', s.toast],
       ['--surface-menu', s.menu],
       ['--surface-menu-hover', s.menuHover],
       ['--surface-input', s.input],

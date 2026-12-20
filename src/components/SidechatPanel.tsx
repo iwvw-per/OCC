@@ -118,7 +118,7 @@ function SidechatMessageBubble({
         <button
           type="button"
           onClick={handleInsert}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ui-xs text-text-400 hover:bg-hover hover:text-text-100 transition-colors"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ui-xs text-text-400 hover:bg-hover transition-colors"
         >
           {inserted ? <CheckIcon size={11} className="text-success-100" /> : null}
           {inserted ? t('sidechat.insertedToMain') : t('sidechat.insertToMain')}
@@ -256,7 +256,7 @@ export const SidechatPanel = memo(function SidechatPanel({
           <button
             type="button"
             onClick={() => onOpenInMain(sessionId, directory, serverId)}
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-ui-xs text-text-400 hover:bg-hover hover:text-text-100 transition-colors"
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-ui-xs text-text-400 hover:bg-hover transition-colors"
             title={t('sidechat.openInMain')}
           >
             <ExternalLinkIcon size={11} />

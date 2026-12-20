@@ -92,8 +92,8 @@ describe('Tabs', () => {
         </TabsList>
       </Tabs>,
     )
-    expect(screen.getByRole('tablist').className).toContain('rounded-[9px]')
-    expect(screen.getByRole('tab').className).toContain('rounded-[6px]')
+    expect(screen.getByRole('tablist').className).toMatch(/rounded-tabs-md(?!-)/)
+    expect(screen.getByRole('tab').className).toContain('rounded-tabs-md-inner')
   })
 
   it('uses concentric radii that scale with size', () => {
@@ -104,10 +104,11 @@ describe('Tabs', () => {
         </TabsList>
       </Tabs>,
     )
-    // 紧凑尺寸用 7px 外层 + 4px 内层（同心：7 − p-[3px] 的 3px = 4）
+    // 紧凑尺寸用 7px 外层 + 4px 内层（同心：7 − p-[3px] 的 3px = 4）。
+    // 刻度值定义在 index.css 的 @theme（--radius-tabs-sm/-inner），这里断言语义 token。
     const smList = screen.getByRole('tablist')
-    expect(smList.className).toContain('rounded-[7px]')
-    expect(screen.getByRole('tab').className).toContain('rounded-[4px]')
+    expect(smList.className).toMatch(/rounded-tabs-sm(?!-)/)
+    expect(screen.getByRole('tab').className).toContain('rounded-tabs-sm-inner')
     unmount()
 
     render(
@@ -121,8 +122,8 @@ describe('Tabs', () => {
     )
     // 常规尺寸用 9px 外层 + 6px 内层（同心：9 − 3 = 6）
     const mdList = screen.getByRole('tablist')
-    expect(mdList.className).toContain('rounded-[9px]')
-    expect(screen.getByRole('tab').className).toContain('rounded-[6px]')
+    expect(mdList.className).toMatch(/rounded-tabs-md(?!-)/)
+    expect(screen.getByRole('tab').className).toContain('rounded-tabs-md-inner')
   })
 })
 
