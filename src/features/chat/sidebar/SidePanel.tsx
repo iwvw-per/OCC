@@ -1163,7 +1163,7 @@ export function SidePanel({
                   transition: isPulling ? 'none' : 'opacity 200ms ease, transform 240ms cubic-bezier(0.32, 0.72, 0, 1)',
                 }}
               >
-                <div className="flex items-center gap-1.5 rounded-full border border-popover-border bg-menu/95 px-2.5 py-1 shadow-floating">
+                <div className="flex items-center gap-1.5 rounded-md border border-popover-border bg-menu/95 px-2.5 py-1 shadow-floating">
                   <Spinner size="xs" tone={isPullRefreshing || pullDistance >= 44 ? 'accent' : 'muted'} variant="spark" />
                   <span className="text-ui-xs font-medium text-text-200">
                     {isPullRefreshing ? '正在刷新…' : pullDistance >= 44 ? '松开刷新' : '下拉刷新'}

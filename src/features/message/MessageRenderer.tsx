@@ -1007,7 +1007,7 @@ const UserAttachmentChip = memo(function UserAttachmentChip({
       <span
         data-user-attachment
         title={attachment.displayName}
-        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-edge bg-bg-100 px-2.5 py-1 text-ui-sm text-text-300"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-edge bg-bg-100 px-2.5 py-1 text-ui-sm text-text-300"
       >
         <span className="shrink-0 text-text-400">{attachment.type === 'agent' ? 'agent' : 'file'}</span>
         <span className="truncate">{attachment.displayName}</span>

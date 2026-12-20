@@ -258,11 +258,11 @@ html.tauri-app[data-win-backdrop] [role='dialog'] .glass {
   backdrop-filter: none;
 }
 
-/* Windows 透明 WebView2 + DWM 材质下，全屏模态遮罩的 backdrop-filter: blur() 会因透明壳层
- * alpha=0 导致部分元素模糊、部分元素锐利的撕裂感；改为均匀的暗化遮罩，干净无撕裂。
- * 遮罩色取压暗过的主题表面色而非纯黑：纯黑会把背后各层深浅不一的半透明面（侧栏、
- * 输入框、右侧面板）压成明度各异的色块，再加上文本对比差异，观感就是「有的地方清楚、
- * 有的地方糊」。统一成同一支暖暗色后，背景整体退回一个明度，层次交给弹窗本身。 */
+/* Windows 透明 WebView2 + DWM 材质下，全屏模态遮罩走同一支压暗主题表面色而非纯黑：
+ * 纯黑会把背后各层深浅不一的半透明面（侧栏、输入框、右侧面板）压成明度各异的色块，
+ * 再加上文本对比差异，观感就是「有的地方清楚、有的地方糊」。统一成同一支暖暗色后，
+ * 背景整体退回一个明度，层次交给弹窗本身。
+ * 遮罩不再叠 backdrop-filter —— 模糊已由 Dialog / CommandPalette 统一移除。 */
 html.tauri-app[data-win-backdrop] {
   --win-scrim: hsl(240 6% 8% / 0.42);
   /* 素材化模式下的浮层模糊半径：菜单、下拉、输入框共用同一档，
@@ -285,11 +285,6 @@ html.tauri-app[data-win-backdrop][data-contrast='high-dark'] {
   html.tauri-app[data-win-backdrop]:not([data-mode='light']) {
     --win-scrim: hsl(240 6% 5% / 0.58);
   }
-}
-
-html.tauri-app[data-win-backdrop] [data-modal-backdrop] {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 
 html.tauri-app[data-win-backdrop] [data-modal-backdrop][data-shown='true'] {

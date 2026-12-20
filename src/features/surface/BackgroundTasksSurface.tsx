@@ -50,7 +50,7 @@ function StatusPill({ status, label }: { status: LiveBackgroundJob['status']; la
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-ui-xs font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-ui-xs font-medium whitespace-nowrap',
         style.pill,
       )}
     >
@@ -200,7 +200,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
               defaultValue: '汇总本主机所有会话的后台任务(Shell 与子代理)。运行中的在最前面,点一行查看详情。',
             })}
             {runningCount > 0 ? (
-              <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-accent-main-100/12 px-2 py-0.5 align-middle text-ui-xs font-medium text-accent-main-100">
+              <span className="ml-2 inline-flex items-center gap-1.5 rounded-md bg-accent-main-100/12 px-2 py-0.5 align-middle text-ui-xs font-medium text-accent-main-100">
                 <span className="size-1.5 rounded-full bg-accent-main-100 animate-pulse" aria-hidden="true" />
                 {t('settings:surface.runningCount', { defaultValue: '{{count}} 个运行中', count: runningCount })}
               </span>

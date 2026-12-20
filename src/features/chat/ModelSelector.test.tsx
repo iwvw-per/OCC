@@ -262,12 +262,13 @@ describe('ModelSelector', () => {
     }
   })
 
-  it('keeps the toolbar trigger pill-sized and concentric on desktop', () => {
+  it('keeps the toolbar trigger on a scale radius instead of rounded-full on desktop', () => {
     render(<ModelSelector models={MODELS} selectedModelKey={'openai:gpt-4.1'} onSelect={vi.fn()} trigger="toolbar" />)
 
     const trigger = screen.getByRole('button', { name: /^GPT-4\.1/ })
     expect(trigger.className).toContain('h-7')
-    expect(trigger.className).toContain('rounded-full')
+    expect(trigger.className).toContain('rounded-lg')
+    expect(trigger.className).not.toContain('rounded-full')
   })
 
   it('scales the toolbar trigger to the 36px touch row with a concentric 16px radius on touch', () => {

@@ -95,7 +95,7 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
   const statusBadge = (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px',
+        'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-px',
         'text-ui-xs font-medium leading-4',
         meta.badge,
       )}

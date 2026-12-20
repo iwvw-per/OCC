@@ -24,7 +24,7 @@ const SECTION_CLASS = 'flex flex-col px-2.5 py-2'
 const HEADING_CLASS = 'text-ui-sm font-normal tracking-[0.01em] text-text-200'
 
 const SUMMARY_BADGE_CLASS =
-  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-full bg-tint-strong px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-400'
+  'inline-flex h-[17px] min-w-[18px] max-w-[60%] shrink-0 items-center justify-center truncate rounded-md bg-tint-strong px-1.5 text-ui-xs font-mono leading-none tabular-nums text-text-400'
 
 export function WorkStatusSection({
   title,

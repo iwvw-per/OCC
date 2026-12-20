@@ -1456,7 +1456,7 @@ export const ChatPane = memo(function ChatPane({
                   })}
                 </span>
                 {pendingPermissionRequests.length > 1 && (
-                  <span className="shrink-0 rounded-full bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
+                  <span className="shrink-0 rounded-md bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
                     +{pendingPermissionRequests.length - 1}
                   </span>
                 )}
@@ -1481,7 +1481,7 @@ export const ChatPane = memo(function ChatPane({
                   </span>
                 )}
                 {pendingQuestionRequests.length > 1 && (
-                  <span className="shrink-0 rounded-full bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
+                  <span className="shrink-0 rounded-md bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
                     +{pendingQuestionRequests.length - 1}
                   </span>
                 )}

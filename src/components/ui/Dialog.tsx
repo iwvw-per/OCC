@@ -293,10 +293,9 @@ export function Dialog({
       style={{
         zIndex: LAYER_DIALOG,
         backgroundColor: shown ? 'hsl(var(--always-black) / 0.24)' : 'hsl(var(--always-black) / 0)',
-        backdropFilter: shown ? 'blur(2px)' : 'blur(0px)',
         transition: shown
-          ? 'background-color 190ms var(--motion-popup-easing), backdrop-filter 190ms var(--motion-popup-easing)'
-          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1), backdrop-filter 120ms cubic-bezier(0.4, 0, 1, 1)',
+          ? 'background-color 190ms var(--motion-popup-easing)'
+          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1)',
       }}
       onPointerDown={handleBackdropPointerDown}
       onClick={handleBackdropClick}

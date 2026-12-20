@@ -209,10 +209,9 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
       style={{
         zIndex: LAYER_DIALOG,
         backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.22)' : 'hsl(var(--always-black) / 0)',
-        backdropFilter: isVisible ? 'blur(2px)' : 'blur(0px)',
         transition: isVisible
-          ? 'background-color 180ms var(--motion-popup-easing), backdrop-filter 180ms var(--motion-popup-easing)'
-          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1), backdrop-filter 120ms cubic-bezier(0.4, 0, 1, 1)',
+          ? 'background-color 180ms var(--motion-popup-easing)'
+          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1)',
       }}
       onPointerDown={(e: React.PointerEvent) => {
         // 触摸设备不走背景关闭

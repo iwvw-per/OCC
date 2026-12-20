@@ -191,7 +191,7 @@ export function QuestionDialog({
             {t('questionDialog.title')}
           </h3>
           {queueLength > 1 && (
-            <span className="text-ui-xs text-text-400 bg-bg-200/80 px-1.5 py-0.5 rounded-full tabular-nums">
+            <span className="text-ui-xs text-text-400 bg-bg-200/80 px-1.5 py-0.5 rounded-md tabular-nums">
               {t('questionDialog.moreCount', { count: queueLength - 1 })}
             </span>
           )}

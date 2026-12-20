@@ -951,7 +951,7 @@ function FolderRecentSection({
 
   const statusCount = folderStatus?.count && folderStatus.count > 1 ? folderStatus.count : null
   const statusCountBadge = statusCount ? (
-    <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-current/12 px-1 font-mono text-ui-xs font-semibold leading-none tabular-nums">
+    <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md bg-current/12 px-1 font-mono text-ui-xs font-semibold leading-none tabular-nums">
       {statusCount}
     </span>
   ) : null
