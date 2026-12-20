@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.2.69] - 2026-12-20
+
+- fix(ui): restore unchecked switch track fill and guard undeclared theme tokens (792f996d)
+
 ## [v2.2.68] - 2026-12-20
 
 - fix(ui): unify Windows material blur and modal scrim (9ddd9651)
