@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.2.70] - 2026-12-20
+
+- refactor(ui): drop modal scrim blur, converge rounded-full pills, wire toast surface (e86fdddc)
+- refactor(ui): converge design tokens and fix checklist deviations (a2bf5e33)
+
 ## [v2.2.69] - 2026-12-20
 
 - fix(ui): restore unchecked switch track fill and guard undeclared theme tokens (792f996d)
