@@ -106,6 +106,7 @@ import {
   MoreHorizontal,
   Archive,
   ChartNoAxesColumn,
+  ListTree,
   Gauge,
   Timer,
   Database,
@@ -341,6 +342,7 @@ export const PermissionListIcon = wrap(ListTodo)
 export const TodoListIcon = wrap(ListTodo)
 export const LayersIcon = wrap(Layers)
 export const StatsIcon = wrap(ChartNoAxesColumn)
+export const TimelineIcon = wrap(ListTree)
 export const GaugeIcon = wrap(Gauge)
 export const TimerIcon = wrap(Timer)
 export const DatabaseIcon = wrap(Database)

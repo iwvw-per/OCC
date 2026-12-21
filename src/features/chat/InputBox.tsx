@@ -2092,6 +2092,7 @@ function InputBoxComponent({
                     <div className="relative pt-3 pb-1.5">
                       <textarea
                         ref={textareaRef}
+                        data-testid="composer-input"
                         value={text}
                         onChange={handleChange}
                         onKeyDown={handleKeyDown}

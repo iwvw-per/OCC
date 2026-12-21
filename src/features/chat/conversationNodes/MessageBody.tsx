@@ -49,6 +49,7 @@ export const MessageBody = memo(function MessageBody({
   return (
     <div
       ref={node => registerMessage?.(messageId, node as HTMLDivElement | null)}
+      data-testid="message-row"
       data-message-id={messageId}
       data-anchor-source-id={forkMessageId ?? messageId}
     >

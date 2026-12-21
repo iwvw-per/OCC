@@ -606,6 +606,8 @@ function SessionListItemComponent({
   return (
     <div
       ref={itemRef}
+      data-testid="session-row"
+      data-session-id={session.id}
       {...selectionAttrs}
       onClick={handleClick}
       data-haptic="light"

@@ -6,7 +6,7 @@ import { createPtySession, removePtySession } from '../api/pty'
 import type { TerminalTab } from '../store/layoutStore'
 import { useKeybindingLabel } from '../hooks'
 import { ShortcutBadge, ResizablePanel } from './ui'
-import { FolderIcon, GitCommitIcon, GitWorktreeIcon, McpIcon, SkillsIcon, StatsIcon, TerminalIcon } from './Icons'
+import { FolderIcon, GitCommitIcon, GitWorktreeIcon, McpIcon, SkillsIcon, StatsIcon, TerminalIcon, TimelineIcon } from './Icons'
 import { logger } from '../utils/logger'
 import { normalizeToForwardSlash, uiErrorHandler } from '../utils'
 import { useChatViewport } from '../features/chat/chatViewport'
@@ -24,6 +24,7 @@ const WorktreePanel = lazy(() => import('./WorktreePanel').then(module => ({ def
 const SessionStatsPanel = lazy(() =>
   import('./SessionStatsPanel').then(module => ({ default: module.SessionStatsPanel })),
 )
+const TimelinePanel = lazy(() => import('./TimelinePanel').then(module => ({ default: module.TimelinePanel })))
 const SidechatPanel = lazy(() => import('./SidechatPanel').then(module => ({ default: module.SidechatPanel })))
 
 function PanelFallback() {
@@ -100,6 +101,15 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
           label: t('panelContainer.stats'),
           shortcut: undefined,
           onClick: () => layoutStore.addStatsTab('right'),
+        }
+      : null,
+    sessionId
+      ? {
+          key: 'timeline',
+          icon: <TimelineIcon size={14} />,
+          label: t('panelContainer.timeline'),
+          shortcut: undefined,
+          onClick: () => layoutStore.addTimelineTab('right'),
         }
       : null,
   ].filter((action): action is NonNullable<typeof action> => action !== null)
@@ -280,6 +290,12 @@ export const RightPanel = memo(function RightPanel({
             {activeTab.type === 'stats' ? (
               <Suspense fallback={<PanelFallback />}>
                 <SessionStatsPanel sessionId={sessionId} isResizing={isPanelResizing} />
+              </Suspense>
+            ) : null}
+
+            {activeTab.type === 'timeline' ? (
+              <Suspense fallback={<PanelFallback />}>
+                <TimelinePanel sessionId={sessionId} serverId={serverId} isResizing={isPanelResizing} />
               </Suspense>
             ) : null}
 

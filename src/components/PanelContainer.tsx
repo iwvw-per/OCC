@@ -20,6 +20,7 @@ import {
   GitWorktreeIcon,
   PlusIcon,
   StatsIcon,
+  TimelineIcon,
   MessageSquareIcon,
 } from './Icons'
 import { getMaterialIconUrl } from '../utils/materialIcons'
@@ -59,6 +60,7 @@ const TAB_ICONS: Record<PanelTabType, React.ReactNode> = {
   skill: <TeachIcon size={12} />,
   worktree: <GitWorktreeIcon size={12} />,
   stats: <StatsIcon size={12} />,
+  timeline: <TimelineIcon size={12} />,
   sidechat: <MessageSquareIcon size={12} />,
 }
 
@@ -90,6 +92,8 @@ function getTabLabel(tab: PanelTab, tabs: PanelTab[], t: (key: string) => string
       return t('panelContainer.worktrees')
     case 'stats':
       return t('panelContainer.stats')
+    case 'timeline':
+      return t('panelContainer.timeline')
     case 'sidechat':
       return tab.title || t('panelContainer.sidechat')
     default:

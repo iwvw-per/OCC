@@ -10,6 +10,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { DirectoryProvider, FullscreenProvider, SessionProvider } from './contexts'
 import { themeStore } from './store/themeStore'
 import { serverStore } from './store/serverStore'
+import { layoutStore } from './store/layoutStore'
 import { autoApproveStore } from './store/autoApproveStore'
 import { serviceStore } from './store/serviceStore'
 import { reconnectSSE, ensureServerSSE } from './api/events'
@@ -251,3 +252,18 @@ function startApp() {
 }
 
 startApp()
+
+// 自动化联调入口(scripts/playwright-timeline.mjs 依赖它)。仅开发构建注入,
+// 生产包里这段会被整体剔除。
+if (import.meta.env.DEV) {
+  ;(window as unknown as { __occDebug?: unknown }).__occDebug = {
+    openTimeline: () => {
+      layoutStore.openRightPanel()
+      layoutStore.addTimelineTab('right')
+    },
+    setAuth: (id: string, username: string, password: string) => ({
+      ok: serverStore.updateServer(id, { auth: { username, password } }),
+      servers: serverStore.getServers().map(server => ({ id: server.id, hasAuth: !!server.auth })),
+    }),
+  }
+}

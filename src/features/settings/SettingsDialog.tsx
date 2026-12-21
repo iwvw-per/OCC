@@ -425,6 +425,7 @@ function SettingsView({
                     id={`settings-tab-${vt.id}`}
                     type="button"
                     role="tab"
+                    data-testid={`settings-tab-${vt.id}`}
                     data-compact
                     aria-selected={active}
                     aria-controls={`settings-panel-${vt.id}`}
@@ -477,6 +478,7 @@ function SettingsView({
           aria-orientation="vertical"
           aria-label={t('title')}
           onKeyDown={handleTabKeyDown}
+          data-testid="settings-tab-side"
           className="flex-1 min-h-0 overflow-y-auto scrollbar-none px-2.5 space-y-4 pb-3"
         >
           {groupedTabs.map(group => (
@@ -494,6 +496,7 @@ function SettingsView({
                       type="button"
                       role="tab"
                       data-compact
+                      data-testid={`settings-tab-${vt.id}`}
                       aria-selected={active}
                       aria-controls={`settings-panel-${vt.id}`}
                       onClick={() => switchTab(vt.id)}

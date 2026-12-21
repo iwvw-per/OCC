@@ -13,6 +13,7 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - **单测执行**：`npx vitest run path/to/target.test.ts`
 - **部署到 occ.dmuk.org**:`npm run deploy:local`(构建 -> 校验产物版本 -> 重启 `occ-preview.service` -> 探活)
 - **自动部署守护**:`npm run deploy:watch`(前台调试用;常驻由 systemd `occ-autodeploy.service` 托管,源码保存后自动重建并刷新站点)
+- **时间线面板联调**:`node scripts/playwright-timeline.mjs --session="<serverId>::<sessionId>"`(Playwright 直连,一次跑完打开面板/切标签/进详情/返回全流程,失败自动截图并输出结构化 JSON)
 
 ## 仓库架构与文件域导引
 
@@ -25,6 +26,7 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `v2/` 目录：OpenCode v2 原生 API 适配层（Session, Message, File, Agent, Worktree 等）。
 - `turnSkeleton.ts`：轮次骨架与工具调用聚合还原逻辑。
 - `pluginRpc.ts`:插件 RPC 调用(`/api/rpc/:id/:method`);goal 等无 REST 端点的能力由此读取。
+- `timeline.ts`:任务树(`opencode.timeline` 插件)的读接口与载荷归一化。
 - `sessionLog.ts`:读取耐久会话事件日志(`session.log`),用于回放/诊断。
 
 ### 2. 状态管理 (`src/store/`)
@@ -33,6 +35,7 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `compactionRows.ts`:压缩行(`CompactionRow[]`)的纯合并/upsert/finish 逻辑。
 - `messageIndexCache.ts`:消息 / part 的 id→index 缓存(引用绑定 + 按会话失效)。
 - `goalStore.ts`:会话持久目标(`/goal`)的客户端缓存,由 RPC 初读 + `rpc.opencode.goal.changed` 事件更新。
+- `timelineStore.ts`:会话任务树(`opencode.timeline` 插件)的客户端缓存,由 RPC 初读 + `rpc.opencode.timeline.changed` 事件更新。
 - `backgroundJobStore.ts`:后台任务状态;权威来源是服务端 Job registry。
 - `activeSessionStore.ts`：当前激活会话、运行状态跟踪。
 - `serverStore.ts`：远程/本地服务器连接配置。
@@ -48,6 +51,8 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `attachment/`：文件附件、图片粘贴与预览。
 - `sessions/`：会话列表、归档管理与历史记录。
 - `workStatus/`：任务执行状态指示器、吞吐量监控与插件面板。
+  - `taskTreeProgress.ts`：任务树加权进度（与插件 `progress.ts` 同口径）。
+  - `WorkStatusTaskTreeSection.tsx`：任务树板块（`taskTree` section）。
 
 ### 4. 关键通用 Hooks (`src/hooks/`)
 - `sessionTurnStats.ts` / `sessionStatsCompute.ts`：会话耗时、Token 用量与工具执行统计。
@@ -71,3 +76,10 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
    - 修改 bug 时，优先编写或修改针对性的单元测试以重现并验证修复。
 3. **性能感知**：
    - 聊天界面涉及高频流式渲染，避免在 `ChatArea` 渲染循环中引入深拷贝或重计算。
+4. **浏览器联调**：
+   - 用 `scripts/playwright-*.mjs` 这类单进程脚本，不要用 `playwright-cli` 逐步敲：每条 CLI 命令都要新起客户端并与常驻 daemon 握手，单步 5~10 秒，一轮面板调试 20+ 步就是好几分钟。
+   - 路由是 hash 形式 `#/session/<serverKey>?dir=<dir>`；写成 `/session/xxx` 会一直停在首页。
+   - `serverKey` 必须是「服务器作用域」的 `<serverId>::<sessionId>`，裸 `ses_xxx` 在非活动服务器下打不开，且 `callPluginRpc` 会因 baseUrl 与认证不匹配而一律 401。
+   - React 受控输入用原生 setter + `dispatchEvent('input')` 赋值，`fill()` 有时只改 DOM 不改 state。
+   - 改完样式先断言 DOM（`page.evaluate` 查节点属性），再截图；HMR 卡住时直接重启 dev server 比反复刷新更快。
+   - 想给 `local` 服务器补认证时，用 `context.addInitScript` 在首个 `goto` **之前**写 localStorage。加载后再写无效：`serverStore` 已用旧值初始化且不会重读，表现是 RPC 一律 401 而配置看着是对的。同时**只能补 auth，不能覆盖整个列表**。

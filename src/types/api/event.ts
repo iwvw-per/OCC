@@ -9,7 +9,6 @@ import type {
   EventQuestionReplied as SDKEventQuestionReplied,
   EventSessionIdle as SDKEventSessionIdle,
   EventSessionStatus as SDKEventSessionStatus,
-  EventTodoUpdated as SDKEventTodoUpdated,
   EventVcsBranchUpdated as SDKEventVcsBranchUpdated,
   EventWorktreeFailed as SDKEventWorktreeFailed,
   EventWorktreeReady as SDKEventWorktreeReady,
@@ -248,10 +247,6 @@ export type TodoItem = SDKTodo & {
   id: string
 }
 
-export type TodoUpdatedPayload = Omit<SDKEventTodoUpdated['properties'], 'todos'> & {
-  todos: TodoItem[]
-}
-
 export type WorktreeReadyPayload = SDKEventWorktreeReady['properties']
 
 export type WorktreeFailedPayload = SDKEventWorktreeFailed['properties']
@@ -376,9 +371,6 @@ export const EventTypes = {
   QUESTION_REPLIED: 'question.replied',
   QUESTION_REJECTED: 'question.rejected',
 
-  // Todo events
-  TODO_UPDATED: 'todo.updated',
-
   // TUI events
   TUI_PROMPT_APPEND: 'tui.prompt.append',
   TUI_COMMAND_EXECUTE: 'tui.command.execute',
@@ -420,6 +412,8 @@ export const EventTypes = {
   JOB_UPDATED: 'experimental.job.updated',
   /** v2 `rpc.opencode.goal.changed`:会话持久目标变化 */
   GOAL_CHANGED: 'rpc.opencode.goal.changed',
+  /** v2 `rpc.timeline.changed`:会话任务树变化 */
+  TIMELINE_CHANGED: 'rpc.timeline.changed',
   /** 插件装/卸/重载:插件面板据此失效重读 */
   PLUGIN_UPDATED: 'plugin.updated',
 } as const satisfies Record<
@@ -441,6 +435,7 @@ export const EventTypes = {
   | 'plugin.updated'
   | 'experimental.job.updated'
   | 'rpc.opencode.goal.changed'
+  | 'rpc.timeline.changed'
 >
 
 // ============================================
@@ -517,6 +512,18 @@ export interface EventCallbacks {
   onJobUpdated?: (data: JobUpdatedPayload) => void
   /** 会话持久目标变化(`rpc.opencode.goal.changed`) */
   onGoalChanged?: (data: { sessionID: string; goal: GoalStatePayload | null }) => void
+  /**
+   * 会话任务树变化(`rpc.opencode.timeline.changed`)。
+   *
+   * 载荷是插件 `Tree[]` 的宽松 JSON,由 `normalizeTimelineState` 收敛后再入 store。
+   */
+  onTimelineChanged?: (data: {
+    sessionID: string
+    trees: unknown[]
+    selected: string | null
+    annotations: unknown[]
+    reports: unknown[]
+  }) => void
   onSessionDeleted?: (sessionId: string) => void
   onSessionIdle?: (data: SessionIdlePayload) => void
   /** 会话压缩结束（v2）：成功/失败都回调，用于提示与刷新消息 */
@@ -539,7 +546,6 @@ export interface EventCallbacks {
   onQuestionAsked?: (request: QuestionRequest) => void
   onQuestionReplied?: (data: QuestionRepliedPayload) => void
   onQuestionRejected?: (data: QuestionRejectedPayload) => void
-  onTodoUpdated?: (data: TodoUpdatedPayload) => void
   /**
    * session.next.tool.success/failed、session.next.shell.ended 归一后的工具落定事件。
    * 用于对账：若后端未补发 message.part.updated，仍能把 running/pending 的 part 收尾。

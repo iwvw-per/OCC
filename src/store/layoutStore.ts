@@ -22,7 +22,7 @@ export function isChildSessionsDisplayMode(value: unknown): value is ChildSessio
 }
 
 // 面板内容类型
-export type PanelTabType = 'terminal' | 'files' | 'file' | 'changes' | 'mcp' | 'skill' | 'worktree' | 'stats' | 'sidechat'
+export type PanelTabType = 'terminal' | 'files' | 'file' | 'changes' | 'mcp' | 'skill' | 'worktree' | 'stats' | 'sidechat' | 'timeline'
 type PersistedPanelTabType = Exclude<PanelTabType, 'terminal' | 'file' | 'sidechat'>
 
 // 统一的面板标签
@@ -998,6 +998,11 @@ export class LayoutStore {
   // 添加步级统计标签
   addStatsTab(position: PanelPosition = 'right') {
     return this.addSingletonTab('stats', position, 'stats')
+  }
+
+  // 添加时间线（任务树）标签
+  addTimelineTab(position: PanelPosition = 'right') {
+    return this.addSingletonTab('timeline', position, 'timeline')
   }
 
   // 打开或聚焦侧边对话标签

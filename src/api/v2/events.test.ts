@@ -866,6 +866,64 @@ describe('rpc.opencode.goal.changed → 持久目标', () => {
   })
 })
 
+describe('rpc.timeline.changed → 任务树', () => {
+  it('maps the timeline payload', () => {
+    const p = payloadOf({
+      type: 'rpc.timeline.changed',
+      data: {
+        sessionID: 'ses_1',
+        trees: [{ id: 't1', title: 'Plan', tasks: [{ id: 'a', title: 'A', status: 'active' }] }],
+        selected: 't1',
+      },
+      location: { directory: '/w' },
+    })
+    expect(p?.type).toBe(EventTypes.TIMELINE_CHANGED)
+    expect(p?.properties).toMatchObject({ sessionID: 'ses_1', selected: 't1' })
+    expect((p?.properties as { trees: unknown[] }).trees).toHaveLength(1)
+  })
+
+  it('defaults a missing tree list to empty', () => {
+    const p = payloadOf({
+      type: 'rpc.timeline.changed',
+      data: { sessionID: 'ses_1', selected: null },
+      location: { directory: '/w' },
+    })
+    expect((p?.properties as { trees: unknown[] }).trees).toEqual([])
+  })
+
+  // 回归:事件只透传 trees/selected 时,消费端归一化会把讨论与报告兜底成
+  // 空数组,于是模型一写任务树,用户留下的批注和区间报告就被这条事件冲掉。
+  it('carries annotations and reports through the event', () => {
+    const p = payloadOf({
+      type: 'rpc.timeline.changed',
+      data: {
+        sessionID: 'ses_1',
+        trees: [{ id: 't1', title: 'Plan', tasks: [] }],
+        selected: 't1',
+        annotations: [{ id: 'a1', text: '暂停' }],
+        reports: [{ id: 'r1', summary: '第一段' }],
+      },
+      location: { directory: '/w' },
+    })
+    expect((p?.properties as { annotations: unknown[] }).annotations).toHaveLength(1)
+    expect((p?.properties as { reports: unknown[] }).reports).toHaveLength(1)
+  })
+
+  it('defaults missing annotations and reports to empty arrays', () => {
+    const p = payloadOf({
+      type: 'rpc.timeline.changed',
+      data: { sessionID: 'ses_1', selected: null, trees: [] },
+      location: { directory: '/w' },
+    })
+    expect((p?.properties as { annotations: unknown[] }).annotations).toEqual([])
+    expect((p?.properties as { reports: unknown[] }).reports).toEqual([])
+  })
+
+  it('drops events without a session id', () => {
+    expect(payloadOf({ type: 'rpc.timeline.changed', data: { trees: [] }, location: { directory: '/w' } })).toBeNull()
+  })
+})
+
 describe('experimental.job.updated → 后台任务权威状态', () => {
   it('maps a shell job with time and command', () => {
     const p = payloadOf({

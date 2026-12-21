@@ -3,10 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { RefObject } from 'react'
 import { CheckIcon, ClockIcon, CircleIcon, CloseIcon, FastForwardIcon } from '../../../components/Icons'
 import { CircularProgress } from '../../../components/CircularProgress'
-import { useTodos, useTodoStats, useCurrentTask, todoStore } from '../../../store'
-import { getSessionTodos } from '../../../api/session'
-import { subscribeToServerEvents } from '../../../api/events'
-import { sessionKeyToServerId } from '../../../utils/sessionKey'
+import { useTodos, useTodoStats, useCurrentTask } from '../../../store'
 import { useTokenRate } from '../../../hooks/useTokenRate'
 import { useSessionTurnStats } from '../../../hooks/useSessionTurnStats'
 import { useIsMobile } from '../../../hooks/useIsMobile'
@@ -64,48 +61,10 @@ export const InputFooter = memo(function InputFooter({
   const turnStats = useSessionTurnStats(sessionId ?? null)
   const [panelState, setPanelState] = useState<'closed' | 'opening' | 'open' | 'closing'>('closed')
   const popoverRef = useRef<HTMLDivElement>(null)
-  const loadedRef = useRef<string | null>(null)
   const closeTimerRef = useRef<number | null>(null)
   const openingFrameRef = useRef<number | null>(null)
   const previousSessionIdRef = useRef(sessionId)
   const fullAutoMode = useFullAutoMode(paneId)
-
-  // 加载 session 时拉取初始 todos
-  useEffect(() => {
-    if (!sessionId || loadedRef.current === sessionId) return
-    loadedRef.current = sessionId
-
-    const revisionAtRequest = todoStore.getRevision(sessionId)
-    getSessionTodos(sessionId)
-      .then(apiTodos => {
-        if (apiTodos.length > 0) {
-          // D4：回包时校验写入世代。期间若 SSE 已推来更新的 todo，世代已变，
-          // setTodos 会丢弃这份过时快照，避免旧值覆盖新值。
-          todoStore.setTodos(sessionId, apiTodos, revisionAtRequest)
-        }
-      })
-      .catch(() => {})
-  }, [sessionId])
-
-  // D16：网络重连/回前台后补拉当前会话的 todo。断线窗口内的 todo.updated 会丢失，
-  // 而上面的初始加载受 loadedRef 限制不会重跑，故单独订阅重连事件补一次。
-  useEffect(() => {
-    if (!sessionId) return
-    const serverId = sessionKeyToServerId(sessionId)
-    const reload = () => {
-      const revisionAtRequest = todoStore.getRevision(sessionId)
-      getSessionTodos(sessionId)
-        .then(apiTodos => {
-          if (apiTodos.length > 0) todoStore.setTodos(sessionId, apiTodos, revisionAtRequest)
-        })
-        .catch(() => {})
-    }
-    return subscribeToServerEvents(serverId, {
-      onReconnected: reason => {
-        if (reason !== 'server-switch') reload()
-      },
-    })
-  }, [sessionId])
 
   const clearPanelTimers = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -461,9 +420,6 @@ const TodoRow = memo(function TodoRow({ todo }: { todo: TodoItem }) {
         {todo.status === 'pending' && <CircleIcon size={13} className="text-text-500" />}
       </span>
       <span className={`flex-1 ${isCompleted ? 'line-through' : ''}`}>{todo.content}</span>
-      {todo.priority === 'high' && !isCompleted && (
-        <span className="shrink-0 rounded bg-warning-100/10 px-1 text-ui-xs text-warning-100">!</span>
-      )}
     </div>
   )
 })

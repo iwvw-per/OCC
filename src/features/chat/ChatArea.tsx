@@ -267,6 +267,7 @@ const VirtualRow = memo(
     return (
       <div
         ref={setRef}
+        data-testid="timeline-row"
         data-timeline-key={item.key}
         data-index={virtualItem.index}
         style={{ position: 'absolute', left: 0, width: '100%' }}
@@ -1483,7 +1484,7 @@ export const ChatArea = memo(
       )
 
       return (
-        <div className="h-full overflow-hidden contain-strict relative">
+        <div data-testid="chat-area" className="h-full overflow-hidden contain-strict relative">
           {loadState === 'loading' && visibleMessages.length === 0 && (
             <div className="absolute inset-0 z-10 flex items-center justify-center">
               <div className="session-loading-indicator">
@@ -1507,6 +1508,7 @@ export const ChatArea = memo(
 
           <div
             ref={setScrollRoot}
+            data-testid="chat-scroll"
             data-chat-scroll-root="true"
             className="h-full overflow-y-auto overflow-x-hidden custom-scrollbar contain-content transition-[padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
             style={{

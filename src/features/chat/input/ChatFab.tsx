@@ -41,6 +41,7 @@ export const ChatFab = memo(function ChatFab({ collapsed, mode, sending, disable
   return (
     <button
       type="button"
+      data-testid="composer-send"
       data-collapsed={collapsed}
       data-mode={mode}
       data-haptic={mode === 'send' ? 'medium' : mode === 'stop' ? 'strong' : 'light'}

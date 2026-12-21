@@ -869,6 +869,7 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --color-tool-network: hsl(var(--tool-network));
   --color-tool-task: hsl(var(--tool-task));
   --color-tool-think: hsl(var(--tool-think));
+  --color-tool-plan: hsl(var(--tool-plan));
   --color-tool-todo: hsl(var(--tool-todo));
   --color-tool-question: hsl(var(--tool-question));
   --color-tool-default: hsl(var(--tool-default));
@@ -1142,6 +1143,7 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --tool-network: 190 70% 60%;
   --tool-task: 280 65% 70%;
   --tool-think: 320 65% 68%;
+  --tool-plan: 210 60% 64%;
   --tool-todo: 140 50% 58%;
   --tool-question: 45 85% 60%;
   --tool-default: 220 10% 62%;
@@ -1161,6 +1163,7 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
     --tool-network: 190 70% 60%;
     --tool-task: 280 65% 70%;
     --tool-think: 320 65% 68%;
+    --tool-plan: 210 60% 64%;
     --tool-todo: 140 50% 58%;
     --tool-question: 45 85% 60%;
     --tool-default: 220 10% 62%;
@@ -1230,6 +1233,7 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --tool-network: 190 70% 42%;
   --tool-task: 280 55% 55%;
   --tool-think: 320 55% 52%;
+  --tool-plan: 210 55% 46%;
   --tool-todo: 140 50% 40%;
   --tool-question: 45 80% 45%;
   --tool-default: 220 8% 55%;
@@ -2246,6 +2250,9 @@ body {
 }
 .tool-color-think {
   color: hsl(var(--tool-think));
+}
+.tool-color-plan {
+  color: hsl(var(--tool-plan));
 }
 .tool-color-todo {
   color: hsl(var(--tool-todo));

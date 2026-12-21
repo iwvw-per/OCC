@@ -98,7 +98,6 @@ export type {
   QuestionRepliedPayload,
   QuestionRejectedPayload,
   TodoItem,
-  TodoUpdatedPayload,
   NextToolSettledPayload,
   NextToolProgressPayload,
   WorktreeReadyPayload,

@@ -767,6 +767,30 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
     }
 
     /**
+     * 会话任务树变化(v2 `rpc.opencode.timeline.changed`)。
+     *
+     * 任务树同样没有 REST 端点:读走 `timeline/get`,写走 `timeline_plan` 等工具,
+     * 变更靠这条事件推送。
+     *
+     * 载荷是插件的**全量视图**,必须整包透传 `trees` / `selected` /
+     * `annotations` / `reports`。只透传前两项会让订阅方在归一化时把讨论和
+     * 报告兜底成空数组,于是模型一写任务树,用户在面板留下的批注和区间报告
+     * 就被这条事件冲掉了。
+     */
+    case 'rpc.timeline.changed': {
+      const sessionID = str(data.sessionID)
+      if (!sessionID) return null
+      const selected = str(data.selected)
+      return globalEvent(directory, EventTypes.TIMELINE_CHANGED, {
+        sessionID,
+        trees: Array.isArray(data.trees) ? data.trees : [],
+        selected: selected || null,
+        annotations: Array.isArray(data.annotations) ? data.annotations : [],
+        reports: Array.isArray(data.reports) ? data.reports : [],
+      })
+    }
+
+    /**
      * 后台任务的权威状态(v2 `experimental.job.updated`,ephemeral)。
      *
      * 服务端 Job registry 是唯一真相:五种 kind、结构化 time、跨进程重启仍准确。

@@ -57,6 +57,12 @@ export async function callPluginRpc<T>(
     // 404 = 该 RPC 未注册;400/403 = 请求被拒(多为插件未启用)→ 按「不可用」降级。
     // 其它 4xx(401/405/429 等)是真错误,不能伪装成「没有该能力」。
     const unavailable = response.status === 404 || response.status === 400 || response.status === 403
+    console.warn('[pluginRpc] request failed', {
+      rpcID,
+      method,
+      status: response.status,
+      url: `${getNormalizedApiBaseUrl(serverId)}/api/rpc/${rpcID}/${method}`,
+    })
     throw new PluginRpcError(`rpc ${rpcID}.${method} failed: HTTP ${response.status}`, response.status, unavailable)
   }
   if (response.status === 204) return undefined as T

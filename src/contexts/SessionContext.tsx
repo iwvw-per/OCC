@@ -7,7 +7,6 @@ import {
   type ApiSession,
   type SessionListParams,
 } from '../api'
-import { todoStore } from '../store/todoStore'
 import { serverStore } from '../store/serverStore'
 import { pinnedSessionsStore } from '../store/pinnedSessionsStore'
 import {
@@ -16,7 +15,6 @@ import {
 } from '../store/sessionListIndexStore'
 import { useDirectory } from './useDirectory'
 import { sessionErrorHandler, normalizeToForwardSlash, autoDetectPathStyle, isSameDirectory } from '../utils'
-import { makeSessionKey } from '../utils/sessionKey'
 import { sortSessionsByAnchor } from '../store/sessionActivityStore'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
@@ -242,14 +240,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         } else {
           setSearchSessions(prev => prev.filter(s => s.id !== session.id))
         }
-      },
-      onTodoUpdated: data => {
-        // todoStore 一律以「服务器作用域复合 key」为键（与底部面板/侧栏读取一致）。
-        // SSE 事件里的 sessionID 是服务端原始 id，这里补上服务器前缀。
-        const sessionKey = data.sessionID.includes('::')
-          ? data.sessionID
-          : makeSessionKey(serverStore.getActiveServerId(), data.sessionID)
-        todoStore.setTodos(sessionKey, data.todos)
       },
       onSessionDeleted: sessionId => {
         clearSessionRuntimeState(sessionId)

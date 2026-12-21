@@ -23,6 +23,8 @@ import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
 import { handleSessionCompacted } from './compactionEvents'
 import { goalStore } from '../store/goalStore'
+import { timelineStore } from '../store/timelineStore'
+import { normalizeTimelineState } from '../api/timeline'
 import {
   addPending,
   cleanupExpired,
@@ -1250,6 +1252,19 @@ onPartDelta: data => {
         onGoalChanged: ({ sessionID, goal }) => {
           if (isEphemeralSession(sessionID)) return
           goalStore.set(scope(sessionID), { goal, available: true })
+        },
+
+        /**
+         * 会话任务树变化(`rpc.opencode.timeline.changed`)。
+         *
+         * 事件自带全量 `trees`,直接落 store 即可,不必再回读 RPC。
+         */
+        onTimelineChanged: ({ sessionID, trees, selected, annotations, reports }) => {
+          if (isEphemeralSession(sessionID)) return
+          timelineStore.set(scope(sessionID), {
+            state: normalizeTimelineState({ trees, selected, annotations, reports }),
+            available: true,
+          })
         },
 
         /**
