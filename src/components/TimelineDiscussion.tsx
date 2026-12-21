@@ -46,10 +46,12 @@ export const TimelineDiscussion = memo(function TimelineDiscussion({
   }
 
   return (
-    <section className="mt-3 border-t border-border-200/40 pt-3">
+    <section className="mt-5 border-t border-border-200/50 pt-4">
       <div className="mb-2 flex items-center gap-1.5">
         <span className="text-ui-sm font-medium text-text-200">{t('workStatus.timeline.discussion')}</span>
-        <span className="text-ui-xs tabular-nums text-text-500">{items.length}</span>
+        <Chip tone="neutral" size="xs" className="tabular-nums">
+          {items.length}
+        </Chip>
       </div>
 
       {items.length === 0 ? (

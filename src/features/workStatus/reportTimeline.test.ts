@@ -5,6 +5,7 @@ import {
   formatTick,
   HOUR_MS,
   placeReports,
+  placeReportsByLevel,
   pixelsPerHour,
   reportDensity,
   scaleStops,
@@ -80,6 +81,16 @@ describe('formatTick', () => {
     const at = new Date(2026, 0, 2, 3, 4).getTime()
     expect(formatTick(at, HOUR_MS)).toBe('03:04')
   })
+
+  // 回归:每一格都补日期会让整根轴变成两行重复文字。
+  it('跨天窗口里只在日期变化处补日期', () => {
+    const first = new Date(2026, 0, 2, 23, 0).getTime()
+    const sameDay = new Date(2026, 0, 2, 22, 0).getTime()
+    const nextDay = new Date(2026, 0, 3, 0, 0).getTime()
+    expect(formatTick(first, 24 * HOUR_MS)).toBe('1/2 23:00')
+    expect(formatTick(sameDay, 24 * HOUR_MS, first)).toBe('22:00')
+    expect(formatTick(nextDay, 24 * HOUR_MS, first)).toBe('1/3 00:00')
+  })
 })
 
 describe('buildMarks', () => {
@@ -125,6 +136,74 @@ describe('placeReports', () => {
   it('锚点之后的报告不参与布局', () => {
     const placed = placeReports([{ id: 'future', start: anchor + 1, end: anchor + 2 }], anchor, 120)
     expect(placed).toHaveLength(0)
+  })
+
+  // 回归:只做最小高度不做推挤时,密集时段的多张短报告卡片会直接叠在一起,
+  // 文字互相覆盖,比「位置略有偏移」难读得多。
+  it('密集短报告不重叠', () => {
+    const placed = placeReports(
+      [
+        { id: 'a', start: anchor - 60_000, end: anchor - 30_000 },
+        { id: 'b', start: anchor - 50_000, end: anchor - 20_000 },
+        { id: 'c', start: anchor - 40_000, end: anchor - 10_000 },
+      ],
+      anchor,
+      120,
+    )
+    for (let index = 1; index < placed.length; index += 1) {
+      const previous = placed[index - 1]
+      expect(placed[index].top).toBeGreaterThanOrEqual(previous.top + previous.height)
+    }
+  })
+
+  it('间隔足够的报告保持真实位置', () => {
+    const placed = placeReports(
+      [
+        { id: 'a', start: anchor - 3 * HOUR_MS, end: anchor - 2 * HOUR_MS },
+        { id: 'b', start: anchor - 1 * HOUR_MS, end: anchor },
+      ],
+      anchor,
+      120,
+    )
+    expect(placed[0].report.id).toBe('b')
+    expect(placed[0].top).toBe(0)
+    expect(placed[1].top).toBeCloseTo(240, 5)
+  })
+})
+
+// 回归:不同层级的粒度差得远,塞进同一列时短报告会被挤成一坨。
+describe('placeReportsByLevel', () => {
+  const anchor = 10 * HOUR_MS
+
+  it('按层级分列,各列独立推挤', () => {
+    const levels = placeReportsByLevel(
+      [
+        { id: 'sum', level: 0, start: anchor - 15 * 60_000, end: anchor },
+        { id: 'd1', level: 1, start: anchor - 60_000, end: anchor - 30_000 },
+        { id: 'd2', level: 1, start: anchor - 50_000, end: anchor - 20_000 },
+        { id: 'd3', level: 1, start: anchor - 40_000, end: anchor - 10_000 },
+      ],
+      anchor,
+      120,
+    )
+    expect(levels.map(entry => entry.level)).toEqual([0, 1])
+    expect(levels[0].items).toHaveLength(1)
+    expect(levels[1].items).toHaveLength(3)
+    // 同列内不重叠
+    for (let index = 1; index < levels[1].items.length; index += 1) {
+      const previous = levels[1].items[index - 1]
+      expect(levels[1].items[index].top).toBeGreaterThanOrEqual(previous.top + previous.height)
+    }
+  })
+
+  it('空层不返回', () => {
+    const levels = placeReportsByLevel(
+      [{ id: 'a', level: 2, start: anchor - 60_000, end: anchor }],
+      anchor,
+      120,
+    )
+    expect(levels).toHaveLength(1)
+    expect(levels[0].level).toBe(2)
   })
 })
 

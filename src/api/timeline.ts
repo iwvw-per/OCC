@@ -301,6 +301,69 @@ export async function getSessionTimeline(
   return output ? normalizeTimelineState(output) : null
 }
 
+export type TimelineLanguage = 'ui' | 'en' | 'zh'
+
+export interface TimelineConfig {
+  language: TimelineLanguage
+  progressDecimals: 0 | 1 | 2
+  segmentedProgress: boolean
+  autoOpenSidebar: boolean
+  reminderIterations: number
+  taskPrompt: string
+}
+
+export const DEFAULT_TIMELINE_CONFIG: TimelineConfig = {
+  language: 'ui',
+  progressDecimals: 1,
+  segmentedProgress: true,
+  autoOpenSidebar: false,
+  reminderIterations: 8,
+  taskPrompt: '',
+}
+
+const CONFIG_LANGUAGES: readonly string[] = ['ui', 'en', 'zh']
+const CONFIG_PRECISIONS: readonly number[] = [0, 1, 2]
+
+/** 把插件返回的配置收成可用结构,逐字段回落避免旧版本缺字段时整份失效。 */
+export function normalizeTimelineConfig(raw: unknown): TimelineConfig {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_TIMELINE_CONFIG }
+  const value = raw as Record<string, unknown>
+  return {
+    language:
+      typeof value.language === 'string' && CONFIG_LANGUAGES.includes(value.language)
+        ? (value.language as TimelineLanguage)
+        : DEFAULT_TIMELINE_CONFIG.language,
+    progressDecimals:
+      typeof value.progressDecimals === 'number' && CONFIG_PRECISIONS.includes(value.progressDecimals)
+        ? (value.progressDecimals as 0 | 1 | 2)
+        : DEFAULT_TIMELINE_CONFIG.progressDecimals,
+    segmentedProgress:
+      typeof value.segmentedProgress === 'boolean'
+        ? value.segmentedProgress
+        : DEFAULT_TIMELINE_CONFIG.segmentedProgress,
+    autoOpenSidebar:
+      typeof value.autoOpenSidebar === 'boolean'
+        ? value.autoOpenSidebar
+        : DEFAULT_TIMELINE_CONFIG.autoOpenSidebar,
+    reminderIterations:
+      typeof value.reminderIterations === 'number' && value.reminderIterations >= 0
+        ? value.reminderIterations
+        : DEFAULT_TIMELINE_CONFIG.reminderIterations,
+    taskPrompt:
+      typeof value.taskPrompt === 'string' ? value.taskPrompt : DEFAULT_TIMELINE_CONFIG.taskPrompt,
+  }
+}
+
+export async function getTimelineConfig(serverId?: string): Promise<TimelineConfig> {
+  const output = await callPluginRpc<unknown>(TIMELINE_RPC_ID, 'configGet', {}, undefined, serverId)
+  return normalizeTimelineConfig(output)
+}
+
+export async function setTimelineConfig(config: TimelineConfig, serverId?: string): Promise<TimelineConfig> {
+  const output = await callPluginRpc<unknown>(TIMELINE_RPC_ID, 'configSet', config, undefined, serverId)
+  return normalizeTimelineConfig(output)
+}
+
 async function callWrite(
   method: string,
   input: Record<string, unknown>,

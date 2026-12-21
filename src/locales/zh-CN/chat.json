@@ -140,7 +140,6 @@
     "retrying": "重试中（第 {{attempt}} 次）",
     "nextIn": "{{label}} 后重试"
   },
-
   "questionDialog": {
     "title": "问题",
     "moreCount": "还有 {{count}} 个",
@@ -525,6 +524,41 @@
         "blocked": "受阻",
         "done": "已完成",
         "retired": "已归档"
+      },
+      "settings": {
+        "title": "时间线设置",
+        "loading": "正在读取设置…",
+        "unavailableTitle": "未检测到时间线插件",
+        "unavailable": "插件未启用或版本过旧，无法读写设置。",
+        "upToDate": "设置已是最新",
+        "unsaved": "有未保存的更改",
+        "save": "保存更改",
+        "saving": "保存中…",
+        "saved": "已保存",
+        "discard": "放弃",
+        "general": "进度显示",
+        "language": "任务与报告语言",
+        "languageHint": "智能体写任务与报告时使用的语言。「跟随界面」会使用当前界面语言。",
+        "language_ui": "跟随界面",
+        "language_en": "English",
+        "language_zh": "中文",
+        "decimals": "进度小数位数",
+        "decimalsHint": "进度条旁百分比保留几位小数。",
+        "segmented": "分段进度条",
+        "segmentedHint": "开启后进度条按完成 / 进行中 / 受阻 / 待办分段着色，悬停可看各段构成。",
+        "tracking": "任务跟踪",
+        "autoOpen": "自动打开侧栏",
+        "autoOpenHint": "会话里第一次出现任务树时，自动打开右侧边栏的时间线标签。",
+        "reminder": "提醒智能体更新进度",
+        "reminderHint": "每隔这么多步提醒智能体同步任务树。设为 0 表示关闭提醒。",
+        "steps": "步",
+        "off": "已关闭",
+        "prompt": "任务规划提示词",
+        "promptLabel": "任务规划提示词",
+        "promptHint": "注入到每次请求的系统提示里，告诉智能体如何拆分与更新任务树。留空使用内置默认。",
+        "promptPlaceholder": "留空使用内置默认提示词",
+        "resetPrompt": "恢复默认",
+        "hintAbout": "关于「{{label}}」"
       }
     },
     "subagent": {

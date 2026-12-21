@@ -16,8 +16,8 @@ import {
   formatSpan,
   reportDensity,
   HISTORY_MS,
-  placeReports,
   pixelsPerHour,
+  placeReportsByLevel,
   scaleStops,
   zoomFor,
 } from '../features/workStatus/reportTimeline'
@@ -66,7 +66,8 @@ export const TimelineReportAxis = memo(function TimelineReportAxis({
 
   const stops = useMemo(() => scaleStops(height), [height])
   const pxPerHour = pixelsPerHour(scale, stops)
-  const placed = useMemo(() => placeReports(reports, anchor, pxPerHour), [reports, anchor, pxPerHour])
+  const columns = useMemo(() => placeReportsByLevel(reports, anchor, pxPerHour), [reports, anchor, pxPerHour])
+  const placed = useMemo(() => columns.flatMap(column => column.items), [columns])
   const marks = useMemo(() => buildMarks(anchor, pxPerHour, anchor - HISTORY_MS), [anchor, pxPerHour])
   const contentHeight = useMemo(() => {
     const last = placed.at(-1)
@@ -142,67 +143,82 @@ export const TimelineReportAxis = memo(function TimelineReportAxis({
             ))}
           </div>
 
-          <div className="relative min-w-0 flex-1 pr-3">
+          <div className="relative flex min-w-0 flex-1 gap-1.5 pr-3">
             {/* 现在这条参考线贯穿右栏,给卡片列表一个明确的起点。 */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] border-t border-accent-main-100/60" aria-hidden="true" />
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 z-[1] border-t border-accent-main-100/60"
+              aria-hidden="true"
+            />
             {marks.map(mark => (
               <div
                 key={mark.at}
-                className={cn('pointer-events-none absolute inset-x-0 border-t', mark.major ? 'border-border-200/40' : 'border-border-200/20')}
+                className={cn(
+                  'pointer-events-none absolute inset-x-0 border-t',
+                  mark.major ? 'border-border-200/40' : 'border-border-200/20',
+                )}
                 style={{ top: mark.px }}
               />
             ))}
 
-            {placed.map(({ report, top, height: cardHeight }) => {
-              const density = reportDensity(cardHeight)
-              return (
-                <button
-                  key={report.id}
-                  type="button"
-                  data-density={density}
-                  onClick={() => onOpenReport(report.id)}
-                  aria-label={t('workStatus.timeline.openReport', {
-                    range: `${formatClockSeconds(report.start)} - ${formatClockSeconds(report.end)}`,
-                    summary: report.summary,
-                  })}
-                  style={{ top, height: cardHeight, left: 8, right: 0 }}
-                  className={cn(
-                    'absolute flex overflow-hidden rounded-md text-left transition-colors duration-150 hover:bg-hover',
-                    // 左侧色条按报告层级加深:多级报告叠在同一时间点时,
-                    // 靠这条线的深浅区分汇总层与明细层。
-                    'border border-border-200/60 border-l-2 bg-bg-200/40',
-                    report.level <= 1 ? 'border-l-info-100/70' : 'border-l-border-200',
-                    density === 'bar'
-                      ? 'items-center px-2'
-                      : density === 'compact'
-                        ? 'flex-col gap-0 px-2 py-0.5'
-                        : 'flex-col gap-1 px-2.5 py-1.5',
-                  )}
-                >
-                  {density !== 'bar' && (
-                    <span className="flex shrink-0 items-center gap-1.5 text-ui-xs tabular-nums text-text-500">
-                      <span className="text-text-400">{formatSpan(report.end - report.start)}</span>
-                      {report.source === 'no-activity' && (
-                        <Chip tone="neutral" size="xs">
-                          {t('workStatus.timeline.noActivity')}
-                        </Chip>
+            {/* 按报告层级分列(对齐 DSH 的 Schedule):不同层级的粒度差得远,
+                15 分钟的汇总和 30 秒的明细塞进同一列时,短报告会被挤成一坨。
+                分列后每列各自推挤,互不遮挡。 */}
+            {columns.map(column => (
+              <div key={column.level} data-report-column={column.level} className="relative min-w-0 flex-1">
+                {column.items.map(({ report, top, height: cardHeight }) => {
+                  const density = reportDensity(cardHeight)
+                  return (
+                    <button
+                      key={report.id}
+                      type="button"
+                      data-density={density}
+                      onClick={() => onOpenReport(report.id)}
+                      aria-label={t('workStatus.timeline.openReport', {
+                        range: `${formatClockSeconds(report.start)} - ${formatClockSeconds(report.end)}`,
+                        summary: report.summary,
+                      })}
+                      style={{ top, height: cardHeight }}
+                      className={cn(
+                        'absolute inset-x-0 overflow-hidden rounded-md text-left transition-colors duration-150 hover:bg-hover',
+                        'border border-border-200/60 border-l-2 bg-bg-200/40',
+                        report.level <= 0 ? 'border-l-info-100/70' : 'border-l-border-200',
                       )}
-                    </span>
-                  )}
-                  <span
-                    className={cn(
-                      'text-ui-sm text-text-200',
-                      density === 'bar' || density === 'compact' ? 'truncate' : 'line-clamp-3',
-                    )}
-                  >
-                    {report.summary}
-                  </span>
-                </button>
-              )
-            })}
+                    >
+                      {/* 内容区吸顶(对齐 DSH 的 .timeline-block-content):
+                          卡片比视口还高时,滚到中段仍能看到时长与摘要。 */}
+                      <span
+                        className={cn(
+                          'sticky top-0 flex flex-col gap-1 bg-bg-200',
+                          density === 'bar' ? 'px-2 py-1' : 'px-2.5 py-1.5',
+                        )}
+                      >
+                        {density !== 'bar' && (
+                          <span className="flex shrink-0 items-center gap-1.5 text-ui-xs tabular-nums text-text-500">
+                            <span className="text-text-400">{formatSpan(report.end - report.start)}</span>
+                            {report.source === 'no-activity' && (
+                              <Chip tone="neutral" size="xs">
+                                {t('workStatus.timeline.noActivity')}
+                              </Chip>
+                            )}
+                          </span>
+                        )}
+                        <span
+                          className={cn(
+                            'text-ui-sm text-text-200',
+                            density === 'bar' || density === 'compact' ? 'truncate' : 'line-clamp-3',
+                          )}
+                        >
+                          {report.summary}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
 
-            {placed.length === 0 && (
-              <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-ui-caption text-text-500">
+            {columns.length === 0 && (
+              <div className="flex flex-1 items-center justify-center px-6 text-center text-ui-caption text-text-500">
                 {t('workStatus.timeline.noReports')}
               </div>
             )}

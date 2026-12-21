@@ -11,19 +11,32 @@
 // 交互反馈遵循项目约定:只用底色(hover/selected),不改文字色、不做几何变换。
 // 已完成任务只降饱和、不加删除线。
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckIcon, ChevronRightIcon, CircleQuestionMarkIcon, PauseIcon, PlayIcon } from 'lucide-react'
-import { Chip, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleQuestionMarkIcon,
+  ListTree as ListTreeIcon,
+  PauseIcon,
+  PlayIcon,
+  Settings as SettingsIcon,
+} from 'lucide-react'
+import { Chip, DropdownMenu, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
 import { TimelineDetail } from './TimelineDetail'
+import { TimelineSettings } from './TimelineSettings'
 import { TimelineReportAxis } from './TimelineReportAxis'
 import {
   annotateTimeline,
   completeTimelineTask,
+  DEFAULT_TIMELINE_CONFIG,
   getSessionTimeline,
+  getTimelineConfig,
   requestTimelineControl,
   setTimelinePriority,
 } from '../api/timeline'
+import type { TimelineConfig } from '../api/timeline'
 import { PluginRpcError } from '../api/pluginRpc'
 import { timelineStore, useTimeline } from '../store/timelineStore'
 import { makeSessionKey, sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
@@ -38,7 +51,7 @@ import {
   parentIds,
   pickTree,
 } from '../features/workStatus/taskTreeProgress'
-import type { ProgressPart, ProgressState } from '../features/workStatus/taskTreeProgress'
+import type { ProgressState } from '../features/workStatus/taskTreeProgress'
 import { formatDuration } from '../features/workStatus/timelineFormat'
 import type {
   TimelineAnnotationTarget,
@@ -54,6 +67,10 @@ export interface TimelinePanelProps {
   serverId?: string
   isResizing?: boolean
 }
+
+/** 面板级配置向下传递:行、概览、下拉都要用到小数位数与分段开关。 */
+const ConfigContext = createContext<TimelineConfig>(DEFAULT_TIMELINE_CONFIG)
+const usePanelConfig = () => useContext(ConfigContext)
 
 const STATUS_TONE: Record<TimelineTaskStatus, 'neutral' | 'success' | 'danger' | 'warning' | 'info'> = {
   done: 'success',
@@ -102,40 +119,149 @@ const PART_LABEL_KEY: Record<ProgressState, string> = {
   pending: 'workStatus.timeline.status.pending',
 }
 
-function StatusChip({ status }: { status: TimelineTaskStatus }) {
+function StatusChip({ status, className }: { status: TimelineTaskStatus; className?: string }) {
   const { t } = useTranslation('chat')
   return (
-    <Chip tone={STATUS_TONE[status]} size="xs">
+    <Chip tone={STATUS_TONE[status]} size="xs" className={className}>
       {t(`workStatus.timeline.status.${status}`)}
     </Chip>
   )
 }
 
 /**
- * 列表行首的状态点。
+ * 任务树下拉。
  *
- * 不用 `ui/StatusDot` 的 `running`:它内置 `animate-pulse`,树上几十个进行中
- * 任务同时呼吸会很吵。这里改成「实心 = 正在推进、空心描边 = 待办/暂停」,
- * 形状差异让色弱用户也能区分,不依赖色相。
+ * 会话里可能有多棵树,平铺成一排标签会把侧栏横向撑满、还各占一行高度。
+ * 收进下拉后无论几棵都只占一行,完整标题在下拉里也能看清。
+ *
+ * 弹层与触发条沿用模型选择器(`features/chat/ModelSelector`)的观感:
+ * 288px 宽的 `overlay-surface` 面板、8px 高的行、悬停底色、选中项右侧对勾,
+ * 让两个「换一个东西」的入口在同一个界面里表现一致。
+ *
+ * 每项右侧带上整棵树的进度:切换树时最想知道的是「那棵树干到哪了」,
+ * 只给标题就得先切过去再看进度。
  */
-function TaskDot({ status }: { status: TimelineTaskStatus }) {
-  const tone =
-    status === 'active'
-      ? 'border-info-100 bg-info-100'
-      : status === 'blocked'
-        ? 'border-warning-100 bg-warning-100'
-        : 'border-text-500 bg-transparent'
-  return <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full border', tone)} />
+function TreeSelect({
+  trees,
+  activeId,
+  onSelect,
+  label,
+}: {
+  trees: readonly TimelineTree[]
+  activeId: string
+  onSelect: (id: string) => void
+  label: string
+}) {
+  const { t } = useTranslation('chat')
+  const { progressDecimals: decimals } = usePanelConfig()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const measures = useMemo(
+    () => new Map(trees.map(item => [item.id, measureTaskTree(item.tasks)])),
+    [trees],
+  )
+  const active = trees.find(item => item.id === activeId)
+
+  return (
+    <>
+      {/* 触发按钮按内容取宽并居中:整行铺满会让短标题看起来像输入框,
+          而这一行的重点是两端的按钮与状态,树名只是当前上下文。 */}
+      <div className="flex min-w-0 flex-1 justify-center">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          data-timeline-tree-select
+          onClick={() => setOpen(value => !value)}
+          className={cn(
+            'group flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-ui-sm text-text-200',
+            open ? 'bg-hover' : 'bg-transparent',
+            interactive.subtle,
+          )}
+        >
+          <span className="min-w-0 truncate text-left font-medium">{active?.title ?? ''}</span>
+          <ChevronDownIcon
+            size={14}
+            className={cn(
+              'shrink-0 text-text-400 transition-transform duration-150 motion-reduce:transition-none',
+              open && 'rotate-180',
+            )}
+          />
+        </button>
+      </div>
+
+      <DropdownMenu
+        triggerRef={triggerRef}
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        position="bottom"
+        align="left"
+        width="288px"
+        minWidth="248px"
+        maxWidth="min(288px, calc(100vw - 24px))"
+        mobileFullWidth
+        clampToViewport
+        className="!p-0"
+      >
+        <div role="menu" aria-label={label} className="flex flex-col gap-0.5 p-1.5">
+          {trees.map(item => {
+            const measure = measures.get(item.id)
+            const percent = measure ? formatTreePercent(measure.progress, decimals) : '—'
+            const selected = item.id === activeId
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                data-tree-option
+                onClick={() => {
+                  onSelect(item.id)
+                  setOpen(false)
+                }}
+                className={cn(
+                  'flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-left text-ui-caption',
+                  selected ? 'bg-selected/70 font-medium text-text-100' : 'text-text-200',
+                  interactive.subtle,
+                )}
+              >
+                <ListTreeIcon size={14} className={selected ? 'shrink-0 text-text-200' : 'shrink-0 text-text-400'} />
+                <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                <span
+                  data-tree-option-percent
+                  className="shrink-0 tabular-nums text-ui-xs text-text-400"
+                  aria-label={t('workStatus.timeline.progress')}
+                >
+                  {percent}%
+                </span>
+                {selected && <CheckIcon size={14} className="shrink-0 text-accent-main-100" />}
+              </button>
+            )
+          })}
+        </div>
+      </DropdownMenu>
+    </>
+  )
 }
 
-function PartBreakdown({ state, parts }: { state: ProgressState; parts: ProgressPart }) {
+function PartBreakdown({
+  state,
+  parts,
+  decimals = 1,
+}: {
+  state: ProgressState
+  parts: ReturnType<typeof measureTaskTree>['parts'][ProgressState]
+  decimals?: TimelineConfig['progressDecimals']
+}) {
   const { t } = useTranslation('chat')
   if (parts.leaves === 0) return null
   return (
     <div className="flex flex-col gap-1">
       <span className="font-medium text-text-200">
         {t(PART_LABEL_KEY[state])} · {t('workStatus.timeline.partShare', {
-          percent: (parts.fraction * 100).toFixed(1),
+          percent: (parts.fraction * 100).toFixed(decimals),
           count: parts.leaves,
         })}
       </span>
@@ -157,18 +283,24 @@ function ProgressBar({
   status,
   label,
   compact,
+  decimals = 1,
+  segmented = true,
 }: {
   value: number
   parts?: ReturnType<typeof measureTaskTree>['parts']
   status: TimelineTaskStatus
   label: string
   compact?: boolean
+  decimals?: TimelineConfig['progressDecimals']
+  /** 关闭时只画单色调进度条,不分成四段。 */
+  segmented?: boolean
 }) {
   const { t } = useTranslation('chat')
   const [hover, setHover] = useState<ProgressState | null>(null)
   const work = parts ? parts.done.fraction + parts.active.fraction : value
   const states: ProgressState[] = ['done', 'active', 'blocked', 'pending']
-  const visible = parts ? states.filter(state => parts[state].fraction > 0) : []
+  const showSegments = segmented && Boolean(parts)
+  const visible = showSegments ? states.filter(state => parts![state].fraction > 0) : []
 
   /**
    * 分段条只对「分段本身」做高亮与键盘选中。
@@ -182,23 +314,23 @@ function ProgressBar({
       className={cn(
         'relative flex min-w-0 overflow-hidden rounded-full bg-fill-100 outline-none',
         'focus-visible:ring-1 focus-visible:ring-accent-main-100',
-        compact ? 'h-1 w-9 flex-none' : 'h-2 flex-1',
+        compact ? 'h-1 w-full' : 'h-2 flex-1',
       )}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Number(formatTreePercent(value))}
+      aria-valuenow={Number(formatTreePercent(value, decimals))}
       aria-valuetext={
         visible.length > 0
-          ? visible.map(state => `${t(PART_LABEL_KEY[state])} ${formatTreePercent(parts![state].fraction)}%`).join('，')
-          : `${formatTreePercent(value)}%`
+          ? visible.map(state => `${t(PART_LABEL_KEY[state])} ${formatTreePercent(parts![state].fraction, decimals)}%`).join('，')
+          : `${formatTreePercent(value, decimals)}%`
       }
-      tabIndex={parts ? 0 : undefined}
+      tabIndex={showSegments ? 0 : undefined}
       onMouseLeave={() => setHover(null)}
       onBlur={() => setHover(null)}
       onKeyDown={event => {
-        if (!parts || visible.length === 0) return
+        if (!showSegments || visible.length === 0) return
         const index = hover ? visible.indexOf(hover) : -1
         if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
           event.preventDefault()
@@ -211,7 +343,7 @@ function ProgressBar({
         }
       }}
     >
-      {parts ? (
+      {showSegments ? (
         <>
           {visible.map(state => (
             <span
@@ -224,7 +356,7 @@ function ProgressBar({
                 'hover:relative hover:z-[1] hover:brightness-110',
                 hover === state && 'relative z-[1] brightness-110',
               )}
-              style={{ width: `${parts[state].fraction * 100}%` }}
+              style={{ width: `${parts![state].fraction * 100}%` }}
               onMouseEnter={() => setHover(state)}
             />
           ))}
@@ -254,12 +386,12 @@ function ProgressBar({
     <Tooltip
       content={
         active ? (
-          <PartBreakdown state={hover as ProgressState} parts={active} />
+          <PartBreakdown state={hover as ProgressState} parts={active} decimals={decimals} />
         ) : (
           <div className="flex flex-col gap-0.5 tabular-nums">
             {visible.map(state => (
               <span key={state}>
-                {t(PART_LABEL_KEY[state])} · {formatTreePercent(parts[state].fraction)}%
+                {t(PART_LABEL_KEY[state])} · {formatTreePercent(parts[state].fraction, decimals)}%
               </span>
             ))}
           </div>
@@ -295,42 +427,62 @@ function TaskRow({
   children?: React.ReactNode
 }) {
   const { t } = useTranslation('chat')
+  const config = usePanelConfig()
   const done = status === 'done'
   return (
     <li className="relative">
+      {/* 分支横线挂在 li 上(对齐 DSH 的 `.timeline-tasks ul>li:before`):
+          竖线由父级 ul 的 border 贯穿,横线只负责这一段,两者在 26px 处相交。 */}
+      {depth > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-3 w-3 border-t-[1.5px] border-border-200/70"
+          style={{ top: 26 }}
+        />
+      )}
       {/* 行用 rowPress:只有按到主体按钮(data-row-main)才整行点亮,
           按折叠箭头或行内进度条不该让整行发光。 */}
       <div
-        className={cn('group/row relative flex min-h-13 items-center gap-1.5 rounded-md py-0.5 pl-1 pr-1', interactive.rowPress)}
+        className={cn('group/row relative flex min-h-13 items-center gap-1.5 rounded-md py-0.5 pl-1 pr-1.5', interactive.rowPress)}
       >
-        {depth > 0 && (
-          <span aria-hidden="true" className="pointer-events-none absolute -left-3.5 w-3.5 border-t border-border-200" style={{ top: 26 }} />
-        )}
-
-        {hasChildren ? (
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-expanded={expanded}
-            aria-label={t('workStatus.timeline.toggleChildren', { title: task.title })}
-            className={cn(
-              'flex h-7 w-5 shrink-0 items-center justify-center rounded text-text-400',
-              interactive.subtle,
-            )}
-          >
-            <ChevronRightIcon
-              size={14}
+        {/* 左侧标记:分组是折叠箭头,叶子是对勾/状态点(对齐 DSH 的
+            .timeline-disclosure / .timeline-leaf)。两种都占同样宽度,缩进才齐。 */}
+        <span className="flex h-7 w-5 shrink-0 items-center justify-center">
+          {hasChildren ? (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={expanded}
+              aria-label={t('workStatus.timeline.toggleChildren', { title: task.title })}
               className={cn(
-                'transition-transform duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none',
-                expanded && 'rotate-90',
+                'flex h-5 w-4 shrink-0 items-center justify-center rounded text-text-400',
+                interactive.subtle,
+              )}
+            >
+              <ChevronRightIcon
+                size={13}
+                className={cn(
+                  'transition-transform duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none',
+                  expanded && 'rotate-90',
+                )}
+              />
+            </button>
+          ) : done ? (
+            <CheckIcon size={13} strokeWidth={2.5} className="text-success-100" />
+          ) : (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'h-1.5 w-1.5 rounded-full border',
+                status === 'active'
+                  ? 'border-info-100 bg-info-100'
+                  : status === 'blocked'
+                    ? 'border-warning-100 bg-warning-100'
+                    : 'border-text-500',
               )}
             />
-          </button>
-        ) : (
-          <span className="flex h-7 w-5 shrink-0 items-center justify-center">
-            {done ? <CheckIcon size={14} className="text-success-100" /> : <TaskDot status={status} />}
-          </span>
-        )}
+          )}
+        </span>
 
         <button type="button" onClick={onOpen} data-row-main className="min-w-0 flex-1 py-1 text-left">
           <span
@@ -341,8 +493,11 @@ function TaskRow({
           >
             {task.title}
           </span>
-          <span className="mt-1 flex items-center gap-1.5">
-            {(status === 'active' || status === 'blocked' || status === 'paused') && <StatusChip status={status} />}
+          <span className="mt-1 flex min-w-0 items-center gap-1.5">
+            {/* 六种状态统一在同一位置渲染,不再「有的显示、有的不显示」:
+                只给 active/blocked/paused 渲染时,已完成与待办的行只剩标题,
+                行高和节奏就跟其它行对不齐了。 */}
+            <StatusChip status={status} />
             {task.priority && (
               <Chip tone={PRIORITY_TONE[task.priority] ?? 'neutral'} size="xs">
                 {task.priority}
@@ -352,12 +507,23 @@ function TaskRow({
           </span>
         </button>
 
-        <span className="flex w-16 shrink-0 items-center justify-end gap-2">
-          <ProgressBar value={progress} parts={parts} status={status} label={task.title} compact />
-          <span className="w-[4.2ch] text-right text-ui-xs tabular-nums text-text-400">
-            {formatTreePercent(progress, 0)}
+        {/* 百分比在上、进度条在下,整体右对齐。
+            宽度取 9ch 对齐 DSH 的 `.timeline-percent`:这是「100.0%」不换行
+            所需的宽度,再窄会把百分号裁掉。精度与概览卡保持一致(1 位)。 */}
+        <span className="flex w-16 shrink-0 flex-col items-end gap-1 pr-0.5">
+          <span data-row-percent className="min-w-[9ch] text-right text-ui-xs leading-none tabular-nums text-text-400">
+            {formatTreePercent(progress, config.progressDecimals)}
             <span className="text-text-500">%</span>
           </span>
+          <ProgressBar
+            value={progress}
+            parts={parts}
+            status={status}
+            label={task.title}
+            compact
+            decimals={config.progressDecimals}
+            segmented={config.segmentedProgress}
+          />
         </span>
       </div>
 
@@ -368,9 +534,9 @@ function TaskRow({
             expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
           )}
         >
-          {/* 子列表用 border 侧边线当引线,不用绝对定位的 1px 竖条:
-              border 会随内容高度自然延伸,折叠过渡期间不会露出游离的短线。 */}
-          <ul className="relative ml-[11px] min-h-0 overflow-hidden border-l border-border-200/70 pl-3">
+          {/* 竖线用 ul 的 border 贯穿整段(对齐 DSH 的 `.timeline-tasks ul`):
+              border 会随内容高度自然延伸,折叠过渡时不会露出游离的短线。 */}
+          <ul className="relative ml-[11px] min-h-0 overflow-hidden border-l-[1.5px] border-border-200/70 pl-3">
             {children}
           </ul>
         </div>
@@ -418,7 +584,11 @@ function renderRows(
 
 type DetailTarget = { kind: 'task'; task: string } | { kind: 'report'; report: string } | null
 
-export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }: TimelinePanelProps) {
+const TimelinePanelBody = memo(function TimelinePanelBody({
+  sessionId,
+  serverId,
+  config,
+}: TimelinePanelProps & { config: TimelineConfig }) {
   const { t } = useTranslation('chat')
   // RightPanel 传进来的 sessionId 是 sessionKey(`${serverId}::${sessionId}`)。
   //
@@ -441,6 +611,7 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }
   const [detail, setDetail] = useState<DetailTarget>(null)
   const [scale, setScale] = useState(2)
   const [busy, setBusy] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
@@ -551,43 +722,64 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }
     )
   }
 
-  const header = (
-    <div className="flex h-10 shrink-0 items-center justify-between px-3">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate text-ui-sm font-medium text-text-100">
-          {t('workStatus.timeline.title', { defaultValue: '时间线' })}
-        </span>
-      </div>
-      <span className="shrink-0 text-ui-xs text-text-500">{t('workStatus.timeline.guide')}</span>
+  const tabs = (
+    <div className="flex shrink-0 items-center gap-1.5 px-3 py-2">
+      <Tabs
+        value={tab}
+        onValueChange={next => {
+          setTab(next as 'tasks' | 'reports')
+          setDetail(null)
+          setShowSettings(false)
+        }}
+        variant="segmented"
+        size="sm"
+        className="min-w-0 flex-1"
+      >
+        {/* 侧边栏宽度有限,两个标签平分整行比靠左挤着更稳:
+            点击目标更大,激活项的底色也更容易看出当前在哪个页签。 */}
+        <TabsList variant="segmented" size="sm" className="grid grid-cols-2">
+          <TabsTrigger value="tasks" variant="segmented" size="sm" className="justify-center">
+            {t('workStatus.timeline.tabTasks', { defaultValue: '任务树' })}
+          </TabsTrigger>
+          <TabsTrigger value="reports" variant="segmented" size="sm" className="justify-center">
+            <span className="flex items-center gap-1">
+              {t('workStatus.timeline.tabReports', { defaultValue: '报告' })}
+              {reports && reports.length > 0 && (
+                <Chip tone="neutral" size="xs" className="tabular-nums">
+                  {reports.length}
+                </Chip>
+              )}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <Tooltip content={t('workStatus.timeline.settings.title')}>
+        <button
+          type="button"
+          data-timeline-settings-toggle
+          aria-label={t('workStatus.timeline.settings.title')}
+          aria-pressed={showSettings}
+          onClick={() => setShowSettings(value => !value)}
+          className={cn(
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
+            showSettings ? 'bg-selected text-text-100' : 'text-text-400',
+            interactive.subtle,
+          )}
+        >
+          <SettingsIcon size={14} />
+        </button>
+      </Tooltip>
     </div>
   )
 
-  const tabs = (
-    <Tabs
-      value={tab}
-      onValueChange={next => {
-        setTab(next as 'tasks' | 'reports')
-        setDetail(null)
-      }}
-      variant="underline"
-      size="sm"
-      className="shrink-0"
-    >
-      <TabsList className="gap-4 border-b border-border-200/30 px-3">
-        <TabsTrigger value="tasks">
-          {t('workStatus.timeline.tabTasks', { defaultValue: '任务树' })}
-        </TabsTrigger>
-        <TabsTrigger value="reports">
-          <span className="flex items-center gap-1">
-            {t('workStatus.timeline.tabReports', { defaultValue: '报告' })}
-            {reports && reports.length > 0 && (
-              <span className="rounded bg-fill-100 px-1 text-ui-xs tabular-nums text-text-400">{reports.length}</span>
-            )}
-          </span>
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
-  )
+  if (showSettings) {
+    return (
+      <div data-timeline-panel className="flex h-full flex-col bg-bg-100">
+        {tabs}
+        <TimelineSettings serverId={resolvedServerId} />
+      </div>
+    )
+  }
 
   if (tab === 'reports') {
     const list = reports ?? []
@@ -595,9 +787,7 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }
     const activeReport = detail?.kind === 'report' ? list.find(report => report.id === detail.report) : undefined
     return (
       <div data-timeline-panel className="flex h-full flex-col bg-bg-100">
-        {header}
         {tabs}
-        <div className="h-px shrink-0 bg-border-200/30" />
         {activeReport ? (
           <TimelineDetail
             tree={tree ?? emptyTreeFor(activeReport)}
@@ -629,9 +819,7 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }
   if (!tree || !overall || !counts) {
     return (
       <div data-timeline-panel className="flex h-full flex-col bg-bg-100">
-        {header}
         {tabs}
-        <div className="h-px shrink-0 bg-border-200/30" />
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
           <p className="text-ui-sm text-text-300">{t('workStatus.timeline.emptyTitle')}</p>
           <p className="text-ui-caption text-text-500">{t('workStatus.timeline.emptyHint')}</p>
@@ -684,67 +872,65 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }
 
   return (
     <div data-timeline-panel className="flex h-full flex-col bg-bg-100">
-      {header}
       {tabs}
-      <div className="h-px shrink-0 bg-border-200/30" />
-
-      <div className="shrink-0 px-3 pt-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-ui-caption text-text-400">{tree.title}</span>
-          <Tooltip content={t('workStatus.timeline.controlHint')}>
-            <button
-              type="button"
-              onClick={() =>
-                void run(() =>
-                  requestTimelineControl(
-                    { sessionID: rawSessionId, tree: tree.id, action: paused ? 'resume' : 'pause' },
-                    resolvedServerId,
-                  ),
-                )
-              }
-              aria-label={paused ? t('workStatus.timeline.resumeTree') : t('workStatus.timeline.pauseTree')}
-              className={cn(
-                'flex h-6 w-6 shrink-0 items-center justify-center rounded-md',
-                paused ? 'text-success-100' : 'text-warning-100',
-                paused ? interactive.subtle : interactive.warning,
-              )}
-            >
-              {paused ? <PlayIcon size={12} /> : <PauseIcon size={12} />}
-            </button>
-          </Tooltip>
-        </div>
-      </div>
-
-      {trees && trees.length > 1 && (
-        <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-3 pb-1 pt-1.5 oc-hide-scrollbar">
-          {trees.map(item => {
-            const active = item.id === tree.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                data-timeline-tree={item.id}
-                onClick={() => setSelectedTree(item.id)}
-                className={cn(
-                  'max-w-[42%] shrink-0 truncate rounded px-1.5 py-0.5 text-ui-xs transition-colors duration-150',
-                  active ? 'bg-selected text-text-100' : interactive.subtle + ' text-text-500',
-                )}
-              >
-                {item.title}
-              </button>
-            )
-          })}
-        </div>
-      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 pt-2 custom-scrollbar">
         <section className="rounded-lg border border-border-200/60 bg-bg-200/40 px-3.5 py-3">
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <span className="text-ui-sm font-medium text-text-200">
-              {t('workStatus.timeline.progress')}
+          {/* 树选择、整体状态、暂停合并进卡片标题行:
+              之前它们各占独立一行,把真正要看的进度挤到更下面。 */}
+          <div className="mb-3 flex h-6 items-center gap-1.5">
+            {/* 左:暂停请求 + 任务计数;中:当前树;右:整体状态。
+                三者都用 h-6,整行高度才一致。 */}
+            <div className="flex shrink-0 items-center gap-1">
+              <Tooltip content={t('workStatus.timeline.controlHint')}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run(() =>
+                      requestTimelineControl(
+                        { sessionID: rawSessionId, tree: tree.id, action: paused ? 'resume' : 'pause' },
+                        resolvedServerId,
+                      ),
+                    )
+                  }
+                  aria-label={paused ? t('workStatus.timeline.resumeTree') : t('workStatus.timeline.pauseTree')}
+                  className={cn(
+                    'flex h-6 w-6 items-center justify-center rounded-md',
+                    paused ? 'text-success-100' : 'text-warning-100',
+                    paused ? interactive.subtle : interactive.warning,
+                  )}
+                >
+                  {paused ? <PlayIcon size={12} /> : <PauseIcon size={12} />}
+                </button>
+              </Tooltip>
+            </div>
+            {/* 计数紧贴树名之前:先读「完成 3/4」再看「这是哪棵树」,
+                两段信息连起来才是「这棵树干到哪了」。 */}
+            <span
+              data-timeline-leaf-count
+              className="flex h-6 shrink-0 items-center pr-1 text-ui-sm tabular-nums text-text-400"
+              aria-label={t('workStatus.timeline.leafTasks')}
+            >
+              {counts.done}/{counts.total}
             </span>
-            <StatusChip status={overall.status} />
+            {trees && trees.length > 1 ? (
+              <TreeSelect
+                trees={trees}
+                activeId={tree.id}
+                onSelect={setSelectedTree}
+                label={t('workStatus.timeline.treeChoice')}
+              />
+            ) : (
+              <span
+                className="flex h-6 min-w-0 flex-1 items-center justify-center truncate text-ui-sm font-medium text-text-200"
+                data-timeline-tree-name
+              >
+                {tree.title}
+              </span>
+            )}
+            <div className="flex shrink-0 items-center">
+              <StatusChip status={overall.status} className="h-6 px-2 text-ui-xs" />
+            </div>
           </div>
 
           {actionError && (
@@ -758,13 +944,15 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId }
 
           <div className="flex items-center gap-3">
             <strong data-timeline-overall-percent className="shrink-0 text-ui-xl font-medium leading-none tracking-tight tabular-nums text-text-100">
-              {formatTreePercent(overall.progress)}
+              {formatTreePercent(overall.progress, config.progressDecimals)}
               <span className="ml-0.5 text-ui-base font-normal text-text-500">%</span>
             </strong>
             <ProgressBar
               value={overall.progress}
               parts={overall.parts}
               status={overall.status}
+              decimals={config.progressDecimals}
+              segmented={config.segmentedProgress}
               label={t('workStatus.timeline.progress')}
             />
           </div>
@@ -849,3 +1037,42 @@ function emptyTreeFor(report: { id: string }): TimelineTree {
     updatedAt: 0,
   }
 }
+
+/**
+ * 面板外壳:读出插件配置并向下提供。
+ *
+ * 配置是面板级的(小数位数、分段开关),行、概览、下拉都要用。
+ * 放在外壳而不是层层传 props,避免每加一个消费点就改一串签名。
+ */
+export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId, isResizing }: TimelinePanelProps) {
+  const resolvedServerId = useMemo(
+    () => (sessionId ? sessionKeyToServerId(sessionId) || serverId : serverId),
+    [sessionId, serverId],
+  )
+  const [config, setConfig] = useState<TimelineConfig>(DEFAULT_TIMELINE_CONFIG)
+
+  useEffect(() => {
+    let alive = true
+    void getTimelineConfig(resolvedServerId)
+      .then(next => {
+        if (alive) setConfig(next)
+      })
+      .catch(() => {
+        // 插件未启用时保持默认配置,面板照常渲染。
+      })
+    return () => {
+      alive = false
+    }
+  }, [resolvedServerId])
+
+  return (
+    <ConfigContext.Provider value={config}>
+      <TimelinePanelBody
+        sessionId={sessionId}
+        serverId={serverId}
+        isResizing={isResizing}
+        config={config}
+      />
+    </ConfigContext.Provider>
+  )
+})

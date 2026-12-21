@@ -85,14 +85,26 @@ export function tickInterval(pxPerHour: number, minPx = 44): number {
 /**
  * 刻度标签。
  *
- * 窗口跨过午夜时补上 `M/D`:24 小时窗口里同一时刻 (比如 `03:00`) 会出现两次,
- * 不补日期就分不清是哪一天。
+ * 窗口跨过午夜时,同一时刻 (比如 `03:00`) 会出现两次,必须补日期才能分清;
+ * 但每一格都带 `M/D` 会让整根轴变成两行重复文字。这里只在**日期变化**的
+ * 那一格补日期,其余仍只显示时分。
  */
-export function formatTick(at: number, span: number): string {
+export function formatTick(at: number, span: number, previousAt?: number): string {
   const time = formatClock(at)
   if (span <= 18 * HOUR_MS) return time
+  if (previousAt !== undefined && sameDay(previousAt, at)) return time
   const date = new Date(at)
   return `${date.getMonth() + 1}/${date.getDate()} ${time}`
+}
+
+function sameDay(a: number, b: number): boolean {
+  const left = new Date(a)
+  const right = new Date(b)
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  )
 }
 
 /** 生成从锚点向下到历史窗口末尾的刻度。 */
@@ -103,14 +115,16 @@ export function buildMarks(anchor: number, pxPerHour: number, floor: number): Sc
   const marks: ScaleMark[] = []
   // 从锚点向下对齐到第一个整刻度,避免刷新后刻度整体抖动。
   let cursor = Math.floor(anchor / interval) * interval
+  let previous = cursor + interval
   while (cursor >= oldest) {
     marks.push({
       at: cursor,
       px: (anchor - cursor) * pxPerMs,
-      label: formatTick(cursor, HISTORY_MS),
+      label: formatTick(cursor, HISTORY_MS, previous),
       // 整点即主刻度:间隔小于一小时的档位里只有整点时标主刻度。
       major: cursor % HOUR_MS === 0,
     })
+    previous = cursor
     cursor -= interval
   }
   return marks
@@ -140,18 +154,22 @@ export function reportDensity(height: number): ReportDensity {
 /**
  * 把报告摆到时间轴上。
  *
- * 高度按真实时长换算,但设下限 `minHeight`:一个 30 秒的报告若只有 0.3px 高,
- * 既看不见也点不中。下限让短报告仍可阅读,代价是相邻报告可能轻微重叠,
- * 这比「消失」更容易接受。
+ * 高度按真实时长换算,但有两个约束:
+ *   1. 下限 `minHeight`:30 秒的报告只有 0.3px 高,既看不见也点不中;
+ *   2. 同一列内不重叠:按时间顺序自上而下推挤,后一张不早于前一张底部。
+ *
+ * 调用方会按 `level` 分列调用(见 `placeReportsByLevel`),同一层级内才需要
+ * 推挤——不同层级各占一列,天然不会互相遮挡。
  */
 export function placeReports<T extends { start: number; end: number }>(
   reports: readonly T[],
   anchor: number,
   pxPerHour: number,
   minHeight = 28,
+  gap = 4,
 ): PlacedReport<T>[] {
   const pxPerMs = pxPerHour / HOUR_MS
-  return reports
+  const placed = reports
     .filter(report => report.end <= anchor && report.start < anchor)
     .map(report => {
       const top = Math.max(0, (anchor - report.end) * pxPerMs)
@@ -159,6 +177,51 @@ export function placeReports<T extends { start: number; end: number }>(
       return { report, top, height }
     })
     .sort((left, right) => left.top - right.top)
+
+  let floor = 0
+  for (const item of placed) {
+    if (item.top < floor) item.top = floor
+    floor = item.top + item.height + gap
+  }
+  return placed
+}
+
+export interface LevelPlacement<T> {
+  level: number
+  items: PlacedReport<T>[]
+  /** 该层是否有报告需要显示 */
+  count: number
+}
+
+/**
+ * 按报告层级分列摆放。
+ *
+ * 对齐 DSH 的 Schedule:`<52px> <level0列> <level1列> ...`。
+ * 不同层级的粒度差得远(15 分钟的汇总 vs 30 秒的明细),塞进同一列时
+ * 短报告会被挤成一坨;分列后每列各自推挤,互不影响。
+ *
+ * 返回的列按 level 升序,空层不返回,调用方据此决定网格列数。
+ */
+export function placeReportsByLevel<T extends { start: number; end: number; level: number }>(
+  reports: readonly T[],
+  anchor: number,
+  pxPerHour: number,
+  minHeight = 28,
+  gap = 4,
+): LevelPlacement<T>[] {
+  const levels = [...new Set(reports.map(report => report.level))].sort((a, b) => a - b)
+  return levels
+    .map(level => {
+      const items = placeReports(
+        reports.filter(report => report.level === level),
+        anchor,
+        pxPerHour,
+        minHeight,
+        gap,
+      )
+      return { level, items, count: items.length }
+    })
+    .filter(entry => entry.count > 0)
 }
 
 /** 把毫秒时长压缩成 `15m 18s` 这类紧凑标签。 */

@@ -140,7 +140,6 @@
     "retrying": "Retrying (attempt {{attempt}})",
     "nextIn": "next in {{label}}"
   },
-
   "questionDialog": {
     "title": "Question",
     "moreCount": "+{{count}} more",
@@ -525,6 +524,41 @@
         "blocked": "Blocked",
         "done": "Done",
         "retired": "Retired"
+      },
+      "settings": {
+        "title": "Timeline settings",
+        "loading": "Reading settings…",
+        "unavailableTitle": "Timeline plugin not detected",
+        "unavailable": "The plugin is disabled or too old to read and write settings.",
+        "upToDate": "Settings are up to date",
+        "unsaved": "Unsaved changes",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Saved",
+        "discard": "Discard",
+        "general": "Progress display",
+        "language": "Task and report language",
+        "languageHint": "Language the agent uses when writing tasks and reports. \"Follow interface\" uses the current UI language.",
+        "language_ui": "Follow interface",
+        "language_en": "English",
+        "language_zh": "中文",
+        "decimals": "Progress decimals",
+        "decimalsHint": "How many decimals the percentage next to the progress bar keeps.",
+        "segmented": "Segmented progress bar",
+        "segmentedHint": "Color the bar by done / active / blocked / pending and show each share on hover.",
+        "tracking": "Task tracking",
+        "autoOpen": "Open sidebar automatically",
+        "autoOpenHint": "Open the timeline tab the first time a task tree appears in a session.",
+        "reminder": "Remind the agent to update progress",
+        "reminderHint": "Nudge the agent every this many steps. Set to 0 to turn reminders off.",
+        "steps": "steps",
+        "off": "Off",
+        "prompt": "Planning prompt",
+        "promptLabel": "Planning prompt",
+        "promptHint": "Injected into every request so the agent knows how to split and update the tree. Leave empty for the built-in default.",
+        "promptPlaceholder": "Leave empty to use the built-in prompt",
+        "resetPrompt": "Reset",
+        "hintAbout": "About \"{{label}}\""
       }
     },
     "subagent": {

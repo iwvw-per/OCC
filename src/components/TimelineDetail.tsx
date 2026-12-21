@@ -7,10 +7,10 @@
 // 时间相关读数由调用方传入 `now`,不在渲染期读系统时钟 —— 渲染必须幂等,
 // 且「此刻」应由面板统一推进,否则每个子组件各自采样会前后不一致。
 
-import { memo, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleQuestionMarkIcon, PauseIcon, PlayIcon } from 'lucide-react'
-import { Chip, Tooltip } from './ui'
+import { Chip, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
 import { TimelineDiscussion } from './TimelineDiscussion'
 import { cn } from '../utils/cn'
 import { interactive } from '../utils/interaction'
@@ -60,20 +60,43 @@ const STATUS_TONE: Record<TimelineTaskStatus, 'neutral' | 'success' | 'danger' |
 
 const PRIORITIES: Array<TimelinePriority | null> = ['P0', 'P1', 'P2', 'P3', null]
 
+function StatusChip({ status }: { status: TimelineTaskStatus }) {
+  const { t } = useTranslation('chat')
+  return (
+    <Chip tone={STATUS_TONE[status]} size="xs">
+      {t(`workStatus.timeline.status.${status}`)}
+    </Chip>
+  )
+}
+
+/**
+ * 统计卡。
+ *
+ * 层级靠语义面而非透明度:卡片用 bg-card + border-card-border,
+ * 与页面底色 bg-bg-100 拉开一档。之前用 bg-fill-100/60 之类的透明度微调,
+ * 在深色主题下与背景几乎同色,三张卡看不出边界,整页也就没有层次。
+ */
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div data-detail-stat className="flex min-w-0 flex-col gap-1 rounded-md border border-border-200/60 bg-bg-200/40 px-2.5 py-2">
+    <div
+      data-detail-stat
+      className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-card-border bg-card px-3 py-2.5"
+    >
       <span className="flex items-center gap-1 text-ui-xs text-text-500">
         <span className="truncate">{label}</span>
         {hint && (
           <Tooltip content={hint}>
-            <span className="inline-flex shrink-0 items-center">
+            <button
+              type="button"
+              aria-label={label}
+              className="inline-flex shrink-0 items-center rounded text-text-500"
+            >
               <CircleQuestionMarkIcon size={11} />
-            </span>
+            </button>
           </Tooltip>
         )}
       </span>
-      <strong className="truncate text-ui-sm font-medium tabular-nums text-text-100">{value}</strong>
+      <strong className="truncate text-ui-base font-medium tabular-nums text-text-100">{value}</strong>
     </div>
   )
 }
@@ -110,6 +133,13 @@ export const TimelineDetail = memo(function TimelineDetail({
   const isGroup = task !== undefined && tree.tasks.some(item => item.parent === task.id)
   const progress = report ? 1 : (measure?.progress ?? 0)
   const eta = task ? estimateRemainingMs(Math.max(0, now - tree.createdAt), progress) : null
+  const handlePriorityChange = useCallback(
+    (next: string) => {
+      if (!task) return
+      onPriority?.(task, next === 'none' ? null : (next as TimelinePriority))
+    },
+    [onPriority, task],
+  )
 
   return (
     <div data-timeline-detail className="flex h-full min-h-0 flex-col">
@@ -124,7 +154,9 @@ export const TimelineDetail = memo(function TimelineDetail({
           <ChevronLeftIcon size={16} />
         </button>
         <div className="min-w-0 flex-1">
-          <strong data-detail-title className="block truncate text-ui-sm font-medium text-text-100">{title}</strong>
+          <strong data-detail-title className="block truncate text-ui-base font-medium text-text-100">
+            {title}
+          </strong>
           {/* 报告详情页的上下文树是占位空树,标题为空时那一行只会多出一条空行。 */}
           {!report && tree.title && (
             <span className="mt-0.5 block truncate text-ui-caption text-text-500">{tree.title}</span>
@@ -170,22 +202,23 @@ export const TimelineDetail = memo(function TimelineDetail({
           </div>
         )}
 
-        {(task?.description || task?.details || task?.note || report) && (
-          <div className="flex flex-col gap-2 text-ui-sm leading-relaxed text-text-300">
-            {task?.description && <p className="whitespace-pre-wrap break-words">{task.description}</p>}
-            {task?.details && (
-              <p className="whitespace-pre-wrap break-words text-text-400">{task.details}</p>
-            )}
-            {task?.note && (
-              <p className="rounded-md bg-fill-100 px-2 py-1 text-ui-xs text-text-400">{task.note}</p>
-            )}
-            {report && <p className="whitespace-pre-wrap break-words">{report.summary}</p>}
-          </div>
+        {/* 正文层次对齐 DSH:描述 → 统计卡 → 补充说明。
+            之前 note 和描述挤在同一块里,读者分不清哪句是任务要求、
+            哪句是模型留的备注。 */}
+        {task?.description && (
+          <p className="mb-3 whitespace-pre-wrap break-words text-ui-sm leading-relaxed text-text-300">
+            {task.description}
+          </p>
+        )}
+        {report && (
+          <p className="mb-3 whitespace-pre-wrap break-words text-ui-sm leading-relaxed text-text-300">
+            {report.summary}
+          </p>
         )}
 
         {/* 右侧边栏最窄只有 ~280px,固定三列会把「1 / 1」挤成两行。
             自动适配列宽,窄栏自然降成两列。 */}
-        <div className={cn('mt-3 grid gap-2', isGroup ? 'grid-cols-2' : 'grid-cols-[repeat(auto-fit,minmax(6.5em,1fr))]')}>
+        <div className={cn('grid gap-2', isGroup ? 'grid-cols-2' : 'grid-cols-[repeat(auto-fit,minmax(6.5em,1fr))]')}>
           <StatCard label={t('workStatus.timeline.statProgress')} value={`${formatTreePercent(progress, 2)}%`} />
           <StatCard
             label={t('workStatus.timeline.statWeight')}
@@ -200,6 +233,17 @@ export const TimelineDetail = memo(function TimelineDetail({
             />
           )}
         </div>
+
+        {(task?.details || task?.note) && (
+          <div className="mt-3 flex flex-col gap-2 text-ui-sm leading-relaxed">
+            {task.details && (
+              <p className="whitespace-pre-wrap break-words text-text-400">{task.details}</p>
+            )}
+            {task.note && (
+              <p className="whitespace-pre-wrap break-words text-text-400">{task.note}</p>
+            )}
+          </div>
+        )}
 
         {(task?.remaining != null || eta !== null) && (
           <div className="mt-2 flex flex-wrap gap-x-3 text-ui-xs tabular-nums text-text-500">
@@ -230,34 +274,69 @@ export const TimelineDetail = memo(function TimelineDetail({
             data-detail-revisions
             open={revisionsOpen}
             onToggle={event => setRevisionsOpen(event.currentTarget.open)}
-            className="mt-3 border-t border-border-200/40 pt-2"
+            className="mt-5 border-t border-border-200/50 pt-4"
           >
             <summary
               className={cn(
-                'flex cursor-pointer list-none items-center gap-1 rounded text-ui-xs text-text-500 [&::-webkit-details-marker]:hidden',
+                'flex cursor-pointer list-none items-center gap-1.5 rounded text-ui-sm font-medium text-text-200 [&::-webkit-details-marker]:hidden',
                 interactive.subtle,
               )}
             >
               <ChevronRightIcon
-                size={12}
+                size={13}
                 className={cn('transition-transform duration-150 motion-reduce:transition-none', revisionsOpen && 'rotate-90')}
               />
               {t('workStatus.timeline.revisions', { count: revisions.length })}
             </summary>
             {/* 折叠时不挂载:历史数组可以很长,没必要在收起状态下也占着 DOM。 */}
             {revisionsOpen && (
-              <ul className="mt-1.5 flex flex-col gap-1.5">
-                {revisions.toReversed().map((revision, index) => (
-                  <li key={`${revision.at}-${index}`} className="flex gap-2 text-ui-xs text-text-400">
-                    <span className="shrink-0 tabular-nums text-text-500">{formatClockSeconds(revision.at)}</span>
-                    <span className="min-w-0 flex-1 line-clamp-2">
-                      {revision.note ||
-                        [revision.status, revision.progress !== undefined ? `${formatTreePercent(revision.progress)}%` : null]
-                          .filter(Boolean)
-                          .join(' · ')}
-                    </span>
-                  </li>
-                ))}
+              <ul className="mt-2 flex flex-col gap-2">
+                {revisions.toReversed().map((revision, index) => {
+                  const tone = revision.status ?? revision.to
+                  const before = revision.previousProgress
+                  const after = revision.progress
+                  const hasShift = before !== undefined && before !== null && after !== undefined
+                  return (
+                    <li
+                      key={`${revision.at}-${index}`}
+                      data-detail-revision
+                      className="flex flex-col gap-2 rounded-lg border border-card-border bg-card px-3 py-2.5"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate text-ui-xs tabular-nums text-text-500">
+                          {formatClockSeconds(revision.at)}
+                        </span>
+                        {tone && <StatusChip status={tone} />}
+                      </div>
+                      {hasShift && (
+                        <div className="flex flex-wrap gap-x-2 gap-y-1 text-ui-xs tabular-nums text-text-400">
+                          <span>
+                            {t('workStatus.timeline.statProgress')}{' '}
+                            {formatTreePercent(before, 2)}% → {formatTreePercent(after, 2)}%
+                          </span>
+                          {revision.weight !== undefined && (
+                            <span>
+                              {t('workStatus.timeline.statWeight')}{' '}
+                              {String(Number(revision.weight.toFixed(2)))}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {(revision.note || revision.details) && (
+                        <div className="flex flex-col gap-1 text-ui-sm leading-relaxed text-text-300">
+                          {revision.note && (
+                            <p className="whitespace-pre-wrap break-words">{revision.note}</p>
+                          )}
+                          {revision.details && (
+                            <p className="whitespace-pre-wrap break-words text-text-400">
+                              {revision.details}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </details>
@@ -265,32 +344,34 @@ export const TimelineDetail = memo(function TimelineDetail({
       </div>
 
       {task && (
-        <footer data-detail-footer className="flex shrink-0 items-center gap-0.5 border-t border-border-200/30 px-2 py-1.5">
-          <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto oc-hide-scrollbar">
-            <span className="shrink-0 pr-1 text-ui-xs text-text-500">
-              {t('workStatus.timeline.priority')}
-            </span>
-            {PRIORITIES.map(priority => {
-              const active = task.priority === priority
-              return (
-                <button
+        <footer
+          data-detail-footer
+          className="flex shrink-0 items-center gap-2 border-t border-border-200/30 px-2 py-1.5"
+        >
+          <span className="shrink-0 text-ui-xs text-text-500">{t('workStatus.timeline.priority')}</span>
+          <Tabs
+            value={task.priority ?? 'none'}
+            onValueChange={handlePriorityChange}
+            variant="segmented"
+            size="sm"
+            className="min-w-0"
+          >
+            <TabsList variant="segmented" size="sm">
+              {PRIORITIES.map(priority => (
+                <TabsTrigger
                   key={priority ?? 'none'}
-                  type="button"
-                  onClick={() => onPriority?.(task, priority)}
+                  value={priority ?? 'none'}
+                  variant="segmented"
+                  size="sm"
                   disabled={busy}
-                  aria-pressed={active}
-                  className={cn(
-                    'shrink-0 rounded px-1.5 py-0.5 text-ui-xs',
-                    active ? 'bg-selected text-text-100' : 'text-text-500',
-                    interactive.subtle,
-                    interactive.disabled,
-                  )}
+                  className="px-1.5"
                 >
                   {priority ?? t('workStatus.timeline.noPriority')}
-                </button>
-              )
-            })}
-          </div>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <span className="min-w-0 flex-1" />
           <button
             type="button"
             onClick={() => onControl?.(task.status === 'paused' ? 'resume' : 'pause')}
