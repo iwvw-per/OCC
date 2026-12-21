@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.1] - 2026-12-21
+
+- fix(compaction): harden threshold config sync and align ring colors (4189f10b)
+
 ## [v2.4.0] - 2026-12-21
 
 - feat(chat): adjustable auto-compaction threshold with presets (92daae2f)
