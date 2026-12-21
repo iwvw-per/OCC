@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.3.0] - 2026-12-21
+
+- feat(timeline): configurable report levels (dadad922)
+- feat(timeline): settings panel and panel polish (9d059fd0)
+- fix(timeline): expose the timeline tab in the panel add menu (84337bbd)
+- feat(timeline): add task tree panel in the right sidebar (d4381e35)
+- refactor(todo): move todo reads onto session/message layer (e0d909c9)
+- docs(standards): restore goal guide, fix rounded-full rule, snapshot audit counts (e776d117)
+
 ## [v2.2.70] - 2026-12-20
 
 - refactor(ui): drop modal scrim blur, converge rounded-full pills, wire toast surface (e86fdddc)
