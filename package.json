@@ -1,6 +1,6 @@
 {
   "name": "occ",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "A third-party web frontend for OpenCode",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -19,7 +19,8 @@
     "validate": "node scripts/validate.mjs",
     "release:prepare": "node scripts/prepare-release.mjs",
     "plugin:install": "node scripts/install-timeline-plugin.mjs",
-    "plugin:check": "node scripts/install-timeline-plugin.mjs --check",    "deploy:local": "node scripts/deploy-local.mjs",
+    "plugin:check": "node scripts/install-timeline-plugin.mjs --check",
+    "deploy:local": "node scripts/deploy-local.mjs",
     "deploy:watch": "node scripts/watch-deploy.mjs",
     "test:e2e:smoke": "node scripts/playwright-smoke.mjs",
     "check": "npm run format:check && npm run lint && npm run test:run && npm run build",

@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.0] - 2026-12-21
+
+- feat(chat): adjustable auto-compaction threshold with presets (92daae2f)
+
 ## [v2.3.1] - 2026-12-21
 
 - fix(chat): align composer toolbar radii to the composer via concentric tokens (b537d4db)
