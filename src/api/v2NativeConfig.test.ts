@@ -11,16 +11,19 @@ import { describe, expect, it, vi } from 'vitest'
 const getMock = vi.fn()
 const providerListMock = vi.fn()
 const modelListMock = vi.fn()
+const fileWriteMock = vi.fn()
 
 vi.mock('./sdkV2', () => ({
   getV2Client: () => ({
     config: { get: getMock },
     provider: { list: providerListMock },
     model: { list: modelListMock },
+    file: { write: fileWriteMock },
   }),
 }))
 
-const { nativeGetConfig, nativeGetConfigWithSources, nativeGetProviders } = await import('./v2NativeConfig')
+const { nativeGetConfig, nativeGetConfigWithSources, nativeGetProviders, nativeWriteFile } =
+  await import('./v2NativeConfig')
 
 function entriesResponse() {
   return [
@@ -80,6 +83,18 @@ describe('nativeGetConfig', () => {
     getMock.mockResolvedValue(entriesResponse())
     const { sources } = await nativeGetConfigWithSources(undefined, {})
     expect(sources).toEqual(['/home/u/.config/opencode/opencode.json', '/home/u/.config/opencode', '/proj/opencode.json'])
+  })
+})
+
+describe('nativeWriteFile', () => {
+  it('uses the SDK payload field for fs.write raw bytes', async () => {
+    fileWriteMock.mockResolvedValue({ path: '/a/opencode.json' })
+    await nativeWriteFile('local', { path: '/a/opencode.json', content: '{"compaction":{"buffer":"20%"}}\n' })
+    expect(fileWriteMock).toHaveBeenCalledOnce()
+    const input = fileWriteMock.mock.calls[0][0] as { path: string; payload: Uint8Array }
+    expect(input.path).toBe('/a/opencode.json')
+    expect(input.payload).toBeInstanceOf(Uint8Array)
+    expect(new TextDecoder().decode(input.payload)).toBe('{"compaction":{"buffer":"20%"}}\n')
   })
 })
 

@@ -41,12 +41,12 @@ const { saveConfig } = await import('./config')
 
 const DOC = '/home/u/.config/opencode/opencode.json'
 
-/** 取最近一次 file.write 实际写入的文本（body 是 Uint8Array） */
+/** 取最近一次 file.write 实际写入的文本（payload 是 Uint8Array） */
 function writtenText(): string {
   const call = fileWrite.mock.calls.at(-1)
   if (!call) throw new Error('file.write was not called')
-  const body = call[0].body as Uint8Array
-  return new TextDecoder().decode(body)
+  const payload = call[0].payload as Uint8Array
+  return new TextDecoder().decode(payload)
 }
 
 describe('saveConfig', () => {

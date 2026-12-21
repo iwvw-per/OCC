@@ -111,7 +111,7 @@ export async function nativeWriteFile(
   input: { path: string; content: string },
 ): Promise<void> {
   const client = getV2Client(serverId)
-  await client.file.write({ path: input.path, body: new TextEncoder().encode(input.content) } as never)
+  await client.file.write({ path: input.path, payload: new TextEncoder().encode(input.content) })
 }
 
 /**
