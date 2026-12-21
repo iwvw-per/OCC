@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.3] - 2026-12-21
+
+- fix(chat): unify compaction threshold scale in context popover (603b6519)
+
 ## [v2.4.2] - 2026-12-21
 
 - fix(config): send fs.write payload in SDK expected field (3f7d7d50)
