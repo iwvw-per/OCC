@@ -558,7 +558,21 @@
         "promptHint": "注入到每次请求的系统提示里，告诉智能体如何拆分与更新任务树。留空使用内置默认。",
         "promptPlaceholder": "留空使用内置默认提示词",
         "resetPrompt": "恢复默认",
-        "hintAbout": "关于「{{label}}」"
+        "hintAbout": "关于「{{label}}」",
+        "reports": "定时报告",
+        "reportsEnabled": "允许生成报告",
+        "reportsEnabledHint": "关闭后智能体不能再写入区间报告，已有的报告仍会显示。",
+        "levels": "报告层级",
+        "levelsHint": "从细到粗逐级覆盖：第 1 级是最细的间隔，后一级覆盖前几级。最多 5 级，时长需递增。",
+        "levelPeriod": "第 {{index}} 级时长（分钟）",
+        "removeLevel": "删除第 {{index}} 级",
+        "addLevel": "添加层级",
+        "minutes": "分钟",
+        "levelsRequired": "至少需要一级报告",
+        "levelsTooMany": "最多 5 级报告",
+        "levelNotNumber": "层级时长必须是数字",
+        "levelOutOfRange": "每级时长需在 1 分钟到 24 小时之间",
+        "levelNotIncreasing": "层级时长必须自上而下递增"
       }
     },
     "subagent": {

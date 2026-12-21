@@ -310,6 +310,9 @@ export interface TimelineConfig {
   autoOpenSidebar: boolean
   reminderIterations: number
   taskPrompt: string
+  reportsEnabled: boolean
+  reportPeriods: number[]
+  levelPrompts: string[]
 }
 
 export const DEFAULT_TIMELINE_CONFIG: TimelineConfig = {
@@ -319,6 +322,23 @@ export const DEFAULT_TIMELINE_CONFIG: TimelineConfig = {
   autoOpenSidebar: false,
   reminderIterations: 8,
   taskPrompt: '',
+  reportsEnabled: true,
+  reportPeriods: [15 * 60_000, 60 * 60_000, 4 * 60 * 60_000],
+  levelPrompts: [],
+}
+
+export const REPORT_LEVEL_LIMITS = {
+  maxLevels: 5,
+  minPeriodMs: 60_000,
+  maxPeriodMs: 86_400_000,
+} as const
+
+/** 把毫秒压成 `15m` / `1h` 这类紧凑标签。 */
+export function formatReportPeriod(ms: number): string {
+  if (ms >= 86_400_000) return `${Number((ms / 86_400_000).toFixed(2))}d`
+  if (ms >= 3_600_000) return `${Number((ms / 3_600_000).toFixed(2))}h`
+  if (ms >= 60_000) return `${Number((ms / 60_000).toFixed(2))}m`
+  return `${Number((ms / 1000).toFixed(2))}s`
 }
 
 const CONFIG_LANGUAGES: readonly string[] = ['ui', 'en', 'zh']
@@ -351,6 +371,17 @@ export function normalizeTimelineConfig(raw: unknown): TimelineConfig {
         : DEFAULT_TIMELINE_CONFIG.reminderIterations,
     taskPrompt:
       typeof value.taskPrompt === 'string' ? value.taskPrompt : DEFAULT_TIMELINE_CONFIG.taskPrompt,
+    reportsEnabled:
+      typeof value.reportsEnabled === 'boolean'
+        ? value.reportsEnabled
+        : DEFAULT_TIMELINE_CONFIG.reportsEnabled,
+    reportPeriods:
+      Array.isArray(value.reportPeriods) && value.reportPeriods.length > 0
+        ? value.reportPeriods.filter((item): item is number => typeof item === 'number')
+        : DEFAULT_TIMELINE_CONFIG.reportPeriods,
+    levelPrompts: Array.isArray(value.levelPrompts)
+      ? value.levelPrompts.filter((item): item is string => typeof item === 'string')
+      : [],
   }
 }
 

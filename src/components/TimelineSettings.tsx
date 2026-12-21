@@ -10,11 +10,13 @@
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleQuestionMarkIcon } from 'lucide-react'
+import { CircleQuestionMarkIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { Button, Chip, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Tooltip } from './ui'
 import {
   DEFAULT_TIMELINE_CONFIG,
+  formatReportPeriod,
   getTimelineConfig,
+  REPORT_LEVEL_LIMITS,
   setTimelineConfig,
   type TimelineConfig,
   type TimelineLanguage,
@@ -26,6 +28,21 @@ import { interactive } from '../utils/interaction'
 const LANGUAGES: TimelineLanguage[] = ['ui', 'en', 'zh']
 const PRECISIONS: Array<0 | 1 | 2> = [0, 1, 2]
 const PROMPT_LIMIT = 8000
+
+/** 与插件端同口径:1..5 级、严格递增、落在 1 分钟到 24 小时之间。返回 i18n key。 */
+function reportPeriodsErrorKey(periods: readonly number[]): string | null {
+  if (periods.length === 0) return 'workStatus.timeline.settings.levelsRequired'
+  if (periods.length > REPORT_LEVEL_LIMITS.maxLevels) return 'workStatus.timeline.settings.levelsTooMany'
+  for (const [index, period] of periods.entries()) {
+    if (!Number.isFinite(period)) return 'workStatus.timeline.settings.levelNotNumber'
+    if (period < REPORT_LEVEL_LIMITS.minPeriodMs || period > REPORT_LEVEL_LIMITS.maxPeriodMs) {
+      return 'workStatus.timeline.settings.levelOutOfRange'
+    }
+    const previous = periods[index - 1]
+    if (previous !== undefined && period <= previous) return 'workStatus.timeline.settings.levelNotIncreasing'
+  }
+  return null
+}
 
 function Field({
   label,
@@ -132,6 +149,38 @@ export const TimelineSettings = memo(function TimelineSettings({ serverId }: Tim
     setMessage(null)
   }
 
+  const periods = draft?.reportPeriods ?? []
+
+  /** 改某一级的时长;保持严格递增,越界的输入直接夹到合法区间。 */
+  const patchPeriod = (index: number, next: number) => {
+    if (!draft) return
+    if (!Number.isFinite(next)) return
+    const lower = index === 0 ? REPORT_LEVEL_LIMITS.minPeriodMs : draft.reportPeriods[index - 1] + 60_000
+    const upper =
+      index === draft.reportPeriods.length - 1
+        ? REPORT_LEVEL_LIMITS.maxPeriodMs
+        : draft.reportPeriods[index + 1] - 60_000
+    const clamped = Math.min(Math.max(next, lower), Math.max(lower, upper))
+    patch({
+      reportPeriods: draft.reportPeriods.map((item, position) => (position === index ? clamped : item)),
+    })
+  }
+
+  const addPeriod = () => {
+    if (!draft || draft.reportPeriods.length >= REPORT_LEVEL_LIMITS.maxLevels) return
+    const last = draft.reportPeriods.at(-1) ?? 15 * 60_000
+    const next = Math.min(last * 4, REPORT_LEVEL_LIMITS.maxPeriodMs)
+    if (next <= last) return
+    patch({ reportPeriods: [...draft.reportPeriods, next] })
+  }
+
+  const removePeriod = (index: number) => {
+    if (!draft || draft.reportPeriods.length <= 1) return
+    patch({ reportPeriods: draft.reportPeriods.filter((_, position) => position !== index) })
+  }
+
+  const periodsErrorKey = reportPeriodsErrorKey(periods)
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center text-ui-caption text-text-400">
@@ -154,7 +203,7 @@ export const TimelineSettings = memo(function TimelineSettings({ serverId }: Tim
     draft.reminderIterations < 0 ||
     draft.reminderIterations > 1000
   const invalidPrompt = draft.taskPrompt.length > PROMPT_LIMIT
-  const invalid = invalidReminder || invalidPrompt
+  const invalid = invalidReminder || invalidPrompt || periodsErrorKey !== null
 
   return (
     <div data-timeline-settings className="flex h-full min-h-0 flex-col bg-bg-100">
@@ -314,6 +363,107 @@ export const TimelineSettings = memo(function TimelineSettings({ serverId }: Tim
                 )}
               </span>
             </Field>
+          </div>
+        </section>
+
+        <section className="mb-5">
+          <h3 className="mb-2 text-ui-sm font-medium text-text-200">
+            {t('workStatus.timeline.settings.reports')}
+          </h3>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1">
+                <span className="text-ui-xs text-text-400">
+                  {t('workStatus.timeline.settings.reportsEnabled')}
+                </span>
+                <Tooltip content={t('workStatus.timeline.settings.reportsEnabledHint')}>
+                  <button
+                    type="button"
+                    aria-label={t('workStatus.timeline.settings.hintAbout', {
+                      label: t('workStatus.timeline.settings.reportsEnabled'),
+                    })}
+                    className="inline-flex shrink-0 items-center rounded text-text-500"
+                  >
+                    <CircleQuestionMarkIcon size={11} />
+                  </button>
+                </Tooltip>
+              </span>
+              <Switch
+                checked={draft.reportsEnabled}
+                onCheckedChange={checked => patch({ reportsEnabled: checked })}
+                aria-label={t('workStatus.timeline.settings.reportsEnabled')}
+              />
+            </div>
+
+            {draft.reportsEnabled && (
+              <Field
+                label={t('workStatus.timeline.settings.levels')}
+                hint={t('workStatus.timeline.settings.levelsHint')}
+              >
+                <div className="flex flex-col gap-1.5">
+                  {periods.map((period, index) => (
+                    <div
+                      key={index}
+                      data-report-level={index}
+                      className="flex items-center gap-1.5 rounded-md border border-card-border bg-card px-2 py-1.5"
+                    >
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fill-100 text-ui-xs tabular-nums text-text-300">
+                        {index + 1}
+                      </span>
+                      <span className="w-12 shrink-0 text-ui-xs text-text-400">
+                        {formatReportPeriod(period)}
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        step="any"
+                        aria-label={t('workStatus.timeline.settings.levelPeriod', { index: index + 1 })}
+                        value={Number((period / 60_000).toFixed(2))}
+                        onChange={event =>
+                          patchPeriod(index, Math.round(Number(event.currentTarget.value) * 60_000))
+                        }
+                        className="h-6 w-16 rounded border border-border-200/60 bg-bg-200/40 px-1.5 text-ui-xs tabular-nums text-text-200 outline-none focus:border-accent-main-100/60"
+                      />
+                      <span className="shrink-0 text-ui-xs text-text-500">
+                        {t('workStatus.timeline.settings.minutes')}
+                      </span>
+                      <span className="min-w-0 flex-1" />
+                      <button
+                        type="button"
+                        disabled={periods.length <= 1}
+                        aria-label={t('workStatus.timeline.settings.removeLevel', { index: index + 1 })}
+                        onClick={() => removePeriod(index)}
+                        className={cn(
+                          'flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-400',
+                          interactive.subtle,
+                          interactive.disabled,
+                        )}
+                      >
+                        <TrashIcon size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={periods.length >= REPORT_LEVEL_LIMITS.maxLevels}
+                    onClick={addPeriod}
+                    className={cn(
+                      'flex items-center justify-center gap-1 rounded-md border border-dashed border-border-200/60 py-1.5 text-ui-xs text-text-400',
+                      interactive.subtle,
+                      interactive.disabled,
+                    )}
+                  >
+                    <PlusIcon size={12} />
+                    {t('workStatus.timeline.settings.addLevel')}
+                  </button>
+                  {periodsErrorKey && (
+                    <p role="alert" className="text-ui-xs text-danger-100">
+                      {t(periodsErrorKey)}
+                    </p>
+                  )}
+                </div>
+              </Field>
+            )}
           </div>
         </section>
 

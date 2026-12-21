@@ -558,7 +558,21 @@
         "promptHint": "Injected into every request so the agent knows how to split and update the tree. Leave empty for the built-in default.",
         "promptPlaceholder": "Leave empty to use the built-in prompt",
         "resetPrompt": "Reset",
-        "hintAbout": "About \"{{label}}\""
+        "hintAbout": "About \"{{label}}\"",
+        "reports": "Interval reports",
+        "reportsEnabled": "Allow reports",
+        "reportsEnabledHint": "When off, the agent can no longer save interval reports. Existing ones stay visible.",
+        "levels": "Report levels",
+        "levelsHint": "Each level rolls up the ones above it. Level 1 is the finest interval. Up to 5 levels, increasing duration.",
+        "levelPeriod": "Level {{index}} duration in minutes",
+        "removeLevel": "Remove level {{index}}",
+        "addLevel": "Add level",
+        "minutes": "min",
+        "levelsRequired": "At least one report level is required",
+        "levelsTooMany": "At most 5 report levels",
+        "levelNotNumber": "Each level must be a number",
+        "levelOutOfRange": "Each level must be between 1 minute and 24 hours",
+        "levelNotIncreasing": "Levels must increase from top to bottom"
       }
     },
     "subagent": {
