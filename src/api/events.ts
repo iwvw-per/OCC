@@ -8,7 +8,6 @@
 //   getConnectionInfo()             == getServerConnectionInfo(activeServerId)
 // ============================================
 
-import { normalizeTodoItems } from './todo'
 import { getV2Client } from './sdkV2'
 import { v2EventToGlobalEvent } from './v2/events'
 import { toolResultMetadata } from './v2/adapt'
@@ -27,7 +26,6 @@ import type {
   SessionCompactedPayload,
   JobUpdatedPayload,
   GoalStatePayload,
-  TodoUpdatedPayload,
 } from './types'
 import type {
   PartDeltaPayload,
@@ -1133,13 +1131,6 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     case EventTypes.VCS_BRANCH_UPDATED:
       callbacks.onVcsBranchUpdated?.(payload.properties)
       break
-    case EventTypes.TODO_UPDATED: {
-      callbacks.onTodoUpdated?.({
-        sessionID: payload.properties.sessionID,
-        todos: normalizeTodoItems(payload.properties.todos),
-      } satisfies TodoUpdatedPayload)
-      break
-    }
     case EventTypes.SERVER_CONNECTED:
       callbacks.onServerConnected?.(normalizeServerConnected(payload.properties))
       break

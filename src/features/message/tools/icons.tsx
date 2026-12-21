@@ -11,6 +11,7 @@ import {
   Terminal,
   Search,
   Globe,
+  GitBranch,
   Brain,
   Wrench,
   ListChecks,
@@ -59,3 +60,5 @@ export const ImageIcon = wrapTool(Image)
 export const LayersIcon = wrapTool(Layers)
 export const ClockIcon = wrapTool(Clock)
 export const CpuIcon = wrapTool(Cpu)
+/** 任务树（代码模式下的 plan 工具）：分支结构，区别于线性清单的 ChecklistIcon。 */
+export const TreeIcon = wrapTool(GitBranch)

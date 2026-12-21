@@ -345,6 +345,7 @@ export function WorkStatusMeter({ percent, color }: { percent: number; color: st
   return (
     <div className="mx-1 mt-0.5 mb-0.5 h-1.5 overflow-hidden rounded-full bg-track">
       <div
+        data-task-progress-meter
         className="h-full rounded-full transition-[width] duration-500 ease-out"
         style={{ width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }}
       />

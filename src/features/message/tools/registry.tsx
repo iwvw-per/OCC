@@ -13,6 +13,7 @@ import {
   ChecklistIcon,
   QuestionIcon,
   TaskIcon,
+  TreeIcon,
   WrenchIcon,
   CodeIcon,
   ImageIcon,
@@ -480,6 +481,15 @@ export const toolRegistry: ToolRegistry = [
     match: includes('web', 'fetch', 'http', 'browse', 'network', 'exa'),
     icon: <GlobeIcon />,
     colorClass: 'tool-color-network',
+  },
+
+  // Task tree (opencode.timeline plugin)
+  // 必须排在 question 之前：`timeline_plan` / `timeline_tree` 走的是子串匹配，
+  // 名字里带 `plan` 会被 think 抢走、带 `ask` 会被 question 抢走。
+  {
+    match: includes('timeline_'),
+    icon: <TreeIcon />,
+    colorClass: 'tool-color-plan',
   },
 
   // Think / Reasoning

@@ -144,3 +144,46 @@ describe('syncTodosFromMessages', () => {
     expect(todoStore.getTodos('local::ses_1')).toEqual([])
   })
 })
+
+describe('真实服务端数据形态', () => {
+  const KEY = 'local::ses_real'
+
+  /**
+   * 取自本机 opencode 1.4.4 的真实 todowrite 调用：input.todos 只有
+   * content 与 status，没有 priority；工具无关字段（executed/metadata）照抄。
+   */
+  const realInput = {
+    todos: [
+      { content: '确认 OCC 测试基建', status: 'completed' },
+      { content: '验证待办 UI 可测性', status: 'in_progress' },
+      { content: '输出结论', status: 'pending' },
+    ],
+  }
+
+  it('真实数据没有 priority，归一后落到 medium', () => {
+    const todos = normalizeTodos(realInput.todos)
+    expect(todos.map(todo => todo.priority)).toEqual(['medium', 'medium', 'medium'])
+  })
+
+  it('真实数据只有 content/status 两个字段', () => {
+    for (const todo of realInput.todos) {
+      expect(Object.keys(todo).sort()).toEqual(['content', 'status'])
+    }
+  })
+
+  it('多次调用时只取最后一条，早期快照不覆盖', () => {
+    const messages = [
+      assistant('a1', todoTool('t1', [{ content: '旧项', status: 'in_progress' }])),
+      assistant('a2', todoTool('t2', realInput.todos)),
+    ]
+
+    syncTodosFromMessages(KEY, messages)
+
+    expect(todoStore.getTodos(KEY).map(todo => todo.content)).toEqual([
+      '确认 OCC 测试基建',
+      '验证待办 UI 可测性',
+      '输出结论',
+    ])
+    expect(todoStore.getStats(KEY)).toEqual({ total: 3, completed: 1, inProgress: 1 })
+  })
+})

@@ -49,6 +49,7 @@ import {
   WORK_STATUS_SCROLL_ROWS,
 } from './WorkStatusPrimitives'
 import { collectBackgroundJobs, excludeRegisteredSubagentJobs, type BackgroundJob } from './backgroundJobs'
+import { summarizeTaskProgress, type TaskProgress } from './taskProgress'
 import { BackgroundJobDialog } from './BackgroundJobDialog'
 import { SubagentDialog } from './SubagentDialog'
 import { useSessionNavigation } from '../../contexts/SessionNavigationContext'
@@ -58,6 +59,7 @@ import { useReconcileRunningShells } from '../../hooks/useReconcileRunningShells
 import { useReconcileBackgroundJobs } from '../../hooks/useReconcileBackgroundJobs'
 import type { MCPStatus } from '../../types/api/mcp'
 import type { PluginStatus } from '../../types/api/plugin'
+import type { TodoItem } from '../../types/api/event'
 
 export interface WorkStatusSectionContext {
   sessionId: string | null
@@ -556,6 +558,25 @@ function TodoStatusIcon({ status }: { status: string }) {
 export const WorkStatusTasksSection = memo(function WorkStatusTasksSection({ sessionId }: WorkStatusSectionContext) {
   const { t } = useTranslation('chat')
   const todos = useTodos(sessionId)
+  const messages = useMessages(sessionId)
+
+  // 进度头部依据：任务只有 content/status，时间只能取会话里第一次 todowrite
+  // 的 part 级 time.start（adaptToolState 已把它映射到 state.time.start）。
+  // 取第一条而非最后一条：已用时间应从任务列表建立那一刻算起。
+  const startedAt = useMemo(() => {
+    for (const message of messages) {
+      if (message.info.role !== 'assistant') continue
+      for (const part of message.content) {
+        if (part.type !== 'tool') continue
+        if (!part.tool?.toLowerCase().includes('todo')) continue
+        const start = part.state?.time?.start
+        if (typeof start === 'number' && start > 0) return start
+      }
+    }
+    return undefined
+  }, [messages])
+
+  const progress = useTaskProgress(todos, startedAt)
 
   // 先做、再做待办、最后已完成：面板自上而下回答「现在在做什么」，
   // 已完成项永远不是答案。与输入框下拉不同，完成项保留——这是会话记录，不是待清队列。
@@ -574,7 +595,6 @@ export const WorkStatusTasksSection = memo(function WorkStatusTasksSection({ ses
 
   if (visibleTodos.length === 0) return null
 
-  const doneCount = visibleTodos.filter(todo => todo.status === 'completed').length
   const activeTodo = visibleTodos.find(todo => todo.status === 'in_progress')
 
   const renderRow = (todo: (typeof visibleTodos)[number], key: string) => {
@@ -594,15 +614,80 @@ export const WorkStatusTasksSection = memo(function WorkStatusTasksSection({ ses
       title={t('workStatus.section.todos')}
       icon={<TodoListIcon size={14} />}
       id="tasks"
-      summary={`${doneCount}/${visibleTodos.length}`}
+      summary={`${progress.done}/${progress.total}`}
       collapsedContent={
         activeTodo ? <WorkStatusRows>{renderRow(activeTodo, 'collapsed-active')}</WorkStatusRows> : null
       }
     >
       <WorkStatusRows>
+        <TaskProgressHeader progress={progress} />
         {visibleTodos.map((todo, index) => renderRow(todo, `${todo.status}-${index}-${todo.content}`))}
       </WorkStatusRows>
     </WorkStatusCollapsibleSection>
+  )
+})
+
+// ─── 任务进度头部 ─────────────────────────────
+
+/**
+ * 每 30 秒推进一次「当前时刻」，只在还有未完成任务时启用。
+ *
+ * 已用时间要跟着走，但 `Date.now()` 不能在渲染里调（渲染必须幂等），
+ * 所以时刻放在 state 里由定时器推进；没有进行中任务时定时器不启动，
+ * 全部完成后读数就停在最后一次，不再无谓重渲。
+ */
+function useTaskProgress(todos: TodoItem[], startedAt: number | undefined): TaskProgress {
+  const [now, setNow] = useState(() => Date.now())
+  const running = todos.some(todo => todo.status === 'in_progress' || todo.status === 'pending')
+
+  useEffect(() => {
+    if (!running) return undefined
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [running])
+
+  return useMemo(() => summarizeTaskProgress({ todos, startedAt, now }), [todos, startedAt, now])
+}
+
+/**
+ * 任务面板顶部的进度读数。
+ *
+ * 百分比是简单比例（已完成 / 总数，cancelled 不计）；剩余时间是估算，
+ * 只在样本足够时出现，并明确标注「估算」，避免被当成准数。
+ */
+const TaskProgressHeader = memo(function TaskProgressHeader({ progress }: { progress: TaskProgress }) {
+  const { t } = useTranslation('chat')
+  if (progress.total === 0) return null
+
+  const used = progress.usedMs !== null ? formatDuration(progress.usedMs) : null
+  const eta = progress.etaMs !== null ? formatDuration(progress.etaMs) : null
+
+  return (
+    <div className="flex flex-col gap-1 px-1 pb-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-ui-caption tabular-nums text-text-300">
+          {t('workStatus.todoProgress.doneCount', { done: progress.done, total: progress.total })}
+        </span>
+        <span className="text-ui-sm font-mono font-medium tabular-nums text-text-100">{progress.percent}%</span>
+      </div>
+      <WorkStatusMeter percent={progress.percent} color="hsl(var(--accent-main-100))" />
+      {used || eta ? (
+        <div className="flex items-center justify-between gap-2 text-ui-xs tabular-nums text-text-400">
+          <span>{used ? t('workStatus.todoProgress.used', { duration: used }) : null}</span>
+          {eta ? (
+            <span title={t('workStatus.todoProgress.etaTitle')}>
+              {t('workStatus.todoProgress.eta', { duration: eta })}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {progress.current ? (
+        <div className="flex items-center gap-1.5 text-ui-xs text-text-300">
+          <span className="shrink-0 text-text-500">{t('workStatus.todoProgress.current')}</span>
+          <span className="truncate">{progress.current}</span>
+        </div>
+      ) : null}
+    </div>
   )
 })
 
