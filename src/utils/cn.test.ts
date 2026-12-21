@@ -34,6 +34,8 @@ describe('cn', () => {
   it('treats derived radius tokens as the same group as built-in radii', () => {
     expect(cn('rounded-tabs-sm', 'rounded-lg')).toBe('rounded-lg')
     expect(cn('rounded-composer-tray', 'rounded-xl')).toBe('rounded-xl')
+    expect(cn('rounded-composer-control', 'rounded-md')).toBe('rounded-md')
+    expect(cn('rounded-composer-control-touch', 'rounded-full')).toBe('rounded-full')
   })
 
   it('treats inset shadows as the same group as elevation shadows', () => {

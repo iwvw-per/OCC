@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.3.1] - 2026-12-21
+
+- fix(chat): align composer toolbar radii to the composer via concentric tokens (b537d4db)
+
 ## [v2.3.0] - 2026-12-21
 
 - feat(timeline): configurable report levels (dadad922)

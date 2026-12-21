@@ -212,7 +212,8 @@ export function InputToolbar({
       </div>
 
       {/* Action Buttons — 发送 / 停止已移出，由右下角的 ChatFab 承担（同一图标形变）。
-          这里放置上下文圆环与附件按钮，三者同为 28px 圆形控件。 */}
+          这里放置上下文圆环与附件按钮，同为 28px 控件，圆角取 rounded-composer-control(13px)，
+          与展开态输入框(22px)按「22 − 9px 间距」同心。 */}
       <div className="flex items-center gap-1 shrink-0">
         {showContextRing && (
           <ContextUsageRing contextLimit={contextLimit} onCompact={onCompact} compactDisabled={compactDisabled} />
@@ -237,7 +238,7 @@ export function InputToolbar({
               aria-label={t('inputToolbar.attachFile')}
               disabled={controlsDisabled}
               onClick={handleFileClick}
-              className="h-7 w-7 rounded-full text-text-400 hover:text-text-100"
+              className="h-7 w-7 rounded-composer-control text-text-400 hover:text-text-100"
             >
               <PaperclipIcon size={15} />
             </IconButton>

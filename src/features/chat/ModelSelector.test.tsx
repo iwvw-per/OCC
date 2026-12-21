@@ -267,11 +267,12 @@ describe('ModelSelector', () => {
 
     const trigger = screen.getByRole('button', { name: /^GPT-4\.1/ })
     expect(trigger.className).toContain('h-7')
-    expect(trigger.className).toContain('rounded-lg')
+    // 与外层 rounded-composer(22px)按「内层 = 外层 − 9px 间距」同心
+    expect(trigger.className).toContain('rounded-composer-control')
     expect(trigger.className).not.toContain('rounded-full')
   })
 
-  it('scales the toolbar trigger to the 36px touch row with a concentric 16px radius on touch', () => {
+  it('scales the toolbar trigger to the 36px touch row with the concentric 15px radius on touch', () => {
     inputCapabilities.preferTouchUi = true
 
     try {
@@ -279,7 +280,9 @@ describe('ModelSelector', () => {
 
       const trigger = screen.getByRole('button', { name: /^GPT-4\.1/ })
       expect(trigger.className).toContain('h-9')
-      expect(trigger.className).toContain('rounded-2xl')
+      // 触屏工具栏间距收窄到 7px：22 − 7 = 15
+      expect(trigger.className).toContain('rounded-composer-control-touch')
+      expect(trigger.className).not.toContain('rounded-2xl')
     } finally {
       inputCapabilities.preferTouchUi = false
     }

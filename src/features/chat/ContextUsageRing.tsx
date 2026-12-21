@@ -77,7 +77,7 @@ export function ContextUsageRing({
           title={title}
           aria-label={t('sidebar.contextUsage')}
           className={cn(
-            'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-400 hover:text-text-100',
+            'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 hover:text-text-100',
             interactive.subtle,
             className,
           )}

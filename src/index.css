@@ -1006,6 +1006,12 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --radius-inline-code: 5px; /* 行内代码胶囊(见规范第二节「行内代码」) */
   --radius-capsule: 10px; /* 气泡/胶囊托盘:Tooltip 气泡、主机切换托盘 */
   --radius-composer-tray: 26px; /* 输入区外层托盘(与 composer 同心:26 − 4) */
+  /* 输入框工具栏控件:与外层 rounded-composer(22px)按「内层 = 外层 − 到外框的间距」同心。
+   * 桌面 22 − 9 = 13,触屏 22 − 7 = 15(触屏 --chat-fab-right 收窄到 6px、工具栏 pl-2/pb-2 收成 6px)。
+   * 之所以不用 rounded-full:28/36px 控件取半高会得到 14/18,与外框差 1~3px，
+   * 在 9px 的间隙里读得出来。 */
+  --radius-composer-control: 13px;
+  --radius-composer-control-touch: 15px;
   /* Tabs 紧凑刻度:内层 = 外层 − p-[3px],见规范「紧凑控件需要收一档」 */
   --radius-tabs-sm: 7px;
   --radius-tabs-sm-inner: 4px;
@@ -2708,8 +2714,10 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
   border-radius: calc(var(--chat-fab-expanded-size) / 2);
 }
 
-/* 触屏设备：展开态 FAB 与收起态药丸统一为 36px（无形变跳动，且与 rounded-composer 保持同心）；
- * 工具栏内的附件按钮与上下文圆环同步等比放大为 36×36 正圆，消除此前 40×28 扁椭圆与尺寸错落问题。 */
+/* 触屏设备：展开态 FAB 与收起态药丸统一为 36px（无形变跳动，且贴着输入框右下角）；
+ * 工具栏内的附件按钮与上下文圆环同步等比放大为 36×36，消除此前 40×28 扁椭圆与尺寸错落问题。
+ * 放大器件后圆角一并切到 15px，与展开态输入框 22px 保持同心（见 --radius-composer-control-touch）。
+ * ChatFab 自身仍是正圆（半高 18px）：它是主操作，形状本身就是圆的，不参与同心刻度。 */
 @media (hover: none) and (pointer: coarse) {
   :root {
     --chat-fab-expanded-size: 36px;
@@ -2728,6 +2736,8 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
     height: var(--chat-fab-expanded-size);
     min-width: var(--chat-fab-expanded-size);
     min-height: var(--chat-fab-expanded-size);
+    /* 放大后仍与输入框同心：22 − 7(pl-2/pb-2 收窄后的间距) = 15px */
+    border-radius: var(--radius-composer-control-touch);
   }
 }
 
