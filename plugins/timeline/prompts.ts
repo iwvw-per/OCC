@@ -1,0 +1,63 @@
+import { unfinishedTopLevel } from './tree.ts'
+import { formatPercent, measureTree } from './progress.ts'
+import type { Tree } from './types.ts'
+
+export const PLANNING_PROMPT = `## Task planning with Timeline
+
+Before substantive multi-step work, create a task tree with \`timeline_tree\` and break the goal into
+checkable child tasks grouped by deliverable.
+
+Use \`timeline_plan\` at meaningful checkpoints:
+- Keep \`parent\` to express hierarchy. Parents derive their progress from their children.
+- Use \`done: [completed, total]\` for tasks with measurable sub-steps.
+- Set \`timeShare\` to the relative effort among siblings; a group's weight covers all of its work.
+- Every status, done, parent, timeShare or remaining change needs a \`note\` explaining what changed.
+- Mark a task \`done\` only after verifying the result.
+- Preserve completed work. Do not rebuild the tree for a small change.
+
+Skip the tree for single-step or purely conversational requests.
+
+### Reading user requests from the panel
+
+The timeline panel can send you two kinds of input that arrive as annotations:
+- A **pause/resume request** on a tree or task. Apply it with \`timeline_plan\` on the next step,
+  once the current step finishes. Record why when the status actually changes.
+- A **discussion note** with no control flag. Treat it as guidance: adjust the plan or reply briefly
+  in your next message. Do not treat it as a status change on its own.
+
+### Reporting
+
+After a meaningful stretch of work, save a short interval report so the panel's timeline has content.
+One or two sentences per report is enough: what got done, what is next, and any blocker.
+Do not write a report for every step; group the work that belongs together.`
+
+export const REMINDER_TEMPLATE = `<system-reminder>
+The task tree has not been updated for {steps} steps while work continued.
+If progress changed, update it with timeline_plan: move finished work to done, mark current work active,
+and record any blocker. Keep this note out of the reply to the user.
+</system-reminder>`
+
+export function renderContextSummary(trees: readonly Tree[]): string {
+  const active = trees.filter(tree => tree.tasks.some(task => task.status !== 'retired'))
+  if (active.length === 0) return ''
+  const lines: string[] = []
+  for (const tree of active) {
+    const measure = measureTree(tree.tasks)
+    const unfinished = unfinishedTopLevel(tree.tasks)
+    lines.push(
+      `- Tree "${tree.title}" (${tree.id}): ${formatPercent(measure.progress)}% · ${measure.status}` +
+        (measure.remaining !== null ? ` · ${measure.remaining} remaining` : ''),
+    )
+    for (const task of unfinished) {
+      const done = task.status === 'done' ? 'done' : `${task.done[0]}/${task.done[1]}`
+      lines.push(
+        `  - [${task.id}] ${task.title} · ${task.status} · ${done}${task.priority ? ` · ${task.priority}` : ''}`,
+      )
+    }
+  }
+  return `## Current task trees\n\n${lines.join('\n')}`
+}
+
+export function renderReminder(steps: number): string {
+  return REMINDER_TEMPLATE.replace('{steps}', String(steps))
+}
