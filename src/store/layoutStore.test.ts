@@ -42,6 +42,21 @@ describe('LayoutStore panel and terminal layout', () => {
     expect(restored.panelTabs.some(tab => tab.id === 'term-1')).toBe(false)
   })
 
+  // 回归:timeline 曾被漏在持久化白名单外,新建标签后刷新页面就消失。
+  it('keeps the timeline tab across a reload', () => {
+    const store = new LayoutStore()
+
+    store.addTimelineTab('right')
+
+    const persisted = JSON.parse(localStorage.getItem(STORAGE_KEY_PANEL_LAYOUT) ?? 'null')
+    expect(persisted.panelTabs).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'timeline', type: 'timeline', position: 'right' })]),
+    )
+
+    const restored = new LayoutStore().getState()
+    expect(restored.panelTabs.some(tab => tab.type === 'timeline' && tab.position === 'right')).toBe(true)
+  })
+
   it('does not let a sync pull re-open the mobile sidebar', () => {
     // 回归：移动端侧栏是 overlay 手势翻页的临时状态，关掉后同步拉取读到持久化的
     // true 会把它重新弹开（表现为「关掉后随同步重复出现」）。

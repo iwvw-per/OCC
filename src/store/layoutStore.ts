@@ -298,7 +298,7 @@ function isSamePersistedTerminalDirectoryLayout(
 }
 
 const PANEL_POSITIONS: PanelPosition[] = ['bottom', 'right']
-const PERSISTED_PANEL_TAB_TYPES: PersistedPanelTabType[] = ['files', 'changes', 'mcp', 'skill', 'worktree', 'stats']
+const PERSISTED_PANEL_TAB_TYPES: PersistedPanelTabType[] = ['files', 'changes', 'mcp', 'skill', 'worktree', 'stats', 'timeline']
 
 function isPanelPosition(value: unknown): value is PanelPosition {
   return typeof value === 'string' && PANEL_POSITIONS.includes(value as PanelPosition)
@@ -465,7 +465,7 @@ export class LayoutStore {
         panelTabs: this.state.panelTabs
           .filter(
             (tab): tab is PanelTab & { type: PersistedPanelTabType } =>
-              tab.type !== 'terminal' && tab.type !== 'file',
+              isPersistedPanelTabType(tab.type),
           )
           .map(tab => ({
             id: tab.id,
@@ -1633,7 +1633,7 @@ function buildPersistedPanelLayout(state: LayoutState): PersistedPanelLayout {
     panelTabs: state.panelTabs
       .filter(
         (tab): tab is PanelTab & { type: PersistedPanelTabType } =>
-          tab.type !== 'terminal' && tab.type !== 'file',
+          isPersistedPanelTabType(tab.type),
       )
       .map(tab => ({
         id: tab.id,

@@ -48,6 +48,8 @@ interface PanelContainerProps {
   onNewTerminal?: () => void // 仅 bottom 面板需要
   onCloseTerminal?: (ptyId: string) => void // Terminal 关闭回调
   forceOpen?: boolean
+  /** 当前是否有活跃会话:决定「统计 / 时间线」这类会话相关标签能否新增 */
+  hasSession?: boolean
 }
 
 // Tab 图标映射
@@ -112,6 +114,7 @@ export const PanelContainer = memo(function PanelContainer({
   onNewTerminal,
   onCloseTerminal,
   forceOpen = false,
+  hasSession = false,
 }: PanelContainerProps) {
   const { t } = useTranslation(['components', 'common'])
   const { manualTerminalTitles } = useTheme()
@@ -511,6 +514,17 @@ export const PanelContainer = memo(function PanelContainer({
             >
               {t('panelContainer.stats')}
             </ContextMenuItem>
+            {hasSession && (
+              <ContextMenuItem
+                icon={<TimelineIcon size={12} />}
+                onClick={() => {
+                  layoutStore.addTimelineTab(position)
+                  setAddMenuPos(null)
+                }}
+              >
+                {t('panelContainer.timeline')}
+              </ContextMenuItem>
+            )}
           </div>,
           document.body,
         )}
