@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { NativeTooltip, BottomSheet } from '../../../components/ui'
@@ -9,19 +9,22 @@ import { CircularProgress } from '../../../components/CircularProgress'
 import { SegmentedControl } from '../../settings/components/SettingsUI'
 import { formatTokens, formatCost, useTheme, useSessionStats, useIsMobile } from '../../../hooks'
 import { useCompactionConfig } from '../../../api/compactionConfig'
+import { paneLayoutStore } from '../../../store/paneLayoutStore'
+import { sessionKeyToServerId } from '../../../utils/sessionKey'
+import { compactRatio } from '../../../utils/contextWindow'
 import { interactive } from '../../../utils/interaction'
 
 // 状态指示器 - 上下文占用圆环
-function StatusIndicator({ percent, size = 20 }: { percent: number; size?: number }) {
+function StatusIndicator({ percent, ratio, size = 20 }: { percent: number; ratio: number | null; size?: number }) {
   const clampedPercent = Math.min(Math.max(percent, 0), 100)
 
-  // 进度颜色：常态使用中性灰，仅接近高占用时提示语义色
+  // 进度颜色：常态使用中性灰，接近或越过压缩触发线时提示语义色
   const progressColor =
     clampedPercent === 0
       ? 'text-text-400'
-      : clampedPercent >= 90
+      : ratio !== null && ratio >= 1
         ? 'text-danger-100'
-        : clampedPercent >= 70
+        : ratio !== null && ratio >= 0.85
           ? 'text-warning-100'
           : 'text-text-200'
 
@@ -49,8 +52,14 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const isMobile = useIsMobile()
   const { mode: themeMode, setThemeWithAnimation: onThemeChange } = useTheme()
   // 统计留在 footer：流式时不让整个 SidePanel 跟着 messages 重渲
+  const focusedSessionId = useSyncExternalStore(
+    cb => paneLayoutStore.subscribe(cb),
+    () => paneLayoutStore.getFocusedSessionId(),
+    () => paneLayoutStore.getFocusedSessionId(),
+  )
+  const focusedServerId = focusedSessionId ? sessionKeyToServerId(focusedSessionId) : undefined
   const stats = useSessionStats(contextLimit)
-  const compactionConfig = useCompactionConfig()
+  const compactionConfig = useCompactionConfig(focusedServerId)
   const [isOpen, setIsOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 260, fromBottom: false })
   const [contextDialogOpen, setContextDialogOpen] = useState(false)
@@ -72,11 +81,12 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const windowKnown = stats.contextLimit > 0
   /** 占用是否已知:决定百分比与进度条能否画(见 contextPercent 为 null 的约定) */
   const contextKnown = stats.contextPercent !== null
+  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, compactionConfig.buffer)
   const statsColor = !contextKnown
     ? 'bg-text-400/40'
-    : stats.contextPercent! >= 90
+    : ratio !== null && ratio >= 1
       ? 'bg-danger-100'
-      : stats.contextPercent! >= 70
+      : ratio !== null && ratio >= 0.85
         ? 'bg-warning-100'
         : 'bg-text-200'
 
@@ -307,7 +317,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
             title={`Context: ${stats.contextUsed === null ? '\u2014' : formatTokens(stats.contextUsed)} / ${windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')} tokens • ${contextKnown ? `${Math.round(stats.contextPercent!)}%` : '\u2014'} • ${formatCost(stats.totalCost)}`}
           >
             {/* 状态指示器 */}
-            <StatusIndicator percent={stats.contextPercent ?? 0} size={20} />
+            <StatusIndicator percent={stats.contextPercent ?? 0} ratio={ratio} size={20} />
 
             {/* 展开时显示详细信息 */}
             <span
@@ -322,9 +332,9 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
                 className={`text-ui-caption font-medium ml-2 ${
                   !contextKnown
                     ? 'text-text-400'
-                    : stats.contextPercent! >= 90
+                    : ratio !== null && ratio >= 1
                       ? 'text-danger-100'
-                      : stats.contextPercent! >= 70
+                      : ratio !== null && ratio >= 0.85
                         ? 'text-warning-100'
                         : 'text-text-400'
                 }`}

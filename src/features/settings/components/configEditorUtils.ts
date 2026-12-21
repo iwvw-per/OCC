@@ -81,6 +81,9 @@ export function createMergePatch(before: unknown, after: unknown): JsonRecord {
       setOwn(patch, key, clone(value))
     }
   }
+  for (const key of Object.keys(previous)) {
+    if (!hasOwn(next, key)) setOwn(patch, key, undefined)
+  }
   return patch
 }
 

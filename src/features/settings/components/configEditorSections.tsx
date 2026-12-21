@@ -926,7 +926,7 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
           mono
           onChange={v => {
             const trimmed = v.trim()
-            const next = trimmed === '' ? '' : /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed
+            const next = trimmed === '' ? undefined : /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed
             setConfig(setNested(config, ['compaction', 'buffer'], next))
           }}
         />
@@ -983,7 +983,7 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
     {
       key: 'compaction.reserved',
       label: 'compaction.reserved',
-      desc: tx('Legacy v1 option (ignored by 2.6+).', 'v1 旧选项（2.6+ 忽略）。', lang),
+      desc: tx('Legacy alias for compaction.buffer.', 'compaction.buffer 的旧别名。', lang),
       control: (
         <IntegerField
           value={compaction.reserved}

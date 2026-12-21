@@ -31,9 +31,9 @@ export function isValidCompactionBuffer(value: unknown): value is CompactionBuff
 export function autoCompactCeiling(window: number, buffer?: CompactionBuffer | null): number {
   if (!Number.isFinite(window) || window <= 0) return 0
   const tokens =
-    typeof buffer === 'string'
+    typeof buffer === 'string' && COMPACTION_PERCENT_RE.test(buffer)
       ? Math.round((window * Number.parseFloat(buffer)) / 100)
-      : typeof buffer === 'number' && Number.isFinite(buffer)
+      : typeof buffer === 'number' && Number.isInteger(buffer) && buffer >= 0
         ? buffer
         : undefined
   if (tokens !== undefined && tokens >= 0 && tokens < window) return window - tokens

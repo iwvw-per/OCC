@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const nativeGetConfigEntries = vi.fn()
 const nativeWriteFile = vi.fn()
+const nativeReloadLocations = vi.fn()
 
 vi.mock('./v2NativeConfig', () => ({
   nativeGetConfigEntries: (...args: unknown[]) => nativeGetConfigEntries(...args),
   nativeWriteFile: (...args: unknown[]) => nativeWriteFile(...args),
+  nativeReloadLocations: (...args: unknown[]) => nativeReloadLocations(...args),
 }))
 
 vi.mock('../store/serverStore', () => ({
@@ -29,9 +31,51 @@ function entries(info: Record<string, unknown>) {
 describe('compactionConfig', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    nativeGetConfigEntries.mockReset()
+    nativeWriteFile.mockReset()
+    nativeReloadLocations.mockReset()
     resetCompactionConfigStoreForTests()
     nativeGetConfigEntries.mockResolvedValue(entries({ model: 'a/b' }))
     nativeWriteFile.mockResolvedValue(undefined)
+    nativeReloadLocations.mockResolvedValue(undefined)
+  })
+
+  it('删除整个 compaction 字段后清空旧状态', async () => {
+    nativeGetConfigEntries.mockResolvedValue(entries({ compaction: { buffer: '20%', auto: false } }))
+    await loadCompactionConfig('local', true)
+    expect(compactionConfigStateFor('local').buffer).toBe('20%')
+    nativeGetConfigEntries.mockResolvedValue(entries({ model: 'a/b' }))
+    await loadCompactionConfig('local', true)
+    const state = compactionConfigStateFor('local')
+    expect(state.buffer).toBeUndefined()
+    expect(state.auto).toBe(true)
+    expect(state.background).toBe(true)
+    expect(state.keepTokens).toBeUndefined()
+  })
+
+  it('写盘后触发 location.reload', async () => {
+    await saveCompactionBuffer('20%', 'local')
+    expect(nativeReloadLocations).toHaveBeenCalledWith('local')
+  })
+
+  it('force 重载以最后一次请求为准', async () => {
+    let resolveFirst: ((value: unknown) => void) | undefined
+    const first = new Promise(resolve => {
+      resolveFirst = resolve
+    })
+    nativeGetConfigEntries.mockReturnValueOnce(first)
+    const load1 = loadCompactionConfig('local', true)
+    nativeGetConfigEntries.mockResolvedValueOnce(entries({ compaction: { buffer: '20%' } }))
+    const load2 = loadCompactionConfig('local', true)
+    resolveFirst?.(entries({ compaction: { buffer: '10%' } }))
+    await Promise.all([load1, load2])
+    expect(compactionConfigStateFor('local').buffer).toBe('20%')
+  })
+
+  it('读取到 legacy reserved 作为 buffer 的别名', async () => {
+    nativeGetConfigEntries.mockResolvedValue(entries({ compaction: { reserved: 256_000 } }))
+    await loadCompactionConfig('local', true)
+    expect(compactionConfigStateFor('local').buffer).toBe(256_000)
   })
 
   it('读取全局配置里的 compaction 字段', async () => {

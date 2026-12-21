@@ -242,6 +242,12 @@ describe('Config editor object updates', () => {
     )).toEqual({ server: { port: 5000 } })
   })
 
+  it('marks removed keys as undefined so merge patch deletes them', () => {
+    expect(createMergePatch({ compaction: { buffer: '20%' } }, { compaction: {} })).toEqual({
+      compaction: { buffer: undefined },
+    })
+  })
+
   it('writes __proto__ as an own config id without changing prototypes', () => {
     const next = setNested({} as Config, ['agent', '__proto__'], { description: 'safe' }) as unknown as Record<string, unknown>
     const agents = next.agent as Record<string, unknown>

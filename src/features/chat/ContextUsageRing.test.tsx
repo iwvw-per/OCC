@@ -88,7 +88,6 @@ describe('ContextUsageRing 压缩阈值调节', () => {
     expect(screen.getByRole('button', { name: '256.0k' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '512.0k' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '768.0k' })).toBeInTheDocument()
-    expect(loadCompactionConfig).toHaveBeenCalledWith('local')
   })
 
   it('点击 256K 预设保存对应 buffer', async () => {

@@ -1038,6 +1038,14 @@ describe('session.inbox.delivered → 排队状态收敛', () => {
   })
 })
 
+describe('config.updated → 配置热重载', () => {
+  it('映射为 CONFIG_UPDATED 事件', () => {
+    const p = payloadOf({ type: 'config.updated', data: {}, location: { directory: '/w' } })
+    expect(p?.type).toBe(EventTypes.CONFIG_UPDATED)
+    expect(p?.properties).toEqual({})
+  })
+})
+
 describe('session.step.first-token → 首 token 时刻（TTFT）', () => {
   it('映射为 MESSAGE_UPDATED 并写入 time.firstToken', () => {
     const p = payloadOf({

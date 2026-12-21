@@ -58,6 +58,27 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('config.updated 分发', () => {
+  it('收到 config.updated 时回调 onConfigUpdated', async () => {
+    subscribeMock.mockReturnValue(source([v2Event('config.updated', {})]))
+
+    const { subscribeToEvents } = await import('./events')
+
+    await new Promise<void>((resolve, reject) => {
+      const unsubscribe = subscribeToEvents({
+        onConfigUpdated() {
+          unsubscribe()
+          resolve()
+        },
+        onError(error) {
+          unsubscribe()
+          reject(error)
+        },
+      })
+    })
+  })
+})
+
 describe('subscribeToEvents (v2 stream)', () => {
   it('maps session.text.delta while preserving multi-byte characters', async () => {
     subscribeMock.mockReturnValue(

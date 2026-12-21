@@ -77,13 +77,28 @@ describe('autoCompactCeiling', () => {
     expect(isValidCompactionBuffer('20%')).toBe(true)
     expect(isValidCompactionBuffer('12.5%')).toBe(true)
     expect(isValidCompactionBuffer('99%')).toBe(true)
+    expect(isValidCompactionBuffer('99.9%')).toBe(true)
     expect(isValidCompactionBuffer('100%')).toBe(false)
     expect(isValidCompactionBuffer('0%')).toBe(false)
+    expect(isValidCompactionBuffer('01%')).toBe(false)
+    expect(isValidCompactionBuffer('20')).toBe(false)
+    expect(isValidCompactionBuffer(' 20%')).toBe(false)
     expect(isValidCompactionBuffer(256_000)).toBe(true)
     expect(isValidCompactionBuffer(0)).toBe(true)
     expect(isValidCompactionBuffer(-1)).toBe(false)
     expect(isValidCompactionBuffer(1.5)).toBe(false)
+    expect(isValidCompactionBuffer(Number.NaN)).toBe(false)
+    expect(isValidCompactionBuffer(Number.POSITIVE_INFINITY)).toBe(false)
     expect(isValidCompactionBuffer(undefined)).toBe(false)
+  })
+
+  it('非法字符串或小数 buffer 按默认 15% 处理', () => {
+    expect(autoCompactCeiling(1_000_000, '20')).toBe(850_000)
+    expect(autoCompactCeiling(1_000_000, '20 %')).toBe(850_000)
+    expect(autoCompactCeiling(1_000_000, 1.5)).toBe(850_000)
+    expect(autoCompactCeiling(1_000_000, Number.NaN)).toBe(850_000)
+    expect(autoCompactCeiling(31_999, 0)).toBe(31_999)
+    expect(autoCompactCeiling(32_000)).toBe(16_000)
   })
 })
 
@@ -96,6 +111,11 @@ describe('compactRatio', () => {
 
   it('buffer 参与触发线计算', () => {
     expect(compactRatio(800_000, 1_000_000, '20%')).toBeCloseTo(1, 5)
+  })
+
+  it('无效百分比字符串不会被当作合法 buffer', () => {
+    expect(compactRatio(850_000, 1_000_000, '20')).toBeCloseTo(1, 5)
+    expect(compactRatio(850_000, 1_000_000, 'abc')).toBeCloseTo(1, 5)
   })
 
   it('窗口未知时返回 null（不能当成 0 上色）', () => {

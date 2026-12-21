@@ -114,7 +114,7 @@ function ContextDetailsBody({ contextLimit, buffer }: { contextLimit: number; bu
           <Stat label={t('contextDetails.contextLimit')} value={formatTokens(contextLimit)} />
           <Stat
             label={t('contextDetails.autoCompactAt')}
-            value={formatTokens(autoCompactCeiling(contextLimit, buffer))}
+            value={contextLimit > 0 ? formatTokens(autoCompactCeiling(contextLimit, buffer)) : '—'}
           />
           <Stat
             label={t('contextDetails.totalTokens')}

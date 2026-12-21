@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { nativeGetConfigEntries, nativeWriteFile } from './v2NativeConfig'
+import { nativeGetConfigEntries, nativeReloadLocations, nativeWriteFile } from './v2NativeConfig'
 import { deepMergeConfig } from '../utils/deepMerge'
 import { isValidCompactionBuffer, type CompactionBuffer } from '../utils/contextWindow'
 import { serverStore } from '../store/serverStore'
@@ -26,11 +26,14 @@ const DEFAULT_STATE: CompactionConfigState = {
 
 const states = new Map<string, CompactionConfigState>()
 const listeners = new Set<() => void>()
-const inflight = new Map<string, Promise<void>>()
+const queues = new Map<string, Promise<unknown>>()
+const loadVersions = new Map<string, number>()
 
-function readCompaction(info: Record<string, unknown>): Partial<CompactionConfigState> {
+function readCompaction(info: Record<string, unknown>): Omit<CompactionConfigState, 'loaded' | 'saving' | 'error'> {
   const compaction = info.compaction
-  if (!compaction || typeof compaction !== 'object' || Array.isArray(compaction)) return {}
+  if (!compaction || typeof compaction !== 'object' || Array.isArray(compaction)) {
+    return { buffer: undefined, auto: true, background: true, keepTokens: undefined }
+  }
   const raw = compaction as Record<string, unknown>
   const keep = raw.keep
   const keepTokens =
@@ -40,8 +43,9 @@ function readCompaction(info: Record<string, unknown>): Partial<CompactionConfig
     typeof (keep as Record<string, unknown>).tokens === 'number'
       ? ((keep as Record<string, unknown>).tokens as number)
       : undefined
+  const rawBuffer = raw.buffer !== undefined ? raw.buffer : raw.reserved
   return {
-    buffer: isValidCompactionBuffer(raw.buffer) ? raw.buffer : undefined,
+    buffer: isValidCompactionBuffer(rawBuffer) ? rawBuffer : undefined,
     auto: raw.auto !== false,
     background: raw.background !== false,
     keepTokens,
@@ -54,6 +58,19 @@ function setState(serverId: string, patch: Partial<CompactionConfigState>) {
   listeners.forEach(listener => listener())
 }
 
+function enqueue<T>(serverId: string, task: () => Promise<T>): Promise<T> {
+  const previous = queues.get(serverId) ?? Promise.resolve()
+  const run = previous.catch(() => undefined).then(task)
+  queues.set(
+    serverId,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  )
+  return run
+}
+
 async function findGlobalConfigDocument(
   serverId: string,
 ): Promise<{ path: string; info: Record<string, unknown> } | null> {
@@ -64,51 +81,54 @@ async function findGlobalConfigDocument(
   return { path: target.path, info: target.info }
 }
 
-export async function loadCompactionConfig(serverId?: string, force = false): Promise<void> {
+export function loadCompactionConfig(serverId?: string, force = false): Promise<void> {
   const sid = serverId ?? serverStore.getActiveServerId()
   const current = states.get(sid)
-  if (!force && current?.loaded && !current.error) return
-  const existing = inflight.get(sid)
-  if (existing) return existing
-  const promise = (async () => {
+  if (!force && current?.loaded && !current.error) return Promise.resolve()
+  const version = (loadVersions.get(sid) ?? 0) + 1
+  loadVersions.set(sid, version)
+  return enqueue(sid, async () => {
     try {
       const doc = await findGlobalConfigDocument(sid)
-      setState(sid, { ...(doc ? readCompaction(doc.info) : {}), loaded: true, error: null })
+      if (loadVersions.get(sid) !== version) return
+      const parsed = doc ? readCompaction(doc.info) : readCompaction({})
+      setState(sid, { ...parsed, loaded: true, error: null })
     } catch (error) {
+      if (loadVersions.get(sid) !== version) return
       setState(sid, { loaded: true, error: error instanceof Error ? error.message : String(error) })
-    } finally {
-      inflight.delete(sid)
     }
-  })()
-  inflight.set(sid, promise)
-  return promise
+  })
 }
 
-export async function saveCompactionBuffer(buffer: CompactionBuffer | undefined, serverId?: string): Promise<void> {
+export function saveCompactionBuffer(buffer: CompactionBuffer | undefined, serverId?: string): Promise<void> {
   const sid = serverId ?? serverStore.getActiveServerId()
   if (buffer !== undefined && !isValidCompactionBuffer(buffer)) {
-    throw new Error('Invalid compaction buffer')
+    return Promise.reject(new Error('Invalid compaction buffer'))
   }
   setState(sid, { saving: true, error: null })
-  try {
-    const doc = await findGlobalConfigDocument(sid)
-    if (!doc) throw new Error('No writable config document found')
-    const currentCompaction =
-      doc.info.compaction && typeof doc.info.compaction === 'object' && !Array.isArray(doc.info.compaction)
-        ? (doc.info.compaction as Record<string, unknown>)
-        : {}
-    if (buffer === undefined && currentCompaction.buffer === undefined) {
-      setState(sid, { buffer: undefined, loaded: true, saving: false, error: null })
-      return
+  loadVersions.set(sid, (loadVersions.get(sid) ?? 0) + 1)
+  return enqueue(sid, async () => {
+    try {
+      const doc = await findGlobalConfigDocument(sid)
+      if (!doc) throw new Error('No writable config document found')
+      const currentCompaction =
+        doc.info.compaction && typeof doc.info.compaction === 'object' && !Array.isArray(doc.info.compaction)
+          ? (doc.info.compaction as Record<string, unknown>)
+          : {}
+      if (buffer === undefined && currentCompaction.buffer === undefined) {
+        setState(sid, { buffer: undefined, loaded: true, saving: false, error: null })
+        return
+      }
+      const patch = buffer === undefined ? { compaction: { buffer: undefined } } : { compaction: { buffer } }
+      const merged = deepMergeConfig(doc.info, patch)
+      await nativeWriteFile(sid, { path: doc.path, content: `${JSON.stringify(merged, null, 2)}\n` })
+      await nativeReloadLocations(sid)
+      setState(sid, { buffer, loaded: true, saving: false, error: null })
+    } catch (error) {
+      setState(sid, { saving: false, error: error instanceof Error ? error.message : String(error) })
+      throw error
     }
-    const patch = buffer === undefined ? { compaction: { buffer: undefined } } : { compaction: { buffer } }
-    const merged = deepMergeConfig(doc.info, patch)
-    await nativeWriteFile(sid, { path: doc.path, content: `${JSON.stringify(merged, null, 2)}\n` })
-    setState(sid, { buffer, loaded: true, saving: false, error: null })
-  } catch (error) {
-    setState(sid, { saving: false, error: error instanceof Error ? error.message : String(error) })
-    throw error
-  }
+  })
 }
 
 export function compactionConfigStateFor(serverId?: string): CompactionConfigState {
@@ -140,6 +160,7 @@ export function useCompactionConfig(serverId?: string): CompactionConfigState {
 
 export function resetCompactionConfigStoreForTests(): void {
   states.clear()
-  inflight.clear()
+  queues.clear()
+  loadVersions.clear()
   listeners.forEach(listener => listener())
 }

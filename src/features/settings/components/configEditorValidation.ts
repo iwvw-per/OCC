@@ -1,3 +1,4 @@
+import { isValidCompactionBuffer } from '../../../utils/contextWindow'
 import type { Config } from '../../../types/api/config'
 import { KNOWN_ROOT_KEYS, MODEL_STATUS, PERMISSION_ACTIONS } from './configEditorMeta'
 import { getObject, tx } from './configEditorUtils'
@@ -63,17 +64,12 @@ export function validateConfig(config: Config, lang: string, original?: Config):
   if (compaction.background !== undefined && typeof compaction.background !== 'boolean') {
     add('compaction.background', 'must be a boolean', '必须是布尔值')
   }
-  if (compaction.buffer !== undefined) {
-    const valid =
-      (typeof compaction.buffer === 'number' && isNonNegativeInteger(compaction.buffer)) ||
-      (typeof compaction.buffer === 'string' && /^([1-9]\d?(\.\d+)?)%$/.test(compaction.buffer))
-    if (!valid) add('compaction.buffer', 'must be a non-negative integer or a percentage like "20%"', '必须是非负整数或类似 "20%" 的百分比')
+  if (compaction.buffer !== undefined && !isValidCompactionBuffer(compaction.buffer)) {
+    add('compaction.buffer', 'must be a non-negative integer or a percentage like "20%"', '必须是非负整数或类似 "20%" 的百分比')
   }
-  if (compaction.keep !== undefined) {
-    const keep = isRecord(compaction.keep) ? compaction.keep : null
-    if (!keep || (keep.tokens !== undefined && !isNonNegativeInteger(keep.tokens))) {
-      add('compaction.keep', 'must be an object with a non-negative integer tokens field', '必须是包含非负整数 tokens 的对象')
-    }
+  const keepTokens = getObject(compaction, 'keep').tokens
+  if (keepTokens !== undefined && !isNonNegativeInteger(keepTokens)) {
+    add('compaction.keep.tokens', 'must be a non-negative integer', '必须是非负整数')
   }
 
   const commands = getObject(config, 'command')

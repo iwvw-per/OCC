@@ -52,7 +52,19 @@ describe('config editor validation', () => {
 
     const invalid = { compaction: { buffer: '100%', background: 'yes', keep: { tokens: -1 } } } as unknown as Config
     const paths = validateConfig(invalid, 'en').map(error => error.path)
-    expect(paths).toEqual(expect.arrayContaining(['compaction.buffer', 'compaction.background', 'compaction.keep']))
+    expect(paths).toEqual(expect.arrayContaining(['compaction.buffer', 'compaction.background', 'compaction.keep.tokens']))
+  })
+
+  it('accepts empty buffer removal, 0%, 12.5% and rejects 0% string and fractional tokens', () => {
+    expect(validateConfig({ compaction: { buffer: undefined } } as unknown as Config, 'en')).toEqual([])
+    expect(validateConfig({ compaction: { buffer: '12.5%' } } as unknown as Config, 'en')).toEqual([])
+    expect(validateConfig({ compaction: { buffer: 0 } } as unknown as Config, 'en')).toEqual([])
+    expect(validateConfig({ compaction: { buffer: '0%' } } as unknown as Config, 'en').map(e => e.path)).toEqual([
+      'compaction.buffer',
+    ])
+    expect(validateConfig({ compaction: { buffer: 1.5 } } as unknown as Config, 'en').map(e => e.path)).toEqual([
+      'compaction.buffer',
+    ])
   })
 
   it('rejects an empty custom formatter or LSP mode created from a scalar', () => {

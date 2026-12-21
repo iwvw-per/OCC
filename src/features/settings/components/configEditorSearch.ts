@@ -23,7 +23,7 @@ const KNOWN_FIELD_PATHS = [
   ['attachment', 'image', 'auto_resize'], ['attachment', 'image', 'max_width'], ['attachment', 'image', 'max_height'],
   ['attachment', 'image', 'max_base64_bytes'],
   ['tool_output', 'max_lines'], ['tool_output', 'max_bytes'], ['compaction', 'auto'], ['compaction', 'background'],
-  ['compaction', 'buffer'], ['compaction', 'keep'], ['compaction', 'prune'],
+  ['compaction', 'buffer'], ['compaction', 'keep', 'tokens'], ['compaction', 'prune'],
   ['compaction', 'tail_turns'], ['compaction', 'preserve_recent_tokens'], ['compaction', 'reserved'], ['watcher', 'ignore'],
   ['enterprise', 'url'], ['tools'],
   ['experimental', 'batch_tool'], ['experimental', 'openTelemetry'], ['experimental', 'disable_paste_summary'],

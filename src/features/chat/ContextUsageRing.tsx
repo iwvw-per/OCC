@@ -7,7 +7,7 @@
 //
 // 数据源与侧栏底部 / 工作状态面板一致：useSessionStats（订 messageStore）。
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircularProgress } from '../../components/CircularProgress'
 import { MinimizeIcon } from '../../components/Icons'
@@ -19,7 +19,7 @@ import {
   compactionBufferForThreshold,
   COMPACTION_THRESHOLD_PRESETS,
 } from '../../utils/contextWindow'
-import { loadCompactionConfig, saveCompactionBuffer, useCompactionConfig } from '../../api/compactionConfig'
+import { saveCompactionBuffer, useCompactionConfig } from '../../api/compactionConfig'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 
@@ -45,10 +45,6 @@ export function ContextUsageRing({
   const [draftThreshold, setDraftThreshold] = useState('')
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    void loadCompactionConfig(serverId)
-  }, [serverId])
 
   const buffer = compactionConfig.buffer
   /**
@@ -87,7 +83,7 @@ export function ContextUsageRing({
     : `${t('sidebar.contextUsage')}: ${usedLabel} / ${limitLabel}`
 
   const applyThreshold = async (threshold: number) => {
-    if (!windowKnown || saving) return
+    if (!windowKnown) return
     const nextBuffer = compactionBufferForThreshold(stats.contextLimit, threshold)
     if (nextBuffer === null) return
     setSaving(true)
@@ -102,12 +98,11 @@ export function ContextUsageRing({
   }
 
   const applyPercent = async (percentValue: number) => {
-    if (saving) return
     const rounded = Math.round(percentValue * 10) / 10
-    if (rounded < 1 || rounded >= 100) return
+    if (rounded < 0 || rounded >= 100) return
     setSaving(true)
     try {
-      await saveCompactionBuffer(`${rounded}%`, serverId)
+      await saveCompactionBuffer(rounded === 0 ? 0 : `${rounded}%`, serverId)
       setDraftThreshold('')
     } catch {
       // 错误已写入 compactionConfig.error，弹层内展示
@@ -117,7 +112,6 @@ export function ContextUsageRing({
   }
 
   const resetThreshold = async () => {
-    if (saving) return
     setSaving(true)
     try {
       await saveCompactionBuffer(undefined, serverId)
@@ -139,7 +133,8 @@ export function ContextUsageRing({
   const computedPercent = windowKnown
     ? Math.round(((stats.contextLimit - ceiling) / stats.contextLimit) * 1000) / 10
     : 15
-  const sliderValue = sliderDraft ?? percentBuffer ?? Math.max(1, Math.min(99, Math.round(computedPercent)))
+  const sliderValue = sliderDraft ?? percentBuffer ?? Math.max(0, Math.min(99, computedPercent))
+  const sliderText = `${Number.isInteger(sliderValue) ? sliderValue : sliderValue.toFixed(1)}%`
   const presets = COMPACTION_THRESHOLD_PRESETS.filter(preset => preset < stats.contextLimit)
   const bufferLabel =
     buffer === undefined ? t('contextThreshold.default') : typeof buffer === 'string' ? buffer : formatTokens(buffer)
@@ -234,12 +229,13 @@ export function ContextUsageRing({
             </div>
             <input
               type="range"
-              min={1}
+              min={0}
               max={99}
-              step={1}
+              step={0.1}
               value={sliderValue}
               disabled={saving}
               aria-label={t('contextThreshold.sliderLabel')}
+              aria-valuetext={sliderText}
               onChange={event => setSliderDraft(Number(event.target.value))}
               onPointerUp={event => {
                 if (sliderDraft === null) return
@@ -269,8 +265,8 @@ export function ContextUsageRing({
               className="w-full accent-text-200 disabled:opacity-40"
             />
             <div className="flex items-center justify-between text-ui-xs text-text-500 tabular-nums">
-              <span>1%</span>
-              <span>{t('contextThreshold.percentHint', { value: Math.round(sliderValue) })}</span>
+              <span>0%</span>
+              <span>{t('contextThreshold.percentHint', { value: sliderText.replace(/%$/, '') })}</span>
               <span>99%</span>
             </div>
             {presets.length > 0 && (
@@ -280,6 +276,7 @@ export function ContextUsageRing({
                     key={preset}
                     type="button"
                     disabled={saving}
+                    aria-pressed={activePreset === preset}
                     onClick={() => void applyThreshold(preset)}
                     className={cn(
                       'h-6 rounded-md border border-edge-muted px-1 text-ui-xs font-medium tabular-nums transition-colors hover:bg-hover',
@@ -336,7 +333,9 @@ export function ContextUsageRing({
               )}
             </div>
             {compactionConfig.error && (
-              <div className="mt-1.5 text-ui-xs text-danger-100">{compactionConfig.error}</div>
+              <div role="alert" className="mt-1.5 text-ui-xs text-danger-100">
+                {compactionConfig.error}
+              </div>
             )}
           </div>
         )}
