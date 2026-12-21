@@ -49,6 +49,7 @@ import { makeSessionKey, sessionKeyToServerId, sessionKeyToSessionId } from '../
 import { subscribeToServerEvents, getSession, getSessionStatus, getPendingPermissions, getPendingQuestions, invalidateSessionMetaCache } from '../api'
 import { onSeqGap } from '../api/events'
 import { invalidatePluginStatus } from '../api/plugin'
+import { loadCompactionConfig } from '../api/compactionConfig'
 import { reportSessionViewed } from '../api/sessionView'
 import { recoverPendingInbox } from '../api/inboxRecovery'
 import { scheduleReconcileSessionUsage } from '../api/contextBackfill'
@@ -1656,6 +1657,10 @@ onPartDelta: data => {
         /** 插件装/卸/重载:让插件状态缓存失效,面板下次读取即是最新 */
         onPluginUpdated: () => {
           invalidatePluginStatus(undefined, serverId)
+        },
+
+        onConfigUpdated: () => {
+          void loadCompactionConfig(serverId, true)
         },
 
         // ============================================

@@ -41,6 +41,20 @@ describe('config editor validation', () => {
     expect(target.stack[0]).toEqual({ id: 'provider:acme.prod', title: 'acme.prod' })
   })
 
+  it('accepts valid v2 compaction fields and rejects malformed buffer', () => {
+    const valid = {
+      compaction: { auto: true, background: false, buffer: '20%', keep: { tokens: 15000 } },
+    } as unknown as Config
+    expect(validateConfig(valid, 'en')).toEqual([])
+
+    const tokenBuffer = { compaction: { buffer: 256000 } } as unknown as Config
+    expect(validateConfig(tokenBuffer, 'en')).toEqual([])
+
+    const invalid = { compaction: { buffer: '100%', background: 'yes', keep: { tokens: -1 } } } as unknown as Config
+    const paths = validateConfig(invalid, 'en').map(error => error.path)
+    expect(paths).toEqual(expect.arrayContaining(['compaction.buffer', 'compaction.background', 'compaction.keep']))
+  })
+
   it('rejects an empty custom formatter or LSP mode created from a scalar', () => {
     const original = { formatter: false, lsp: true } as unknown as Config
     const next = { formatter: {}, lsp: {} } as unknown as Config

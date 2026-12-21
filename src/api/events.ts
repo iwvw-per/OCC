@@ -904,6 +904,10 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     callbacks.onPluginUpdated?.()
     return
   }
+  if ((payload.type as string) === EventTypes.CONFIG_UPDATED) {
+    callbacks.onConfigUpdated?.()
+    return
+  }
   // 插件 RPC 事件(`rpc.*`)不在 SDK 2.0.28 联合里;goal 变更靠它推送。
   if ((payload.type as string) === EventTypes.GOAL_CHANGED) {
     const props = (payload as { properties?: { sessionID?: unknown; goal?: unknown } }).properties

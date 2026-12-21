@@ -331,6 +331,16 @@
     "archiveConversation": "归档",
     "contextAutoCompactAt": "{{value}} 触发自动压缩"
   },
+  "contextThreshold": {
+    "title": "压缩阈值",
+    "sliderLabel": "预留窗口比例",
+    "percentHint": "预留 {{value}}%",
+    "customLabel": "自定义触发线 token 数",
+    "customPlaceholder": "如 256000",
+    "apply": "应用",
+    "reset": "恢复默认",
+    "default": "默认"
+  },
   "activeSession": {
     "awaitingPermission": "等待权限",
     "awaitingAnswer": "等待回答",

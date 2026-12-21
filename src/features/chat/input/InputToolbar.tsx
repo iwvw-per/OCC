@@ -36,6 +36,8 @@ interface InputToolbarProps {
   showContextRing?: boolean
   /** 当前模型上下文窗口上限 */
   contextLimit?: number
+  /** 当前 pane 绑定的服务器 id（压缩阈值按服务器读写配置） */
+  serverId?: string
   /** 触发会话上下文压缩（/compact） */
   onCompact?: () => void
   /** 压缩按钮禁用态（流式生成/禁用输入时） */
@@ -59,6 +61,7 @@ export function InputToolbar({
   onRequestModels,
   showContextRing = false,
   contextLimit = 0,
+  serverId,
   onCompact,
   compactDisabled = false,
 }: InputToolbarProps) {
@@ -216,7 +219,12 @@ export function InputToolbar({
           与展开态输入框(22px)按「22 − 9px 间距」同心。 */}
       <div className="flex items-center gap-1 shrink-0">
         {showContextRing && (
-          <ContextUsageRing contextLimit={contextLimit} onCompact={onCompact} compactDisabled={compactDisabled} />
+          <ContextUsageRing
+            contextLimit={contextLimit}
+            serverId={serverId}
+            onCompact={onCompact}
+            compactDisabled={compactDisabled}
+          />
         )}
         <AnimatedPresence show={supportsAnyFile}>
           <>

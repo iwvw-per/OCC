@@ -416,6 +416,8 @@ export const EventTypes = {
   TIMELINE_CHANGED: 'rpc.timeline.changed',
   /** 插件装/卸/重载:插件面板据此失效重读 */
   PLUGIN_UPDATED: 'plugin.updated',
+  /** 配置热重载（config.updated）：压缩阈值等配置变更后刷新前端缓存 */
+  CONFIG_UPDATED: 'config.updated',
 } as const satisfies Record<
   string,
   // 前端自有的补充事件名：SDK 的类型联合里没有，但内部事件总线需要承载。
@@ -433,6 +435,7 @@ export const EventTypes = {
   | 'shell.created'
   | 'shell.exited'
   | 'plugin.updated'
+  | 'config.updated'
   | 'experimental.job.updated'
   | 'rpc.opencode.goal.changed'
   | 'rpc.timeline.changed'
@@ -564,6 +567,8 @@ export interface EventCallbacks {
   onVcsBranchUpdated?: (data: VcsBranchUpdatedPayload) => void
   /** 插件装/卸/重载(plugin.updated)。插件面板据此失效重读。 */
   onPluginUpdated?: () => void
+  /** 配置热重载(config.updated)。压缩阈值等配置变更后刷新前端缓存。 */
+  onConfigUpdated?: () => void
   onError?: (error: Error) => void
   /**
    * 背压溢出：本地消费不过来（SDK subscriber 队列满），整条连接被停掉后立即重连。

@@ -331,6 +331,16 @@
     "archiveConversation": "Archive",
     "contextAutoCompactAt": "auto-compact at {{value}}"
   },
+  "contextThreshold": {
+    "title": "Compaction threshold",
+    "sliderLabel": "Reserved window share",
+    "percentHint": "reserve {{value}}%",
+    "customLabel": "Custom trigger tokens",
+    "customPlaceholder": "e.g. 256000",
+    "apply": "Apply",
+    "reset": "Reset",
+    "default": "default"
+  },
   "activeSession": {
     "awaitingPermission": "Awaiting Permission",
     "awaitingAnswer": "Awaiting Answer",

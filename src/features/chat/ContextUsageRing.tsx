@@ -7,18 +7,25 @@
 //
 // 数据源与侧栏底部 / 工作状态面板一致：useSessionStats（订 messageStore）。
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircularProgress } from '../../components/CircularProgress'
 import { MinimizeIcon } from '../../components/Icons'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui'
 import { formatCost, formatTokens, useSessionStats } from '../../hooks'
-import { autoCompactCeiling, compactRatio } from '../../utils/contextWindow'
+import {
+  autoCompactCeiling,
+  compactRatio,
+  compactionBufferForThreshold,
+  COMPACTION_THRESHOLD_PRESETS,
+} from '../../utils/contextWindow'
+import { loadCompactionConfig, saveCompactionBuffer, useCompactionConfig } from '../../api/compactionConfig'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 
 interface ContextUsageRingProps {
   contextLimit: number
+  serverId?: string
   onCompact?: () => void
   compactDisabled?: boolean
   className?: string
@@ -26,6 +33,7 @@ interface ContextUsageRingProps {
 
 export function ContextUsageRing({
   contextLimit,
+  serverId,
   onCompact,
   compactDisabled = false,
   className,
@@ -33,6 +41,16 @@ export function ContextUsageRing({
   const { t } = useTranslation(['chat', 'common'])
   const [open, setOpen] = useState(false)
   const stats = useSessionStats(contextLimit)
+  const compactionConfig = useCompactionConfig(serverId)
+  const [draftThreshold, setDraftThreshold] = useState('')
+  const [sliderDraft, setSliderDraft] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    void loadCompactionConfig(serverId)
+  }, [serverId])
+
+  const buffer = compactionConfig.buffer
   /**
    * 窗口未知（模型列表还没到手 / 该模型没声明 limit）时不画环、不算百分比。
    */
@@ -42,7 +60,7 @@ export function ContextUsageRing({
    * 常态使用克制中性灰（去掉品牌强调色，融入单色底栏）；
    * 仅在接近/越过自动压缩触发线时以语义色提示。
    */
-  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit)
+  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, buffer)
   const progressColor =
     percent === 0
       ? 'text-text-400'
@@ -59,7 +77,7 @@ export function ContextUsageRing({
         : ratio !== null && ratio >= 0.85
           ? 'bg-warning-100'
           : 'bg-text-200'
-  const ceiling = autoCompactCeiling(stats.contextLimit)
+  const ceiling = autoCompactCeiling(stats.contextLimit, buffer)
 
   const windowKnown = stats.contextLimit > 0
   const usedLabel = stats.contextUsed === null ? '—' : formatTokens(stats.contextUsed)
@@ -67,6 +85,65 @@ export function ContextUsageRing({
   const title = known
     ? `${t('sidebar.contextUsage')}: ${usedLabel} / ${limitLabel} · ${Math.round(percent)}%`
     : `${t('sidebar.contextUsage')}: ${usedLabel} / ${limitLabel}`
+
+  const applyThreshold = async (threshold: number) => {
+    if (!windowKnown || saving) return
+    const nextBuffer = compactionBufferForThreshold(stats.contextLimit, threshold)
+    if (nextBuffer === null) return
+    setSaving(true)
+    try {
+      await saveCompactionBuffer(nextBuffer, serverId)
+      setDraftThreshold('')
+    } catch {
+      // 错误已写入 compactionConfig.error，弹层内展示
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const applyPercent = async (percentValue: number) => {
+    if (saving) return
+    const rounded = Math.round(percentValue * 10) / 10
+    if (rounded < 1 || rounded >= 100) return
+    setSaving(true)
+    try {
+      await saveCompactionBuffer(`${rounded}%`, serverId)
+      setDraftThreshold('')
+    } catch {
+      // 错误已写入 compactionConfig.error，弹层内展示
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const resetThreshold = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await saveCompactionBuffer(undefined, serverId)
+      setDraftThreshold('')
+    } catch {
+      // 错误已写入 compactionConfig.error，弹层内展示
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const customThresholdValid =
+    draftThreshold.trim() !== '' &&
+    Number.isFinite(Number(draftThreshold)) &&
+    Number(draftThreshold) > 0 &&
+    Number(draftThreshold) <= stats.contextLimit
+
+  const percentBuffer = typeof buffer === 'string' && buffer.endsWith('%') ? Number.parseFloat(buffer) : undefined
+  const computedPercent = windowKnown
+    ? Math.round(((stats.contextLimit - ceiling) / stats.contextLimit) * 1000) / 10
+    : 15
+  const sliderValue = sliderDraft ?? percentBuffer ?? Math.max(1, Math.min(99, Math.round(computedPercent)))
+  const presets = COMPACTION_THRESHOLD_PRESETS.filter(preset => preset < stats.contextLimit)
+  const bufferLabel =
+    buffer === undefined ? t('contextThreshold.default') : typeof buffer === 'string' ? buffer : formatTokens(buffer)
+  const activePreset = presets.find(preset => ceiling === preset)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -112,7 +189,7 @@ export function ContextUsageRing({
         side="top"
         align="end"
         sideOffset={8}
-        className="w-56 p-3 rounded-xl border border-popover-border bg-menu shadow-floating"
+        className="w-64 p-3 rounded-xl border border-popover-border bg-menu shadow-floating"
       >
         <div className="flex items-baseline justify-between gap-2 mb-2">
           <span className="text-ui-caption font-medium text-text-100">{t('sidebar.contextUsage')}</span>
@@ -148,6 +225,121 @@ export function ContextUsageRing({
             </div>
           )}
         </div>
+
+        {windowKnown && (
+          <div className="mt-3 pt-3 border-t border-edge-muted">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-ui-xs font-medium text-text-300">{t('contextThreshold.title')}</span>
+              <span className="font-mono text-ui-xs text-text-200 tabular-nums">{bufferLabel}</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={99}
+              step={1}
+              value={sliderValue}
+              disabled={saving}
+              aria-label={t('contextThreshold.sliderLabel')}
+              onChange={event => setSliderDraft(Number(event.target.value))}
+              onPointerUp={event => {
+                if (sliderDraft === null) return
+                const next = Number((event.target as HTMLInputElement).value)
+                setSliderDraft(null)
+                void applyPercent(next)
+              }}
+              onKeyUp={event => {
+                if (sliderDraft === null) return
+                if (
+                  event.key !== 'ArrowLeft' &&
+                  event.key !== 'ArrowRight' &&
+                  event.key !== 'Home' &&
+                  event.key !== 'End'
+                )
+                  return
+                const next = Number((event.target as HTMLInputElement).value)
+                setSliderDraft(null)
+                void applyPercent(next)
+              }}
+              onBlur={event => {
+                if (sliderDraft === null) return
+                const next = Number((event.target as HTMLInputElement).value)
+                setSliderDraft(null)
+                void applyPercent(next)
+              }}
+              className="w-full accent-text-200 disabled:opacity-40"
+            />
+            <div className="flex items-center justify-between text-ui-xs text-text-500 tabular-nums">
+              <span>1%</span>
+              <span>{t('contextThreshold.percentHint', { value: Math.round(sliderValue) })}</span>
+              <span>99%</span>
+            </div>
+            {presets.length > 0 && (
+              <div className="mt-2 grid grid-cols-4 gap-1">
+                {presets.map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void applyThreshold(preset)}
+                    className={cn(
+                      'h-6 rounded-md border border-edge-muted px-1 text-ui-xs font-medium tabular-nums transition-colors hover:bg-hover',
+                      activePreset === preset ? 'bg-bg-200 text-text-100' : 'bg-bg-100/60 text-text-300',
+                      interactive.disabled,
+                    )}
+                  >
+                    {formatTokens(preset)}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="mt-2 flex items-center gap-1.5">
+              <input
+                type="number"
+                min={1}
+                max={Math.max(1, Math.round(stats.contextLimit))}
+                step={1000}
+                value={draftThreshold}
+                disabled={saving}
+                aria-label={t('contextThreshold.customLabel')}
+                placeholder={t('contextThreshold.customPlaceholder')}
+                onChange={event => setDraftThreshold(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && customThresholdValid) {
+                    void applyThreshold(Number(draftThreshold))
+                  }
+                }}
+                className="min-w-0 flex-1 h-7 rounded-md border border-edge-muted bg-bg-100/60 px-2 font-mono text-ui-xs text-text-100 outline-none placeholder:text-text-500 focus-visible:border-edge-strong"
+              />
+              <button
+                type="button"
+                disabled={saving || !customThresholdValid}
+                onClick={() => void applyThreshold(Number(draftThreshold))}
+                className={cn(
+                  'h-7 rounded-md border border-edge-muted bg-bg-100/60 px-2.5 text-ui-xs font-medium text-text-200 transition-colors hover:bg-hover',
+                  interactive.disabled,
+                )}
+              >
+                {t('contextThreshold.apply')}
+              </button>
+              {buffer !== undefined && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void resetThreshold()}
+                  className={cn(
+                    'h-7 rounded-md border border-edge-muted bg-bg-100/60 px-2 text-ui-xs text-text-400 transition-colors hover:bg-hover hover:text-text-200',
+                    interactive.disabled,
+                  )}
+                >
+                  {t('contextThreshold.reset')}
+                </button>
+              )}
+            </div>
+            {compactionConfig.error && (
+              <div className="mt-1.5 text-ui-xs text-danger-100">{compactionConfig.error}</div>
+            )}
+          </div>
+        )}
 
         {onCompact && (
           <div className="mt-2.5 pt-2 border-t border-edge-muted">

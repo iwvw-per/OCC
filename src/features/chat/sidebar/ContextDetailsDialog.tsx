@@ -6,13 +6,14 @@ import { ChevronDownIcon, ChevronUpIcon, CpuIcon, DollarSignIcon } from '../../.
 import { useCurrentSessionId, useMessages } from '../../../store'
 import { useSessionStats, formatTokens, formatCost } from '../../../hooks'
 import { formatLocaleDateTime } from '../../../utils/formatUtils'
-import { autoCompactCeiling } from '../../../utils/contextWindow'
+import { autoCompactCeiling, type CompactionBuffer } from '../../../utils/contextWindow'
 import type { Message, TokenUsage } from '../../../types/message'
 
 interface ContextDetailsDialogProps {
   isOpen: boolean
   onClose: () => void
   contextLimit: number
+  buffer?: CompactionBuffer
 }
 
 function tokenTotal(tokens: TokenUsage | undefined): number {
@@ -39,18 +40,18 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function ContextDetailsDialog({ isOpen, onClose, contextLimit }: ContextDetailsDialogProps) {
+export function ContextDetailsDialog({ isOpen, onClose, contextLimit, buffer }: ContextDetailsDialogProps) {
   const { t } = useTranslation(['chat', 'common'])
 
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={t('contextDetails.context')} width={900} className="w-full">
       {/* 关闭时不挂 body，避免 useMessages / stats 在流式时空转 */}
-      {isOpen ? <ContextDetailsBody contextLimit={contextLimit} /> : null}
+      {isOpen ? <ContextDetailsBody contextLimit={contextLimit} buffer={buffer} /> : null}
     </Dialog>
   )
 }
 
-function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
+function ContextDetailsBody({ contextLimit, buffer }: { contextLimit: number; buffer?: CompactionBuffer }) {
   const { t } = useTranslation(['chat', 'common'])
   const sessionId = useCurrentSessionId()
   const messages = useMessages()
@@ -111,7 +112,10 @@ function ContextDetailsBody({ contextLimit }: { contextLimit: number }) {
             value={contextMsg?.info.role === 'assistant' ? contextMsg.info.modelID : '—'}
           />
           <Stat label={t('contextDetails.contextLimit')} value={formatTokens(contextLimit)} />
-          <Stat label={t('contextDetails.autoCompactAt')} value={formatTokens(autoCompactCeiling(contextLimit))} />
+          <Stat
+            label={t('contextDetails.autoCompactAt')}
+            value={formatTokens(autoCompactCeiling(contextLimit, buffer))}
+          />
           <Stat
             label={t('contextDetails.totalTokens')}
             value={stats.contextUsed ? formatTokens(stats.contextUsed) : '—'}

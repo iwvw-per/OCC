@@ -97,5 +97,6 @@ describe('config editor search', () => {
     expect(sections).toHaveLength(16)
     expect(sections.some(item => item.label === '渠道与模型')).toBe(true)
     expect(items.some(item => item.label === 'autoupdate' && item.source === 'field')).toBe(true)
+    expect(items.some(item => item.label === 'compaction.buffer' && item.source === 'field')).toBe(true)
   })
 })

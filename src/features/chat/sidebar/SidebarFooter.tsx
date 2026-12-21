@@ -8,6 +8,7 @@ import { CogIcon, SunIcon, MoonIcon, SystemIcon, ArchiveIcon } from '../../../co
 import { CircularProgress } from '../../../components/CircularProgress'
 import { SegmentedControl } from '../../settings/components/SettingsUI'
 import { formatTokens, formatCost, useTheme, useSessionStats, useIsMobile } from '../../../hooks'
+import { useCompactionConfig } from '../../../api/compactionConfig'
 import { interactive } from '../../../utils/interaction'
 
 // 状态指示器 - 上下文占用圆环
@@ -49,6 +50,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const { mode: themeMode, setThemeWithAnimation: onThemeChange } = useTheme()
   // 统计留在 footer：流式时不让整个 SidePanel 跟着 messages 重渲
   const stats = useSessionStats(contextLimit)
+  const compactionConfig = useCompactionConfig()
   const [isOpen, setIsOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 260, fromBottom: false })
   const [contextDialogOpen, setContextDialogOpen] = useState(false)
@@ -340,6 +342,7 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
         isOpen={contextDialogOpen}
         onClose={() => setContextDialogOpen(false)}
         contextLimit={stats.contextLimit}
+        buffer={compactionConfig.buffer}
       />
     </div>
   )

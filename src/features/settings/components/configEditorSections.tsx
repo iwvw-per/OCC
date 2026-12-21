@@ -897,9 +897,61 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
       ),
     },
     {
+      key: 'compaction.background',
+      label: 'compaction.background',
+      desc: tx(
+        'Write the summary in the background before compaction is due (default: true).',
+        '在到达压缩阈值前于后台预写摘要（默认 true）。',
+        lang,
+      ),
+      control: (
+        <BoolField
+          value={compaction.background !== false}
+          onChange={v => setConfig(setNested(config, ['compaction', 'background'], v))}
+        />
+      ),
+    },
+    {
+      key: 'compaction.buffer',
+      label: 'compaction.buffer',
+      desc: tx(
+        'Room kept free below the context window, as a share like "20%" or tokens. Larger compacts earlier; default is "15%" (at least 16k).',
+        '窗口内预留的空闲，可填百分比如 "20%" 或 token 数。越大压缩越早；默认 "15%"（至少 16k）。',
+        lang,
+      ),
+      control: (
+        <TextField
+          value={compaction.buffer}
+          placeholder="20%"
+          mono
+          onChange={v => {
+            const trimmed = v.trim()
+            const next = trimmed === '' ? '' : /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed
+            setConfig(setNested(config, ['compaction', 'buffer'], next))
+          }}
+        />
+      ),
+    },
+    {
+      key: 'compaction.keep',
+      label: 'compaction.keep.tokens',
+      desc: tx(
+        'Recent conversation tokens kept verbatim beside the summary (default: 15000).',
+        '摘要旁原样保留的近期对话 token 数（默认 15000）。',
+        lang,
+      ),
+      control: (
+        <IntegerField
+          value={getObject(compaction, 'keep').tokens}
+          min={0}
+          onChange={v => setConfig(setNested(config, ['compaction', 'keep', 'tokens'], v))}
+        />
+      ),
+    },
+    {
       key: 'compaction.prune',
       label: 'compaction.prune',
-      desc: tx('Prune old tool outputs (default: false).', '修剪旧的工具输出（默认 false）。', lang),
+      desc: tx('Legacy v1 option (ignored by 2.6+).', 'v1 旧选项（2.6+ 忽略）。', lang),
       control: (
         <BoolField value={compaction.prune} onChange={v => setConfig(setNested(config, ['compaction', 'prune'], v))} />
       ),
@@ -907,11 +959,7 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
     {
       key: 'compaction.tail_turns',
       label: 'compaction.tail_turns',
-      desc: tx(
-        'Recent user turns kept verbatim during compaction (default: 2).',
-        '压缩时原样保留的最近用户轮次数（默认 2）。',
-        lang,
-      ),
+      desc: tx('Legacy v1 option (ignored by 2.6+).', 'v1 旧选项（2.6+ 忽略）。', lang),
       control: (
         <IntegerField
           value={compaction.tail_turns}
@@ -923,7 +971,7 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
     {
       key: 'compaction.preserve_recent_tokens',
       label: 'compaction.preserve_recent_tokens',
-      desc: tx('Max tokens from recent turns to preserve verbatim.', '原样保留的最近轮次最大 token 数。', lang),
+      desc: tx('Legacy alias for keep.tokens.', 'keep.tokens 的旧别名。', lang),
       control: (
         <IntegerField
           value={compaction.preserve_recent_tokens}
@@ -935,11 +983,7 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
     {
       key: 'compaction.reserved',
       label: 'compaction.reserved',
-      desc: tx(
-        'Token buffer reserved to avoid overflow during compaction.',
-        '压缩时预留的 token 缓冲，避免溢出。',
-        lang,
-      ),
+      desc: tx('Legacy v1 option (ignored by 2.6+).', 'v1 旧选项（2.6+ 忽略）。', lang),
       control: (
         <IntegerField
           value={compaction.reserved}
@@ -982,13 +1026,15 @@ function RuntimeSection({ config, setConfig, lang }: SectionProps) {
       },
     },
   ]
+  const isConfigured = (key: string) =>
+    key === 'tools'
+      ? hasRoot(config, 'tools')
+      : key === 'compaction.keep'
+        ? hasNested(config, ['compaction', 'keep', 'tokens'])
+        : hasNested(config, key.split('.'))
   return (
     <SectionShell id="runtime" lang={lang}>
-      <DrillFields
-        fields={fields}
-        isConfigured={key => (key === 'tools' ? hasRoot(config, 'tools') : hasNested(config, key.split('.')))}
-        lang={lang}
-      />
+      <DrillFields fields={fields} isConfigured={isConfigured} lang={lang} />
     </SectionShell>
   )
 }

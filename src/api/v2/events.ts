@@ -731,6 +731,9 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
     case 'pty.deleted':
       return globalEvent(directory, EventTypes.PTY_DELETED, { id: str(data.id) ?? '' })
 
+    case 'config.updated':
+      return globalEvent(directory, EventTypes.CONFIG_UPDATED, {})
+
     case 'vcs.branch.updated':
       return globalEvent(directory, EventTypes.VCS_BRANCH_UPDATED, { ...data })
     case 'project.updated':

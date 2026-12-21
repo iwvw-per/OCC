@@ -164,6 +164,8 @@ export interface InputBoxProps {
   sessionId?: string | null
   /** 当前模型上下文窗口上限（用于输入框底栏上下文圆环） */
   contextLimit?: number
+  /** 当前 pane 绑定的服务器 id（压缩阈值按服务器读写配置） */
+  serverId?: string
   // Undo/Redo
   revertedText?: string
   /** 撤销目标消息的稳定 id:用于判断「撤销目标是否换了」,避免同一次撤销被重复填充 */
@@ -239,6 +241,7 @@ function InputBoxComponent({
   rootPath = '',
   sessionId,
   contextLimit = 0,
+  serverId,
   revertedText,
   revertedMessageId,
   revertedAttachments,
@@ -2152,6 +2155,7 @@ function InputBoxComponent({
                         modelSelectorRef={modelSelectorRef}
                         showContextRing={!!sessionId && !hideFooter}
                         contextLimit={contextLimit}
+                        serverId={serverId}
                         onCompact={onCommand ? () => void onCommand('/compact') : undefined}
                         compactDisabled={inputDisabled || isStreaming}
                       />
