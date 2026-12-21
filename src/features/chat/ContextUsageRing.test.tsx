@@ -58,7 +58,7 @@ function renderRing() {
 
 async function openRing() {
   fireEvent.click(screen.getByRole('button', { name: /上下文用量|Context Usage/ }))
-  await screen.findByLabelText(/预留窗口比例|Reserved window share/)
+  await screen.findByLabelText(zh('contextThreshold.sliderLabel'))
 }
 
 function zh(key: string) {
@@ -83,7 +83,7 @@ describe('ContextUsageRing 压缩阈值调节', () => {
   it('打开弹层显示默认触发线与预设按钮', async () => {
     renderRing()
     await openRing()
-    expect(screen.getByText('850.0k')).toBeInTheDocument()
+    expect(screen.getByText(/^850\.0k \(85%\)$/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '128.0k' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '256.0k' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '512.0k' })).toBeInTheDocument()
@@ -116,13 +116,30 @@ describe('ContextUsageRing 压缩阈值调节', () => {
     expect(screen.getByRole('button', { name: zh('contextThreshold.apply') })).toBeDisabled()
   })
 
-  it('滑块松手后保存百分比 buffer', async () => {
+  it('滑块拖动的是触发线，越向右触发越晚（预留越小）', async () => {
+    renderRing()
+    await openRing()
+    const slider = screen.getByLabelText(zh('contextThreshold.sliderLabel')) as HTMLInputElement
+    fireEvent.change(slider, { target: { value: '80' } })
+    fireEvent.pointerUp(slider)
+    await waitFor(() => expect(saveCompactionBuffer).toHaveBeenCalledWith('20%', 'local'))
+  })
+
+  it('越向左触发线越低，写入预留越大', async () => {
     renderRing()
     await openRing()
     const slider = screen.getByLabelText(zh('contextThreshold.sliderLabel'))
-    fireEvent.change(slider, { target: { value: '20' } })
+    fireEvent.change(slider, { target: { value: '60' } })
     fireEvent.pointerUp(slider)
-    await waitFor(() => expect(saveCompactionBuffer).toHaveBeenCalledWith('20%', 'local'))
+    await waitFor(() => expect(saveCompactionBuffer).toHaveBeenCalledWith('40%', 'local'))
+  })
+
+  it('已有百分比 buffer 时滑块停在对应触发线位置', async () => {
+    compactionState = { ...compactionState, buffer: '20%' }
+    renderRing()
+    await openRing()
+    expect(screen.getByLabelText(zh('contextThreshold.sliderLabel'))).toHaveValue('80')
+    expect(screen.getByText(/^800\.0k \(80%\)$/)).toBeInTheDocument()
   })
 
   it('未拖动滑块直接松手不写配置', async () => {
@@ -145,7 +162,7 @@ describe('ContextUsageRing 压缩阈值调节', () => {
     compactionState = { ...compactionState, buffer: 256_000 }
     renderRing()
     await openRing()
-    expect(screen.getByText('744.0k')).toBeInTheDocument()
+    expect(screen.getByText(/^744\.0k \(74\.4%\)$/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: zh('contextThreshold.reset') }))
     await waitFor(() => expect(saveCompactionBuffer).toHaveBeenCalledWith(undefined, 'local'))
   })

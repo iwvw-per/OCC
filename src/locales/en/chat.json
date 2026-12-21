@@ -333,13 +333,19 @@
   },
   "contextThreshold": {
     "title": "Compaction threshold",
-    "sliderLabel": "Reserved window share",
-    "percentHint": "reserve {{value}}%",
+    "triggerLine": "Auto-compact at",
+    "remainingBeforeTrigger": "Until trigger",
+    "sliderLabel": "Trigger line share of window",
+    "fillHint": "trigger at {{value}}%",
+    "scaleStart": "0%",
+    "scaleMarker": "trigger {{value}}",
     "customLabel": "Custom trigger tokens",
     "customPlaceholder": "e.g. 256000",
     "apply": "Apply",
     "reset": "Reset",
-    "default": "default"
+    "badgeDefault": "default 85%",
+    "badgeReserve": "reserve {{value}}",
+    "hint": "Once usage reaches the trigger line, the next message compacts automatically before it is sent."
   },
   "activeSession": {
     "awaitingPermission": "Awaiting Permission",

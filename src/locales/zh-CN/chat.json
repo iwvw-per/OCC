@@ -333,13 +333,19 @@
   },
   "contextThreshold": {
     "title": "压缩阈值",
-    "sliderLabel": "预留窗口比例",
-    "percentHint": "预留 {{value}}%",
+    "triggerLine": "触发自动压缩",
+    "remainingBeforeTrigger": "距触发线",
+    "sliderLabel": "触发线占窗口比例",
+    "fillHint": "触发线 {{value}}%",
+    "scaleStart": "0%",
+    "scaleMarker": "触发 {{value}}",
     "customLabel": "自定义触发线 token 数",
     "customPlaceholder": "如 256000",
     "apply": "应用",
     "reset": "恢复默认",
-    "default": "默认"
+    "badgeDefault": "默认 85%",
+    "badgeReserve": "预留 {{value}}",
+    "hint": "占用到触发线时，下一轮消息发出前自动压缩。"
   },
   "activeSession": {
     "awaitingPermission": "等待权限",

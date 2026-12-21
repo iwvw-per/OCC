@@ -11,7 +11,7 @@ import { formatTokens, formatCost, useTheme, useSessionStats, useIsMobile } from
 import { useCompactionConfig } from '../../../api/compactionConfig'
 import { paneLayoutStore } from '../../../store/paneLayoutStore'
 import { sessionKeyToServerId } from '../../../utils/sessionKey'
-import { compactRatio } from '../../../utils/contextWindow'
+import { compactRatio, compactionThresholdPercent, resolveCompactionThreshold } from '../../../utils/contextWindow'
 import { interactive } from '../../../utils/interaction'
 
 // 状态指示器 - 上下文占用圆环
@@ -82,6 +82,9 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   /** 占用是否已知:决定百分比与进度条能否画(见 contextPercent 为 null 的约定) */
   const contextKnown = stats.contextPercent !== null
   const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, compactionConfig.buffer)
+  const thresholdPercent = compactionThresholdPercent(
+    resolveCompactionThreshold(stats.contextLimit, compactionConfig.buffer),
+  )
   const statsColor = !contextKnown
     ? 'bg-text-400/40'
     : ratio !== null && ratio >= 1
@@ -211,8 +214,16 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
         <div className="w-full h-1.5 bg-track rounded-full overflow-hidden relative mb-2">
           <div
             className={`absolute inset-0 ${statsColor} transition-transform duration-500 ease-out origin-left`}
-            style={{ transform: `scaleX(${contextKnown ? Math.min(100, stats.contextPercent!) / 100 : 0})` }}
+            style={{
+              transform: `scaleX(${contextKnown && thresholdPercent > 0 ? Math.min(100, ((stats.contextPercent ?? 0) / thresholdPercent) * 100) / 100 : 0})`,
+            }}
           />
+          {windowKnown && thresholdPercent > 0 && thresholdPercent < 100 && (
+            <div
+              className="absolute top-0 h-full w-[2px] -translate-x-1/2 rounded-full bg-text-100/40"
+              style={{ left: `${thresholdPercent}%` }}
+            />
+          )}
         </div>
         <div className="flex justify-between text-ui-xs text-text-400 tabular-nums">
           <span>

@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   autoCompactCeiling,
   compactRatio,
+  compactionBufferForFill,
   compactionBufferForThreshold,
+  compactionThresholdPercent,
   COMPACTION_RESERVE_MIN,
   COMPACTION_RESERVE_SHARE,
   COMPACTION_THRESHOLD_PRESETS,
   effectiveContextWindow,
   isValidCompactionBuffer,
+  resolveCompactionThreshold,
 } from './contextWindow'
 
 describe('effectiveContextWindow', () => {
@@ -150,5 +153,64 @@ describe('compactionBufferForThreshold', () => {
   it('预设值包含 256K 与 512K', () => {
     expect(COMPACTION_THRESHOLD_PRESETS).toContain(256_000)
     expect(COMPACTION_THRESHOLD_PRESETS).toContain(512_000)
+  })
+})
+
+describe('compactionBufferForFill', () => {
+  it('触发线占窗口比例换算成预留百分比 buffer', () => {
+    expect(compactionBufferForFill(1_000_000, 75)).toBe('25%')
+    expect(compactionBufferForFill(1_000_000, 80)).toBe('20%')
+    expect(compactionBufferForFill(1_000_000, 74.96)).toBe('25%')
+    expect(compactionBufferForFill(1_000_000, 12.34)).toBe('87.7%')
+  })
+
+  it('写入后 ceiling 落在触发线上', () => {
+    const buffer = compactionBufferForFill(1_000_000, 80)
+    expect(buffer).toBe('20%')
+    expect(autoCompactCeiling(1_000_000, buffer)).toBe(800_000)
+  })
+
+  it('越界或非法返回 null', () => {
+    expect(compactionBufferForFill(1_000_000, 0)).toBeNull()
+    expect(compactionBufferForFill(1_000_000, 100)).toBeNull()
+    expect(compactionBufferForFill(1_000_000, 120)).toBeNull()
+    expect(compactionBufferForFill(1_000_000, Number.NaN)).toBeNull()
+    expect(compactionBufferForFill(0, 50)).toBeNull()
+  })
+})
+
+describe('resolveCompactionThreshold', () => {
+  it('未设置时按默认预留给出 85% 触发线', () => {
+    expect(resolveCompactionThreshold(1_000_000)).toEqual({
+      window: 1_000_000,
+      ceiling: 850_000,
+      reserve: 150_000,
+      custom: false,
+    })
+  })
+
+  it('token buffer 让触发线前移（数值越大触发越早）', () => {
+    expect(resolveCompactionThreshold(1_000_000, 256_000)).toEqual({
+      window: 1_000_000,
+      ceiling: 744_000,
+      reserve: 256_000,
+      custom: true,
+    })
+    expect(compactionThresholdPercent(resolveCompactionThreshold(1_000_000, 256_000))).toBe(74.4)
+    expect(compactionThresholdPercent(resolveCompactionThreshold(1_000_000, 744_000))).toBe(25.6)
+  })
+
+  it('百分比 buffer 表示预留，触发线是补集', () => {
+    expect(compactionThresholdPercent(resolveCompactionThreshold(1_000_000, '20%'))).toBe(80)
+    expect(compactionThresholdPercent(resolveCompactionThreshold(1_000_000, '12.5%'))).toBe(87.5)
+  })
+
+  it('超窗口的 buffer 被忽略，回落到默认', () => {
+    expect(resolveCompactionThreshold(1_000_000, 1_000_000)?.ceiling).toBe(850_000)
+  })
+
+  it('窗口未知返回 null', () => {
+    expect(resolveCompactionThreshold(0, 256_000)).toBeNull()
+    expect(compactionThresholdPercent(null)).toBe(0)
   })
 })

@@ -28,6 +28,35 @@ export function isValidCompactionBuffer(value: unknown): value is CompactionBuff
   return false
 }
 
+export interface CompactionThreshold {
+  window: number
+  ceiling: number
+  reserve: number
+  custom: boolean
+}
+
+export function resolveCompactionThreshold(
+  window: number,
+  buffer?: CompactionBuffer | null,
+): CompactionThreshold | null {
+  if (!Number.isFinite(window) || window <= 0) return null
+  const tokens =
+    typeof buffer === 'string' && COMPACTION_PERCENT_RE.test(buffer)
+      ? Math.round((window * Number.parseFloat(buffer)) / 100)
+      : typeof buffer === 'number' && Number.isInteger(buffer) && buffer >= 0
+        ? buffer
+        : undefined
+  if (tokens !== undefined && tokens >= 0 && tokens < window) {
+    return { window, ceiling: window - tokens, reserve: tokens, custom: true }
+  }
+  return {
+    window,
+    ceiling: autoCompactCeiling(window),
+    reserve: window - autoCompactCeiling(window),
+    custom: false,
+  }
+}
+
 export function autoCompactCeiling(window: number, buffer?: CompactionBuffer | null): number {
   if (!Number.isFinite(window) || window <= 0) return 0
   const tokens =
@@ -58,4 +87,18 @@ export function compactionBufferForThreshold(window: number, threshold: number):
   if (!Number.isFinite(window) || window <= 0) return null
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold > window) return null
   return Math.round(window - threshold)
+}
+
+export function compactionBufferForFill(window: number, fillPercent: number): CompactionBuffer | null {
+  if (!Number.isFinite(window) || window <= 0) return null
+  if (!Number.isFinite(fillPercent)) return null
+  const trigger = Math.round(fillPercent * 10) / 10
+  const reserve = Math.round((100 - trigger) * 10) / 10
+  if (trigger <= 0 || trigger >= 100 || reserve <= 0 || reserve >= 100) return null
+  return `${reserve}%`
+}
+
+export function compactionThresholdPercent(threshold: CompactionThreshold | null): number {
+  if (!threshold || threshold.window <= 0) return 0
+  return Math.round((threshold.ceiling / threshold.window) * 1000) / 10
 }
