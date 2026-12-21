@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.2] - 2026-12-21
+
+- fix(config): send fs.write payload in SDK expected field (3f7d7d50)
+
 ## [v2.4.1] - 2026-12-21
 
 - fix(compaction): harden threshold config sync and align ring colors (4189f10b)
