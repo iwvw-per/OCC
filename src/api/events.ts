@@ -920,6 +920,29 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     }
     return
   }
+  // 插件 RPC 事件(`rpc.*`)不在 SDK 2.0.28 联合里;任务树变更同样靠它推送。
+  if ((payload.type as string) === EventTypes.TIMELINE_CHANGED) {
+    const props = (payload as {
+      properties?: {
+        sessionID?: unknown
+        trees?: unknown
+        selected?: unknown
+        annotations?: unknown
+        reports?: unknown
+      }
+    }).properties
+    const sessionID = typeof props?.sessionID === 'string' ? props.sessionID : ''
+    if (sessionID) {
+      callbacks.onTimelineChanged?.({
+        sessionID,
+        trees: Array.isArray(props?.trees) ? props.trees : [],
+        selected: typeof props?.selected === 'string' && props.selected ? props.selected : null,
+        annotations: Array.isArray(props?.annotations) ? props.annotations : [],
+        reports: Array.isArray(props?.reports) ? props.reports : [],
+      })
+    }
+    return
+  }
   // experimental.job.updated 同样不在 SDK 2.0.28 的事件联合里(服务端 schema 有该事件)。
   if ((payload.type as string) === EventTypes.JOB_UPDATED) {
     const job = (payload as { properties?: JobUpdatedPayload }).properties

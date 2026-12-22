@@ -31,17 +31,107 @@ function sameState(a: TimelineState, b: TimelineState): boolean {
   if (a.selected !== b.selected) return false
   // 批注与报告是「只追加」的旁路数据:任务树没变时它们仍可能变化,
   // 漏比这一层会让「写讨论成功但界面不刷新」。
-  if (!sameList(a.annotations, b.annotations)) return false
-  if (!sameList(a.reports, b.reports)) return false
+  if (!sameList(a.annotations, b.annotations, sameAnnotation)) return false
+  if (!sameList(a.reports, b.reports, sameReport)) return false
   if (a.trees.length !== b.trees.length) return false
   for (let index = 0; index < a.trees.length; index += 1) {
-    const left = a.trees[index]
-    const right = b.trees[index]
-    if (left !== right) {
-      if (left.id !== right.id || left.updatedAt !== right.updatedAt || left.tasks.length !== right.tasks.length) {
-        return false
-      }
+    if (!sameTree(a.trees[index], b.trees[index])) return false
+  }
+  return true
+}
+
+function sameTree(
+  left: TimelineState['trees'][number],
+  right: TimelineState['trees'][number],
+): boolean {
+  if (left === right) return true
+  if (
+    left.id !== right.id ||
+    left.updatedAt !== right.updatedAt ||
+    left.title !== right.title ||
+    left.description !== right.description ||
+    left.tasks.length !== right.tasks.length
+  ) {
+    return false
+  }
+  for (let index = 0; index < left.tasks.length; index += 1) {
+    const a = left.tasks[index]
+    const b = right.tasks[index]
+    if (a === b) continue
+    if (
+      a.id !== b.id ||
+      a.updatedAt !== b.updatedAt ||
+      a.parent !== b.parent ||
+      a.title !== b.title ||
+      a.description !== b.description ||
+      a.status !== b.status ||
+      a.done[0] !== b.done[0] ||
+      a.done[1] !== b.done[1] ||
+      a.timeShare !== b.timeShare ||
+      a.remaining !== b.remaining ||
+      a.mode !== b.mode ||
+      a.note !== b.note ||
+      a.details !== b.details ||
+      a.priority !== b.priority ||
+      a.history.length !== b.history.length
+    ) {
+      return false
     }
+  }
+  return true
+}
+
+function sameAnnotation(
+  left: TimelineState['annotations'][number],
+  right: TimelineState['annotations'][number],
+): boolean {
+  if (left === right) return true
+  if (
+    left.id !== right.id ||
+    left.text !== right.text ||
+    left.createdAt !== right.createdAt ||
+    left.target.kind !== right.target.kind ||
+    left.target.tree !== right.target.tree ||
+    left.target.task !== right.target.task ||
+    left.target.report !== right.target.report
+  ) {
+    return false
+  }
+  if (left.reply !== right.reply) {
+    if (!left.reply || !right.reply) return false
+    if (left.reply.text !== right.reply.text || left.reply.createdAt !== right.reply.createdAt) return false
+  }
+  if (left.control === right.control) return true
+  if (!left.control || !right.control) return false
+  return (
+    left.control.action === right.control.action &&
+    left.control.delivery === right.control.delivery &&
+    left.control.state === right.control.state &&
+    left.control.at === right.control.at
+  )
+}
+
+function sameReport(
+  left: TimelineState['reports'][number],
+  right: TimelineState['reports'][number],
+): boolean {
+  if (left === right) return true
+  if (
+    left.id !== right.id ||
+    left.level !== right.level ||
+    left.start !== right.start ||
+    left.end !== right.end ||
+    left.createdAt !== right.createdAt ||
+    left.source !== right.source ||
+    left.toolCount !== right.toolCount ||
+    left.covered !== right.covered ||
+    left.summary !== right.summary ||
+    left.children.length !== right.children.length
+  ) {
+    return false
+  }
+  for (let index = 0; index < left.children.length; index += 1) {
+    if (left.children[index] !== right.children[index]) return false
   }
   return true
 }
@@ -49,17 +139,15 @@ function sameState(a: TimelineState, b: TimelineState): boolean {
 /**
  * 逐项比较两条追加型列表。
  *
- * 优先比引用:同一引用直接跳过,省掉逐项遍历;引用不同时退回比 id,
- * 插件每次返回新对象也能收敛成「内容没变」。
+ * 优先比引用:同一引用直接跳过,省掉逐项遍历;引用不同时退回逐项内容比较,
+ * 插件每次返回新对象也能收敛成「内容没变」,而回复/控制状态这类同 id 字段
+ * 更新不会被误判成未变化。
  */
-function sameList(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+function sameList<T>(a: readonly T[], b: readonly T[], equal: (left: T, right: T) => boolean): boolean {
   if (a === b) return true
   if (a.length !== b.length) return false
   for (let index = 0; index < a.length; index += 1) {
-    const left = a[index]
-    const right = b[index]
-    if (left === right) continue
-    if (left.id !== right.id) return false
+    if (!equal(a[index], b[index])) return false
   }
   return true
 }

@@ -683,6 +683,88 @@ body,
   }
 }
 
+@keyframes timeline-progress-stripes {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 16px 0;
+  }
+}
+
+.timeline-progress-fill {
+  background-size: 16px 16px;
+  background-position: 0 0;
+  background-image: linear-gradient(
+    -45deg,
+    hsl(0 0% 100% / 0.12) 25%,
+    transparent 25%,
+    transparent 50%,
+    hsl(0 0% 100% / 0.12) 50%,
+    hsl(0 0% 100% / 0.12) 75%,
+    transparent 75%,
+    transparent
+  );
+  animation: timeline-progress-stripes 3s linear infinite;
+  animation-delay: -1.7s;
+}
+
+.timeline-progress-fill[data-part='done'] {
+  background-image: linear-gradient(
+    -45deg,
+    hsl(0 0% 100% / 0.18) 25%,
+    transparent 25%,
+    transparent 50%,
+    hsl(0 0% 100% / 0.18) 50%,
+    hsl(0 0% 100% / 0.18) 75%,
+    transparent 75%,
+    transparent
+  );
+  animation: timeline-progress-stripes 1.8s linear infinite;
+  animation-delay: -0.4s;
+}
+
+.timeline-progress-fill[data-part='active'] {
+  background-image: linear-gradient(
+    -45deg,
+    hsl(0 0% 100% / 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    hsl(0 0% 100% / 0.28) 50%,
+    hsl(0 0% 100% / 0.28) 75%,
+    transparent 75%,
+    transparent
+  );
+  animation: timeline-progress-stripes 0.9s linear infinite;
+  animation-delay: -0.1s;
+}
+
+.timeline-progress-fill[data-part='blocked'] {
+  background-image: linear-gradient(
+    -45deg,
+    hsl(0 0% 0% / 0.24) 25%,
+    transparent 25%,
+    transparent 50%,
+    hsl(0 0% 0% / 0.24) 50%,
+    hsl(0 0% 0% / 0.24) 75%,
+    transparent 75%,
+    transparent
+  );
+  animation: timeline-progress-stripes 2.4s linear infinite;
+  animation-delay: -0.9s;
+}
+
+.timeline-progress-fill[data-part='pending'] {
+  animation-duration: 3s;
+  animation-delay: -1.7s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline-progress-fill {
+    animation: none;
+  }
+}
+
 .toast-safe-top {
   top: calc(var(--app-safe-top, 0px) + var(--desktop-titlebar-height, 0px) + 0.75rem);
 }

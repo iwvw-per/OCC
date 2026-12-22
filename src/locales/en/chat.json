@@ -706,5 +706,10 @@
       "paused": "paused",
       "complete": "complete"
     }
+  },
+  "timelineActive": {
+    "title": "Current task",
+    "view": "View",
+    "collapse": "Collapse"
   }
 }

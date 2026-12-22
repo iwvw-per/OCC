@@ -12,6 +12,7 @@ describe('InputDockCard', () => {
         meta={<span>3/50</span>}
         actions={<button type="button">操作</button>}
         footer="补充说明"
+        progress={<span>整宽进度</span>}
       >
         <span>主体内容</span>
       </InputDockCard>,
@@ -22,6 +23,7 @@ describe('InputDockCard', () => {
     expect(screen.getByText('3/50')).toBeInTheDocument()
     expect(screen.getByText('主体内容')).toBeInTheDocument()
     expect(screen.getByText('补充说明')).toBeInTheDocument()
+    expect(screen.getByText('整宽进度')).toBeInTheDocument()
     expect(container.querySelector('[data-input-dock-card]')).toBeTruthy()
   })
 

@@ -706,5 +706,10 @@
       "paused": "已暂停",
       "complete": "已完成"
     }
+  },
+  "timelineActive": {
+    "title": "当前任务",
+    "view": "查看",
+    "collapse": "收起"
   }
 }

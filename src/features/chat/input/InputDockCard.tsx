@@ -16,6 +16,8 @@ interface InputDockCardProps {
   actions?: ReactNode
   /** 底部补充说明（如暂停原因） */
   footer?: ReactNode
+  /** 底部整宽进度条等附加内容 */
+  progress?: ReactNode
   /** 状态标识，供测试与按状态着色 */
   status?: string
   className?: string
@@ -45,6 +47,7 @@ export function InputDockCard({
   children,
   actions,
   footer,
+  progress,
   status,
   className,
   rootAttrs,
@@ -89,6 +92,7 @@ export function InputDockCard({
       )}
 
       {footer && <div className="px-1 pt-0.5 text-ui-caption text-text-400">{footer}</div>}
+      {progress && <div className="px-1 pt-1.5">{progress}</div>}
     </div>
   )
 }

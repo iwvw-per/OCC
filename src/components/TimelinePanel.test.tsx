@@ -109,13 +109,53 @@ describe('TimelinePanel', () => {
     expect(RPC.getSessionTimeline).not.toHaveBeenCalled()
   })
 
+  it('进度条分段带动态纹路类名', async () => {
+    timelineStore.set(KEY, {
+      state: {
+        trees: [tree([task('任务', { status: 'active', done: [1, 2] })])],
+        selected: 't1', annotations: [], reports: [],
+      },
+      available: true,
+    })
+    const { container } = render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
+    expect(container.querySelector('[role="progressbar"] [data-part="active"]')?.className).toContain('timeline-progress-fill')
+  })
+
+  it('点击进度段显示该段明细', async () => {
+    timelineStore.set(KEY, {
+      state: {
+        trees: [tree([task('任务', { status: 'active', done: [1, 2] })])],
+        selected: 't1', annotations: [], reports: [],
+      },
+      available: true,
+    })
+    const { container } = render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
+    expect(screen.getAllByText('任务')).toHaveLength(1)
+    const donePart = container.querySelector('[role="progressbar"] [data-part="done"]') as HTMLElement
+    fireEvent.click(donePart)
+    expect(screen.getAllByText('任务').length).toBeGreaterThan(1)
+  })
+
+  it('优先级标签排在状态标签之前', async () => {
+    timelineStore.set(KEY, {
+      state: {
+        trees: [tree([task('任务', { status: 'active', priority: 'P1' })])],
+        selected: 't1', annotations: [], reports: [],
+      },
+      available: true,
+    })
+    render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
+    const meta = screen.getByText('P1').parentElement!
+    expect(meta.textContent!.indexOf('P1')).toBeLessThan(meta.textContent!.indexOf('进行中'))
+  })
+
   it('折叠父任务后子任务隐藏', async () => {
     timelineStore.set(KEY, {
       state: { trees: [tree([task('父'), task('子', { parent: '父' })])], selected: 't1', annotations: [], reports: [] },
       available: true,
     })
     const { container } = render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
-    const toggle = container.querySelector('[aria-expanded]') as HTMLElement
+    const toggle = container.querySelector('button[aria-expanded]') as HTMLElement
     expect(toggle).not.toBeNull()
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(toggle)

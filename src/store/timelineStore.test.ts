@@ -118,6 +118,31 @@ describe('timelineStore', () => {
     expect(listener).toHaveBeenCalledTimes(2)
   })
 
+  it('同一批注收到回复时也通知(同 id 内容变化)', () => {
+    timelineStore.reset()
+    const listener = vi.fn()
+    timelineStore.subscribe(listener)
+    const first = state()
+    const annotation = {
+      id: 'ann_1',
+      target: { kind: 'task' as const, tree: 't1', task: 'a' },
+      text: '先把缓存层收敛',
+      createdAt: 2,
+      reply: null,
+    }
+    timelineStore.set('s::a', { state: { ...first, annotations: [annotation] }, available: true })
+    expect(listener).toHaveBeenCalledTimes(1)
+    timelineStore.set('s::a', {
+      state: {
+        ...first,
+        annotations: [{ ...annotation, reply: { text: '已处理', createdAt: 3 } }],
+      },
+      available: true,
+    })
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(timelineStore.get('s::a')?.state.annotations[0]?.reply?.text).toBe('已处理')
+  })
+
   it('clear 删除条目并通知', () => {
     timelineStore.reset()
     const listener = vi.fn()

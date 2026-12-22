@@ -281,6 +281,13 @@ export interface FlatRow {
   hasChildren: boolean
 }
 
+/** 当前进行中的叶子任务,按树中深度优先顺序返回。 */
+export function activeLeafTasks(tasks: readonly TimelineTask[]): TimelineTask[] {
+  return flattenTree(tasks)
+    .filter(row => !row.hasChildren && row.task.status === 'active')
+    .map(row => row.task)
+}
+
 /** 按父子关系铺平成「深度优先」的行序列,并剔除归档子树。 */
 export function flattenTree(tasks: readonly TimelineTask[]): FlatRow[] {
   const live = liveTasks(tasks)

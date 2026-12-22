@@ -23,7 +23,7 @@ import {
   PlayIcon,
   Settings as SettingsIcon,
 } from 'lucide-react'
-import { Chip, DropdownMenu, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
+import { Chip, DropdownMenu, Popover, PopoverContent, PopoverTrigger, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
 import { TimelineDetail } from './TimelineDetail'
 import { TimelineSettings } from './TimelineSettings'
 import { TimelineReportAxis } from './TimelineReportAxis'
@@ -52,6 +52,10 @@ import {
   pickTree,
 } from '../features/workStatus/taskTreeProgress'
 import type { ProgressState } from '../features/workStatus/taskTreeProgress'
+import { PART_TONE, PROGRESS_FILL_CLASS } from '../features/workStatus/progressTone'
+import { PRIORITY_TONE } from '../features/workStatus/priorityTone'
+import { ProgressPartBreakdown } from '../features/workStatus/ProgressPartBreakdown'
+import { PART_LABEL_KEY } from '../features/workStatus/progressLabels'
 import { formatDuration } from '../features/workStatus/timelineFormat'
 import type {
   TimelineAnnotationTarget,
@@ -81,27 +85,6 @@ const STATUS_TONE: Record<TimelineTaskStatus, 'neutral' | 'success' | 'danger' |
   retired: 'neutral',
 }
 
-const PRIORITY_TONE: Record<string, 'neutral' | 'success' | 'danger' | 'warning' | 'info'> = {
-  P0: 'danger',
-  P1: 'warning',
-  P2: 'info',
-  P3: 'neutral',
-}
-
-/**
- * 分段进度条的四段配色。
- *
- * `blocked` 用斜纹而不是纯色块：红绿在高密度列表里唯一的区分手段是色相，
- * 色弱用户读不出「这一段被卡住了」。斜纹是形状差异，与色相无关。
- */
-const PART_TONE: Record<ProgressState, string> = {
-  done: 'bg-success-100',
-  active: 'bg-info-100',
-  blocked:
-    'bg-danger-100 [background-image:repeating-linear-gradient(135deg,transparent,transparent_2px,rgb(0_0_0/0.18)_2px,rgb(0_0_0/0.18)_4px)]',
-  pending: 'bg-fill-200',
-}
-
 /** 没有分段数据时的整条兜底配色，与 `PART_TONE` 同源。 */
 const FALLBACK_TONE: Record<TimelineTaskStatus, string> = {
   done: PART_TONE.done,
@@ -110,13 +93,6 @@ const FALLBACK_TONE: Record<TimelineTaskStatus, string> = {
   paused: PART_TONE.pending,
   pending: PART_TONE.pending,
   retired: PART_TONE.pending,
-}
-
-const PART_LABEL_KEY: Record<ProgressState, string> = {
-  done: 'workStatus.timeline.status.done',
-  active: 'workStatus.timeline.status.active',
-  blocked: 'workStatus.timeline.status.blocked',
-  pending: 'workStatus.timeline.status.pending',
 }
 
 function StatusChip({ status, className }: { status: TimelineTaskStatus; className?: string }) {
@@ -246,37 +222,6 @@ function TreeSelect({
   )
 }
 
-function PartBreakdown({
-  state,
-  parts,
-  decimals = 1,
-}: {
-  state: ProgressState
-  parts: ReturnType<typeof measureTaskTree>['parts'][ProgressState]
-  decimals?: TimelineConfig['progressDecimals']
-}) {
-  const { t } = useTranslation('chat')
-  if (parts.leaves === 0) return null
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="font-medium text-text-200">
-        {t(PART_LABEL_KEY[state])} · {t('workStatus.timeline.partShare', {
-          percent: (parts.fraction * 100).toFixed(decimals),
-          count: parts.leaves,
-        })}
-      </span>
-      <span className="flex flex-col gap-0.5 text-text-400">
-        {parts.titles.slice(0, 5).map(title => (
-          <span key={title} className="max-w-[260px] truncate">
-            {title}
-          </span>
-        ))}
-        {parts.leaves > 5 && <span>{t('workStatus.timeline.partMore', { count: parts.leaves - 5 })}</span>}
-      </span>
-    </div>
-  )
-}
-
 function ProgressBar({
   value,
   parts,
@@ -297,7 +242,6 @@ function ProgressBar({
 }) {
   const { t } = useTranslation('chat')
   const [hover, setHover] = useState<ProgressState | null>(null)
-  const work = parts ? parts.done.fraction + parts.active.fraction : value
   const states: ProgressState[] = ['done', 'active', 'blocked', 'pending']
   const showSegments = segmented && Boolean(parts)
   const visible = showSegments ? states.filter(state => parts![state].fraction > 0) : []
@@ -312,9 +256,9 @@ function ProgressBar({
   const bar = (
     <div
       className={cn(
-        'relative flex min-w-0 overflow-hidden rounded-full bg-fill-100 outline-none',
+        'relative flex min-w-0 overflow-hidden rounded-full border border-edge bg-fill-100 outline-none',
         'focus-visible:ring-1 focus-visible:ring-accent-main-100',
-        compact ? 'h-1 w-full' : 'h-2 flex-1',
+        compact ? 'h-1.5 w-full' : 'h-2 flex-1',
       )}
       role="progressbar"
       aria-label={label}
@@ -346,31 +290,39 @@ function ProgressBar({
       {showSegments ? (
         <>
           {visible.map(state => (
-            <span
-              key={state}
-              data-part={state}
-              className={cn(
-                'h-full transition-[width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
-                'first:rounded-l-full last:rounded-r-full',
-                PART_TONE[state],
-                'hover:relative hover:z-[1] hover:brightness-110',
-                hover === state && 'relative z-[1] brightness-110',
-              )}
-              style={{ width: `${parts![state].fraction * 100}%` }}
-              onMouseEnter={() => setHover(state)}
-            />
+            <Popover key={state}>
+              <PopoverTrigger asChild>
+                <span
+                  data-part={state}
+                  className={cn(
+                    'h-full cursor-pointer transition-[width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+                    'first:rounded-l-full last:rounded-r-full',
+                    PROGRESS_FILL_CLASS,
+                    PART_TONE[state],
+                    'hover:relative hover:z-[1] hover:brightness-110',
+                    'data-[state=open]:relative data-[state=open]:z-[1] data-[state=open]:brightness-110',
+                    hover === state && 'relative z-[1] brightness-110',
+                  )}
+                  style={{ width: `${parts![state].fraction * 100}%` }}
+                  onMouseEnter={() => setHover(state)}
+                />
+              </PopoverTrigger>
+              <PopoverContent
+                side="bottom"
+                align="center"
+                className="w-max max-w-[280px] p-2.5 text-ui-sm"
+              >
+                <ProgressPartBreakdown state={state} parts={parts![state]} decimals={decimals} />
+              </PopoverContent>
+            </Popover>
           ))}
-          {status === 'active' && work > 0 && (
-            <span
-              className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-60"
-              style={{ width: `${work * 100}%` }}
-            />
-          )}
         </>
       ) : (
         <span
+          data-part={status}
           className={cn(
             'h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+            PROGRESS_FILL_CLASS,
             FALLBACK_TONE[status],
           )}
           style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
@@ -386,7 +338,7 @@ function ProgressBar({
     <Tooltip
       content={
         active ? (
-          <PartBreakdown state={hover as ProgressState} parts={active} decimals={decimals} />
+          <ProgressPartBreakdown state={hover as ProgressState} parts={active} decimals={decimals} />
         ) : (
           <div className="flex flex-col gap-0.5 tabular-nums">
             {visible.map(state => (
@@ -494,15 +446,15 @@ function TaskRow({
             {task.title}
           </span>
           <span className="mt-1 flex min-w-0 items-center gap-1.5">
-            {/* 六种状态统一在同一位置渲染,不再「有的显示、有的不显示」:
-                只给 active/blocked/paused 渲染时,已完成与待办的行只剩标题,
-                行高和节奏就跟其它行对不齐了。 */}
-            <StatusChip status={status} />
             {task.priority && (
               <Chip tone={PRIORITY_TONE[task.priority] ?? 'neutral'} size="xs">
                 {task.priority}
               </Chip>
             )}
+            {/* 六种状态统一在同一位置渲染,不再「有的显示、有的不显示」:
+                只给 active/blocked/paused 渲染时,已完成与待办的行只剩标题,
+                行高和节奏就跟其它行对不齐了。 */}
+            <StatusChip status={status} />
             {task.note && <span className="min-w-0 truncate text-ui-xs text-text-500">{task.note}</span>}
           </span>
         </button>

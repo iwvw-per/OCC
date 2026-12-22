@@ -79,6 +79,48 @@ describe('config.updated 分发', () => {
   })
 })
 
+describe('rpc.timeline.changed 分发', () => {
+  it('收到 rpc.timeline.changed 时回调 onTimelineChanged 并透传全量字段', async () => {
+    subscribeMock.mockReturnValue(
+      source([
+        v2Event('rpc.timeline.changed', {
+          sessionID: 'ses-1',
+          trees: [{ id: 't1', title: 'Plan', tasks: [] }],
+          selected: 't1',
+          annotations: [{ id: 'ann-1' }],
+          reports: [{ id: 'rep-1' }],
+        }),
+      ]),
+    )
+
+    const { subscribeToEvents } = await import('./events')
+
+    const received = await new Promise<{
+      sessionID: string
+      trees: unknown[]
+      selected: string | null
+      annotations: unknown[]
+      reports: unknown[]
+    }>((resolve, reject) => {
+      const unsubscribe = subscribeToEvents({
+        onTimelineChanged(data) {
+          unsubscribe()
+          resolve(data)
+        },
+        onError(error) {
+          unsubscribe()
+          reject(error)
+        },
+      })
+    })
+
+    expect(received).toMatchObject({ sessionID: 'ses-1', selected: 't1' })
+    expect(received.trees).toHaveLength(1)
+    expect(received.annotations).toHaveLength(1)
+    expect(received.reports).toHaveLength(1)
+  })
+})
+
 describe('subscribeToEvents (v2 stream)', () => {
   it('maps session.text.delta while preserving multi-byte characters', async () => {
     subscribeMock.mockReturnValue(

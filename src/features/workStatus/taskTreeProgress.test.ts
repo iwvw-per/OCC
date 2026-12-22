@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activeLeafTasks,
   countTreeTasks,
   estimateRemainingMs,
   flattenTree,
@@ -237,6 +238,23 @@ describe('flattenTree', () => {
   it('retired 子树不出现在行里', () => {
     const tasks = [task('a', { status: 'retired' }), task('a1', { parent: 'a' }), task('b')]
     expect(flattenTree(tasks).map(row => row.task.id)).toEqual(['b'])
+  })
+})
+
+describe('activeLeafTasks', () => {
+  it('只返回进行中的叶子任务', () => {
+    const tasks = [
+      task('group', { status: 'active' }),
+      task('a', { parent: 'group', status: 'active' }),
+      task('b', { parent: 'group', status: 'pending' }),
+      task('c', { status: 'active' }),
+    ]
+    expect(activeLeafTasks(tasks).map(item => item.id)).toEqual(['a', 'c'])
+  })
+
+  it('归档子树里的进行中任务不算', () => {
+    const tasks = [task('old', { status: 'retired' }), task('old1', { parent: 'old', status: 'active' })]
+    expect(activeLeafTasks(tasks)).toEqual([])
   })
 })
 

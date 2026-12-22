@@ -59,6 +59,9 @@ import { QueuedInboxBar } from './QueuedInboxBar'
 import { useVisibleQueuedInbox } from './useVisibleQueuedInbox'
 import { GoalBar } from './GoalBar'
 import { useSessionGoal } from '../../hooks/useSessionGoal'
+import { TimelineActiveBar } from './TimelineActiveBar'
+import { useSessionTimeline } from '../../hooks/useSessionTimeline'
+import { activeLeafTasks, pickTree } from '../workStatus/taskTreeProgress'
 import { SessionNavigationContext } from '../../contexts/SessionNavigationContext'
 import { useDirectory } from '../../contexts/useDirectory'
 import { usesCustomDesktopTitlebar } from '../../utils/tauri'
@@ -70,7 +73,7 @@ import { findModelByKey, getModelKey } from '../../utils/modelUtils'
 import { attachTodoBridge, detachTodoBridge } from '../../utils/todoSyncBridge'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkStatus } from '../../store/workStatusStore'
-import { useLayoutSelector } from '../../store/layoutStore'
+import { layoutStore, useLayoutSelector } from '../../store/layoutStore'
 import {
   WORK_STATUS_PANEL_TRANSITION_EASING,
   WORK_STATUS_PANEL_TRANSITION_MS,
@@ -517,6 +520,24 @@ export const ChatPane = memo(function ChatPane({
    * RPC 不存在(旧服务端)时 `goal` 恒为 null,不渲染任何东西。
    */
   const { goal: sessionGoal } = useSessionGoal(routeSessionId ?? null, effectiveDirectory, paneServerId)
+  const { state: sessionTimeline } = useSessionTimeline(routeSessionId ?? null, effectiveDirectory, paneServerId)
+  const hasActiveTimelineTask = useMemo(() => {
+    if (!sessionTimeline) return false
+    const tree = pickTree(sessionTimeline.trees, sessionTimeline.selected)
+    return tree !== null && activeLeafTasks(tree.tasks).length > 0
+  }, [sessionTimeline])
+  const timelinePanelOpen = useLayoutSelector(s => {
+    if (!s.rightPanelOpen) return false
+    const activeId = s.activeTabId.right
+    return s.panelTabs.some(tab => tab.id === activeId && tab.position === 'right' && tab.type === 'timeline')
+  })
+  const toggleTimelinePanel = useCallback(() => {
+    if (timelinePanelOpen) {
+      layoutStore.closeRightPanel()
+      return
+    }
+    layoutStore.addTimelineTab('right')
+  }, [timelinePanelOpen])
 
   const handleOutlineScrollToMessage = useCallback(
     (messageId: string) => {
@@ -1493,8 +1514,17 @@ export const ChatPane = memo(function ChatPane({
                 onCancel={handleCancelQueued}
                 onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
               />
-            ) : sessionGoal ? (
-              <GoalBar goal={sessionGoal} onCommand={handleCommand} />
+            ) : sessionGoal || hasActiveTimelineTask ? (
+              <div className="flex w-full min-w-0 flex-col gap-1.5">
+                {hasActiveTimelineTask && (
+                  <TimelineActiveBar
+                    state={sessionTimeline}
+                    open={timelinePanelOpen}
+                    onToggle={toggleTimelinePanel}
+                  />
+                )}
+                {sessionGoal && <GoalBar goal={sessionGoal} onCommand={handleCommand} />}
+              </div>
             ) : undefined
           }
           inputBoxWrapperRef={inputBoxWrapperRef}
