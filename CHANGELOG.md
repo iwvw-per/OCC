@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.4.4] - 2026-12-22
+
+- feat(plugin): align todowrite with the task tree plan (400fab6b)
+- feat(timeline): live updates, active task bar and progress interactions (79775eeb)
+- fix(chat): show skill name in tool call row (410e03d5)
+
 ## [v2.4.3] - 2026-12-21
 
 - fix(chat): unify compaction threshold scale in context popover (603b6519)
