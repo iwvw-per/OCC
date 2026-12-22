@@ -17,6 +17,14 @@ Use \`timeline_plan\` at meaningful checkpoints:
 
 Skip the tree for single-step or purely conversational requests.
 
+### Relationship to todowrite
+
+When a task tree exists, the tree is the plan of record. If you also use \`todowrite\`,
+keep it a short projection of the tree: one item per top-level active branch, with the
+same status as the tree. Do not maintain a separate, unrelated checklist. Prefer updating
+the tree first, and refresh \`todowrite\` in the same step when its statuses would otherwise
+diverge. Skip \`todowrite\` when it would only duplicate the tree.
+
 ### Reading user requests from the panel
 
 The timeline panel can send you two kinds of input that arrive as annotations:
