@@ -63,6 +63,11 @@ describe('getToolTitle', () => {
     expect(getToolTitle(toolPart('shell', { command: 'ls', description: '列出目录' }), '/repo').text).toBe('列出目录')
   })
 
+  it('shows the skill id for the skill tool', () => {
+    expect(getToolTitle(toolPart('skill', { id: 'academic-paper' }), '/repo').text).toBe('academic-paper')
+    expect(getToolTitle(toolPart('skill', { name: 'deep-search' }), '/repo').text).toBe('deep-search')
+  })
+
   it('returns an empty title when no meaningful parameter exists', () => {
     // 没有可展示参数的工具（如 question / todowrite）不该硬凑一个胶囊
     expect(getToolTitle(toolPart('question', { questions: [] }), '/repo').text).toBe('')

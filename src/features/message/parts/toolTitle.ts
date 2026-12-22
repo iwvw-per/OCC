@@ -80,6 +80,10 @@ function pickInputTitle(input: Record<string, unknown>): string | undefined {
   )
 }
 
+function pickSkillTitle(input: Record<string, unknown>): string | undefined {
+  return nonEmptyString(input.id) || nonEmptyString(input.name) || nonEmptyString(input.skill)
+}
+
 /**
  * 解析工具行的参数文案。
  *
@@ -87,7 +91,10 @@ function pickInputTitle(input: Record<string, unknown>): string | undefined {
  */
 export function getToolTitle(part: ToolPart, directory?: string): ToolTitle {
   const { state } = part
-  const raw = nonEmptyString(state.title) || pickInputTitle(asRecord(state.input) ?? {})
+  const input = asRecord(state.input) ?? {}
+  const title =
+    part.tool.toLowerCase() === 'skill' ? pickSkillTitle(input) : undefined
+  const raw = nonEmptyString(state.title) || title || pickInputTitle(input)
   if (!raw) return EMPTY
 
   if (!looksLikePath(raw)) return { text: raw }

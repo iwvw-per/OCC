@@ -120,6 +120,21 @@ describe('ToolPartView running duration', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows the skill name next to the Skill label', () => {
+    const part = {
+      ...createRunningToolPart(),
+      tool: 'skill',
+      state: {
+        status: 'completed',
+        input: { id: 'academic-paper' },
+        time: { start: 7_500, end: 8_000 },
+      },
+    } as unknown as ToolPart
+    render(<ToolPartView part={part} />)
+    expect(screen.getByText('Skill')).toBeInTheDocument()
+    expect(screen.getByText('academic-paper')).toBeInTheDocument()
+  })
+
   it('falls back to local wall clock when calibration is unavailable', () => {
     render(<ToolPartView part={createRunningToolPart()} />)
 
