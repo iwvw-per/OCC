@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createTree, TreeError, leafTasks, patchTasks, recordHistory } from './tree.ts'
 import { countLeaves, formatPercent, measureTree } from './progress.ts'
-import { findTree, readTimeline, writeTimeline } from './storage.ts'
+import { findTree, readTimeline, withSessionLock, writeTimeline } from './storage.ts'
 import { LIMITS } from './types.ts'
 import type { SessionTimeline, TaskPatch, Tree } from './types.ts'
 import type { StorageLike } from './storage.ts'
@@ -43,42 +43,43 @@ export async function startTree(
   repository: TimelineRepository,
   input: { sessionID: string; title: string; description?: string },
 ): Promise<ToolResult> {
-  const timeline = await readTimeline(repository.storage, input.sessionID)
-  const at = now()
-  if (timeline.trees.length >= LIMITS.treesPerSession) {
-    throw new TreeError(`At most ${LIMITS.treesPerSession} trees per session (got ${timeline.trees.length})`)
-  }
-  const tree = createTree({
-    id: `tree-${randomUUID().slice(0, 8)}`,
-    sessionID: input.sessionID,
-    title: input.title,
-    description: input.description ?? '',
-    at,
+  return withSessionLock(input.sessionID, async () => {
+    const timeline = await readTimeline(repository.storage, input.sessionID)
+    const at = now()
+    if (timeline.trees.length >= LIMITS.treesPerSession) {
+      throw new TreeError(`At most ${LIMITS.treesPerSession} trees per session (got ${timeline.trees.length})`)
+    }
+    const tree = createTree({
+      id: `tree-${randomUUID().slice(0, 8)}`,
+      sessionID: input.sessionID,
+      title: input.title,
+      description: input.description ?? '',
+      at,
+    })
+    const next: SessionTimeline = { ...timeline, trees: [...timeline.trees, tree], selected: tree.id }
+    await writeTimeline(repository.storage, input.sessionID, next)
+    await repository.notify(input.sessionID, next)
+    return {
+      title: 'Task tree created',
+      output: `Created tree "${tree.title}" (${tree.id}). Add tasks with timeline_plan.`,
+      metadata: { tree: tree.id },
+    }
   })
-  // 写整棵会话时必须用展开保留 annotations / reports:
-  // writeTimeline 是整对象覆盖,新建对象漏掉这两个字段就等于把用户的
-  // 讨论和区间报告全部抹掉(模型每动一次树都会触发一次)。
-  const next: SessionTimeline = { ...timeline, trees: [...timeline.trees, tree], selected: tree.id }
-  await writeTimeline(repository.storage, input.sessionID, next)
-  await repository.notify(input.sessionID, next)
-  return {
-    title: 'Task tree created',
-    output: `Created tree "${tree.title}" (${tree.id}). Add tasks with timeline_plan.`,
-    metadata: { tree: tree.id },
-  }
 }
 
 export async function selectTree(
   repository: TimelineRepository,
   input: { sessionID: string; tree: string },
 ): Promise<ToolResult> {
-  const timeline = await readTimeline(repository.storage, input.sessionID)
-  const tree = findTree(timeline, input.tree)
-  if (!tree) throw new TreeError(`Unknown tree ${input.tree}`)
-  const next: SessionTimeline = { ...timeline, trees: timeline.trees, selected: tree.id }
-  await writeTimeline(repository.storage, input.sessionID, next)
-  await repository.notify(input.sessionID, next)
-  return { title: 'Task tree selected', output: summarize(tree), metadata: { tree: tree.id } }
+  return withSessionLock(input.sessionID, async () => {
+    const timeline = await readTimeline(repository.storage, input.sessionID)
+    const tree = findTree(timeline, input.tree)
+    if (!tree) throw new TreeError(`Unknown tree ${input.tree}`)
+    const next: SessionTimeline = { ...timeline, trees: timeline.trees, selected: tree.id }
+    await writeTimeline(repository.storage, input.sessionID, next)
+    await repository.notify(input.sessionID, next)
+    return { title: 'Task tree selected', output: summarize(tree), metadata: { tree: tree.id } }
+  })
 }
 
 export async function listTrees(
@@ -102,28 +103,30 @@ export async function patchTree(
   repository: TimelineRepository,
   input: { sessionID: string; tree?: string; tasks: TaskPatch[] },
 ): Promise<ToolResult> {
-  const timeline = await readTimeline(repository.storage, input.sessionID)
-  if (timeline.trees.length === 0) {
-    throw new TreeError('No task tree exists. Call timeline_tree with action=start first.')
-  }
-  const tree = findTree(timeline, input.tree)
-  if (!tree) throw new TreeError(`Unknown tree ${input.tree ?? timeline.selected ?? '(none)'}`)
+  return withSessionLock(input.sessionID, async () => {
+    const timeline = await readTimeline(repository.storage, input.sessionID)
+    if (timeline.trees.length === 0) {
+      throw new TreeError('No task tree exists. Call timeline_tree with action=start first.')
+    }
+    const tree = findTree(timeline, input.tree)
+    if (!tree) throw new TreeError(`Unknown tree ${input.tree ?? timeline.selected ?? '(none)'}`)
 
-  const at = now()
-  const patched = patchTasks(tree.tasks, input.tasks, at)
-  const tasks = recordHistory(tree.tasks, patched, at)
-  const updated: Tree = { ...tree, tasks, updatedAt: at }
-  const next: SessionTimeline = {
-    ...timeline,
-    trees: timeline.trees.map(item => (item.id === updated.id ? updated : item)),
-    selected: updated.id,
-  }
-  await writeTimeline(repository.storage, input.sessionID, next)
-  await repository.notify(input.sessionID, next)
+    const at = now()
+    const patched = patchTasks(tree.tasks, input.tasks, at)
+    const tasks = recordHistory(tree.tasks, patched, at)
+    const updated: Tree = { ...tree, tasks, updatedAt: at }
+    const next: SessionTimeline = {
+      ...timeline,
+      trees: timeline.trees.map(item => (item.id === updated.id ? updated : item)),
+      selected: updated.id,
+    }
+    await writeTimeline(repository.storage, input.sessionID, next)
+    await repository.notify(input.sessionID, next)
 
-  return {
-    title: 'Task tree updated',
-    output: summarize(updated),
-    metadata: { tree: updated.id, taskCount: tasks.length },
-  }
+    return {
+      title: 'Task tree updated',
+      output: summarize(updated),
+      metadata: { tree: updated.id, taskCount: tasks.length },
+    }
+  })
 }

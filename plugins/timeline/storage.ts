@@ -196,6 +196,22 @@ export async function writeTimeline(
   await storage.set(storageKey(sessionID), timeline)
 }
 
+const sessionLocks = new Map<string, Promise<void>>()
+
+export function withSessionLock<T>(sessionID: string, run: () => Promise<T>): Promise<T> {
+  const previous = sessionLocks.get(sessionID) ?? Promise.resolve()
+  const result = previous.then(run)
+  const tail = result.then(
+    () => undefined,
+    () => undefined,
+  )
+  sessionLocks.set(sessionID, tail)
+  void tail.then(() => {
+    if (sessionLocks.get(sessionID) === tail) sessionLocks.delete(sessionID)
+  })
+  return result
+}
+
 export async function removeTimeline(storage: StorageLike, sessionID: string): Promise<void> {
   try {
     await storage.remove(storageKey(sessionID))

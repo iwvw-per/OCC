@@ -11,7 +11,7 @@ import {
 import { PLANNING_PROMPT, renderContextSummary, renderReminder } from './prompts.ts'
 import { DEFAULT_CONFIG, normalizeConfig, validateConfig } from './config.ts'
 import type { TimelineConfig } from './config.ts'
-import { readConfig, readTimeline, removeTimeline, writeConfig } from './storage.ts'
+import { readConfig, readTimeline, removeTimeline, withSessionLock, writeConfig } from './storage.ts'
 import { RPC_ID, TIMELINE_EVENT } from './rpc.ts'
 import { listTrees, patchTree, selectTree, startTree } from './tools.ts'
 import type { TimelineRepository, ToolResult } from './tools.ts'
@@ -517,7 +517,7 @@ export default {
               if (!sessionID) continue
               contextCache.delete(sessionID)
               stepCounters.delete(sessionID)
-              await removeTimeline(ctx.storage, sessionID)
+              await withSessionLock(sessionID, () => removeTimeline(ctx.storage, sessionID))
               console.log('[timeline] cleaned up session', sessionID)
             }
           } catch (error) {

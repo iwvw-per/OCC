@@ -101,3 +101,51 @@ describe('写树不丢旁路数据', () => {
     expect(stored.reports).toHaveLength(1)
   })
 })
+
+describe('并发写入串行化', () => {
+  function delayedStorage() {
+    const store = new Map<string, unknown>()
+    const tick = () => new Promise<void>(resolve => setTimeout(resolve, 5))
+    return {
+      store,
+      async get(key: string) {
+        await tick()
+        return store.get(key)
+      },
+      async set(key: string, value: unknown) {
+        await tick()
+        store.set(key, value)
+      },
+      async remove(key: string) {
+        await tick()
+        store.delete(key)
+      },
+    }
+  }
+
+  it('patchTree 与 saveReport 并发时不互相覆盖', async () => {
+    const repo = { storage: delayedStorage(), async notify() {} }
+    const tree = await seed(repo, [task('a', { status: 'active' })])
+    await Promise.all([
+      patchTree(repo, { sessionID: SESSION, tree: tree.id, tasks: [{ id: 'a', status: 'done', note: '完成' }] }),
+      saveReport(repo, { sessionID: SESSION, tree: tree.id, start: AT, end: AT + 1000, level: 1, summary: '报告' }),
+    ])
+
+    const stored = await readTimeline(repo.storage, SESSION)
+    expect(stored.trees[0].tasks[0].status).toBe('done')
+    expect(stored.reports).toHaveLength(1)
+  })
+
+  it('一次写入失败不阻塞排队的后续写入', async () => {
+    const repo = repository()
+    const tree = await seed(repo, [task('a')])
+    const results = await Promise.allSettled([
+      patchTree(repo, { sessionID: SESSION, tree: tree.id, tasks: [{ id: 'missing', status: 'done' }] }),
+      patchTree(repo, { sessionID: SESSION, tree: tree.id, tasks: [{ id: 'a', status: 'active', note: '继续' }] }),
+    ])
+    expect(results[0].status).toBe('rejected')
+    expect(results[1].status).toBe('fulfilled')
+    const stored = await readTimeline(repo.storage, SESSION)
+    expect(stored.trees[0].tasks[0].status).toBe('active')
+  })
+})
