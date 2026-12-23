@@ -1349,7 +1349,9 @@ function MarkdownHtmlArtifact({
     sendTheme()
   }, [sendTheme])
 
-  useEffect(() => {
+  // 用 layout effect 同步注册：只要触摸按钮已显示，外点关闭就必须立即生效，
+  // 不能等到 passive effect 才挂监听（测试与快速交互下都会出现竞态窗口）。
+  useLayoutEffect(() => {
     if (!touchControlsVisible) return
     const hideControlsOutsidePreview = (event: PointerEvent) => {
       if (event.target instanceof Node && !previewSurfaceRef.current?.contains(event.target)) {
