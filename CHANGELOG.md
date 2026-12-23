@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.7] - 2026-12-23
+
+- perf(chat): 展开轮次走按轮投影；收敛模型可见性与最近模型回退 (c5dc9923)
+- fix(timeline): serialize per-session writes to prevent plan overwrite (f59dc949)
+
 ## [v2.4.5] - 2026-12-23
 
 - fix(models): recover empty list and harden release pipeline (26d10502)
