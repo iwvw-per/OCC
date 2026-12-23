@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.9] - 2026-12-23
+
+- fix(models): load models alongside conversation (7d326237)
+
 ## [v2.4.8] - 2026-12-23
 
 - feat(chat): merge consecutive edits to the same file (9b01c00b)
