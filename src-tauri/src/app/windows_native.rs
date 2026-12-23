@@ -157,7 +157,8 @@ mod imp {
         ShellLink,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetMessageW, PostThreadMessageW, MSG, WM_HOTKEY, WM_USER,
+        GetMessageW, PostThreadMessageW, SetForegroundWindow, ShowWindow, MSG, SW_RESTORE,
+        WM_HOTKEY, WM_USER,
     };
 
     const WM_APP_TOGGLE_HOTKEY: u32 = WM_USER + 42;
@@ -499,6 +500,12 @@ mod imp {
         {
             let _ = win.unminimize();
             let _ = win.show();
+            if let Some(hwnd) = window_hwnd(&win) {
+                unsafe {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                    let _ = SetForegroundWindow(hwnd);
+                }
+            }
             let _ = win.set_focus();
         } else {
             crate::app::create_new_window(app, None);
@@ -586,13 +593,11 @@ mod imp {
         std::thread::Builder::new()
             .name("occ-win-hotkey".to_string())
             .spawn(move || unsafe {
-                let tid = windows::Win32::System::Threading::GetCurrentThreadId();
-                HOTKEY_THREAD_ID.store(tid, Ordering::SeqCst);
-
                 let mut registered = false;
                 let mut msg = MSG::default();
 
-                // 强制创建线程消息队列，确保 PostThreadMessageW 能投递成功
+                // 先强制创建线程消息队列，再公布线程 ID，避免启用命令在队列建立前
+                // 调 PostThreadMessageW 被丢弃，导致热键一直未注册。
                 let _ = windows::Win32::UI::WindowsAndMessaging::PeekMessageW(
                     &mut msg,
                     None,
@@ -600,11 +605,16 @@ mod imp {
                     0,
                     windows::Win32::UI::WindowsAndMessaging::PM_NOREMOVE,
                 );
+                HOTKEY_THREAD_ID.store(
+                    windows::Win32::System::Threading::GetCurrentThreadId(),
+                    Ordering::SeqCst,
+                );
 
                 if is_global_hotkey_enabled() {
                     let mods: HOT_KEY_MODIFIERS = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
-                    if RegisterHotKey(None, HOTKEY_ID, mods, VK_C).is_ok() {
-                        registered = true;
+                    match RegisterHotKey(None, HOTKEY_ID, mods, VK_C) {
+                        Ok(()) => registered = true,
+                        Err(err) => log::warn!("Failed to register global hotkey Alt+Shift+C: {err}"),
                     }
                 }
 
@@ -615,10 +625,11 @@ mod imp {
                         let enable = msg.wParam.0 != 0;
                         if enable && !registered {
                             let mods: HOT_KEY_MODIFIERS = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
-                            if RegisterHotKey(None, HOTKEY_ID, mods, VK_C).is_ok() {
-                                registered = true;
-                            } else {
-                                log::warn!("Failed to register global hotkey Alt+Shift+C");
+                            match RegisterHotKey(None, HOTKEY_ID, mods, VK_C) {
+                                Ok(()) => registered = true,
+                                Err(err) => log::warn!(
+                                    "Failed to register global hotkey Alt+Shift+C: {err}"
+                                ),
                             }
                         } else if !enable && registered {
                             let _ = UnregisterHotKey(None, HOTKEY_ID);
@@ -640,12 +651,14 @@ mod imp {
         let tid = HOTKEY_THREAD_ID.load(Ordering::SeqCst);
         if tid != 0 {
             unsafe {
-                let _ = PostThreadMessageW(
+                if let Err(err) = PostThreadMessageW(
                     tid,
                     WM_APP_TOGGLE_HOTKEY,
                     WPARAM(usize::from(enabled)),
                     LPARAM(0),
-                );
+                ) {
+                    log::warn!("Failed to post global hotkey toggle message: {err}");
+                }
             }
         }
     }

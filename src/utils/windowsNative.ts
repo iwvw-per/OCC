@@ -55,6 +55,7 @@ export interface WindowsNativeSnapshot {
 }
 
 const STORAGE_KEY = 'occ:windows-native-settings'
+const HOTKEY_MIGRATION_KEY = 'occ:windows-native-settings:hotkey-v2'
 
 const VALID_BACKDROPS: readonly WindowsBackdropMaterial[] = ['none', 'mica', 'mica-alt', 'acrylic']
 
@@ -62,7 +63,7 @@ export const DEFAULT_WINDOWS_NATIVE_SETTINGS: WindowsNativeSettings = {
   backdrop: 'mica',
   followAccentColor: false,
   closeToTray: false,
-  globalHotkey: false,
+  globalHotkey: true,
   taskbarProgress: true,
 }
 
@@ -123,7 +124,14 @@ function loadSettings(): WindowsNativeSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { ...DEFAULT_WINDOWS_NATIVE_SETTINGS }
-    return normalizeWindowsNativeSettings(JSON.parse(raw))
+    const parsed: unknown = JSON.parse(raw)
+    const settings = normalizeWindowsNativeSettings(parsed)
+    if (!localStorage.getItem(HOTKEY_MIGRATION_KEY)) {
+      settings.globalHotkey = true
+      localStorage.setItem(HOTKEY_MIGRATION_KEY, '1')
+      saveSettings(settings)
+    }
+    return settings
   } catch {
     return { ...DEFAULT_WINDOWS_NATIVE_SETTINGS }
   }
