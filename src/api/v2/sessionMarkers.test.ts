@@ -175,6 +175,37 @@ describe('tool result inline file accounting', () => {
     expect(part.state.output).toBe('Image read successfully')
   })
 
+  it('records the declared omittedBytes marker from process projection', () => {
+    const page = adaptMessagePage({
+      data: [
+        {
+          id: 'msg_1',
+          sessionID: 'ses_1',
+          type: 'assistant',
+          time: { created: 1, completed: 2 },
+          content: [
+            {
+              type: 'tool',
+              id: 'call_1',
+              name: 'read',
+              state: {
+                status: 'completed',
+                input: { path: 'a.png' },
+                content: [
+                  { type: 'text', text: 'Image read successfully' },
+                  { type: 'file', omittedBytes: 12345 },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    })
+    const part = page.messages[0].parts[0] as { state: { omittedFileBytes?: number; output?: string } }
+    expect(part.state.omittedFileBytes).toBe(12345)
+    expect(part.state.output).toBe('Image read successfully')
+  })
+
   it('does not set the field for text-only tool results', () => {
     const page = adaptMessagePage({
       data: [

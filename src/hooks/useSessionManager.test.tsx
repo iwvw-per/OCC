@@ -8,7 +8,9 @@ const {
   getSessionTurnPageMock,
   getSessionFirstScreenMock,
   lightweightMessagesMock,
+  getSessionTurnMessagesMock,
   probeLightweightSupportMock,
+  probeTurnSupportMock,
   peekLightweightSupportMock,
   getSessionStatusMock,
   messageStoreMock,
@@ -22,7 +24,9 @@ const {
   getSessionTurnPageMock: vi.fn(),
   getSessionFirstScreenMock: vi.fn(),
   lightweightMessagesMock: vi.fn(),
+  getSessionTurnMessagesMock: vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown> | null> => null),
   probeLightweightSupportMock: vi.fn(async () => false),
+  probeTurnSupportMock: vi.fn(async () => false),
   peekLightweightSupportMock: vi.fn(),
   getSessionStatusMock: vi.fn(async () => ({})),
   messageStoreMock: {
@@ -35,8 +39,8 @@ const {
     setRevertState: vi.fn(),
     compressHistoricalTurns: vi.fn(() => false),
     // hydrateTurn 的两条落库路径（合并 / 骨架轮整段替换）
-    hydrateMessages: vi.fn(() => true),
-    replaceTurnMessages: vi.fn(() => true),
+    hydrateMessages: vi.fn((..._args: unknown[]) => true),
+    replaceTurnMessages: vi.fn((..._args: unknown[]) => true),
     setTurnSkeleton: vi.fn(),
     getTrimmedCount: vi.fn(() => 0),
     settleByAuthoritativeIdle: vi.fn(() => false),
@@ -63,7 +67,9 @@ vi.mock('../api', () => ({
   // 轮次骨架路径：只有 peekLightweightSupport 已确认支持时才会被调用。
   // 未知时首屏一律走按量分页，绝不为探测付几十 MB 的代价。
   getSessionLightweightMessages: (...args: unknown[]) => lightweightMessagesMock(...args),
+  getSessionTurnMessages: (...args: unknown[]) => getSessionTurnMessagesMock(...(args as [])),
   probeLightweightSupport: (...args: unknown[]) => probeLightweightSupportMock(...(args as [])),
+  probeTurnSupport: (...args: unknown[]) => probeTurnSupportMock(...(args as [])),
   peekLightweightSupport: (...args: unknown[]) => peekLightweightSupportMock(...(args as [])),
   getSessionStatus: (...args: unknown[]) => getSessionStatusMock(...(args as [])),
   revertMessage: (...args: unknown[]) => revertMessageMock(...args),
@@ -109,6 +115,10 @@ describe('useSessionManager', () => {
     lightweightMessagesMock.mockReset()
     probeLightweightSupportMock.mockReset()
     probeLightweightSupportMock.mockResolvedValue(false)
+    probeTurnSupportMock.mockReset()
+    probeTurnSupportMock.mockResolvedValue(false)
+    getSessionTurnMessagesMock.mockReset()
+    getSessionTurnMessagesMock.mockResolvedValue(null)
     peekLightweightSupportMock.mockReset()
     peekLightweightSupportMock.mockReturnValue(undefined)
     getSessionStatusMock.mockReset()
@@ -861,8 +871,13 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    getSessionMock.mockResolvedValue({ id: 'session-1', directory: '/w' })
     // 只清返回值，不清调用记录（hydrateTurn 的断言依赖它）
     getSessionTurnPageMock.mockClear()
+    probeTurnSupportMock.mockReset()
+    probeTurnSupportMock.mockResolvedValue(false)
+    getSessionTurnMessagesMock.mockReset()
+    getSessionTurnMessagesMock.mockResolvedValue(null)
     getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
     messageStoreMock.getSessionState.mockReturnValue({
       messages: [
@@ -941,6 +956,68 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
       messageStoreMock.hydrateMessages.mock.calls.length + messageStoreMock.replaceTurnMessages.mock.calls.length
     expect(merged).toBeGreaterThan(0)
   })
+
+  it('新 Agent 支持 turn 档时走按轮过程投影并替换整轮', async () => {
+    probeTurnSupportMock.mockResolvedValue(true)
+    getSessionTurnMessagesMock.mockResolvedValue({
+      messages: [
+        { info: { id: TURN_USER, role: 'user', time: { created: 1000 } }, content: [] },
+        assistantMsg('a1', 1100),
+        assistantMsg('a2', 1200),
+      ],
+      nextCursor: undefined,
+      config: {},
+    })
+
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
+    await act(async () => {})
+    getSessionTurnPageMock.mockClear()
+
+    await act(async () => {
+      await result.current.hydrateTurn(TURN_USER)
+    })
+
+    const call = getSessionTurnMessagesMock.mock.calls.at(-1)
+    expect(call?.[0]).toBe('session-1')
+    expect(call?.[1]).toBe(TURN_USER)
+    expect(call?.[2]).toBe(`cursor:${NEXT_USER}`)
+    expect(getSessionTurnPageMock).not.toHaveBeenCalled()
+    const replaced = messageStoreMock.replaceTurnMessages.mock.calls.at(-1)
+    expect(replaced?.[0]).toBe('session-1')
+    expect(replaced?.[1]).toBe(TURN_USER)
+    expect(replaced?.[2]).toHaveLength(3)
+  })
+
+  it('旧 Agent 路径超过 200 条时用 nextCursor 续翻直到找到本轮 user', async () => {
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
+    await act(async () => {})
+    getSessionTurnPageMock.mockClear()
+    getSessionTurnPageMock
+      .mockResolvedValueOnce({
+        messages: [assistantMsg('a3', 1300)],
+        nextCursor: 'older_page',
+        hasMore: true,
+      })
+      .mockResolvedValueOnce({
+        messages: [
+          { info: { id: TURN_USER, role: 'user', time: { created: 1000 } }, content: [] },
+          assistantMsg('a1', 1100),
+          assistantMsg('a2', 1200),
+        ],
+        nextCursor: undefined,
+        hasMore: false,
+      })
+
+    await act(async () => {
+      await result.current.hydrateTurn(TURN_USER)
+    })
+
+    expect(getSessionTurnPageMock).toHaveBeenCalledTimes(2)
+    expect(getSessionTurnPageMock.mock.calls[0][1]).toBe(200)
+    expect(getSessionTurnPageMock.mock.calls[1][1]).toBe(200)
+    const replaced = messageStoreMock.replaceTurnMessages.mock.calls.at(-1)
+    expect(replaced?.[2]).toHaveLength(4)
+  })
 })
 
 describe('骨架未定稿轮次补拉（正在进行的回复不能消失）', () => {
@@ -968,6 +1045,7 @@ describe('骨架未定稿轮次补拉（正在进行的回复不能消失）', (
 
   beforeEach(() => {
     vi.clearAllMocks()
+    getSessionMock.mockResolvedValue({ id: 'session-1', directory: '/w' })
     peekLightweightSupportMock.mockReturnValue(true)
     getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
   })
@@ -1039,6 +1117,7 @@ describe('超长轮次：单页挤掉 user 时必须向前翻页', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    getSessionMock.mockResolvedValue({ id: 'session-long', directory: '/w' })
     // 前面的用例可能把这两个 mock 改成不支持骨架 / 或预置了返回值
     peekLightweightSupportMock.mockReset()
     peekLightweightSupportMock.mockReturnValue(true)

@@ -8,6 +8,7 @@ import { useModelSelection } from './useModelSelection'
 const storage = new Map<string, string>()
 const variantPrefs = new Map<string, string | undefined>()
 const sessionSelections = new Map<string, { modelKey: string; variant?: string }>()
+let recentModels: ModelInfo[] = []
 
 vi.mock('../utils/perServerStorage', () => ({
   serverStorage: {
@@ -24,6 +25,7 @@ vi.mock('../utils/perServerStorage', () => ({
 vi.mock('../utils/modelUtils', () => ({
   getModelKey: (model: ModelInfo) => `${model.providerId}:${model.id}`,
   findModelByKey: (models: ModelInfo[], key: string) => models.find(m => `${m.providerId}:${m.id}` === key),
+  getRecentModels: (models: ModelInfo[]) => recentModels.filter(m => models.includes(m)),
   saveModelVariantPref: (key: string, value: string | undefined) => {
     variantPrefs.set(key, value)
   },
@@ -76,6 +78,7 @@ describe('useModelSelection', () => {
     storage.clear()
     variantPrefs.clear()
     sessionSelections.clear()
+    recentModels = []
   })
 
   it('falls back to the first model when nothing is persisted', () => {
@@ -83,6 +86,25 @@ describe('useModelSelection', () => {
 
     expect(result.current.selectedModelKey).toBe('openai:gpt-4.1')
     expect(result.current.currentModel?.name).toBe('GPT-4.1')
+  })
+
+  it('falls back to the most recently used visible model when nothing is persisted', () => {
+    recentModels = [MODELS[1]]
+
+    const { result } = renderHook(() => useModelSelection({ models: MODELS }))
+
+    expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini')
+    expect(storage.get(STORAGE_KEY_SELECTED_MODEL)).toBe('openai:gpt-4o-mini')
+  })
+
+  it('falls back to the most recently used visible model when the persisted model is hidden', () => {
+    storage.set(STORAGE_KEY_SELECTED_MODEL, 'openai:hidden-model')
+    recentModels = [MODELS[1], MODELS[0]]
+
+    const { result } = renderHook(() => useModelSelection({ models: MODELS }))
+
+    expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini')
+    expect(storage.get(STORAGE_KEY_SELECTED_MODEL)).toBe('openai:gpt-4o-mini')
   })
 
   it('restores variant preferences and updates selection', () => {

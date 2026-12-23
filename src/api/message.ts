@@ -181,6 +181,12 @@ const LIGHTWEIGHT_HEADER = 'X-Lightweight'
  * 由 probeLightweightSupport 判负，调用方回落到分页路径。
  */
 const LIGHTWEIGHT_SKELETON = 'skeleton'
+const LIGHTWEIGHT_TURN = 'turn'
+const TURN_SUPPORT_STORAGE_KEY = 'lightweight-turn-support'
+const TURN_SUPPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const TURN_FETCH_TIMEOUT_MS = 20_000
+const turnSupportCache = new Map<string, boolean>()
+const turnProbeInflight = new Map<string, Promise<boolean>>()
 
 /** 每个 serverId 是否支持轻量投影的内存缓存（进程内探测一次即可） */
 const lightweightSupportCache = new Map<string, boolean>()
@@ -261,6 +267,7 @@ async function fetchV2MessageRaw(
   url: string,
   signal?: AbortSignal,
   lightweight?: string,
+  timeoutMs: number = RAW_FETCH_TIMEOUT_MS,
 ): Promise<Response> {
   const { getUnifiedFetch } = await import('../store/serverStore')
   const fetchImpl = await getUnifiedFetch()
@@ -269,7 +276,7 @@ async function fetchV2MessageRaw(
   const abortFromExternal = () => controller.abort(signal?.reason)
   if (signal?.aborted) abortFromExternal()
   else signal?.addEventListener('abort', abortFromExternal, { once: true })
-  const timeoutId = setTimeout(() => controller.abort(new Error('v2 message request timed out')), RAW_FETCH_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(new Error('v2 message request timed out')), timeoutMs)
 
   try {
     return await fetchImpl(url, {
@@ -470,6 +477,66 @@ export async function probeLightweightSupport(
 export function resetLightweightSupportCache(): void {
   lightweightSupportCache.clear()
   lightweightProbeInflight.clear()
+  turnSupportCache.clear()
+  turnProbeInflight.clear()
+}
+
+function readPersistedTurnSupport(serverId: string): boolean | undefined {
+  const record = serverStorage.getJSONFor<{ supported: true; at: number }>(TURN_SUPPORT_STORAGE_KEY, serverId)
+  if (!record || record.supported !== true || typeof record.at !== 'number') return undefined
+  if (Date.now() - record.at > TURN_SUPPORT_TTL_MS) return undefined
+  return true
+}
+
+function writePersistedTurnSupport(serverId: string): void {
+  serverStorage.setJSONFor(TURN_SUPPORT_STORAGE_KEY, { supported: true, at: Date.now() }, serverId)
+}
+
+export function peekTurnSupport(serverId?: string): boolean | undefined {
+  const cacheKey = serverId ?? serverStore.getActiveServerId()
+  const cached = turnSupportCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  const persisted = readPersistedTurnSupport(cacheKey)
+  if (persisted !== undefined) turnSupportCache.set(cacheKey, persisted)
+  return persisted
+}
+
+export async function probeTurnSupport(sessionId: string, serverId?: string): Promise<boolean> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const cacheKey = target.serverId
+  const cached = turnSupportCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  const persisted = readPersistedTurnSupport(cacheKey)
+  if (persisted !== undefined) {
+    turnSupportCache.set(cacheKey, persisted)
+    return persisted
+  }
+  const inflight = turnProbeInflight.get(cacheKey)
+  if (inflight) return inflight
+  const request = (async () => {
+    let supported = false
+    try {
+      const res = await fetchV2MessageRaw(
+        cacheKey,
+        v2MessageUrl(cacheKey, target.sessionId, { limit: '1' }),
+        undefined,
+        LIGHTWEIGHT_TURN,
+      )
+      supported = res.ok && (res.headers.get(LIGHTWEIGHT_HEADER) ?? '') === LIGHTWEIGHT_TURN
+      void res.body?.cancel().catch(() => {})
+    } catch {
+      supported = false
+    }
+    turnSupportCache.set(cacheKey, supported)
+    if (supported) writePersistedTurnSupport(cacheKey)
+    return supported
+  })()
+  turnProbeInflight.set(cacheKey, request)
+  try {
+    return await request
+  } finally {
+    if (turnProbeInflight.get(cacheKey) === request) turnProbeInflight.delete(cacheKey)
+  }
 }
 
 export interface LightweightMessages {
@@ -567,6 +634,80 @@ export async function getSessionLightweightMessages(
         options?.pages,
       )
     },
+    options?.signal,
+  )
+}
+
+export interface TurnMessagesPage {
+  messages: ApiMessageWithParts[]
+  nextCursor?: string
+  compactedAt?: number
+  compaction?: CompactionMarker
+  compactions?: CompactionRow[]
+  idle?: IdleMarker
+  config?: SessionConfigMarkers
+}
+
+async function fetchV2TurnMessages(
+  serverId: string,
+  sessionId: string,
+  turnUserMessageId: string,
+  beforeCursor?: string,
+  signal?: AbortSignal,
+): Promise<TurnMessagesPage | null> {
+  const res = await fetchV2MessageRaw(
+    serverId,
+    v2MessageUrl(serverId, sessionId, {
+      limit: String(LIGHTWEIGHT_MESSAGE_LIMIT),
+      turn: turnUserMessageId,
+      ...(beforeCursor ? { cursor: beforeCursor } : {}),
+    }),
+    signal,
+    LIGHTWEIGHT_TURN,
+    TURN_FETCH_TIMEOUT_MS,
+  )
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => {})
+    return null
+  }
+  const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  if (projection !== LIGHTWEIGHT_TURN) {
+    void res.body?.cancel().catch(() => {})
+    return null
+  }
+  const body: unknown = await res.json()
+  const page = adaptMessagePage(body)
+  return {
+    messages: page.messages,
+    nextCursor: page.nextCursor,
+    compactedAt: page.compactedAt,
+    compaction: page.compaction,
+    compactions: page.compactions,
+    idle: page.idle,
+    config: page.config,
+  }
+}
+
+export async function getSessionTurnMessages(
+  sessionId: string,
+  turnUserMessageId: string,
+  beforeCursor?: string,
+  directory?: string,
+  serverId?: string,
+  options?: { signal?: AbortSignal },
+): Promise<TurnMessagesPage | null> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const key = `turn:${target.serverId}:${target.sessionId}:${directoryCacheKey(directory)}:${turnUserMessageId}:${beforeCursor ?? ''}`
+  return sharedInflightRequest(
+    key,
+    () =>
+      fetchV2TurnMessages(
+        target.serverId,
+        target.sessionId,
+        turnUserMessageId,
+        beforeCursor,
+        options?.signal,
+      ),
     options?.signal,
   )
 }

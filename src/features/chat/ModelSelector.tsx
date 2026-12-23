@@ -57,8 +57,6 @@ interface ModelSelectorProps {
   onMenuOpenChange?: (open: boolean) => void
   /** 菜单打开且当前没有任何模型时触发一次补拉（断网 / 后台回来等场景） */
   onRequestModels?: () => void
-  /** 拉取成功但被用户的隐藏设置过滤掉了一部分模型时为 true，用于在菜单底部提示 */
-  someModelsHidden?: boolean
 }
 
 // ============================================
@@ -81,7 +79,6 @@ export const ModelSelector = memo(
       onVariantChange,
       onMenuOpenChange,
       onRequestModels,
-      someModelsHidden = false,
     },
     ref,
   ) {
@@ -618,9 +615,6 @@ export const ModelSelector = memo(
               </button>
             )
           })
-        )}
-        {someModelsHidden && visibleModels.length > 0 && (
-          <div className="px-2 pb-1 pt-0.5 text-ui-xs text-text-400">{t('modelSelector.someModelsHidden')}</div>
         )}
       </div>
     )

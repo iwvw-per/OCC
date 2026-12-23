@@ -124,8 +124,6 @@
     "selectModel": "选择模型",
     "searchModels": "搜索模型...",
     "noModelsFound": "未找到模型",
-    "allModelsHidden": "所有模型都已隐藏",
-    "someModelsHidden": "部分模型已被隐藏",
     "retryFetch": "重新获取",
     "loadingModels": "正在获取模型…",
     "tryDifferentKeyword": "试试其他关键词",

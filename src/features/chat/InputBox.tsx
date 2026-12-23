@@ -160,8 +160,6 @@ export interface InputBoxProps {
   modelSelectorRef?: React.RefObject<ModelSelectorHandle | null>
   /** 模型列表为空时，打开模型菜单会调用它补拉一次 */
   onRefreshModels?: () => void
-  /** 拉取成功但有模型被隐藏设置过滤掉，模型菜单需要提示 */
-  someModelsHidden?: boolean
   rootPath?: string
   sessionId?: string | null
   /** 当前模型上下文窗口上限（用于输入框底栏上下文圆环） */
@@ -240,7 +238,6 @@ function InputBoxComponent({
   modelsLoading = false,
   modelSelectorRef,
   onRefreshModels,
-  someModelsHidden = false,
   rootPath = '',
   sessionId,
   contextLimit = 0,
@@ -2147,8 +2144,7 @@ function InputBoxComponent({
                             modelsLoading={modelsLoading}
                             onModelMenuOpenChange={setModelMenuOpen}
                             onRequestModels={onRefreshModels}
-                            someModelsHidden={someModelsHidden}
-                            inputContainerRef={inputContainerRef}
+                                            inputContainerRef={inputContainerRef}
                             modelSelectorRef={modelSelectorRef}
                             showContextRing={!!sessionId && !hideFooter}
                             contextLimit={contextLimit}

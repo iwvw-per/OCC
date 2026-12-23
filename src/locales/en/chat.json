@@ -124,8 +124,6 @@
     "selectModel": "Select model",
     "searchModels": "Search models...",
     "noModelsFound": "No models found",
-    "allModelsHidden": "All models are hidden",
-    "someModelsHidden": "Some models are hidden",
     "retryFetch": "Fetch again",
     "loadingModels": "Loading models...",
     "tryDifferentKeyword": "Try a different keyword",

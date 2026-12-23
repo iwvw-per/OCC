@@ -65,8 +65,11 @@ import {
   encodeV2MessageCursor,
   encodeBeforeCursor,
   probeLightweightSupport,
+  probeTurnSupport,
+  peekTurnSupport,
   resetLightweightSupportCache,
   getSessionLightweightMessages,
+  getSessionTurnMessages,
   resetLightweightInflight,
 } from './message'
 
@@ -492,6 +495,78 @@ describe('probeLightweightSupport', () => {
     const supported = await probeLightweightSupport('ses-1', '/dir', 'srv-stale')
     expect(supported).toBe(true)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('probeTurnSupport and getSessionTurnMessages', () => {
+  beforeEach(() => {
+    storageMock.data.clear()
+    storageMock.getJSONFor.mockReset()
+    storageMock.getJSONFor.mockImplementation((key: string, serverId: string) =>
+      storageMock.data.get(`${serverId}:${key}`),
+    )
+    storageMock.setJSONFor.mockClear()
+    resetLightweightSupportCache()
+    adaptPageMock.mockReset()
+    adaptPageMock.mockReturnValue({
+      messages: [{ info: { id: 'msg-1', role: 'user' }, parts: [] }],
+      nextCursor: undefined,
+      config: {},
+    })
+  })
+
+  it('probes the turn tier independently and caches a positive result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('{}', { status: 200, headers: { 'X-Lightweight': 'turn' } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(peekTurnSupport('srv-turn')).toBeUndefined()
+    const supported = await probeTurnSupport('ses-1', 'srv-turn')
+    expect(supported).toBe(true)
+    expect(peekTurnSupport('srv-turn')).toBe(true)
+    const init = fetchMock.mock.calls[0]?.[1] as { headers?: Record<string, string> } | undefined
+    expect(init?.headers?.['X-Lightweight']).toBe('turn')
+
+    fetchMock.mockClear()
+    expect(await probeTurnSupport('ses-1', 'srv-turn')).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('treats a skeleton-only agent as unsupported for the turn tier', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{}', { status: 200, headers: { 'X-Lightweight': 'skeleton' } })),
+    )
+    expect(await probeTurnSupport('ses-1', 'srv-old')).toBe(false)
+    expect(peekTurnSupport('srv-old')).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('requests a projected turn with the user message id and cursor', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('{"data":[]}', { status: 200, headers: { 'X-Lightweight': 'turn' } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const page = await getSessionTurnMessages('ses-1', 'msg_u1', 'cursor_next', '/dir', 'srv-turn')
+    expect(page?.messages).toHaveLength(1)
+    const url = String(fetchMock.mock.calls[0]?.[0])
+    expect(url).toContain('turn=msg_u1')
+    expect(url).toContain('cursor=cursor_next')
+    const init = fetchMock.mock.calls[0]?.[1] as { headers?: Record<string, string> } | undefined
+    expect(init?.headers?.['X-Lightweight']).toBe('turn')
+    vi.unstubAllGlobals()
+  })
+
+  it('returns null when the server responds with an older projection tier', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{"data":[]}', { status: 200, headers: { 'X-Lightweight': '1' } })),
+    )
+    expect(await getSessionTurnMessages('ses-1', 'msg_u1', undefined, '/dir', 'srv-legacy-turn')).toBeNull()
     vi.unstubAllGlobals()
   })
 })

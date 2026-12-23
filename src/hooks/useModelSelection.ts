@@ -8,6 +8,7 @@ import type { ModelInfo } from '../api'
 import {
   getModelKey,
   findModelByKey,
+  getRecentModels,
   saveModelVariantPref,
   getModelVariantPref,
   getSessionModelSelection,
@@ -60,7 +61,11 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
   const skipPersistenceRef = useRef<string | null>(null)
 
   const persistedModel = selectedModelKey ? findModelByKey(models, selectedModelKey) : undefined
-  const currentModel = useMemo(() => persistedModel ?? models[0], [models, persistedModel])
+  const fallbackModel = useMemo(() => {
+    if (models.length === 0) return undefined
+    return getRecentModels(models, 1)[0] ?? models[0]
+  }, [models])
+  const currentModel = useMemo(() => persistedModel ?? fallbackModel, [persistedModel, fallbackModel])
   const resolvedModelKey = currentModel ? getModelKey(currentModel) : null
   const resolvedSelectedVariant = useMemo(() => {
     if (!resolvedModelKey) return undefined

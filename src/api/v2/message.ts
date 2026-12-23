@@ -82,6 +82,11 @@ function adaptToolState(raw: unknown, partTime?: unknown): ToolPart['state'] {
         .map(item => {
           const c = rec(item)
           if (str(c.type) === 'file') {
+            const declared = num(c.omittedBytes)
+            if (declared != null) {
+              omittedFileBytes += declared
+              return ''
+            }
             const uri = str(c.uri) ?? str(c.url) ?? ''
             if (uri) {
               const comma = uri.indexOf(',')

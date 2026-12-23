@@ -251,13 +251,10 @@ export const ChatPane = memo(function ChatPane({
   const hostSlide = hostSlideState.className
   const hiddenModelKeys = useHiddenModelKeys()
   const hiddenProviderNames = useHiddenProviderNames()
-  const { selectableModels, someModelsHidden } = useMemo(
+  const { selectableModels } = useMemo(
     () => resolveSelectableModels(models, hiddenProviderNames, hiddenModelKeys),
     [models, hiddenModelKeys, hiddenProviderNames],
   )
-  // 全部模型都被用户隐藏时，选择器会退化成空列表并显示「未找到模型」，
-  // 与「拉取失败」完全无法区分。这里在过滤后为空、但原始列表非空时回退到
-  // 完整列表，并在菜单里提示有模型被隐藏，避免被误判成数据没拉到手。
   const {
     selectedModelKey,
     selectedVariant,
@@ -1553,7 +1550,6 @@ export const ChatPane = memo(function ChatPane({
             onVariantChange: handleVariantChange,
             fileCapabilities,
             models: selectableModels,
-            someModelsHidden,
             selectedModelKey,
             onModelChange: handleModelChange,
             modelsLoading,
