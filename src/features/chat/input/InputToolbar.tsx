@@ -32,6 +32,8 @@ interface InputToolbarProps {
   onModelMenuOpenChange?: (open: boolean) => void
   /** 菜单打开且无可用模型时补拉一次 */
   onRequestModels?: () => void
+  /** 部分模型被隐藏设置过滤掉，菜单里需要提示 */
+  someModelsHidden?: boolean
   /** 是否显示上下文占用圆环（会话态显示，欢迎页隐藏） */
   showContextRing?: boolean
   /** 当前模型上下文窗口上限 */
@@ -59,6 +61,7 @@ export function InputToolbar({
   modelSelectorRef,
   onModelMenuOpenChange,
   onRequestModels,
+  someModelsHidden = false,
   showContextRing = false,
   contextLimit = 0,
   serverId,
@@ -209,6 +212,7 @@ export function InputToolbar({
               onVariantChange={onVariantChange}
               onMenuOpenChange={onModelMenuOpenChange}
               onRequestModels={onRequestModels}
+              someModelsHidden={someModelsHidden}
             />
           </div>
         )}

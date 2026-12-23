@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { INSERT_DRAFT_EVENT, SidechatPanel } from './SidechatPanel'
+import { SidechatPanel } from './SidechatPanel'
+import { INSERT_DRAFT_EVENT } from '../utils/sidechatDraft'
 import { inputDraftStore } from '../store/inputDraftStore'
 import type { Message } from '../types/message'
 
@@ -47,14 +48,7 @@ describe('SidechatPanel', () => {
     const listener = (e: Event) => dispatched.push(e as CustomEvent)
     window.addEventListener(INSERT_DRAFT_EVENT, listener)
 
-    render(
-      <SidechatPanel
-        sessionId="side-1"
-        parentSessionId="parent-1"
-        title="Side branch"
-        anchorMessageCount={1}
-      />,
-    )
+    render(<SidechatPanel sessionId="side-1" parentSessionId="parent-1" title="Side branch" anchorMessageCount={1} />)
 
     expect(screen.getByTestId('sidechat-md')).toHaveTextContent('Side answer line 1 line 2')
 

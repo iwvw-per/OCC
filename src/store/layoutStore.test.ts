@@ -12,6 +12,20 @@ describe('LayoutStore panel and terminal layout', () => {
     localStorage.clear()
   })
 
+  it('does not rewrite the panel layout key when unrelated layout state changes', () => {
+    const store = new LayoutStore()
+    store.openRightPanel('changes')
+
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    setItem.mockClear()
+    store.setRightPanelWidth(320)
+    store.setSendOnEnter(false)
+
+    const panelLayoutWrites = setItem.mock.calls.filter(([key]) => key === STORAGE_KEY_PANEL_LAYOUT)
+    expect(panelLayoutWrites).toHaveLength(0)
+    setItem.mockRestore()
+  })
+
   it('persists global panel layout without persisting terminal tabs', () => {
     const store = new LayoutStore()
 
@@ -94,10 +108,7 @@ describe('LayoutStore panel and terminal layout', () => {
       'local::OpenCodeUI',
     ])
     // 重建后恢复
-    expect(new LayoutStore().getState().sidebarExpandedProjects).toEqual([
-      'local::API-Monitor',
-      'local::OpenCodeUI',
-    ])
+    expect(new LayoutStore().getState().sidebarExpandedProjects).toEqual(['local::API-Monitor', 'local::OpenCodeUI'])
   })
 
   it('migrates legacy bare project names to the active host', () => {
@@ -108,9 +119,7 @@ describe('LayoutStore panel and terminal layout', () => {
 
     expect(store.getState().sidebarExpandedProjects).toEqual(['local::HS10162'])
     // 迁移结果要落盘，避免每次读取都重新推断
-    expect(JSON.parse(localStorage.getItem('opencode-sidebar-expanded-projects') ?? 'null')).toEqual([
-      'local::HS10162',
-    ])
+    expect(JSON.parse(localStorage.getItem('opencode-sidebar-expanded-projects') ?? 'null')).toEqual(['local::HS10162'])
   })
 
   it('does not let the same project name on another host share expand state', () => {

@@ -172,6 +172,8 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     // 缓存里的旧数据可能缺刚装的 skill，随后静默刷新补上。
     const cached = getCachedCommands(rootPath)
     if (cached) {
+      // 缓存同步渲染是刻意选择：命中缓存时面板瞬间出现，不闪「加载中」。
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCommands(cached)
       setSelectedIndex(0)
       setLoading(false)
@@ -296,71 +298,75 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         transition: isVisible
           ? 'opacity 180ms var(--motion-popup-easing), transform 180ms var(--motion-popup-easing), border-radius 180ms var(--motion-popup-easing)'
           : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
-        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
+        maxHeight: dynamicMaxHeight
+          ? `${dynamicMaxHeight}px`
+          : isMobile
+            ? 'min(360px, 52dvh)'
+            : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
       <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-composer overflow-hidden relative">
-      {/* 顶部渐隐：列表向上滚动后淡出上边缘，暗示「上面还有内容」。
+        {/* 顶部渐隐：列表向上滚动后淡出上边缘，暗示「上面还有内容」。
           与底部提示条的渐隐同一手法（from-input 到透明），保持上下呼应。
           放在列表外层而非滚动容器内，避免随内容一起滚动。 */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-input to-transparent transition-opacity duration-150 ${
-          scrolled ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
-      {/* Items List — 底部留出提示条高度，最后一项不被浮层压住 */}
-      <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 p-1.5 pb-9">
-        {loading && <div className="px-2 py-4 text-center text-ui-base text-text-400">{t('common:loading')}</div>}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-input to-transparent transition-opacity duration-150 ${
+            scrolled ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+        {/* Items List — 底部留出提示条高度，最后一项不被浮层压住 */}
+        <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 p-1.5 pb-9">
+          {loading && <div className="px-2 py-4 text-center text-ui-base text-text-400">{t('common:loading')}</div>}
 
-        {!loading && filteredCommands.length === 0 && (
-          <div className="px-2 py-4 text-center text-ui-base text-text-400">
-            {query ? t('slashCommand.noMatchingCommands') : t('slashCommand.noCommandsAvailable')}
-          </div>
-        )}
+          {!loading && filteredCommands.length === 0 && (
+            <div className="px-2 py-4 text-center text-ui-base text-text-400">
+              {query ? t('slashCommand.noMatchingCommands') : t('slashCommand.noCommandsAvailable')}
+            </div>
+          )}
 
-        {filteredCommands.map((cmd, index) => (
-          <NativeTooltip key={cmd.name}>
-            <button
-              title={cmd.description}
-              className={
-                isMobile
-                  ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
-                      index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
-                    }`
-                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
-                      // 选中态只用中性底 + 提亮文字，不再染强调色：
-                      // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
-                      // 和「可执行动作」两种语义混在一起，视觉上过重。
-                      index === activeIndex
-                        ? 'bg-selected text-text-100 shadow-inset-edge'
-                        : 'text-text-200 hover:bg-hover'
-                    }`
-              }
-              onClick={() => onSelect(cmd)}
-              onPointerEnter={() => setSelectedIndex(index)}
-            >
-              <span
-                className={`text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap truncate ${
-                  isMobile ? 'max-w-full' : ''
-                } text-text-100`}
-                style={isMobile ? undefined : { width: commandColumnWidth }}
+          {filteredCommands.map((cmd, index) => (
+            <NativeTooltip key={cmd.name}>
+              <button
+                title={cmd.description}
+                className={
+                  isMobile
+                    ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
+                        index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
+                      }`
+                    : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
+                        // 选中态只用中性底 + 提亮文字，不再染强调色：
+                        // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
+                        // 和「可执行动作」两种语义混在一起，视觉上过重。
+                        index === activeIndex
+                          ? 'bg-selected text-text-100 shadow-inset-edge'
+                          : 'text-text-200 hover:bg-hover'
+                      }`
+                }
+                onClick={() => onSelect(cmd)}
+                onPointerEnter={() => setSelectedIndex(index)}
               >
-                /{cmd.name}
-              </span>
-              <div className={isMobile ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
-                {cmd.description && <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>}
-              </div>
-              {!isMobile && cmd.keybind && (
-                <span className="text-ui-caption text-text-500 font-mono flex-shrink-0">{cmd.keybind}</span>
-              )}
-            </button>
-          </NativeTooltip>
-        ))}
-      </div>
+                <span
+                  className={`text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap truncate ${
+                    isMobile ? 'max-w-full' : ''
+                  } text-text-100`}
+                  style={isMobile ? undefined : { width: commandColumnWidth }}
+                >
+                  /{cmd.name}
+                </span>
+                <div className={isMobile ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
+                  {cmd.description && <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>}
+                </div>
+                {!isMobile && cmd.keybind && (
+                  <span className="text-ui-caption text-text-500 font-mono flex-shrink-0">{cmd.keybind}</span>
+                )}
+              </button>
+            </NativeTooltip>
+          ))}
+        </div>
 
-      {/* 键盘提示：叠在列表底部的浮层，不再独占一行（原实现吃掉 31px 高度） */}
-      <MenuHintBar confirmLabel="enterRun" />
+        {/* 键盘提示：叠在列表底部的浮层，不再独占一行（原实现吃掉 31px 高度） */}
+        <MenuHintBar confirmLabel="enterRun" />
       </div>
     </div>
   )

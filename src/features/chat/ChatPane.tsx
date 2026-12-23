@@ -68,8 +68,9 @@ import { usesCustomDesktopTitlebar } from '../../utils/tauri'
 import { paneLayoutStore } from '../../store/paneLayoutStore'
 import { autoApproveStore } from '../../store/autoApproveStore'
 import { messageStore, paneControllerStore, useHiddenModelKeys, useHiddenProviderNames } from '../../store'
+import { resolveSelectableModels } from './chatPaneModels'
 import { restoreModelSelection } from '../../utils/sessionHelpers'
-import { findModelByKey, getModelKey } from '../../utils/modelUtils'
+import { findModelByKey } from '../../utils/modelUtils'
 import { attachTodoBridge, detachTodoBridge } from '../../utils/todoSyncBridge'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkStatus } from '../../store/workStatusStore'
@@ -250,13 +251,13 @@ export const ChatPane = memo(function ChatPane({
   const hostSlide = hostSlideState.className
   const hiddenModelKeys = useHiddenModelKeys()
   const hiddenProviderNames = useHiddenProviderNames()
-  const visibleModels = useMemo(
-    () =>
-      models.filter(
-        model => !hiddenProviderNames.includes(model.providerName) && !hiddenModelKeys.includes(getModelKey(model)),
-      ),
+  const { selectableModels, someModelsHidden } = useMemo(
+    () => resolveSelectableModels(models, hiddenProviderNames, hiddenModelKeys),
     [models, hiddenModelKeys, hiddenProviderNames],
   )
+  // 全部模型都被用户隐藏时，选择器会退化成空列表并显示「未找到模型」，
+  // 与「拉取失败」完全无法区分。这里在过滤后为空、但原始列表非空时回退到
+  // 完整列表，并在菜单里提示有模型被隐藏，避免被误判成数据没拉到手。
   const {
     selectedModelKey,
     selectedVariant,
@@ -264,7 +265,7 @@ export const ChatPane = memo(function ChatPane({
     handleModelChange,
     handleVariantChange,
     restoreFromMessage,
-  } = useModelSelection({ models: visibleModels, sessionId })
+  } = useModelSelection({ models: selectableModels, sessionId })
 
   // ============================================
   // Full Auto Hint
@@ -761,13 +762,13 @@ export const ChatPane = memo(function ChatPane({
       const agent = agents.find(a => a.name === agentName)
       if (agent?.model) {
         const modelKey = `${agent.model.providerID}:${agent.model.modelID}`
-        const model = findModelByKey(visibleModels, modelKey)
+        const model = findModelByKey(selectableModels, modelKey)
         if (model) {
           handleModelChange(modelKey, model)
         }
       }
     },
-    [agents, visibleModels, handleModelChange],
+    [agents, selectableModels, handleModelChange],
   )
 
   const handleAgentChange = useCallback(
@@ -800,12 +801,12 @@ export const ChatPane = memo(function ChatPane({
     const modelSelection = restoreModelSelection(
       inputRestoreContent.model,
       inputRestoreContent.variant ?? null,
-      visibleModels,
+      selectableModels,
     )
     if (modelSelection) {
       restoreFromMessage(inputRestoreContent.model, inputRestoreContent.variant)
     }
-  }, [inputRestoreContent, visibleModels, restoreFromMessage])
+  }, [inputRestoreContent, selectableModels, restoreFromMessage])
 
   // session 切换：只在 routeSessionId 变化时，从消息里恢复模型
   //
@@ -853,7 +854,7 @@ export const ChatPane = memo(function ChatPane({
     }
     // 依赖 routeSessionId 和 messages.length（等加载完），不依赖 messages 引用
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSessionId, messages.length, visibleModels, restoreFromMessage])
+  }, [routeSessionId, messages.length, selectableModels, restoreFromMessage])
 
   // ============================================
   // Agent Restoration Effect
@@ -1448,9 +1449,7 @@ export const ChatPane = memo(function ChatPane({
                 collapsed={permissionCollapsed}
                 onCollapsedChange={setPermissionCollapsed}
               />
-            ) : !inlineToolRequests &&
-              pendingPermissionRequests.length === 0 &&
-              pendingQuestionRequests.length > 0 ? (
+            ) : !inlineToolRequests && pendingPermissionRequests.length === 0 && pendingQuestionRequests.length > 0 ? (
               <QuestionDialog
                 key={pendingQuestionRequests[0].id}
                 request={pendingQuestionRequests[0]}
@@ -1517,11 +1516,7 @@ export const ChatPane = memo(function ChatPane({
             ) : sessionGoal || hasActiveTimelineTask ? (
               <div className="flex w-full min-w-0 flex-col gap-1.5">
                 {hasActiveTimelineTask && (
-                  <TimelineActiveBar
-                    state={sessionTimeline}
-                    open={timelinePanelOpen}
-                    onToggle={toggleTimelinePanel}
-                  />
+                  <TimelineActiveBar state={sessionTimeline} open={timelinePanelOpen} onToggle={toggleTimelinePanel} />
                 )}
                 {sessionGoal && <GoalBar goal={sessionGoal} onCommand={handleCommand} />}
               </div>
@@ -1557,7 +1552,8 @@ export const ChatPane = memo(function ChatPane({
             selectedVariant,
             onVariantChange: handleVariantChange,
             fileCapabilities,
-            models: visibleModels,
+            models: selectableModels,
+            someModelsHidden,
             selectedModelKey,
             onModelChange: handleModelChange,
             modelsLoading,

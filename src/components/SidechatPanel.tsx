@@ -5,53 +5,12 @@ import { ArrowUpIcon, CheckIcon, ExternalLinkIcon, MessageSquareIcon, StopIcon }
 import { useMessages } from '../store/messageStoreHooks'
 import { messageStore } from '../store/messageStore'
 import { useSessionStatus } from '../store/activeSessionStore'
-import { inputDraftStore } from '../store/inputDraftStore'
+import { insertTextIntoMainSession } from '../utils/sidechatDraft'
 import { getSessionMessages, sendMessageAsync } from '../api/message'
 import { abortSession } from '../api/session'
 import { getMessageText, type Message } from '../types/message'
 import { uiErrorHandler } from '../utils/errorHandling'
 import { cn } from '../utils/cn'
-
-export const INSERT_DRAFT_EVENT = 'occ:insert-draft'
-
-export interface InsertDraftEventDetail {
-  sessionId: string
-  text: string
-}
-
-export function formatQuoteForMainChat(text: string): string {
-  const trimmed = text.trim()
-  if (!trimmed) return ''
-  const quoted = trimmed
-    .split(/\r?\n/)
-    .map(line => `> ${line}`)
-    .join('\n')
-  return `${quoted}\n\n`
-}
-
-export function insertTextIntoMainSession(parentSessionId: string, rawText: string): boolean {
-  const formatted = formatQuoteForMainChat(rawText)
-  if (!formatted) return false
-
-  // 同步写入 inputDraftStore，确保即使主会话当前未挂载也能保留
-  const existing = inputDraftStore.load(parentSessionId)
-  const prevText = existing?.text ?? ''
-  const separator = prevText && !prevText.endsWith('\n') ? '\n\n' : ''
-  inputDraftStore.save(parentSessionId, {
-    text: `${prevText}${separator}${formatted}`,
-    attachments: existing?.attachments ?? [],
-  })
-
-  // 通知已挂载的 InputBox 立即插入
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent<InsertDraftEventDetail>(INSERT_DRAFT_EVENT, {
-        detail: { sessionId: parentSessionId, text: formatted },
-      }),
-    )
-  }
-  return true
-}
 
 export interface SidechatPanelProps {
   sessionId: string
@@ -75,10 +34,7 @@ function SidechatMessageBubble({
   const { t } = useTranslation('components')
   const [inserted, setInserted] = useState(false)
   const text = useMemo(() => getMessageText(message), [message])
-  const toolCount = useMemo(
-    () => message.content.filter(part => part.type === 'tool').length,
-    [message.content],
-  )
+  const toolCount = useMemo(() => message.content.filter(part => part.type === 'tool').length, [message.content])
   const isUser = message.info.role === 'user'
 
   const handleInsert = useCallback(() => {
@@ -95,7 +51,9 @@ function SidechatMessageBubble({
       <div
         className={cn(
           'max-w-[92%] rounded-lg px-2.5 py-2 text-ui-caption leading-relaxed break-words',
-          isUser ? 'bg-accent-main-100/15 text-text-100' : 'w-full bg-bg-100/60 text-text-200 border border-edge-muted/75',
+          isUser
+            ? 'bg-accent-main-100/15 text-text-100'
+            : 'w-full bg-bg-100/60 text-text-200 border border-edge-muted/75',
         )}
       >
         {isUser ? (
@@ -103,13 +61,9 @@ function SidechatMessageBubble({
         ) : (
           <>
             {toolCount > 0 && (
-              <div className="mb-1 text-ui-xs text-text-400">
-                {t('sidechat.toolCallsCount', { count: toolCount })}
-              </div>
+              <div className="mb-1 text-ui-xs text-text-400">{t('sidechat.toolCallsCount', { count: toolCount })}</div>
             )}
-            {text.trim() ? (
-              <MarkdownRenderer content={text} isStreaming={Boolean(message.isStreaming)} />
-            ) : null}
+            {text.trim() ? <MarkdownRenderer content={text} isStreaming={Boolean(message.isStreaming)} /> : null}
           </>
         )}
       </div>

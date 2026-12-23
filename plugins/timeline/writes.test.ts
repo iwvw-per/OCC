@@ -9,8 +9,8 @@ import {
   setPriority,
   toView,
 } from './writes.ts'
-import { createTree, patchTasks, recordHistory } from './tree.ts'
-import { readTimeline, storageKey, writeTimeline } from './storage.ts'
+import { createTree } from './tree.ts'
+import { writeTimeline } from './storage.ts'
 import type { SessionTimeline, Task, Tree } from './types.ts'
 import { DEFAULT_CONFIG } from './config.ts'
 import type { TimelineConfig } from './config.ts'
@@ -42,9 +42,7 @@ function repository(config?: Partial<TimelineConfig>) {
     async notify(_sessionID: string, timeline: SessionTimeline) {
       notices.push(timeline)
     },
-    ...(config === undefined
-      ? {}
-      : { config: async () => ({ ...DEFAULT_CONFIG, ...config }) }),
+    ...(config === undefined ? {} : { config: async () => ({ ...DEFAULT_CONFIG, ...config }) }),
   }
 }
 
@@ -129,7 +127,9 @@ describe('requestControl', () => {
   it('未知任务报错', async () => {
     const repo = repository()
     await seed(repo, [task('a')])
-    await expect(requestControl(repo, { sessionID: 's', task: 'missing', action: 'pause' })).rejects.toThrow(/Unknown task/)
+    await expect(requestControl(repo, { sessionID: 's', task: 'missing', action: 'pause' })).rejects.toThrow(
+      /Unknown task/,
+    )
   })
 })
 
@@ -225,9 +225,9 @@ describe('saveReport', () => {
   it('结束时间必须晚于开始', async () => {
     const repo = repository()
     await seed(repo, [task('a')])
-    await expect(
-      saveReport(repo, { sessionID: 's', level: 0, start: AT, end: AT, summary: 'x' }),
-    ).rejects.toThrow(/after start/)
+    await expect(saveReport(repo, { sessionID: 's', level: 0, start: AT, end: AT, summary: 'x' })).rejects.toThrow(
+      /after start/,
+    )
   })
 
   // 回归:层级上限曾经硬编码为 4,与配置里的层级数脱节。
@@ -253,9 +253,9 @@ describe('saveReport', () => {
   it('层级必须在 0..4', async () => {
     const repo = repository()
     await seed(repo, [task('a')])
-    await expect(
-      saveReport(repo, { sessionID: 's', level: 9, start: AT, end: AT + 1, summary: 'x' }),
-    ).rejects.toThrow(/level/)
+    await expect(saveReport(repo, { sessionID: 's', level: 9, start: AT, end: AT + 1, summary: 'x' })).rejects.toThrow(
+      /level/,
+    )
   })
 })
 

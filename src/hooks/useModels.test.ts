@@ -201,9 +201,7 @@ describe('useModels 拉取与重试', () => {
   })
 
   it('回前台时能打破超过 5s 的挂起 isLoading 请求重新拉取', async () => {
-    getActiveModelsMock
-      .mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValueOnce([MODEL])
+    getActiveModelsMock.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce([MODEL])
 
     const { useModels } = await import('./useModels')
     const { result } = renderHook(() => useModels('local'))
@@ -338,5 +336,46 @@ describe('useModels 拉取与重试', () => {
 
     expect(getActiveModelsMock).toHaveBeenCalledWith(undefined, 'remote-2', { force: false })
     expect(result.current.models).toEqual([UPDATED_MODEL])
+  })
+
+  it('拉取成功的非活动服务器也会记录已知模型，避免切过去时整批被隐藏', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+
+    await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    syncKnownModelsMock.mockClear()
+
+    getActiveModelsMock.mockResolvedValue([{ ...MODEL, id: 'm9', name: 'M9' }])
+    await vi.advanceTimersByTimeAsync(0)
+    act(() => {
+      serverChangeListeners.forEach(fn => fn('remote-9'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(syncKnownModelsMock).toHaveBeenCalledWith(expect.any(Array), 'remote-9')
+  })
+
+  it('空列表且退避定时器被丢弃后由 watchdog 兜底重拉', async () => {
+    getActiveModelsMock.mockRejectedValueOnce(new Error('offline'))
+
+    await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+
+    // 模拟系统冻结后台定时器后回到前台：先让重试彻底停摆
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    let before = getActiveModelsMock.mock.calls.length
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    // 只要 watchdog 生效，继续推进时间就一定会再发请求（不依赖 focus/online 事件）
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(getActiveModelsMock.mock.calls.length).toBeGreaterThan(before)
+    before = getActiveModelsMock.mock.calls.length
+    expect(before).toBeGreaterThanOrEqual(2)
   })
 })

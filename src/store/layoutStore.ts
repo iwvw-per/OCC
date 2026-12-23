@@ -3,7 +3,12 @@
 // ============================================
 
 // 直接引文件而非 '../utils' barrel：barrel 会连带 settingsBackup → store，形成循环依赖
-import { DEFAULT_PROJECT_SORT_FIELD, DEFAULT_PROJECT_SORT_DESC, isSessionSortField, type SessionSortField } from '../utils/sessionSort'
+import {
+  DEFAULT_PROJECT_SORT_FIELD,
+  DEFAULT_PROJECT_SORT_DESC,
+  isSessionSortField,
+  type SessionSortField,
+} from '../utils/sessionSort'
 import { notifyPerServerStorageChanged } from '../utils/perServerStorage'
 import { migrateProjectExpandKeys } from '../utils/projectExpandKeys'
 import { serverStore } from './serverStore'
@@ -22,7 +27,17 @@ export function isChildSessionsDisplayMode(value: unknown): value is ChildSessio
 }
 
 // 面板内容类型
-export type PanelTabType = 'terminal' | 'files' | 'file' | 'changes' | 'mcp' | 'skill' | 'worktree' | 'stats' | 'sidechat' | 'timeline'
+export type PanelTabType =
+  | 'terminal'
+  | 'files'
+  | 'file'
+  | 'changes'
+  | 'mcp'
+  | 'skill'
+  | 'worktree'
+  | 'stats'
+  | 'sidechat'
+  | 'timeline'
 type PersistedPanelTabType = Exclude<PanelTabType, 'terminal' | 'file' | 'sidechat'>
 
 // 统一的面板标签
@@ -298,7 +313,15 @@ function isSamePersistedTerminalDirectoryLayout(
 }
 
 const PANEL_POSITIONS: PanelPosition[] = ['bottom', 'right']
-const PERSISTED_PANEL_TAB_TYPES: PersistedPanelTabType[] = ['files', 'changes', 'mcp', 'skill', 'worktree', 'stats', 'timeline']
+const PERSISTED_PANEL_TAB_TYPES: PersistedPanelTabType[] = [
+  'files',
+  'changes',
+  'mcp',
+  'skill',
+  'worktree',
+  'stats',
+  'timeline',
+]
 
 function isPanelPosition(value: unknown): value is PanelPosition {
   return typeof value === 'string' && PANEL_POSITIONS.includes(value as PanelPosition)
@@ -384,43 +407,43 @@ function sanitizePersistedTerminalLayoutMap(raw: unknown): PersistedTerminalLayo
     const rawActiveTabId = entry.activeTabId
     if (!rawOrder || typeof rawOrder !== 'object' || !rawActiveTabId || typeof rawActiveTabId !== 'object') continue
 
-      const order = {
-        bottom: Array.isArray(rawOrder.bottom)
-          ? rawOrder.bottom.filter((id): id is string => typeof id === 'string' && id.length > 0)
-          : [],
-        right: Array.isArray(rawOrder.right)
-          ? rawOrder.right.filter((id): id is string => typeof id === 'string' && id.length > 0)
-          : [],
-      }
+    const order = {
+      bottom: Array.isArray(rawOrder.bottom)
+        ? rawOrder.bottom.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [],
+      right: Array.isArray(rawOrder.right)
+        ? rawOrder.right.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [],
+    }
 
-      const sessions: Record<string, PersistedTerminalSessionState> = {}
-      const rawSessions = entry.sessions
-      if (rawSessions && typeof rawSessions === 'object') {
-        for (const [id, session] of Object.entries(rawSessions)) {
-          if (!id || !session || typeof session !== 'object') continue
-          const data = session as Partial<PersistedTerminalSessionState>
-          sessions[id] = {
-            title: typeof data.title === 'string' ? data.title : undefined,
-            shellTitle: typeof data.shellTitle === 'string' ? data.shellTitle : undefined,
-            customTitle: typeof data.customTitle === 'string' ? data.customTitle : undefined,
-            buffer: typeof data.buffer === 'string' ? data.buffer : undefined,
-            scrollY: typeof data.scrollY === 'number' ? data.scrollY : undefined,
-            cursor: typeof data.cursor === 'number' ? data.cursor : undefined,
-            rows: typeof data.rows === 'number' ? data.rows : undefined,
-            cols: typeof data.cols === 'number' ? data.cols : undefined,
-          }
+    const sessions: Record<string, PersistedTerminalSessionState> = {}
+    const rawSessions = entry.sessions
+    if (rawSessions && typeof rawSessions === 'object') {
+      for (const [id, session] of Object.entries(rawSessions)) {
+        if (!id || !session || typeof session !== 'object') continue
+        const data = session as Partial<PersistedTerminalSessionState>
+        sessions[id] = {
+          title: typeof data.title === 'string' ? data.title : undefined,
+          shellTitle: typeof data.shellTitle === 'string' ? data.shellTitle : undefined,
+          customTitle: typeof data.customTitle === 'string' ? data.customTitle : undefined,
+          buffer: typeof data.buffer === 'string' ? data.buffer : undefined,
+          scrollY: typeof data.scrollY === 'number' ? data.scrollY : undefined,
+          cursor: typeof data.cursor === 'number' ? data.cursor : undefined,
+          rows: typeof data.rows === 'number' ? data.rows : undefined,
+          cols: typeof data.cols === 'number' ? data.cols : undefined,
         }
       }
-
-      directories[directory] = {
-        order,
-        activeTabId: {
-          bottom: typeof rawActiveTabId.bottom === 'string' ? rawActiveTabId.bottom : null,
-          right: typeof rawActiveTabId.right === 'string' ? rawActiveTabId.right : null,
-        },
-        sessions,
-      }
     }
+
+    directories[directory] = {
+      order,
+      activeTabId: {
+        bottom: typeof rawActiveTabId.bottom === 'string' ? rawActiveTabId.bottom : null,
+        right: typeof rawActiveTabId.right === 'string' ? rawActiveTabId.right : null,
+      },
+      sessions,
+    }
+  }
 
   return { version: 1, directories }
 }
@@ -458,15 +481,14 @@ export class LayoutStore {
   private lastTerminalPersistDirectory: string | null = null
   private lastTerminalPersistPayload: PersistedTerminalDirectoryLayout | null = null
 
+  private lastPanelPersistPayload: string | null = null
+
   private persistPanelLayout() {
     try {
       const persisted: PersistedPanelLayout = {
         version: 1,
         panelTabs: this.state.panelTabs
-          .filter(
-            (tab): tab is PanelTab & { type: PersistedPanelTabType } =>
-              isPersistedPanelTabType(tab.type),
-          )
+          .filter((tab): tab is PanelTab & { type: PersistedPanelTabType } => isPersistedPanelTabType(tab.type))
           .map(tab => ({
             id: tab.id,
             type: tab.type,
@@ -477,7 +499,10 @@ export class LayoutStore {
         rightPanelOpen: this.state.rightPanelOpen,
         bottomPanelOpen: this.state.bottomPanelOpen,
       }
-      localStorage.setItem(STORAGE_KEY_PANEL_LAYOUT, JSON.stringify(persisted))
+      const serialized = JSON.stringify(persisted)
+      if (serialized === this.lastPanelPersistPayload) return
+      localStorage.setItem(STORAGE_KEY_PANEL_LAYOUT, serialized)
+      this.lastPanelPersistPayload = serialized
     } catch {
       // ignore
     }
@@ -575,6 +600,7 @@ export class LayoutStore {
 
   /** 从 localStorage 恢复状态（构造与 reloadFromStorage 共用）。 */
   private restoreFromStorage(): void {
+    this.lastPanelPersistPayload = null
     try {
       // 侧边栏：移动端 overlay 形态下跳过，避免同步值覆盖临时交互状态
       if (!this.sidebarExpandedIsTransient) {
@@ -1016,9 +1042,7 @@ export class LayoutStore {
     position?: PanelPosition
   }) {
     const position = params.position ?? 'right'
-    const existing = this.state.panelTabs.find(
-      t => t.type === 'sidechat' && t.sidechatSessionId === params.sessionId,
-    )
+    const existing = this.state.panelTabs.find(t => t.type === 'sidechat' && t.sidechatSessionId === params.sessionId)
     if (existing) {
       if (params.title) existing.title = params.title
       if (params.directory) existing.sidechatDirectory = params.directory
@@ -1393,7 +1417,9 @@ export class LayoutStore {
 
     const layoutMap = this.readTerminalLayoutMap()
     const savedLayout = directory ? layoutMap.directories[directory] : undefined
-    const existingTerminalById = new Map(this.state.panelTabs.filter(tab => tab.type === 'terminal').map(tab => [tab.id, tab]))
+    const existingTerminalById = new Map(
+      this.state.panelTabs.filter(tab => tab.type === 'terminal').map(tab => [tab.id, tab]),
+    )
     const sessionById = new Map(
       sessions.map(session => [
         session.id,
@@ -1503,10 +1529,7 @@ export class LayoutStore {
       return
     }
 
-    this.addTab(
-      buildTerminalPanelTab(tab, position),
-      openPanel,
-    )
+    this.addTab(buildTerminalPanelTab(tab, position), openPanel)
   }
 
   removeTerminalTab(id: string) {
@@ -1563,7 +1586,9 @@ export class LayoutStore {
     let changed = false
     for (const tab of this.state.panelTabs) {
       if (tab.type !== 'terminal') continue
-      const nextTitle = manualMode ? getResolvedTerminalTitle(tab) : tab.shellTitle ?? tab.title ?? i18n.t('components:terminal.terminal')
+      const nextTitle = manualMode
+        ? getResolvedTerminalTitle(tab)
+        : (tab.shellTitle ?? tab.title ?? i18n.t('components:terminal.terminal'))
       if (tab.title !== nextTitle) {
         tab.title = nextTitle
         changed = true
@@ -1631,10 +1656,7 @@ function buildPersistedPanelLayout(state: LayoutState): PersistedPanelLayout {
   return {
     version: 1,
     panelTabs: state.panelTabs
-      .filter(
-        (tab): tab is PanelTab & { type: PersistedPanelTabType } =>
-          isPersistedPanelTabType(tab.type),
-      )
+      .filter((tab): tab is PanelTab & { type: PersistedPanelTabType } => isPersistedPanelTabType(tab.type))
       .map(tab => ({
         id: tab.id,
         type: tab.type,
@@ -1721,8 +1743,8 @@ export function importLayoutBackup(raw: unknown): void {
     sidebarFolderRecentsShowDiff: parsed?.sidebarFolderRecentsShowDiff !== false,
     sidebarChildSessions: isChildSessionsDisplayMode(parsed?.sidebarChildSessions)
       ? parsed.sidebarChildSessions
-      // 兼容旧备份：布尔 true = 始终显示，false = 仅活跃
-      : parsed?.sidebarShowChildSessions === true
+      : // 兼容旧备份：布尔 true = 始终显示，false = 仅活跃
+        parsed?.sidebarShowChildSessions === true
         ? 'all'
         : 'active',
     sidebarProjectSortField: isSessionSortField(parsed?.sidebarProjectSortField)
@@ -1743,10 +1765,7 @@ export function importLayoutBackup(raw: unknown): void {
   // 非面板类偏好由各自的 setter 持久化；这里导入后统一补写，保证刷新后仍生效
   localStorage.setItem(STORAGE_KEY_SIDEBAR, String(nextState.sidebarExpanded))
   localStorage.setItem(STORAGE_KEY_SIDEBAR_FOLDER_RECENTS, String(nextState.sidebarFolderRecents))
-  localStorage.setItem(
-    STORAGE_KEY_SIDEBAR_FOLDER_RECENTS_SHOW_DIFF,
-    String(nextState.sidebarFolderRecentsShowDiff),
-  )
+  localStorage.setItem(STORAGE_KEY_SIDEBAR_FOLDER_RECENTS_SHOW_DIFF, String(nextState.sidebarFolderRecentsShowDiff))
   localStorage.setItem(STORAGE_KEY_SIDEBAR_SHOW_CHILD_SESSIONS, nextState.sidebarChildSessions)
   localStorage.setItem(
     STORAGE_KEY_SIDEBAR_PROJECT_SORT,

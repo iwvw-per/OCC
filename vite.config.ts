@@ -35,9 +35,10 @@ export default defineConfig({
   },
   plugins: [katexWoff2Only(), react(), tailwindcss()],
   build: {
-    // 生产环境生成 sourcemap：Lighthouse 的 valid-source-maps 审计要求
-    // 首方大 JS 有可用的 sourcemap，同时便于线上错误定位堆栈。
-    sourcemap: true,
+    // 生产不生成 sourcemap：dist 会整目录发布到 GitHub Pages / Docker，
+    // .map 会把完整 TypeScript 源码公开且让产物体积翻倍。需要排查线上堆栈时
+    // 用 OCC_SOURCEMAP=1 单独构建一版只上传到内部错误监控。
+    sourcemap: process.env.OCC_SOURCEMAP === '1',
     rollupOptions: {
       output: {
         manualChunks(id) {

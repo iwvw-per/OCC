@@ -22,6 +22,9 @@ type Listener = () => void
 
 const INITIAL_MODELS_STATE: ModelsState = { models: [], isLoading: true, error: null }
 const STALE_INFLIGHT_MS = 5_000
+// 空列表且没有在途请求/定时器的「静默卡死」兜底：定时器被系统冻结丢弃后
+// 退避链会断，靠这个间隔重新拉起，避免选择器长期停在「未找到模型」。
+const IDLE_EMPTY_WATCHDOG_MS = 10_000
 const MODELS_CACHE_STORAGE_KEY = 'occ:models-cache:v1'
 const MAX_CACHED_MODEL_SERVERS = 10
 
@@ -115,6 +118,7 @@ async function _fetchModels(serverId: string, force = false) {
 
   _fetchedServers.add(serverId)
   _clearRetryTimer(serverId)
+  _clearIdleWatchdog(serverId)
 
   const generation = (_fetchGenerations.get(serverId) ?? 0) + 1
   _fetchGenerations.set(serverId, generation)
@@ -136,10 +140,10 @@ async function _fetchModels(serverId: string, force = false) {
         if (data.length > 0) {
           _setState(serverId, { models: data, isLoading: false, error: null })
           _writeCachedModels(serverId, data)
-          // 上游新出现的模型默认关闭(仅活动服务器的可见性列表生效)
-          if (serverId === serverStore.getActiveServerId()) {
-            modelVisibilityStore.syncKnownModels(data)
-          }
+          // 上游新出现的模型默认关闭。这条规则必须对每个服务器都生效：
+          // 只对活动服务器执行的话，切到另一个服务器时它从未记录过已知集合，
+          // 首次同步就会把所有模型都当成「新的」而整批隐藏（选择器显示空）。
+          modelVisibilityStore.syncKnownModels(data, serverId)
           _failureCount.delete(serverId)
           _lastFailedAt.delete(serverId)
           _pendingOnlineWake.delete(serverId)
@@ -159,6 +163,7 @@ async function _fetchModels(serverId: string, force = false) {
             })
           } else {
             _scheduleRetry(serverId)
+            _scheduleIdleWatchdog(serverId)
           }
         }
       }
@@ -175,6 +180,7 @@ async function _fetchModels(serverId: string, force = false) {
           })
         } else {
           _scheduleRetry(serverId)
+          _scheduleIdleWatchdog(serverId)
         }
       }
     } finally {
@@ -199,10 +205,48 @@ function _scheduleRetry(serverId: string) {
   const timer = setTimeout(() => {
     _retryTimers.delete(serverId)
     // 后台不继续轮询：移动端定时器会被冻结，回到前台由 _refetchStaleServers 补拉。
-    if (typeof document !== 'undefined' && document.hidden) return
+    if (typeof document !== 'undefined' && document.hidden) {
+      _scheduleIdleWatchdog(serverId)
+      return
+    }
     void _fetchModels(serverId, true)
   }, delay)
   _retryTimers.set(serverId, timer)
+}
+
+const _watchdogTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function _clearIdleWatchdog(serverId: string) {
+  const timer = _watchdogTimers.get(serverId)
+  if (timer) {
+    clearTimeout(timer)
+    _watchdogTimers.delete(serverId)
+  }
+}
+
+/**
+ * 空列表静默卡死兜底。
+ *
+ * 正常路径有退避重试、回前台补拉、SSE 连通唤醒三层；但系统冻结后台定时器后
+ * 退避链会直接断掉，而 focus/visibilitychange 在窗口常驻、只切会话时并不触发，
+ * 于是状态会停在「空列表 + 不在加载中」，选择器一直显示「未找到模型」。
+ * 只要列表仍为空、没有在途请求、也没有待执行的退避定时器，就再拉一次。
+ */
+function _scheduleIdleWatchdog(serverId: string) {
+  if (_watchdogTimers.has(serverId)) return
+  const timer = setTimeout(() => {
+    _watchdogTimers.delete(serverId)
+    const state = _getState(serverId)
+    if (state.models.length > 0) return
+    if (_fetchPromises.get(serverId)) {
+      _scheduleIdleWatchdog(serverId)
+      return
+    }
+    if (_retryTimers.has(serverId)) return
+    _failureCount.delete(serverId)
+    void _fetchModels(serverId, true)
+  }, IDLE_EMPTY_WATCHDOG_MS)
+  _watchdogTimers.set(serverId, timer)
 }
 
 /**
@@ -212,18 +256,22 @@ function _scheduleRetry(serverId: string) {
  * 甚至旧请求卡在半开 socket 上长期处于 isLoading=true；回前台/联网时打破死锁重拉。
  */
 function _refetchStaleServers(forceHung = false) {
-  const serverIds = new Set<string>(_states.keys())
+  const serverIds = new Set<string>([..._states.keys(), ..._fetchedServers])
   serverIds.add(serverStore.getActiveServerId())
   for (const serverId of serverIds) {
     const state = _getState(serverId)
     if (state.models.length > 0 && !state.error) continue
-    if (state.isLoading) {
-      if (state.models.length > 0) continue
+    if (state.isLoading && state.models.length === 0) {
+      // 在途请求可能卡在半开 socket 上：超时就重新拉起（generation 机制会作废旧结果）。
       const startedAt = _fetchStartedAt.get(serverId) ?? 0
-      if (!forceHung && Date.now() - startedAt < STALE_INFLIGHT_MS) continue
+      if (!forceHung && Date.now() - startedAt < STALE_INFLIGHT_MS) {
+        _scheduleIdleWatchdog(serverId)
+        continue
+      }
     }
     _failureCount.delete(serverId)
     _clearRetryTimer(serverId)
+    _clearIdleWatchdog(serverId)
     void _fetchModels(serverId, true)
   }
 }
@@ -255,10 +303,18 @@ _fetchModels(serverStore.getActiveServerId())
 serverStore.onServerChange(newServerId => {
   _failureCount.delete(newServerId)
   _clearRetryTimer(newServerId)
+  _clearIdleWatchdog(newServerId)
   // 延后到微任务：确保 main.tsx 中后注册的 abortInFlightApiRequests 先完成代次递增，
   // 避免新发起的模型拉取在同一 tick 内被误中断。
+  // 除活动服务器外，把其他已经拉过（有状态缓存）的服务器一并刷新：
+  // 分屏 pane 绑定的服务器不在活动列表中，切服务器时它们同样可能是空列表。
   queueMicrotask(() => {
     void refreshModels(newServerId)
+    for (const sid of _states.keys()) {
+      if (sid === newServerId) continue
+      if (_getState(sid).models.length > 0) continue
+      void _fetchModels(sid, true)
+    }
   })
 })
 
@@ -284,10 +340,12 @@ serverStore.subscribe(() => {
           if (!state.isLoading || state.error !== null) {
             _failureCount.delete(sid)
             _clearRetryTimer(sid)
+            _clearIdleWatchdog(sid)
             void _fetchModels(sid, true)
           } else {
             // 首拉仍在途时收到 online：记下待唤醒标记，若该在途请求随后失败或返回空列表则立即重试
             _pendingOnlineWake.add(sid)
+            _scheduleIdleWatchdog(sid)
           }
         }
       }
@@ -341,7 +399,10 @@ export function useModels(serverId?: string): UseModelsResult {
       if ((!current.isLoading && (!inBackoff || backoffAged)) || isHung) {
         _failureCount.delete(resolvedServerId)
         _clearRetryTimer(resolvedServerId)
+        _clearIdleWatchdog(resolvedServerId)
         void _fetchModels(resolvedServerId, true)
+      } else {
+        _scheduleIdleWatchdog(resolvedServerId)
       }
     } else if (!current.isLoading && !_retryTimers.has(resolvedServerId) && current.error !== null) {
       void _fetchModels(resolvedServerId)
@@ -360,11 +421,13 @@ export function useModels(serverId?: string): UseModelsResult {
         const startedAt = _fetchStartedAt.get(resolvedServerId) ?? 0
         if (Date.now() - startedAt < STALE_INFLIGHT_MS) {
           _pendingOnlineWake.add(resolvedServerId)
+          _scheduleIdleWatchdog(resolvedServerId)
           return
         }
       }
       _failureCount.delete(resolvedServerId)
       _clearRetryTimer(resolvedServerId)
+      _clearIdleWatchdog(resolvedServerId)
       void _fetchModels(resolvedServerId, true)
     })
 

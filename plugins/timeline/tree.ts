@@ -146,9 +146,7 @@ export function patchTasks(
 
     const tracked = changedFields(patch)
     if (before !== undefined && tracked.length > 0 && !patch.note?.trim()) {
-      throw new TreeError(
-        `Task ${patch.id} needs a note explaining its change (changed: ${tracked.join(', ')})`,
-      )
+      throw new TreeError(`Task ${patch.id} needs a note explaining its change (changed: ${tracked.join(', ')})`)
     }
     if (source === 'edit' && patch.status !== undefined && ['blocked', 'paused', 'retired'].includes(patch.status)) {
       if (!patch.note?.trim() && before?.status !== patch.status) {
@@ -218,7 +216,7 @@ export function patchTasks(
 
   if (patches.some(patch => patch.subtree === true && patch.status === 'retired')) {
     const retired = new Set(patches.filter(patch => patch.subtree === true).map(patch => patch.id))
-    for (const branch of retired) {
+    for (const _branch of retired) {
       let changed = true
       while (changed) {
         changed = false

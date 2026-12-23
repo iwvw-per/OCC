@@ -160,6 +160,8 @@ export interface InputBoxProps {
   modelSelectorRef?: React.RefObject<ModelSelectorHandle | null>
   /** 模型列表为空时，打开模型菜单会调用它补拉一次 */
   onRefreshModels?: () => void
+  /** 拉取成功但有模型被隐藏设置过滤掉，模型菜单需要提示 */
+  someModelsHidden?: boolean
   rootPath?: string
   sessionId?: string | null
   /** 当前模型上下文窗口上限（用于输入框底栏上下文圆环） */
@@ -238,6 +240,7 @@ function InputBoxComponent({
   modelsLoading = false,
   modelSelectorRef,
   onRefreshModels,
+  someModelsHidden = false,
   rootPath = '',
   sessionId,
   contextLimit = 0,
@@ -558,11 +561,7 @@ function InputBoxComponent({
    * 在第一行右侧以淡色文字显示，见下方 textarea 渲染。
    */
   const resumeLabel =
-    resumeStatus === 'refreshing'
-      ? t('resumeRefreshing')
-      : resumeStatus === 'updated'
-        ? t('resumeUpdated')
-        : null
+    resumeStatus === 'refreshing' ? t('resumeRefreshing') : resumeStatus === 'updated' ? t('resumeUpdated') : null
   const basePlaceholder = isCompact ? t('inputBox.replyToAgentMobile') : t('inputBox.replyToAgent')
   const hasInput = text.trim().length > 0
   const showResumeOverlay = resumeLabel !== null && hasInput
@@ -716,57 +715,57 @@ function InputBoxComponent({
     (origin?: 'keyboard', deliveryMode?: 'queue' | 'immediate') => {
       if (!canSend || isSubmitting) return
 
-    // 键盘发送（Enter / Shift+Enter / 自定义发送键）没有一次真实点击，
-    // 全局点击监听收不到；这里补一记 medium，与点发送按钮的触感一致。
-    // 点击按钮的路径不传 origin：按钮自身的 data-haptic 会触发，避免双振。
-    if (origin === 'keyboard') hapticTap('medium')
+      // 键盘发送（Enter / Shift+Enter / 自定义发送键）没有一次真实点击，
+      // 全局点击监听收不到；这里补一记 medium，与点发送按钮的触感一致。
+      // 点击按钮的路径不传 origin：按钮自身的 data-haptic 会触发，避免双振。
+      if (origin === 'keyboard') hapticTap('medium')
 
-    // 检测 command attachment
-    const commandAttachment = attachments.find(a => a.type === 'command')
-    if (commandAttachment && commandAttachment.commandName) {
-      if (!onCommand) return
+      // 检测 command attachment
+      const commandAttachment = attachments.find(a => a.type === 'command')
+      if (commandAttachment && commandAttachment.commandName) {
+        if (!onCommand) return
 
-      // 提取命令后的参数文本
-      const textRange = commandAttachment.textRange
-      const afterCommand = textRange ? text.slice(textRange.end).trim() : ''
-      const commandStr = `/${commandAttachment.commandName}${afterCommand ? ' ' + afterCommand : ''}`
-      submitCommandOptimistically(commandStr)
-      return
-    }
+        // 提取命令后的参数文本
+        const textRange = commandAttachment.textRange
+        const afterCommand = textRange ? text.slice(textRange.end).trim() : ''
+        const commandStr = `/${commandAttachment.commandName}${afterCommand ? ' ' + afterCommand : ''}`
+        submitCommandOptimistically(commandStr)
+        return
+      }
 
-    // 发送前体积预检：网关对 prompt 请求体的硬上限是 8MiB（2026-11-02 实测，
-    // 见 constants/requestLimits.ts）。超限时服务端返回 413，而 SDK 把它当
-    // 「未声明的状态码」抛出，界面上什么都看不到 —— 用户只会觉得「点了没反应」。
-    //
-    // 因此这里必须**在清空草稿之前**拦下：超限就提示 + 保留内容，
-    // 让用户自己删减或改用更小的附件。预检只统计前端能确定的部分
-    // （正文 + 附件 URL），服务端上下文导致的超限仍由 413 兜底。
-    const bodyEstimate = estimatePromptBody(
-      text,
-      attachments.map(a => a.url),
-    )
-    if (bodyEstimate.exceedsLimit) {
-      notificationStore.push(
-        'error',
-        t('inputBox.sendTooLarge'),
-        t('inputBox.sendTooLargeBody', {
-          size: formatRequestBytes(bodyEstimate.totalBytes),
-          limit: formatRequestBytes(REQUEST_BODY_MAX_BYTES),
-        }),
-        sessionId ?? '',
+      // 发送前体积预检：网关对 prompt 请求体的硬上限是 8MiB（2026-11-02 实测，
+      // 见 constants/requestLimits.ts）。超限时服务端返回 413，而 SDK 把它当
+      // 「未声明的状态码」抛出，界面上什么都看不到 —— 用户只会觉得「点了没反应」。
+      //
+      // 因此这里必须**在清空草稿之前**拦下：超限就提示 + 保留内容，
+      // 让用户自己删减或改用更小的附件。预检只统计前端能确定的部分
+      // （正文 + 附件 URL），服务端上下文导致的超限仍由 413 兜底。
+      const bodyEstimate = estimatePromptBody(
+        text,
+        attachments.map(a => a.url),
       )
-      return
-    }
+      if (bodyEstimate.exceedsLimit) {
+        notificationStore.push(
+          'error',
+          t('inputBox.sendTooLarge'),
+          t('inputBox.sendTooLargeBody', {
+            size: formatRequestBytes(bodyEstimate.totalBytes),
+            limit: formatRequestBytes(REQUEST_BODY_MAX_BYTES),
+          }),
+          sessionId ?? '',
+        )
+        return
+      }
 
-    // 从 attachments 中找 agent mention
-    const agentAttachment = attachments.find(a => a.type === 'agent')
-    const mentionedAgent = agentAttachment?.agentName
+      // 从 attachments 中找 agent mention
+      const agentAttachment = attachments.find(a => a.type === 'agent')
+      const mentionedAgent = agentAttachment?.agentName
 
-    // 乐观清空：与 submitCommandOptimistically 一致，先把输入框清掉让点击立即有反馈，
-    // 网络往返在后台进行；失败时若用户没有重新输入则恢复草稿。
-    // 否则后端繁忙时点击发送要等整个 prompt 请求返回才看到输入框变化。
-    const draftSnapshot: HistoryEntry = { text, attachments: [...attachments] }
-    resetDraft()
+      // 乐观清空：与 submitCommandOptimistically 一致，先把输入框清掉让点击立即有反馈，
+      // 网络往返在后台进行；失败时若用户没有重新输入则恢复草稿。
+      // 否则后端繁忙时点击发送要等整个 prompt 请求返回才看到输入框变化。
+      const draftSnapshot: HistoryEntry = { text, attachments: [...attachments] }
+      resetDraft()
 
       void runSubmit(
         () =>
@@ -775,37 +774,39 @@ function InputBoxComponent({
             variant: selectedVariant,
             ...(deliveryMode ? { deliveryMode } : {}),
           }),
-      () => {
-        onClearRevert?.()
-        // 发送成功：清掉该会话的草稿桶，切回来不会显示已发送的旧预输入
-        if (sessionId) inputDraftStore.clear(sessionId)
-      },
-      () => {
-        const currentDraft = latestDraftRef.current
-        if (currentDraft.text.length === 0 && currentDraft.attachments.length === 0) {
-          restoreDraft(draftSnapshot)
-        }
-      },
-      // 普通发消息：输入区立即恢复可用（详见 runSubmit 的 releaseImmediately）
-      { releaseImmediately: true },
-    )
-  }, [
-    attachments,
-    canSend,
-    isSubmitting,
-    onCommand,
-    onClearRevert,
-    onSend,
-    resetDraft,
-    restoreDraft,
-    runSubmit,
-    selectedAgent,
-    selectedVariant,
-    sessionId,
-    submitCommandOptimistically,
-    t,
-    text,
-  ])
+        () => {
+          onClearRevert?.()
+          // 发送成功：清掉该会话的草稿桶，切回来不会显示已发送的旧预输入
+          if (sessionId) inputDraftStore.clear(sessionId)
+        },
+        () => {
+          const currentDraft = latestDraftRef.current
+          if (currentDraft.text.length === 0 && currentDraft.attachments.length === 0) {
+            restoreDraft(draftSnapshot)
+          }
+        },
+        // 普通发消息：输入区立即恢复可用（详见 runSubmit 的 releaseImmediately）
+        { releaseImmediately: true },
+      )
+    },
+    [
+      attachments,
+      canSend,
+      isSubmitting,
+      onCommand,
+      onClearRevert,
+      onSend,
+      resetDraft,
+      restoreDraft,
+      runSubmit,
+      selectedAgent,
+      selectedVariant,
+      sessionId,
+      submitCommandOptimistically,
+      t,
+      text,
+    ],
+  )
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1850,9 +1851,7 @@ function InputBoxComponent({
                 onRedoAll={onRedoAll}
                 collapsedPermission={collapsedPermission}
                 collapsedQuestion={collapsedQuestion}
-                showScrollToBottom={
-                  !isAtBottom && !isCollapsed && !isDockOverlayActive && !mentionOpen && !slashOpen
-                }
+                showScrollToBottom={!isAtBottom && !isCollapsed && !isDockOverlayActive && !mentionOpen && !slashOpen}
                 onScrollToBottom={onScrollToBottom}
                 heavyContent={heavyContent}
               />
@@ -1953,217 +1952,215 @@ function InputBoxComponent({
                       }`
                 }`}
               >
-              {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示 / 收起态提问与权限条）：
+                {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示 / 收起态提问与权限条）：
                   使用 grid-template-rows 0fr ↔ 1fr 平滑展开收起，避免显隐瞬间托盘高度硬跳。 */}
-              <div
-                className="grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[var(--motion-popup-easing)]"
-                style={{
-                  gridTemplateRows:
-                    topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? '1fr' : '0fr',
-                  opacity:
-                    topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? 1 : 0,
-                  pointerEvents:
-                    topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? 'auto' : 'none',
-                }}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  {topAccessory && (
-                    <div className="empty:hidden flex items-center gap-2 pb-1.5">{topAccessory}</div>
-                  )}
-                </div>
-              </div>
-
-              <div className="relative">
-                <div className="chat-fab-anchor" data-collapsed={isCollapsed}>
-                  <ChatFab
-                    collapsed={isCollapsed}
-                    mode={fabMode}
-                    sending={isSubmitting}
-                    disabled={fabDisabled}
-                    onClick={handleFabClick}
-                  />
-                </div>
                 <div
-                  ref={inputContainerRef}
-                  data-input-box
-                  data-collapsed={isCollapsed ? '' : undefined}
-                  data-pane-id={paneId}
-                  onClick={isCollapsed ? handleExpandInput : undefined}
-                  data-haptic={isCollapsed ? 'light' : undefined}
-                  onPointerDown={handleContainerPointerDown}
-                  onDragEnter={handleDragEnter}
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                  onDrop={handleDrop}
-                  className={`bg-input rounded-composer relative overflow-hidden focus-within:outline-none transition-[border-color,box-shadow,background-color] duration-150 ${
-                    isCollapsed
-                      ? 'pointer-events-auto active:bg-selected shadow-raised'
-                      : 'shadow-inset-highlight'
-                  } ${
-                    isDragging || isInternalFileDragging
-                      ? 'border border-accent-brand ring-2 ring-accent-brand/25'
-                      : isStreaming
-                        ? 'border border-accent-brand/45 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_0_0_2px_hsl(var(--accent-brand)/0.1)]'
-                        : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-edge-strong focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_0_0_2px_hsl(var(--text-100)/0.05),0_2px_8px_hsl(var(--always-black)/0.08)]'
-                  }`}
-                  style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
+                  className="grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[var(--motion-popup-easing)]"
+                  style={{
+                    gridTemplateRows:
+                      topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive
+                        ? '1fr'
+                        : '0fr',
+                    opacity: topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive ? 1 : 0,
+                    pointerEvents:
+                      topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive
+                        ? 'auto'
+                        : 'none',
+                  }}
                 >
-                {/* Drop overlay */}
-                {(isDragging || isInternalFileDragging) && (
-                  <div className="absolute inset-0 z-50 rounded-composer bg-accent-main-100/5 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
-                    <span className="text-ui-base text-accent-main-100 font-medium">
-                      {t('inputBox.dropFilesHere')}
-                    </span>
+                  <div className="min-h-0 overflow-hidden">
+                    {topAccessory && <div className="empty:hidden flex items-center gap-2 pb-1.5">{topAccessory}</div>}
                   </div>
-                )}
-
-                {/* 收起态内容层：固定尺寸 + 居中，绝对定位不参与尺寸变化，只切 opacity。
-                  收起时立即淡入（与展开层的淡出交叉），展开时快速淡出。 */}
-                <div
-                  aria-hidden={!isCollapsed || undefined}
-                  className={`absolute inset-0 flex items-center justify-center gap-1.5 text-text-300 pointer-events-none transition-opacity ${
-                    isCollapsed ? 'opacity-100 duration-200' : 'opacity-0 duration-[120ms]'
-                  }`}
-                >
-                  <ArrowUpIcon size={14} />
-                  <span className="text-ui-sm whitespace-nowrap">{t('inputActions.reply')}</span>
                 </div>
 
-                {/* 展开态内容层：收起时绝对定位 + 冻结展开宽度 + 居中，容器收缩时由
-                  overflow-hidden 把文字裁掉，同时淡出——不参与尺寸变化，因此不会逐帧
-                  重排，也不会突然消失。展开时等容器长完（delay）再浮现。 */}
-                <div
-                  ref={expandedContentRef}
-                  aria-hidden={isCollapsed || undefined}
-                  inert={isCollapsed || undefined}
-                  className={`transition-opacity ${
-                    isCollapsed
-                      ? 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 pointer-events-none duration-[180ms]'
-                      : 'relative opacity-100 delay-[220ms] duration-200'
-                  }`}
-                  style={
-                    isMorphing && isCollapsed && morphContentWidth > 0
-                      ? { width: `${morphContentWidth}px`, contain: 'layout style' }
-                      : undefined
-                  }
-                >
-                  <div className="overflow-hidden">
-                    {/* Attachments Preview - 显示在输入框上方 */}
+                <div className="relative">
+                  <div className="chat-fab-anchor" data-collapsed={isCollapsed}>
+                    <ChatFab
+                      collapsed={isCollapsed}
+                      mode={fabMode}
+                      sending={isSubmitting}
+                      disabled={fabDisabled}
+                      onClick={handleFabClick}
+                    />
+                  </div>
+                  <div
+                    ref={inputContainerRef}
+                    data-input-box
+                    data-collapsed={isCollapsed ? '' : undefined}
+                    data-pane-id={paneId}
+                    onClick={isCollapsed ? handleExpandInput : undefined}
+                    data-haptic={isCollapsed ? 'light' : undefined}
+                    onPointerDown={handleContainerPointerDown}
+                    onDragEnter={handleDragEnter}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    className={`bg-input rounded-composer relative overflow-hidden focus-within:outline-none transition-[border-color,box-shadow,background-color] duration-150 ${
+                      isCollapsed ? 'pointer-events-auto active:bg-selected shadow-raised' : 'shadow-inset-highlight'
+                    } ${
+                      isDragging || isInternalFileDragging
+                        ? 'border border-accent-brand ring-2 ring-accent-brand/25'
+                        : isStreaming
+                          ? 'border border-accent-brand/45 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_0_0_2px_hsl(var(--accent-brand)/0.1)]'
+                          : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-edge-strong focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_0_0_2px_hsl(var(--text-100)/0.05),0_2px_8px_hsl(var(--always-black)/0.08)]'
+                    }`}
+                    style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
+                  >
+                    {/* Drop overlay */}
+                    {(isDragging || isInternalFileDragging) && (
+                      <div className="absolute inset-0 z-50 rounded-composer bg-accent-main-100/5 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
+                        <span className="text-ui-base text-accent-main-100 font-medium">
+                          {t('inputBox.dropFilesHere')}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 收起态内容层：固定尺寸 + 居中，绝对定位不参与尺寸变化，只切 opacity。
+                  收起时立即淡入（与展开层的淡出交叉），展开时快速淡出。 */}
                     <div
-                      ref={attachmentSectionRef}
-                      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
-                        attachments.length > 0 ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                      aria-hidden={!isCollapsed || undefined}
+                      className={`absolute inset-0 flex items-center justify-center gap-1.5 text-text-300 pointer-events-none transition-opacity ${
+                        isCollapsed ? 'opacity-100 duration-200' : 'opacity-0 duration-[120ms]'
                       }`}
                     >
+                      <ArrowUpIcon size={14} />
+                      <span className="text-ui-sm whitespace-nowrap">{t('inputActions.reply')}</span>
+                    </div>
+
+                    {/* 展开态内容层：收起时绝对定位 + 冻结展开宽度 + 居中，容器收缩时由
+                  overflow-hidden 把文字裁掉，同时淡出——不参与尺寸变化，因此不会逐帧
+                  重排，也不会突然消失。展开时等容器长完（delay）再浮现。 */}
+                    <div
+                      ref={expandedContentRef}
+                      aria-hidden={isCollapsed || undefined}
+                      inert={isCollapsed || undefined}
+                      className={`transition-opacity ${
+                        isCollapsed
+                          ? 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 pointer-events-none duration-[180ms]'
+                          : 'relative opacity-100 delay-[220ms] duration-200'
+                      }`}
+                      style={
+                        isMorphing && isCollapsed && morphContentWidth > 0
+                          ? { width: `${morphContentWidth}px`, contain: 'layout style' }
+                          : undefined
+                      }
+                    >
                       <div className="overflow-hidden">
+                        {/* Attachments Preview - 显示在输入框上方 */}
                         <div
-                          className={
-                            attachments.length > 0
-                              ? 'px-3.5 pt-3 pb-2.5 border-b border-edge-muted/70'
-                              : 'px-3.5'
-                          }
+                          ref={attachmentSectionRef}
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                            attachments.length > 0 ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                          }`}
                         >
-                          <div className="relative">
+                          <div className="overflow-hidden">
                             <div
-                              ref={attachmentRailRef}
-                              onScroll={syncAttachmentRailState}
-                              onWheel={handleAttachmentRailWheel}
-                              className="overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar touch-pan-x"
-                              style={{ WebkitOverflowScrolling: 'touch' }}
+                              className={
+                                attachments.length > 0 ? 'px-3.5 pt-3 pb-2.5 border-b border-edge-muted/70' : 'px-3.5'
+                              }
                             >
-                              <AttachmentPreview
-                                attachments={attachments}
-                                onRemove={handleRemoveAttachment}
-                                variant="rail"
-                                className={isSubmitting ? 'pr-4 pointer-events-none opacity-70' : 'pr-4'}
-                              />
+                              <div className="relative">
+                                <div
+                                  ref={attachmentRailRef}
+                                  onScroll={syncAttachmentRailState}
+                                  onWheel={handleAttachmentRailWheel}
+                                  className="overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar touch-pan-x"
+                                  style={{ WebkitOverflowScrolling: 'touch' }}
+                                >
+                                  <AttachmentPreview
+                                    attachments={attachments}
+                                    onRemove={handleRemoveAttachment}
+                                    variant="rail"
+                                    className={isSubmitting ? 'pr-4 pointer-events-none opacity-70' : 'pr-4'}
+                                  />
+                                </div>
+
+                                {attachmentsOverflowing && showAttachmentLeftFade && (
+                                  <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-bg-000/50 to-transparent" />
+                                )}
+
+                                {attachmentsOverflowing && showAttachmentRightFade && (
+                                  <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-bg-000/50 to-transparent" />
+                                )}
+                              </div>
                             </div>
-
-                            {attachmentsOverflowing && showAttachmentLeftFade && (
-                              <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-bg-000/50 to-transparent" />
-                            )}
-
-                            {attachmentsOverflowing && showAttachmentRightFade && (
-                              <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-bg-000/50 to-transparent" />
-                            )}
                           </div>
+                        </div>
+
+                        {/* Text Input - 简单的 textarea，直接显示文本 */}
+                        <div className="relative pt-3 pb-1.5">
+                          <textarea
+                            ref={textareaRef}
+                            data-testid="composer-input"
+                            value={text}
+                            onChange={handleChange}
+                            onKeyDown={handleKeyDown}
+                            onCompositionStart={handleCompositionStart}
+                            onCompositionEnd={handleCompositionEnd}
+                            onPaste={handlePaste}
+                            onScroll={handleScroll}
+                            onFocus={handleFocus}
+                            onBlur={handleBlur}
+                            disabled={inputDisabled}
+                            enterKeyHint={enterSends ? 'send' : 'enter'}
+                            autoCapitalize="sentences"
+                            placeholder={placeholder}
+                            className={`w-full resize-none focus:outline-none focus:ring-0 bg-transparent text-text-100 placeholder:text-text-400 custom-scrollbar ${isCompact ? 'px-3.5' : 'px-4'}`}
+                            style={{
+                              ...TEXT_STYLE,
+                              minHeight: '24px',
+                              maxHeight: textareaMaxHeight,
+                            }}
+                            rows={1}
+                          />
+                          {showResumeOverlay && (
+                            <span
+                              className={`pointer-events-none absolute top-3 flex items-center gap-1 text-text-400 ${
+                                isCompact ? 'right-3.5' : 'right-4'
+                              }`}
+                              style={TEXT_STYLE}
+                              role="status"
+                              aria-live="polite"
+                            >
+                              {resumeStatus === 'refreshing' ? (
+                                <Spinner size="xs" tone="current" variant="ring" />
+                              ) : (
+                                <CheckIcon size={11} className="text-success-100" />
+                              )}
+                              <span>{resumeLabel}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Bottom Bar -> InputToolbar */}
+                        <div ref={toolbarRef}>
+                          <InputToolbar
+                            variants={variants}
+                            selectedVariant={selectedVariant}
+                            onVariantChange={onVariantChange}
+                            fileCapabilities={fileCaps}
+                            onFilesSelected={handleFilesSelected}
+                            isSending={isSubmitting}
+                            models={models}
+                            selectedModelKey={selectedModelKey}
+                            onModelChange={onModelChange}
+                            modelsLoading={modelsLoading}
+                            onModelMenuOpenChange={setModelMenuOpen}
+                            onRequestModels={onRefreshModels}
+                            someModelsHidden={someModelsHidden}
+                            inputContainerRef={inputContainerRef}
+                            modelSelectorRef={modelSelectorRef}
+                            showContextRing={!!sessionId && !hideFooter}
+                            contextLimit={contextLimit}
+                            serverId={serverId}
+                            onCompact={onCommand ? () => void onCommand('/compact') : undefined}
+                            compactDisabled={inputDisabled || isStreaming}
+                          />
                         </div>
                       </div>
                     </div>
-
-                    {/* Text Input - 简单的 textarea，直接显示文本 */}
-                    <div className="relative pt-3 pb-1.5">
-                      <textarea
-                        ref={textareaRef}
-                        data-testid="composer-input"
-                        value={text}
-                        onChange={handleChange}
-                        onKeyDown={handleKeyDown}
-                        onCompositionStart={handleCompositionStart}
-                        onCompositionEnd={handleCompositionEnd}
-                        onPaste={handlePaste}
-                        onScroll={handleScroll}
-                        onFocus={handleFocus}
-                        onBlur={handleBlur}
-                        disabled={inputDisabled}
-                        enterKeyHint={enterSends ? 'send' : 'enter'}
-                        autoCapitalize="sentences"
-                        placeholder={placeholder}
-                        className={`w-full resize-none focus:outline-none focus:ring-0 bg-transparent text-text-100 placeholder:text-text-400 custom-scrollbar ${isCompact ? 'px-3.5' : 'px-4'}`}
-                        style={{
-                          ...TEXT_STYLE,
-                          minHeight: '24px',
-                          maxHeight: textareaMaxHeight,
-                        }}
-                        rows={1}
-                      />
-                      {showResumeOverlay && (
-                        <span
-                          className={`pointer-events-none absolute top-3 flex items-center gap-1 text-text-400 ${
-                            isCompact ? 'right-3.5' : 'right-4'
-                          }`}
-                          style={TEXT_STYLE}
-                          role="status"
-                          aria-live="polite"
-                        >
-                          {resumeStatus === 'refreshing' ? (
-                            <Spinner size="xs" tone="current" variant="ring" />
-                          ) : (
-                            <CheckIcon size={11} className="text-success-100" />
-                          )}
-                          <span>{resumeLabel}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Bottom Bar -> InputToolbar */}
-                    <div ref={toolbarRef}>
-                      <InputToolbar
-                        variants={variants}
-                        selectedVariant={selectedVariant}
-                        onVariantChange={onVariantChange}
-                        fileCapabilities={fileCaps}
-                        onFilesSelected={handleFilesSelected}
-                        isSending={isSubmitting}
-                        models={models}
-                        selectedModelKey={selectedModelKey}
-                        onModelChange={onModelChange}
-                        modelsLoading={modelsLoading}
-                        onModelMenuOpenChange={setModelMenuOpen}
-                        onRequestModels={onRefreshModels}
-                        inputContainerRef={inputContainerRef}
-                        modelSelectorRef={modelSelectorRef}
-                        showContextRing={!!sessionId && !hideFooter}
-                        contextLimit={contextLimit}
-                        serverId={serverId}
-                        onCompact={onCommand ? () => void onCommand('/compact') : undefined}
-                        compactDisabled={inputDisabled || isStreaming}
-                      />
-                    </div>
                   </div>
                 </div>
-              </div>
-              </div>
               </div>
             </div>
           </div>

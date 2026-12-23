@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import { isSameDirectory } from '../utils/directoryUtils'
 import { readWatermarkStore, watermarkNow } from './readWatermarkStore'
+import { createWriteBehind } from '../storage/writeBehind'
 
 // ============================================
 // Types
@@ -83,12 +84,15 @@ function loadNotifications(): NotificationEntry[] {
   }
 }
 
+const notificationWriteBehind = createWriteBehind<string, string>({
+  delay: 200,
+  write: batch => {
+    for (const [key, value] of batch) localStorage.setItem(key, value)
+  },
+})
+
 function saveNotifications(entries: NotificationEntry[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
-  } catch {
-    // quota exceeded
-  }
+  notificationWriteBehind.set(STORAGE_KEY, JSON.stringify(entries))
 }
 
 // ============================================
@@ -224,8 +228,7 @@ class NotificationStore {
      * 只在水位「变化时」触发，覆盖不到这种「水位早已领先、通知才到」的顺序。
      */
     const bareId = sessionKeyToSessionId(sessionId)
-    const read =
-      type === 'completed' && !!bareId && readWatermarkStore.isRead(bareId, timestamp)
+    const read = type === 'completed' && !!bareId && readWatermarkStore.isRead(bareId, timestamp)
 
     const entry: NotificationEntry = {
       id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -341,9 +344,7 @@ class NotificationStore {
   markDirectoryNotificationsRead(serverId: string, directories: string[], type?: NotificationType) {
     if (directories.length === 0) return
     this.markMatching(
-      n =>
-        this.entryServerId(n) === serverId &&
-        directories.some(directory => isSameDirectory(directory, n.directory)),
+      n => this.entryServerId(n) === serverId && directories.some(directory => isSameDirectory(directory, n.directory)),
       type,
     )
   }

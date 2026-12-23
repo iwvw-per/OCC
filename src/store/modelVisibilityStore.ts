@@ -72,12 +72,8 @@ class ModelVisibilityStore {
     this.syncSnapshot()
   }
 
-  private persistKnown() {
-    serverStorage.setJSON(
-      STORAGE_KEY_KNOWN_MODELS,
-      Array.from(this.knownModelKeys).sort(),
-      serverStore.getActiveServerId(),
-    )
+  private persistKnown(serverId: string) {
+    serverStorage.setJSON(STORAGE_KEY_KNOWN_MODELS, Array.from(this.knownModelKeys).sort(), serverId)
   }
 
   /**
@@ -87,13 +83,13 @@ class ModelVisibilityStore {
    * 首次运行(已知集合为空)时把当前模型全部视为已知、不隐藏任何模型,
    * 否则全新安装会一个可选模型都没有。
    */
-  syncKnownModels(models: ModelInfo[]) {
+  syncKnownModels(models: ModelInfo[], serverId: string = serverStore.getActiveServerId()) {
     const keys = models.map(getModelKey)
     if (keys.length === 0) return
 
     if (this.knownModelKeys.size === 0) {
       keys.forEach(key => this.knownModelKeys.add(key))
-      this.persistKnown()
+      this.persistKnown(serverId)
       return
     }
 
@@ -106,7 +102,7 @@ class ModelVisibilityStore {
     }
 
     if (newKeys.length === 0) return
-    this.persistKnown()
+    this.persistKnown(serverId)
 
     // 整组模型都是新的(例如端点整体改名):按新装处理,全部保持可见,
     // 否则一次改名就会把用户原来启用的模型全关掉。

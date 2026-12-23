@@ -57,6 +57,8 @@ interface ModelSelectorProps {
   onMenuOpenChange?: (open: boolean) => void
   /** 菜单打开且当前没有任何模型时触发一次补拉（断网 / 后台回来等场景） */
   onRequestModels?: () => void
+  /** 拉取成功但被用户的隐藏设置过滤掉了一部分模型时为 true，用于在菜单底部提示 */
+  someModelsHidden?: boolean
 }
 
 // ============================================
@@ -79,6 +81,7 @@ export const ModelSelector = memo(
       onVariantChange,
       onMenuOpenChange,
       onRequestModels,
+      someModelsHidden = false,
     },
     ref,
   ) {
@@ -542,14 +545,25 @@ export const ModelSelector = memo(
         className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto custom-scrollbar p-1.5"
       >
         {visibleModels.length === 0 ? (
-          <div className="px-4 py-8 text-center" role="status" aria-live="polite">
+          <div className="flex flex-col items-center gap-3 px-4 py-8 text-center" role="status" aria-live="polite">
             {isLoading ? (
               <div className="flex items-center justify-center gap-2 text-ui-caption text-text-400">
                 <SpinnerIcon size={13} className="animate-spin" />
                 {t('modelSelector.loadingModels')}
               </div>
             ) : (
-              <div className="text-ui-caption text-text-400">{t('modelSelector.noModelsFound')}</div>
+              <>
+                <div className="text-ui-caption text-text-400">{t('modelSelector.noModelsFound')}</div>
+                {onRequestModels && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestModels()}
+                    className="rounded-md px-2.5 py-1 text-ui-caption text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
+                  >
+                    {t('modelSelector.retryFetch')}
+                  </button>
+                )}
+              </>
             )}
           </div>
         ) : (
@@ -605,6 +619,9 @@ export const ModelSelector = memo(
             )
           })
         )}
+        {someModelsHidden && visibleModels.length > 0 && (
+          <div className="px-2 pb-1 pt-0.5 text-ui-xs text-text-400">{t('modelSelector.someModelsHidden')}</div>
+        )}
       </div>
     )
 
@@ -638,9 +655,7 @@ export const ModelSelector = memo(
               </div>
               <div
                 className={`thought-slider-thumb absolute top-1/2 size-3 -translate-y-1/2 rounded-full shadow-sm transition-[left,background-color] duration-150 ${
-                  thoughtFilled
-                    ? 'bg-bg-000 ring-2 ring-accent-main-100'
-                    : 'bg-bg-000 ring-1 ring-text-300'
+                  thoughtFilled ? 'bg-bg-000 ring-2 ring-accent-main-100' : 'bg-bg-000 ring-1 ring-text-300'
                 }`}
                 style={{ left: `calc((100% - 12px) * ${thoughtProgress / 100})` }}
               />

@@ -114,4 +114,26 @@ describe('modelVisibilityStore', () => {
     expect(modelVisibilityStore.isVisible(a)).toBe(true)
     expect(modelVisibilityStore.isVisible(b)).toBe(true)
   })
+
+  it('按传入的 serverId 落盘已知模型集合，不会写到当前活动服务器', async () => {
+    const { modelVisibilityStore } = await import('./modelVisibilityStore')
+    const remote = model('openai', 'gpt-4')
+
+    modelVisibilityStore.syncKnownModels([remote], 'remote-2')
+
+    expect(localStorage.getItem('srv:remote-2:known-model-keys')).toBe(JSON.stringify(['openai:gpt-4']))
+    expect(localStorage.getItem('srv:local:known-model-keys')).toBeNull()
+  })
+
+  it('整组都是首次出现的模型时全部保持可见，不会误隐藏成空列表', async () => {
+    const { modelVisibilityStore } = await import('./modelVisibilityStore')
+    const a = model('anthropic', 'claude-4')
+    const b = model('anthropic', 'claude-4-mini')
+
+    modelVisibilityStore.syncKnownModels([a, b], 'remote-2')
+
+    expect(modelVisibilityStore.getSnapshot()).toEqual([])
+    expect(modelVisibilityStore.isVisible(a)).toBe(true)
+    expect(modelVisibilityStore.isVisible(b)).toBe(true)
+  })
 })

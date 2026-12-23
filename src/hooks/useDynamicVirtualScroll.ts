@@ -129,6 +129,10 @@ export function useDynamicVirtualScroll({
   // 监听容器宽度变化 → 清空测量值
   // 阈值 20px：滚动条出现/消失约 15-17px，不应触发全部重测
   const lastWidthRef = useRef(0)
+  const lineCountRef = useRef(lineCount)
+  useEffect(() => {
+    lineCountRef.current = lineCount
+  }, [lineCount])
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -138,12 +142,12 @@ export function useDynamicVirtualScroll({
       if (Math.abs(w - lastWidthRef.current) > 20) {
         lastWidthRef.current = w
         pendingHeightsRef.current = null
-        setMeasuredHeights(new Float32Array(lineCount))
+        setMeasuredHeights(new Float32Array(lineCountRef.current))
       }
     })
     ro.observe(container)
     return () => ro.disconnect()
-  }, [lineCount])
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -157,12 +161,21 @@ export function useDynamicVirtualScroll({
     setScrollTop(e.currentTarget.scrollTop)
   }, [])
 
+  const measuredHeightsRef = useRef(measuredHeights)
+  const getEstimatedHeightRef = useRef(getEstimatedHeight)
+  useEffect(() => {
+    measuredHeightsRef.current = measuredHeights
+  }, [measuredHeights])
+  useEffect(() => {
+    getEstimatedHeightRef.current = getEstimatedHeight
+  }, [getEstimatedHeight])
+
   const measureRef = useCallback((index: number, el: HTMLDivElement | null) => {
     if (!el) return
     const h = el.offsetHeight
     if (h <= 0) return
-    const sourceHeights = pendingHeightsRef.current ?? measuredHeights
-    const current = sourceHeights[index] || getEstimatedHeight(index)
+    const sourceHeights = pendingHeightsRef.current ?? measuredHeightsRef.current
+    const current = sourceHeights[index] || getEstimatedHeightRef.current(index)
     const next = h
     if (Math.abs(current - next) > 0.5) {
       const nextHeights = new Float32Array(sourceHeights)
@@ -181,7 +194,7 @@ export function useDynamicVirtualScroll({
         })
       }
     }
-  }, [getEstimatedHeight, measuredHeights])
+  }, [])
 
   return {
     containerRef,

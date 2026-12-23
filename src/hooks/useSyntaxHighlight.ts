@@ -269,8 +269,11 @@ export function useSyntaxHighlight(code: string, options: HighlightOptions & { m
   }, [theme, isDark, codeBlockThemes.light, codeBlockThemes.dark])
 
   const cacheKey = useMemo(
-    () => getCacheKey(code, normalizedLang, resolvedTheme.key),
-    [code, normalizedLang, resolvedTheme.key],
+    () =>
+      enabled
+        ? getCacheKey(code, normalizedLang, resolvedTheme.key)
+        : `disabled:${normalizedLang}:${resolvedTheme.key}:${code.length}`,
+    [code, enabled, normalizedLang, resolvedTheme.key],
   )
   const outputKey = `${mode}:${cacheKey}`
   const [outputState, setOutputState] = useState<{ key: string; value: string | HighlightTokens | null } | null>(() => {
