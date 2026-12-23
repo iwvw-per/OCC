@@ -357,6 +357,49 @@ describe('useModels 拉取与重试', () => {
     expect(syncKnownModelsMock).toHaveBeenCalledWith(expect.any(Array), 'remote-9')
   })
 
+  it('ensureModelsLoaded 在列表为空且处于退避等待时立即重拉', async () => {
+    getActiveModelsMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([MODEL])
+
+    const { ensureModelsLoaded } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+
+    await ensureModelsLoaded('local')
+
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+    expect(getActiveModelsMock).toHaveBeenLastCalledWith(undefined, 'local', { force: true })
+  })
+
+  it('ensureModelsLoaded 已有模型时不重复请求', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+
+    const { ensureModelsLoaded } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    getActiveModelsMock.mockClear()
+
+    await ensureModelsLoaded('local')
+
+    expect(getActiveModelsMock).not.toHaveBeenCalled()
+  })
+
+  it('ensureModelsLoaded 复用仍在途的有效请求', async () => {
+    let resolveFetch!: (value: (typeof MODEL)[]) => void
+    getActiveModelsMock.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveFetch = resolve
+        }),
+    )
+
+    const { ensureModelsLoaded } = await import('./useModels')
+    const pending = ensureModelsLoaded('local')
+
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+    resolveFetch([MODEL])
+    await pending
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+  })
+
   it('空列表且退避定时器被丢弃后由 watchdog 兜底重拉', async () => {
     getActiveModelsMock.mockRejectedValueOnce(new Error('offline'))
 

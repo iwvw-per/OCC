@@ -1,6 +1,6 @@
 export { useClickOutside } from './useClickOutside'
 export { useTheme } from './useTheme'
-export { useModels } from './useModels'
+export { useModels, ensureModelsLoaded } from './useModels'
 export { useSessions } from './useSessions'
 export { useArchivedSessions } from './useArchivedSessions'
 export { useRouter } from './useRouter'

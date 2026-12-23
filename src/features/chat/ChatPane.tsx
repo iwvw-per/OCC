@@ -31,6 +31,7 @@ import { PaneDropOverlay, resolveDropZone, type DropZone, type PaneDropOverlayHa
 import { useFolderProjectDrop } from './useFolderProjectDrop'
 import { FolderProjectDropOverlay } from './FolderProjectDropOverlay'
 import {
+  ensureModelsLoaded,
   useChatSession,
   useModels,
   useModelSelection,
@@ -501,6 +502,10 @@ export const ChatPane = memo(function ChatPane({
   })
 
   const visibleQueuedInbox = useVisibleQueuedInbox(routeSessionId, queuedInbox)
+
+  useEffect(() => {
+    void ensureModelsLoaded(paneServerId)
+  }, [paneServerId, routeSessionId, loadState])
 
   /**
    * 统一的「这一轮是否还在跑」。

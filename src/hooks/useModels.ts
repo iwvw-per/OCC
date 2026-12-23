@@ -297,6 +297,27 @@ export function refreshModels(serverId?: string) {
   return _fetchModels(sid, true)
 }
 
+export function ensureModelsLoaded(serverId?: string) {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const state = _getState(sid)
+  if (state.models.length > 0 && !state.error) return Promise.resolve()
+  const startedAt = _fetchStartedAt.get(sid) ?? 0
+  const inflight = _fetchPromises.get(sid)
+  if (
+    state.isLoading &&
+    state.models.length === 0 &&
+    inflight &&
+    startedAt > 0 &&
+    Date.now() - startedAt < STALE_INFLIGHT_MS
+  ) {
+    return inflight
+  }
+  _failureCount.delete(sid)
+  _clearRetryTimer(sid)
+  _clearIdleWatchdog(sid)
+  return _fetchModels(sid, true)
+}
+
 // 预取活动服务器的模型 — 组件挂载前模型就已就绪
 _fetchModels(serverStore.getActiveServerId())
 
