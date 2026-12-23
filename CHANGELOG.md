@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.8] - 2026-12-23
+
+- feat(chat): merge consecutive edits to the same file (9b01c00b)
+- feat(chat): group adjacent compaction dividers (f33ccc47)
+
 ## [v2.4.7] - 2026-12-23
 
 - perf(chat): 展开轮次走按轮投影；收敛模型可见性与最近模型回退 (c5dc9923)
