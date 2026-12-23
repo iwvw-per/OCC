@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.5] - 2026-12-23
+
+- fix(models): recover empty list and harden release pipeline (26d10502)
+
 ## [v2.4.4] - 2026-12-22
 
 - feat(plugin): align todowrite with the task tree plan (400fab6b)
