@@ -4,6 +4,17 @@
 
 # ---- 主入口 :6658 — OpenCode 应用 ----
 :6658 {
+	@router path /routes /preview/*
+	@frontend not path /routes /preview/*
+
+	header @frontend {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' http: https: ws: wss:; worker-src 'self' blob:; frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+	}
+
 	# API（SSE + WebSocket 自动处理）
 	handle_path /api/* {
 		reverse_proxy opencode-backend:4096 {
@@ -12,7 +23,6 @@
 	}
 
 	# Routes UI + Preview API（供面板切换预览端口）
-	@router path /routes /preview/*
 	handle @router {
 		reverse_proxy 127.0.0.1:7070
 	}

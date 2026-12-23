@@ -75,6 +75,13 @@ pub fn credential_has(app: tauri::AppHandle, server_id: String) -> Result<bool, 
     Ok(read_all(&app)?.contains_key(&server_id))
 }
 
+/// 列出所有服务器的 Authorization 头（启动期恢复到内存，不写回 localStorage）。
+#[cfg(desktop)]
+#[tauri::command]
+pub fn credential_list(app: tauri::AppHandle) -> Result<BTreeMap<String, String>, String> {
+    read_all(&app)
+}
+
 /// 删除某台服务器的凭据。
 #[cfg(desktop)]
 #[tauri::command]

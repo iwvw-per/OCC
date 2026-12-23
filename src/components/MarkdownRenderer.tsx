@@ -118,13 +118,17 @@ function canAppendIntoTextNode(textNode: Text): boolean {
 }
 
 /** 把纯文本后缀接到 root 内最后一个 Text 节点；失败返回 false */
-function tryAppendLiveText(root: HTMLElement, suffix: string): boolean {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  let last: Text | null = null
-  let node = walker.nextNode()
-  while (node) {
-    last = node as Text
-    node = walker.nextNode()
+function tryAppendLiveText(root: HTMLElement, suffix: string, lastTextRef: { current: Text | null }): boolean {
+  let last = lastTextRef.current
+  if (!last || !last.isConnected || !root.contains(last)) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    last = null
+    let node = walker.nextNode()
+    while (node) {
+      last = node as Text
+      node = walker.nextNode()
+    }
+    lastTextRef.current = last
   }
   if (!last || !canAppendIntoTextNode(last)) return false
   last.textContent = `${last.textContent ?? ''}${suffix}`
@@ -1588,6 +1592,7 @@ const MarkdownDomBlock = memo(function MarkdownDomBlock({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const appliedHtmlRef = useRef<string | null>(null)
   const appliedSrcRef = useRef<string | null>(null)
+  const lastTextRef = useRef<Text | null>(null)
   // useSmoothMarkdownStream 上游已做 rAF 平滑，这里不再叠 useDeferredValue：
   // 双重延迟会让 React 18 concurrent 每帧跑两轮协调（紧急+deferred），流式帧时长翻倍。
   const renderSrc = src
@@ -1616,7 +1621,7 @@ const MarkdownDomBlock = memo(function MarkdownDomBlock({
     const prevSrc = appliedSrcRef.current
     if (isLive && prevSrc != null && root.hasChildNodes() && renderSrc.startsWith(prevSrc)) {
       const suffix = renderSrc.slice(prevSrc.length)
-      if (canAppendLiveMarkdownSuffix(suffix) && tryAppendLiveText(root, suffix)) {
+      if (canAppendLiveMarkdownSuffix(suffix) && tryAppendLiveText(root, suffix, lastTextRef)) {
         appliedSrcRef.current = renderSrc
         // 文本已偏离开 html 快照，强制后续全量路径重算
         appliedHtmlRef.current = null
@@ -1632,6 +1637,7 @@ const MarkdownDomBlock = memo(function MarkdownDomBlock({
     }
     appliedHtmlRef.current = html
     appliedSrcRef.current = renderSrc
+    lastTextRef.current = null
     applyMarkdownHtml(root, html)
   }, [renderSrc, isReasoning, isLive])
 

@@ -7,11 +7,11 @@ const invokeMock = vi.fn(async () => true)
 vi.mock('../utils/tauri', () => ({ isTauri: () => isTauriMock() }))
 vi.mock('../utils/hostBootstrap', () => ({ readHostBootstrap: () => readHostBootstrapMock() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invokeMock(...(args as [])) }))
-vi.mock('../store/serverStore', () => ({
+vi.mock('../utils/serverAuth', () => ({
   makeAuthHeader: () => 'Basic dTpw',
 }))
 
-import { handOffCredential, hostCredentialsAvailable, hostOwnsCredential, forgetHostCredential } from './hostCredential'
+import { handOffCredential, hostCredentialsAvailable, hostOwnsCredential, forgetHostCredential, loadHostCredentials } from './hostCredential'
 
 describe('hostCredential', () => {
   beforeEach(() => {
@@ -62,5 +62,17 @@ describe('hostCredential', () => {
     invokeMock.mockRejectedValueOnce(new Error('boom'))
 
     await expect(forgetHostCredential('srv-1')).resolves.toBeUndefined()
+  })
+
+  it('loads hosted credentials and degrades to an empty map', async () => {
+    expect(await loadHostCredentials()).toEqual({})
+
+    isTauriMock.mockReturnValue(true)
+    readHostBootstrapMock.mockReturnValue({ host: 'tauri' })
+    invokeMock.mockResolvedValueOnce({ 'srv-1': 'Basic dTpw' } as never)
+    expect(await loadHostCredentials()).toEqual({ 'srv-1': 'Basic dTpw' })
+
+    invokeMock.mockRejectedValueOnce(new Error('boom'))
+    expect(await loadHostCredentials()).toEqual({})
   })
 })

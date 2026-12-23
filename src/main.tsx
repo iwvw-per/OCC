@@ -210,6 +210,7 @@ window.addEventListener('unhandledrejection', event => {
  */
 async function bootstrap() {
   await i18nReady.catch(err => globalErrorHandler('initialize i18n', err))
+  await serverStore.hydrateHostCredentials().catch(err => globalErrorHandler('hydrate host credentials', err))
   /**
    * 禁止页面级双指缩放。
    *

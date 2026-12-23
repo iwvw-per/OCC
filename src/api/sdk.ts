@@ -9,7 +9,7 @@
 // 具体的 SDK client 由 sdkV2.ts（@opencode/client）创建。
 // ============================================
 
-import { serverStore, makeAuthHeader } from '../store/serverStore'
+import { serverStore } from '../store/serverStore'
 import { isTauri } from '../utils/tauri'
 import { estimateUtf8Bytes, timeoutForBodyBytes } from '../constants/requestLimits'
 
@@ -154,9 +154,9 @@ export function abortInFlightApiRequests(reason = 'Server endpoint changed'): vo
 /** 构造认证头（令牌走 Bearer，否则回退 Basic）。 */
 export function buildHeaders(serverId?: string): Record<string, string> {
   const headers: Record<string, string> = {}
-  const auth = serverId ? serverStore.getServerAuth(serverId) : serverStore.getActiveAuth()
-  if (auth?.token || auth?.password) {
-    headers['Authorization'] = makeAuthHeader(auth)
+  const authorization = serverStore.getAuthorizationHeader(serverId)
+  if (authorization) {
+    headers['Authorization'] = authorization
   }
   return headers
 }

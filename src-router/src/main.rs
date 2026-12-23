@@ -14,6 +14,11 @@ async fn main() {
     env_logger::init();
 
     let config = Arc::new(Config::from_env());
+    if config.router_password().is_empty() {
+        log::warn!(
+            "ROUTER_PASSWORD is empty; /routes and /preview endpoints will reject all requests"
+        );
+    }
     let state = Arc::new(AppState::new(config));
 
     state.initialize().await;

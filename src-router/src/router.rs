@@ -267,13 +267,17 @@ async fn get_routes(
     if query.format.as_deref() == Some("json") {
         let mut response = Json(payload).into_response();
         set_no_cache_headers(response.headers_mut());
+        set_security_headers(response.headers_mut());
         return response;
     }
 
-    let initial_data = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());
+    let initial_data = serde_json::to_string(&payload)
+        .unwrap_or_else(|_| "{}".to_string())
+        .replace('<', "\\u003c");
     let html = HTML_TEMPLATE.replace("__INITIAL_DATA__", &initial_data);
     let mut response = Html(html).into_response();
     set_no_cache_headers(response.headers_mut());
+    set_security_headers(response.headers_mut());
     response
 }
 
@@ -286,7 +290,9 @@ async fn get_preview_status(State(state): State<Arc<AppState>>, headers: HeaderM
         "previewPort": *state.preview_port.read().await,
         "previewDomain": non_empty(state.config.preview_domain()),
     });
-    Json(payload).into_response()
+    let mut response = Json(payload).into_response();
+    set_security_headers(response.headers_mut());
+    response
 }
 
 async fn post_preview_set(
@@ -310,7 +316,11 @@ async fn post_preview_set(
     };
 
     match state.set_preview_port(request.port).await {
-        Ok(()) => Json(json!({ "ok": true, "previewPort": request.port })).into_response(),
+        Ok(()) => {
+            let mut response = Json(json!({ "ok": true, "previewPort": request.port })).into_response();
+            set_security_headers(response.headers_mut());
+            response
+        }
         Err(err) => {
             log::error!("Failed to set preview port: {}", err);
             (
@@ -324,7 +334,7 @@ async fn post_preview_set(
 
 fn check_basic_auth(headers: &HeaderMap, config: &Config) -> bool {
     if config.router_password().is_empty() {
-        return true;
+        return false;
     }
 
     let Some(auth_header) = headers.get(header::AUTHORIZATION) else {
@@ -353,7 +363,37 @@ fn check_basic_auth(headers: &HeaderMap, config: &Config) -> bool {
         return false;
     };
 
-    user == config.router_username() && password == config.router_password()
+    constant_time_eq(user.as_bytes(), config.router_username().as_bytes())
+        && constant_time_eq(password.as_bytes(), config.router_password().as_bytes())
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let max_len = a.len().max(b.len());
+    let mut diff = (a.len() ^ b.len()) as u8;
+    for index in 0..max_len {
+        let left = a.get(index).copied().unwrap_or(0);
+        let right = b.get(index).copied().unwrap_or(0);
+        diff |= left ^ right;
+    }
+    diff == 0
+}
+
+fn set_security_headers(headers: &mut HeaderMap) {
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+    );
 }
 
 fn unauthorized_response() -> Response {
@@ -392,5 +432,56 @@ fn non_empty(value: &str) -> Option<String> {
         None
     } else {
         Some(value.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    fn basic_header(user: &str, password: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        let encoded = STANDARD.encode(format!("{user}:{password}"));
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Basic {encoded}")).unwrap(),
+        );
+        headers
+    }
+
+    #[test]
+    fn empty_router_password_denies_by_default() {
+        let config = Config::test_config("opencode", "");
+        assert!(!check_basic_auth(&HeaderMap::new(), &config));
+        assert!(!check_basic_auth(&basic_header("opencode", ""), &config));
+    }
+
+    #[test]
+    fn valid_credentials_pass_and_invalid_fail() {
+        let config = Config::test_config("opencode", "secret");
+        assert!(check_basic_auth(&basic_header("opencode", "secret"), &config));
+        assert!(!check_basic_auth(&basic_header("opencode", "wrong"), &config));
+        assert!(!check_basic_auth(&basic_header("other", "secret"), &config));
+        assert!(!check_basic_auth(&HeaderMap::new(), &config));
+    }
+
+    #[test]
+    fn constant_time_eq_matches_exact_bytes_only() {
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"abcd"));
+        assert!(constant_time_eq(b"", b""));
+    }
+
+    #[test]
+    fn inline_data_escapes_script_terminators() {
+        let payload = json!({ "name": "</script><script>alert(1)</script>" });
+        let encoded = serde_json::to_string(&payload)
+            .unwrap_or_default()
+            .replace('<', "\\u003c");
+        assert!(!encoded.contains("</script>"));
+        let decoded: Value = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded["name"], "</script><script>alert(1)</script>");
     }
 }

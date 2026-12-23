@@ -12,7 +12,7 @@
 import { isTauri } from '../utils/tauri'
 import { invoke } from '@tauri-apps/api/core'
 import { readHostBootstrap } from '../utils/hostBootstrap'
-import { makeAuthHeader, type ServerAuth } from '../store/serverStore'
+import { makeAuthHeader, type ServerAuth } from '../utils/serverAuth'
 
 /** 宿主凭据通道是否可用。 */
 export function hostCredentialsAvailable(): boolean {
@@ -37,6 +37,19 @@ export async function handOffCredential(serverId: string, auth: ServerAuth): Pro
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * 启动期从宿主恢复所有服务器的 Authorization 头（仅进内存，不落 localStorage）。
+ */
+export async function loadHostCredentials(): Promise<Record<string, string>> {
+  if (!hostCredentialsAvailable()) return {}
+  try {
+    const data = await invoke<Record<string, string>>('credential_list')
+    return data && typeof data === 'object' ? data : {}
+  } catch {
+    return {}
   }
 }
 

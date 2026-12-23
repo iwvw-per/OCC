@@ -3,7 +3,7 @@
 // 仅保留给 SSE / PTY WebSocket 使用的 URL 与 auth 辅助函数
 // ============================================
 
-import { serverStore, makeAuthHeader } from '../store/serverStore'
+import { serverStore } from '../store/serverStore'
 
 /**
  * 获取 API Base URL
@@ -43,11 +43,8 @@ export async function readApiErrorMessage(response: Response): Promise<string> {
  * @param serverId 指定服务器（缺省用活动服务器）
  */
 export function getAuthHeader(serverId?: string): Record<string, string> {
-  const auth = serverId ? serverStore.getServerAuth(serverId) : serverStore.getActiveAuth()
-  if (auth?.token || auth?.password) {
-    return { Authorization: makeAuthHeader(auth) }
-  }
-  return {}
+  const authorization = serverStore.getAuthorizationHeader(serverId)
+  return authorization ? { Authorization: authorization } : {}
 }
 
 type QueryValue = string | number | boolean | undefined

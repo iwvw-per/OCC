@@ -209,40 +209,52 @@ function stopStorageSubscription(): void {
  * 启动同步：首次做一次双向同步（拉取服务端、推送本地），随后建立 SSE 订阅
  * 并按轮询间隔兜底同步。未启用同步或未登录时为空操作。
  */
+let starting = false
+let startGeneration = 0
+
 export async function startPreferencesSync(): Promise<void> {
-  if (pollTimer) return
+  if (pollTimer || starting) return
   if (!isSyncEnabled() || !readAccount()) return
 
-  // 经 runSync 统一互斥：登录与轮询可能同时触发，直接调 syncPreferences 会
-  // 绕过 inFlight 造成两条链路并发写 stamps。
-  await runSync(true)
+  starting = true
+  const generation = ++startGeneration
+  try {
+    // 经 runSync 统一互斥：登录与轮询可能同时触发，直接调 syncPreferences 会
+    // 绕过 inFlight 造成两条链路并发写 stamps。
+    await runSync(true)
+    if (generation !== startGeneration) return
 
-  // 白名单收窄后的收尾：删除服务端残留的已下线键。
-  // 放在首次同步成功之后 —— 此时本机已不会再上报这些键，删除才不会被自己写回。
-  // 失败不影响同步（清理是可选动作），由 cleanup 内部静默处理。
-  if (getSyncState().status === 'synced') {
-    void cleanupDeprecatedSyncKeys().catch(() => {})
-  }
-
-  startEventSubscription()
-  startStorageSubscription()
-  // SSE 是实时通道；轮询只做「断线/丢事件」的兜底。SSE 在线时拉长到 60s，
-  // 断线时回到 15s。movement 由 subscribePreferenceEvents 的连接状态决定。
-  pollTimer = setInterval(poll, POLL_INTERVAL_MS)
-  syncPollInterval()
-  // B 类缺陷 5：回前台补跑一次同步。poll 在页面不可见时直接返回，后台期间的
-  // 本地改动无法上传；回到前台立即补一次，不必等下一个轮询周期。
-  if (typeof document !== 'undefined') {
-    visibilityHandler = () => {
-      if (document.visibilityState !== 'visible') return
-      if (!isSyncEnabled() || !readAccount()) return
-      scheduleSync()
+    // 白名单收窄后的收尾：删除服务端残留的已下线键。
+    // 放在首次同步成功之后 —— 此时本机已不会再上报这些键，删除才不会被自己写回。
+    // 失败不影响同步（清理是可选动作），由 cleanup 内部静默处理。
+    if (getSyncState().status === 'synced') {
+      void cleanupDeprecatedSyncKeys().catch(() => {})
     }
-    document.addEventListener('visibilitychange', visibilityHandler)
+
+    startEventSubscription()
+    startStorageSubscription()
+    // SSE 是实时通道；轮询只做「断线/丢事件」的兜底。SSE 在线时拉长到 60s，
+    // 断线时回到 15s。movement 由 subscribePreferenceEvents 的连接状态决定。
+    pollTimer = setInterval(poll, POLL_INTERVAL_MS)
+    syncPollInterval()
+    // B 类缺陷 5：回前台补跑一次同步。poll 在页面不可见时直接返回，后台期间的
+    // 本地改动无法上传；回到前台立即补一次，不必等下一个轮询周期。
+    if (typeof document !== 'undefined') {
+      visibilityHandler = () => {
+        if (document.visibilityState !== 'visible') return
+        if (!isSyncEnabled() || !readAccount()) return
+        scheduleSync()
+      }
+      document.addEventListener('visibilitychange', visibilityHandler)
+    }
+  } finally {
+    if (generation === startGeneration) starting = false
   }
 }
 
 export function stopPreferencesSync(): void {
+  startGeneration += 1
+  starting = false
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null

@@ -145,4 +145,35 @@ describe('preferences sync engine (SSE wiring)', () => {
     const eventCalls = sse.fetchMock.mock.calls.filter(call => String(call[0]).endsWith('/preferences/events'))
     expect(eventCalls).toHaveLength(0)
   })
+
+  it('并发调用 startPreferencesSync 只执行一次初始化，不会重复拉取', async () => {
+    seedAccountAndEnable()
+    const sse = stubFetch()
+    const baseFetch = sse.fetchMock
+    let release!: () => void
+    const gate = new Promise<void>(resolve => {
+      release = resolve
+    })
+    let pullCount = 0
+    const gatedFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (method === 'GET' && url.includes('/preferences') && !url.endsWith('/preferences/events')) {
+        pullCount += 1
+        await gate
+      }
+      return baseFetch(input, init)
+    })
+    vi.stubGlobal('fetch', gatedFetch)
+
+    const { startPreferencesSync, stopPreferencesSync } = await import('./preferencesSyncEngine')
+    const first = startPreferencesSync()
+    const second = startPreferencesSync()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    release()
+    await Promise.all([first, second])
+
+    expect(pullCount).toBe(1)
+    stopPreferencesSync()
+  })
 })

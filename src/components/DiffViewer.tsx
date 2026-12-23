@@ -795,18 +795,37 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
       estimateHeight: estimateRowHeight,
     })
 
+  const offsetYRef = useRef(offsetY)
+  useEffect(() => {
+    offsetYRef.current = offsetY
+  }, [offsetY])
+
   const measureWrappedRowRef = useCallback(
     (index: number, el: HTMLDivElement | null) => {
       measureRef(index, el)
       if (!el) return
 
-      const rowTop = offsetY + el.offsetTop
+      const rowTop = offsetYRef.current + el.offsetTop
       for (const buffer of el.querySelectorAll<HTMLElement>('.diff-empty-content-buffer')) {
         buffer.style.backgroundPosition = `5px ${-rowTop}px`
       }
       alignDeleteChangeBars(el, rowTop)
     },
-    [measureRef, offsetY],
+    [measureRef],
+  )
+  // 每个行索引复用同一个 ref 回调，避免滚动时因内联箭头函数换身份而逐行
+  // 解绑/重绑并重读 offsetHeight。
+  const rowRefCacheRef = useRef(new Map<number, (el: HTMLDivElement | null) => void>())
+  const getWrappedRowRef = useCallback(
+    (index: number) => {
+      let fn = rowRefCacheRef.current.get(index)
+      if (!fn) {
+        fn = (el: HTMLDivElement | null) => measureWrappedRowRef(index, el)
+        rowRefCacheRef.current.set(index, fn)
+      }
+      return fn
+    },
+    [measureWrappedRowRef],
   )
 
   if (pairedLines.length === 0) {
@@ -823,7 +842,7 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
 
     if (isCollapsed(item)) {
       visibleRows.push(
-        <div key={`c-${i}`} ref={el => measureWrappedRowRef(i, el)}>
+        <div key={`c-${i}`} ref={getWrappedRowRef(i)}>
           <CollapsedBar
             count={item.count}
             t={t}
@@ -843,7 +862,7 @@ const WrappedSplitDiffView = memo(function WrappedSplitDiffView({
     const leftEmptyStyle = pair.left.type === 'empty' ? getEmptyBufferBackgroundStyle(0) : undefined
     const rightEmptyStyle = pair.right.type === 'empty' ? getEmptyBufferBackgroundStyle(0) : undefined
     visibleRows.push(
-      <div key={i} ref={el => measureWrappedRowRef(i, el)} className="flex items-stretch">
+      <div key={i} ref={getWrappedRowRef(i)} className="flex items-stretch">
         {/* Left panel */}
         <div
           className={`flex-1 flex items-stretch min-w-0 border-r border-edge-muted ${getContentBgClass(pair.left.type)}`}
@@ -1668,14 +1687,31 @@ const WrappedUnifiedDiffView = memo(function WrappedUnifiedDiffView({
       estimateHeight: estimateRowHeight,
     })
 
+  const offsetYRef = useRef(offsetY)
+  useEffect(() => {
+    offsetYRef.current = offsetY
+  }, [offsetY])
+
   const measureWrappedUnifiedRowRef = useCallback(
     (index: number, el: HTMLDivElement | null) => {
       measureRef(index, el)
       if (!el) return
 
-      alignDeleteChangeBars(el, offsetY + el.offsetTop)
+      alignDeleteChangeBars(el, offsetYRef.current + el.offsetTop)
     },
-    [measureRef, offsetY],
+    [measureRef],
+  )
+  const unifiedRowRefCacheRef = useRef(new Map<number, (el: HTMLDivElement | null) => void>())
+  const getWrappedUnifiedRowRef = useCallback(
+    (index: number) => {
+      let fn = unifiedRowRefCacheRef.current.get(index)
+      if (!fn) {
+        fn = (el: HTMLDivElement | null) => measureWrappedUnifiedRowRef(index, el)
+        unifiedRowRefCacheRef.current.set(index, fn)
+      }
+      return fn
+    },
+    [measureWrappedUnifiedRowRef],
   )
 
   if (lines.length === 0) {
@@ -1692,7 +1728,7 @@ const WrappedUnifiedDiffView = memo(function WrappedUnifiedDiffView({
 
     if (isCollapsed(item)) {
       visibleRows.push(
-        <div key={`c-${i}`} ref={el => measureWrappedUnifiedRowRef(i, el)}>
+        <div key={`c-${i}`} ref={getWrappedUnifiedRowRef(i)}>
           <CollapsedBar
             count={item.count}
             t={t}
@@ -1723,7 +1759,7 @@ const WrappedUnifiedDiffView = memo(function WrappedUnifiedDiffView({
     visibleRows.push(
       <div
         key={i}
-        ref={el => measureWrappedUnifiedRowRef(i, el)}
+        ref={getWrappedUnifiedRowRef(i)}
         className={`flex items-stretch ${getLineBgClass(line.type)}`}
       >
         <div className="shrink-0" style={{ width: gutterWidth }}>

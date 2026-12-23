@@ -890,6 +890,18 @@ function broadcastEvent(conn: ServerConnection, globalEvent: GlobalEvent) {
 }
 
 function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: EventCallbacks) {
+  const eventType = payload.type as string
+  // 流式期间 message.part.delta / message.part.updated 是最高频事件，
+  // 放在最前面直接命中，避免每个订阅者每个 token 都先过十几条扩展事件判断。
+  if (eventType === EventTypes.MESSAGE_PART_DELTA) {
+    callbacks.onPartDelta?.((payload as { properties?: unknown }).properties as PartDeltaPayload)
+    return
+  }
+  if (eventType === EventTypes.MESSAGE_PART_UPDATED) {
+    const part = (payload as { properties?: { part?: Parameters<NonNullable<EventCallbacks['onPartUpdated']>>[0] } }).properties?.part
+    if (part) callbacks.onPartUpdated?.(part)
+    return
+  }
   // 扩展事件：session.renamed 不带完整 session，先于 switch 单独处理。
   if ((payload.type as string) === EventTypes.SESSION_RENAMED) {
     const props = (payload as { properties?: { sessionID?: unknown; title?: unknown } }).properties

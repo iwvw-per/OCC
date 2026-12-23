@@ -702,10 +702,13 @@ export function ServersSettings() {
               onSelect={() => handleSelectServer(s.id)}
               onDelete={() => removeServer(s.id)}
               onEdit={updates => {
-                const auth = updates.password
-                  ? { username: updates.username || 'opencode', password: updates.password }
-                  : undefined
-                updateServer(s.id, { name: updates.name, url: updates.url, auth })
+                updateServer(s.id, {
+                  name: updates.name,
+                  url: updates.url,
+                  ...(updates.password
+                    ? { auth: { username: updates.username || 'opencode', password: updates.password } }
+                    : {}),
+                })
                 void checkHealth(s.id)
               }}
               onCheckHealth={() => void checkHealth(s.id)}

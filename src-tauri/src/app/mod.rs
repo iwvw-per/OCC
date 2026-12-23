@@ -529,6 +529,7 @@ pub fn run() {
             commands::updater::updater_install,
             commands::credentials::credential_set,
             commands::credentials::credential_has,
+            commands::credentials::credential_list,
             commands::credentials::credential_delete,
             commands::windows::windows_get_capabilities,
             commands::windows::windows_set_backdrop,

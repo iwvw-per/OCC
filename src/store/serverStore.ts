@@ -5,7 +5,11 @@
 import { API_BASE_URL } from '../constants'
 import { isTauri } from '../utils/tauri'
 import { isRecord } from '../utils/typeGuards'
+import { makeAuthHeader, type ServerAuth } from '../utils/serverAuth'
+import { forgetHostCredential, handOffCredential, hostCredentialsAvailable, loadHostCredentials } from '../api/hostCredential'
 import i18n from '../i18n'
+
+export { makeAuthHeader, type ServerAuth } from '../utils/serverAuth'
 
 // Tauri plugin-http fetch 缓存（避免重复 dynamic import）
 let _tauriFetch: typeof globalThis.fetch | null = null
@@ -20,15 +24,6 @@ export async function getUnifiedFetch(): Promise<typeof globalThis.fetch> {
     return _tauriFetch
   })
   return _tauriFetchLoading
-}
-
-/**
- * 服务器认证信息
- */
-export interface ServerAuth {
-  username: string // 用户名 (默认 opencode)
-  password: string // 密码
-  token?: string // 模块令牌（AI Agent 网关）：存在时优先使用 Bearer
 }
 
 /**
@@ -239,6 +234,7 @@ class ServerStore {
    */
   private connectionLivenessProbe: ((serverId: string) => boolean) | null = null
   private clockCalibrationMap = new Map<string, ServerClockCalibration>()
+  private hostAuthHeaders = new Map<string, string>()
   private listeners: Set<Listener> = new Set()
   private localServerUrlOverride: string | null = null
 
@@ -312,9 +308,53 @@ class ServerStore {
     }
   }
 
+  private syncHostCredential(server: ServerConfig): void {
+    if (!hostCredentialsAvailable()) return
+    if (!server.auth) return
+    if (server.auth.token || server.auth.password) {
+      const header = makeAuthHeader(server.auth)
+      void handOffCredential(server.id, server.auth).then(ok => {
+        if (!ok) return
+        this.hostAuthHeaders.set(server.id, header)
+        this.saveToStorage()
+      })
+    } else {
+      this.hostAuthHeaders.delete(server.id)
+      void forgetHostCredential(server.id)
+    }
+  }
+
+  async hydrateHostCredentials(): Promise<void> {
+    if (!hostCredentialsAvailable()) return
+    const headers = await loadHostCredentials()
+    let changed = false
+    for (const server of this.servers) {
+      const header = headers[server.id]
+      if (header) {
+        this.hostAuthHeaders.set(server.id, header)
+        if (server.auth) changed = true
+      } else if (server.auth && (server.auth.token || server.auth.password)) {
+        const ok = await handOffCredential(server.id, server.auth)
+        if (ok) {
+          this.hostAuthHeaders.set(server.id, makeAuthHeader(server.auth))
+          changed = true
+        }
+      }
+    }
+    if (changed) this.saveToStorage()
+  }
+
   private saveToStorage(): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.servers))
+      const hosted = hostCredentialsAvailable()
+      const persisted = hosted
+        ? this.servers.map(server => {
+            if (!this.hostAuthHeaders.has(server.id) || !server.auth) return server
+            const { auth: _auth, ...rest } = server
+            return rest
+          })
+        : this.servers
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted))
       if (this.activeServerId) {
         // 写入 sessionStorage（当前窗口刷新保持）+ localStorage（新窗口默认值）
         sessionStorage.setItem(ACTIVE_SERVER_KEY, this.activeServerId)
@@ -561,6 +601,16 @@ class ServerStore {
     return server?.auth ?? null
   }
 
+  getAuthorizationHeader(serverId?: string): string | null {
+    const sid = serverId ?? this.activeServerId
+    if (!sid) return null
+    const hosted = this.hostAuthHeaders.get(sid)
+    if (hosted) return hosted
+    const auth = this.getServerAuth(sid)
+    if (auth?.token || auth?.password) return makeAuthHeader(auth)
+    return null
+  }
+
   /**
    * 获取服务器健康状态
    */
@@ -624,6 +674,7 @@ class ServerStore {
     if (existingIndex !== -1) {
       this.servers[existingIndex] = { ...this.servers[existingIndex], ...config, id, url: normalizedUrl }
       this.saveToStorage()
+      this.syncHostCredential(this.servers[existingIndex])
       this.notify()
       return this.servers[existingIndex]
     }
@@ -634,6 +685,7 @@ class ServerStore {
     }
     this.servers = applyServerOrder([...this.servers, server], readStoredServerOrder())
     this.saveToStorage()
+    this.syncHostCredential(server)
     this.notify()
     return server
   }
@@ -655,7 +707,9 @@ class ServerStore {
     if (id === this.DEFAULT_SERVER_ID && updates.url) {
       this.localServerUrlOverride = null
     }
+    const authChanged = Object.prototype.hasOwnProperty.call(updates, 'auth')
     this.saveToStorage()
+    if (authChanged) this.syncHostCredential(this.servers[index])
     this.notify()
     return true
   }
@@ -688,6 +742,7 @@ class ServerStore {
     this.healthInflight.delete(id)
     this.healthFailureStreakMap.delete(id)
     this.clockCalibrationMap.delete(id)
+    this.hostAuthHeaders.delete(id)
 
     // 如果删除的是当前选中的，切换到默认
     const wasActive = this.activeServerId === id
@@ -696,6 +751,7 @@ class ServerStore {
     }
 
     this.saveToStorage()
+    void forgetHostCredential(id)
     this.notify()
     // 活动服务器被删属于一次服务器切换：必须通知监听者，否则目录上下文
     // （savedDirectories / recentProjects）不会重载，界面仍显示已删实例的数据。
@@ -799,10 +855,11 @@ class ServerStore {
 
     try {
       const headers: Record<string, string> = {}
-      // 与请求路径保持一致：配置了令牌走 Bearer，否则回退 Basic。
-      // 此前只看 password 会导致仅带令牌的服务器（如 AI Agent 实例）健康检查不发鉴权头。
-      if (server.auth?.token || server.auth?.password) {
-        headers['Authorization'] = makeAuthHeader(server.auth)
+      // 与请求路径保持一致：配置了令牌走 Bearer，否则回退 Basic；
+      // 凭据由宿主托管时使用宿主保存的 Authorization 头。
+      const authorization = this.getAuthorizationHeader(serverId)
+      if (authorization) {
+        headers['Authorization'] = authorization
       }
 
       const f = await getUnifiedFetch()
@@ -1049,23 +1106,6 @@ export function importServerSettingsBackup(raw: unknown): void {
   }
   // 同步内存状态：只写存储会让 UI 与再次导出继续读到旧值
   serverStore.replaceServers(mergedServers, normalized.activeServerId)
-}
-
-/**
- * 生成 Basic Auth header 值
- */
-function makeBasicAuthHeader(auth: ServerAuth): string {
-  return 'Basic ' + btoa(`${auth.username}:${auth.password}`)
-}
-
-/**
- * 生成 Authorization header 值：配置了模块令牌时走 Bearer，否则回退 Basic
- */
-export function makeAuthHeader(auth: ServerAuth): string {
-  if (auth.token) {
-    return `Bearer ${auth.token}`
-  }
-  return makeBasicAuthHeader(auth)
 }
 
 function normalizeServerTimestamp(timestamp: unknown): number | null {

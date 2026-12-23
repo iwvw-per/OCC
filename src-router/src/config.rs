@@ -88,6 +88,22 @@ impl Config {
     pub fn exclude_ports(&self) -> &HashSet<u16> {
         &self.exclude_ports
     }
+
+    #[cfg(test)]
+    pub(crate) fn test_config(username: &str, password: &str) -> Self {
+        Self {
+            target_container: "opencode-backend".to_string(),
+            router_state_file: "/tmp/routes.json".to_string(),
+            public_base_url: String::new(),
+            preview_domain: String::new(),
+            router_username: username.to_string(),
+            router_password: password.to_string(),
+            scan_interval: 5,
+            token_length: 12,
+            port_range: (3000, 9999),
+            exclude_ports: HashSet::from([4096]),
+        }
+    }
 }
 
 fn parse_u64_env(name: &str, default: u64) -> u64 {

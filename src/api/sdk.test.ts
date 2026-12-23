@@ -1,20 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getActiveBaseUrlMock, getActiveAuthMock, isTauriMock, getServerBaseUrlMock, getServerAuthMock, getActiveServerIdMock } =
-  vi.hoisted(() => ({
-    getActiveBaseUrlMock: vi.fn(() => 'http://127.0.0.1:4096'),
-    getActiveAuthMock: vi.fn(() => null),
-    isTauriMock: vi.fn(() => false),
-    getServerBaseUrlMock: vi.fn(() => 'http://127.0.0.1:4096'),
-    getServerAuthMock: vi.fn(() => null),
-    getActiveServerIdMock: vi.fn(() => 'srv-1'),
-  }))
+const {
+  getActiveBaseUrlMock,
+  getActiveAuthMock,
+  getAuthorizationHeaderMock,
+  isTauriMock,
+  getServerBaseUrlMock,
+  getServerAuthMock,
+  getActiveServerIdMock,
+} = vi.hoisted(() => ({
+  getActiveBaseUrlMock: vi.fn(() => 'http://127.0.0.1:4096'),
+  getActiveAuthMock: vi.fn(() => null),
+  getAuthorizationHeaderMock: vi.fn(() => null as string | null),
+  isTauriMock: vi.fn(() => false),
+  getServerBaseUrlMock: vi.fn(() => 'http://127.0.0.1:4096'),
+  getServerAuthMock: vi.fn(() => null),
+  getActiveServerIdMock: vi.fn(() => 'srv-1'),
+}))
 
 vi.mock('../store/serverStore', () => ({
   makeAuthHeader: vi.fn(() => 'Bearer token'),
   serverStore: {
     getActiveBaseUrl: getActiveBaseUrlMock,
     getActiveAuth: getActiveAuthMock,
+    getAuthorizationHeader: getAuthorizationHeaderMock,
     getActiveServerId: getActiveServerIdMock,
     getServerBaseUrl: getServerBaseUrlMock,
     getServerAuth: getServerAuthMock,
@@ -73,13 +82,14 @@ describe('buildHeaders', () => {
     vi.restoreAllMocks()
     getActiveAuthMock.mockReturnValue(null as never)
     getServerAuthMock.mockReturnValue(null as never)
+    getAuthorizationHeaderMock.mockReturnValue(null)
   })
 
   it('adds Authorization only when credentials are configured', async () => {
     const { buildHeaders } = await import('./sdk')
     expect(buildHeaders('srv-1')).toEqual({})
 
-    getServerAuthMock.mockReturnValue({ username: 'u', password: 'p' } as never)
+    getAuthorizationHeaderMock.mockReturnValue('Bearer token')
     expect(buildHeaders('srv-1')).toEqual({ Authorization: 'Bearer token' })
   })
 })
