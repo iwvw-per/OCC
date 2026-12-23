@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReasoningContent, ToolPart } from '../../../types/message'
 import type { ContextGroupItem } from '../turnStepsProjection'
@@ -15,6 +15,7 @@ vi.mock('react-i18next', () => ({
       if (key === 'toolSteps.executeDone') return `执行 ${opts?.count ?? 0}`
       if (key === 'readGroup.label') return '读取'
       if (key === 'readGroup.filesCount') return `${opts?.count ?? 0} 个文件`
+      if (key === 'toolSteps.editDone') return `编辑 ${opts?.count ?? 0}`
       return key
     },
   }),
@@ -73,6 +74,30 @@ function makeReadTool(id: string, path: string): ToolPart {
   }
 }
 
+function makeEditTool(id: string, path: string, additions = 0, deletions = 0): ToolPart {
+  return {
+    type: 'tool',
+    id,
+    callID: `call-${id}`,
+    sessionID: 'ses-1',
+    messageID: 'msg-1',
+    tool: 'edit',
+    state: {
+      status: 'completed',
+      input: { filePath: path },
+      output: 'ok',
+      ...(additions || deletions
+        ? {
+            metadata: {
+              filepath: path,
+              filediff: { before: 'a', after: 'b', additions, deletions },
+            },
+          }
+        : {}),
+    },
+  }
+}
+
 describe('ContextStepGroupView', () => {
   it('shows live Thinking label with elapsed time when streaming reasoning-only group', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(15_000)
@@ -116,5 +141,25 @@ describe('ContextStepGroupView', () => {
     expect(container.querySelector('[data-read-group]')).toBeInTheDocument()
     expect(screen.getByText('a.ts')).toBeInTheDocument()
     expect(screen.getByText('b.ts')).toBeInTheDocument()
+  })
+
+  it('merges consecutive edits to the same file into one edit row with summed stats when expanded', () => {
+    const items: ContextGroupItem[] = [
+      { kind: 'tool', part: makeEditTool('e1', 'src/a.ts', 5, 1) },
+      { kind: 'tool', part: makeEditTool('e2', 'src\\a.ts', 8, 0) },
+      { kind: 'tool', part: makeEditTool('e3', 'src/a.ts', 1, 4) },
+      { kind: 'tool', part: makeEditTool('e4', 'src/a.ts', 0, 0) },
+      { kind: 'tool', part: makeEditTool('e5', 'src/b.ts', 2, 0) },
+    ]
+
+    const { container } = render(
+      <ContextStepGroupView items={items} stateKey="ctx:edit" isTurnActive={false} />,
+    )
+    fireEvent.click(screen.getAllByRole('button')[0])
+    const fileGroup = container.querySelector('[data-file-step-group]')
+    expect(fileGroup).toBeInTheDocument()
+    expect(within(fileGroup as HTMLElement).getByText('+14')).toBeInTheDocument()
+    expect(within(fileGroup as HTMLElement).getByText('-5')).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-file-step-group]')).toHaveLength(1)
   })
 })

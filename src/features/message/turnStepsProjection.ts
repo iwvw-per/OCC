@@ -19,6 +19,7 @@ import {
   type ToolPart,
 } from '../../types/message'
 import { isPinnedTodoContent } from './messageRenderLogic'
+import { getEditToolFilePath, isMergeableEditTool, normalizeEditFilePath } from './parts/editToolMerging'
 import { placeContentPart, type StepDetail } from './stepDetail'
 
 export type ContextGroupItem =
@@ -44,7 +45,7 @@ export type ContextGroupItem =
 export type TurnStepBlock =
   | { kind: 'context-group'; key: string; items: ContextGroupItem[] }
   | { kind: 'read-group'; key: string; parts: ToolPart[] }
-  | { kind: 'file-group'; key: string; parts: ToolPart[]; defaultExpanded: boolean }
+  | { kind: 'file-group'; key: string; fileKey: string; parts: ToolPart[]; defaultExpanded: boolean }
   | { kind: 'subagent'; key: string; part: ToolPart }
   | { kind: 'tool'; key: string; part: ToolPart; defaultExpanded?: boolean; elevated?: boolean }
   | {
@@ -230,11 +231,26 @@ export function projectTurnSteps({
       }
 
       if (decision.bucket === 'file' && part.type === 'tool') {
-        const defaultExpanded = decision.defaultExpanded ?? false
-        if (lastBlock?.kind === 'file-group' && lastBlock.defaultExpanded === defaultExpanded) {
-          lastBlock.parts.push(part)
+        if (isMergeableEditTool(part)) {
+          const defaultExpanded = decision.defaultExpanded ?? false
+          const fileKey = normalizeEditFilePath(getEditToolFilePath(part))
+          if (
+            lastBlock?.kind === 'file-group' &&
+            lastBlock.defaultExpanded === defaultExpanded &&
+            lastBlock.fileKey === fileKey
+          ) {
+            lastBlock.parts.push(part)
+          } else {
+            blocks.push({ kind: 'file-group', key, fileKey, parts: [part], defaultExpanded })
+          }
         } else {
-          blocks.push({ kind: 'file-group', key, parts: [part], defaultExpanded })
+          blocks.push({
+            kind: 'tool',
+            key,
+            part,
+            defaultExpanded: decision.defaultExpanded,
+            elevated: decision.elevated,
+          })
         }
         continue
       }

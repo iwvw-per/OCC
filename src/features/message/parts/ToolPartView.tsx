@@ -63,6 +63,8 @@ interface ToolPartViewProps {
   defaultExpanded?: boolean
   /** 错误/交互破壳提升展示时给出更醒目的边框高亮。 */
   elevated?: boolean
+  /** 连续的同一文件编辑合并展示时传入全部 part，用于统计与展开内容。 */
+  mergedParts?: ToolPart[]
 }
 
 export const ToolPartView = memo(function ToolPartView({
@@ -74,6 +76,7 @@ export const ToolPartView = memo(function ToolPartView({
   isStreaming = false,
   defaultExpanded,
   elevated = false,
+  mergedParts,
 }: ToolPartViewProps) {
   const { t } = useTranslation('message')
   const { state, tool: toolName } = part
@@ -314,6 +317,13 @@ export const ToolPartView = memo(function ToolPartView({
 
   // Memoize once — shared by both the descriptive header (diffStats) and ToolBody.
   const toolData = useMemo(() => extractToolData(part), [part])
+  const mergedEntries = useMemo(() => {
+    if (!mergedParts || mergedParts.length <= 1) return null
+    return mergedParts.map(entry => {
+      const data = extractToolData(entry)
+      return { part: entry, data, stats: data.diffStats || computeDiffStatsFromData(data) }
+    })
+  }, [mergedParts])
 
   // ── task 工具的合并表头 ──
   // task 就是「派生子代理」这个动作本身，它和被派起的子代理不是两个东西，
@@ -377,8 +387,21 @@ export const ToolPartView = memo(function ToolPartView({
 
   const bodyContent = (
     <>
-      {!hideToolBodyForPermission && (
-        <ToolBody part={part} data={toolData} onFullscreenChange={handleFullscreenChange} />
+      {mergedEntries ? (
+        <div className="flex flex-col gap-2">
+          {mergedEntries.map(entry => (
+            <ToolBody
+              key={entry.part.id}
+              part={entry.part}
+              data={entry.data}
+              onFullscreenChange={handleFullscreenChange}
+            />
+          ))}
+        </div>
+      ) : (
+        !hideToolBodyForPermission && (
+          <ToolBody part={part} data={toolData} onFullscreenChange={handleFullscreenChange} />
+        )
       )}
       {displayPermission && (
         <div className={hideToolBodyForPermission && !permissionContentHidden ? '' : MSG_SPACING.inner}>
@@ -417,9 +440,23 @@ export const ToolPartView = memo(function ToolPartView({
   )
 
   if (descriptive) {
-    const hasDiffFiles = !!toolData.files?.length
+    const hasDiffFiles = mergedEntries
+      ? mergedEntries.some(entry => !!entry.data.files?.length)
+      : !!toolData.files?.length
     // diffStats 可能从 metadata 来，也可能需要从 diff 数据计算
-    const diffStats = toolData.diffStats || computeDiffStatsFromData(toolData)
+    const mergedStats = mergedEntries?.reduce(
+      (total, entry) => {
+        if (!entry.stats) return total
+        return {
+          additions: total.additions + (entry.stats.additions || 0),
+          deletions: total.deletions + (entry.stats.deletions || 0),
+        }
+      },
+      { additions: 0, deletions: 0 },
+    )
+    const diffStats = mergedStats?.additions || mergedStats?.deletions
+      ? mergedStats
+      : toolData.diffStats || computeDiffStatsFromData(toolData)
 
     return (
       <div

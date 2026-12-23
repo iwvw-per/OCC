@@ -18,10 +18,12 @@ import { formatProcessDuration } from '../../../utils/formatUtils'
 import { useUiDisclosureState } from '../../../utils/uiDisclosureState'
 import { MessageExpandPanel } from '../messageExpand'
 import { useMessageExpandRender } from '../messageExpandShared'
-import { isPlainReadTool } from '../stepDetail'
+import { classifyToolCategory, isPlainReadTool } from '../stepDetail'
 import { isBackgroundSubagentRunning } from '../subagentUtils'
 import { buildDescriptiveToolStepsSummary, isToolPartActive } from '../toolStepsSummary'
 import type { ContextGroupItem } from '../turnStepsProjection'
+import { getEditToolFilePath, isMergeableEditTool, normalizeEditFilePath } from './editToolMerging'
+import { FileStepGroupView } from './FileStepGroupView'
 import { ReasoningPartView } from './ReasoningPartView'
 import { ReadToolGroupView } from './ReadToolGroupView'
 import { TextPartView } from './TextPartView'
@@ -37,6 +39,7 @@ export interface ContextStepGroupViewProps {
 
 type ExpandedNode =
   | { kind: 'read-group'; key: string; parts: ToolPart[] }
+  | { kind: 'file-group'; key: string; fileKey: string; parts: ToolPart[]; defaultExpanded: boolean }
   | { kind: 'item'; key: string; item: ContextGroupItem }
 
 export const ContextStepGroupView = memo(function ContextStepGroupView({
@@ -160,6 +163,23 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
         }
         continue
       }
+      if (item.kind === 'tool' && classifyToolCategory(item.part.tool) === 'edit' && isMergeableEditTool(item.part)) {
+        const defaultExpanded = !!item.defaultExpanded
+        const fileKey = normalizeEditFilePath(getEditToolFilePath(item.part))
+        const prev = nodes[nodes.length - 1]
+        if (prev?.kind === 'file-group' && prev.defaultExpanded === defaultExpanded && prev.fileKey === fileKey) {
+          prev.parts.push(item.part)
+        } else {
+          nodes.push({
+            kind: 'file-group',
+            key: `file-group:${item.part.messageID}:${item.part.id}`,
+            fileKey,
+            parts: [item.part],
+            defaultExpanded,
+          })
+        }
+        continue
+      }
       const key =
         item.kind === 'tool' ? `${item.part.messageID}:${item.part.id}` : `${item.messageId}:${item.part.id}`
       nodes.push({ kind: 'item', key, item })
@@ -215,6 +235,16 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
             {expandedNodes.map(node => {
               if (node.kind === 'read-group') {
                 return <ReadToolGroupView key={node.key} parts={node.parts} isStreaming={isTurnActive} />
+              }
+              if (node.kind === 'file-group') {
+                return (
+                  <FileStepGroupView
+                    key={node.key}
+                    parts={node.parts}
+                    defaultExpanded={node.defaultExpanded}
+                    isTurnActive={isTurnActive}
+                  />
+                )
               }
               const item = node.item
               if (item.kind === 'reasoning') {

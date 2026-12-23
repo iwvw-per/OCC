@@ -6,13 +6,13 @@
  * - 文件修改卡片组（FileToolGroup）、独立子代理行、过程说明穿插与最终正文
  * - 报错与待审批请求自动破壳直出；进行中隐藏底部复制/分叉操作栏
  */
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Spinner, DisclosureRow } from '../../../components/ui'
+import { Spinner } from '../../../components/ui'
 import { AlertCircleIcon } from '../../../components/Icons'
 import { useTurnElapsedMs } from '../../../hooks/useTurnElapsed'
 import { useTheme } from '../../../hooks/useTheme'
-import type { Message, ToolPart } from '../../../types/message'
+import type { Message } from '../../../types/message'
 import { formatProcessDuration } from '../../../utils/formatUtils'
 import { AssistantMessageFooter } from '../../message/MessageActionBar'
 import { getSubagentSessionId, isBackgroundSubagentRunning } from '../../message/subagentUtils'
@@ -21,6 +21,7 @@ import { DEFAULT_STEP_DETAIL } from '../../message/stepDetail'
 import { projectTurnSteps } from '../../message/turnStepsProjection'
 import {
   ContextStepGroupView,
+  FileStepGroupView,
   MessageErrorView,
   ReasoningPartView,
   ReadToolGroupView,
@@ -29,10 +30,6 @@ import {
 } from '../../message/parts'
 import { DiffChips } from '../../message/parts/DiffChips'
 import type { ChangedFile } from '../../message/parts/changedFiles'
-import { useUiDisclosureState } from '../../../utils/uiDisclosureState'
-import { MessageExpandPanel } from '../../message/messageExpand'
-import { useMessageExpandRender } from '../../message/messageExpandShared'
-import { useCompositorExpand, useDisclosureScrollLock } from '../../../hooks'
 import { processActiveLabel } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import {
@@ -40,7 +37,6 @@ import {
   findQuestionRequestForTool,
   useInlineToolRequests,
 } from '../InlineToolRequestContext'
-import { FolderIcon } from '../../../components/Icons'
 import { sessionKeyToServerId } from '../../../utils/sessionKey'
 
 type TurnStepsItem = Extract<ProcessTimelineItem, { kind: 'turn-steps' }>
@@ -55,79 +51,6 @@ export interface TurnStepsNodeProps {
   sessionId?: string | null
   alwaysShowActions?: boolean
 }
-
-const FileStepGroupView = memo(function FileStepGroupView({
-  parts,
-  stateKey,
-  defaultExpanded,
-  isTurnActive,
-}: {
-  parts: ToolPart[]
-  stateKey: string
-  defaultExpanded: boolean
-  isTurnActive: boolean
-}) {
-  const { t } = useTranslation('message')
-  const [expanded, setExpanded] = useUiDisclosureState(stateKey, defaultExpanded)
-  const prevDefaultExpandedRef = useRef(defaultExpanded)
-  useEffect(() => {
-    if (prevDefaultExpandedRef.current === defaultExpanded) return
-    prevDefaultExpandedRef.current = defaultExpanded
-    setExpanded(defaultExpanded, { touched: false, respectUser: false })
-  }, [defaultExpanded, setExpanded])
-  const { rootRef, headerRef, withScrollLock } = useDisclosureScrollLock()
-  const { contentRef, layoutOpen, keepMounted, panelClassName } = useCompositorExpand(expanded)
-  const shouldRenderBody = useMessageExpandRender(keepMounted)
-
-  if (parts.length === 1) {
-    return (
-      <ToolPartView part={parts[0]} descriptive compact defaultExpanded={defaultExpanded} isStreaming={isTurnActive} />
-    )
-  }
-
-  const isActive = parts.some(isToolPartActive)
-
-  return (
-    <div ref={rootRef} className="flex flex-col" data-file-step-group>
-      <DisclosureRow
-        ref={headerRef}
-        expanded={expanded}
-        onClick={() => withScrollLock(() => setExpanded(prev => !prev))}
-        size="sm"
-        className="gap-2"
-        labelTone={isActive ? 'active' : 'idle'}
-        icon={<FolderIcon size={13} className={isActive ? 'text-accent-main-100' : 'text-text-500'} />}
-        label={
-          <span className="text-ui-caption leading-5 text-text-300">
-            {t('toolSteps.editDone', { count: parts.length })}
-          </span>
-        }
-      />
-      <MessageExpandPanel
-        open={layoutOpen}
-        panelClassName={panelClassName}
-        contentRef={contentRef}
-        clip
-        innerClassName="flex flex-col min-h-0 min-w-0 overflow-hidden -mx-1.5 px-1.5"
-      >
-        {shouldRenderBody && (
-          <div className="ml-2 flex flex-col gap-0.5 sm:gap-1 border-l border-edge pl-2.5 sm:pl-3.5 pt-0.5 sm:pt-1 [&>*]:pt-0">
-            {parts.map(part => (
-              <ToolPartView
-                key={part.id}
-                part={part}
-                descriptive
-                compact
-                defaultExpanded={defaultExpanded}
-                isStreaming={isTurnActive}
-              />
-            ))}
-          </div>
-        )}
-      </MessageExpandPanel>
-    </div>
-  )
-})
 
 const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
   startedAt,
@@ -278,7 +201,6 @@ export const TurnStepsBody = memo(function TurnStepsBody({
               <FileStepGroupView
                 key={block.key}
                 parts={block.parts}
-                stateKey={`turn-files:${block.key}`}
                 defaultExpanded={block.defaultExpanded}
                 isTurnActive={isTurnActive}
               />

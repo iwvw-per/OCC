@@ -154,11 +154,46 @@ describe('projectTurnSteps', () => {
       isTurnActive: false,
     })
 
-    expect(blocks.map(b => b.kind)).toEqual(['read-group', 'subagent', 'file-group'])
+    expect(blocks.map(b => b.kind)).toEqual(['read-group', 'subagent', 'file-group', 'file-group'])
     if (blocks[0].kind === 'read-group') expect(blocks[0].parts.map(p => p.id)).toEqual(['t1', 't2'])
     if (blocks[2].kind === 'file-group') {
-      expect(blocks[2].parts.map(p => p.id)).toEqual(['t4', 't5'])
+      expect(blocks[2].parts.map(p => p.id)).toEqual(['t4'])
       expect(blocks[2].defaultExpanded).toBe(true)
+    }
+    if (blocks[3].kind === 'file-group') {
+      expect(blocks[3].parts.map(p => p.id)).toEqual(['t5'])
+      expect(blocks[3].defaultExpanded).toBe(true)
+    }
+  })
+
+  it('coalesces only consecutive edits to the same file', () => {
+    const a1 = makeAssistant(
+      'a1',
+      [
+        makeTool('a1', 't1', 'edit', 'completed', { filePath: 'src/a.ts' }),
+        makeTool('a1', 't2', 'edit', 'completed', { filePath: 'src/a.ts' }),
+        makeTool('a1', 't3', 'edit', 'completed', { filePath: 'src/b.ts' }),
+        makeTool('a1', 't4', 'write', 'completed', { filePath: 'src/a.ts' }),
+      ],
+      { completed: 1050 },
+    )
+
+    const { blocks } = projectTurnSteps({
+      assistants: [a1],
+      stepDetail: preset('compact'),
+      finalMessageIds: new Set(),
+      isTurnActive: false,
+    })
+
+    expect(blocks.map(b => b.kind)).toEqual(['file-group', 'file-group', 'file-group'])
+    if (blocks[0].kind === 'file-group') {
+      expect(blocks[0].parts.map(p => p.id)).toEqual(['t1', 't2'])
+    }
+    if (blocks[1].kind === 'file-group') {
+      expect(blocks[1].parts.map(p => p.id)).toEqual(['t3'])
+    }
+    if (blocks[2].kind === 'file-group') {
+      expect(blocks[2].parts.map(p => p.id)).toEqual(['t4'])
     }
   })
 
