@@ -190,6 +190,7 @@ export type ProcessTimelineItem =
       kind: 'compaction'
       key: string
       row: CompactionRow
+      count?: number
     }
 
 /** 两行是否可共享同一对象（VirtualRow 靠 item 引用短路） */
@@ -201,6 +202,7 @@ export function sameProcessTimelineItem(a: ProcessTimelineItem, b: ProcessTimeli
   if (a.kind === 'divider' && b.kind === 'divider') return true
 
   if (a.kind === 'compaction' && b.kind === 'compaction') {
+    if (a.count !== b.count) return false
     return (
       a.row === b.row ||
       (a.row.id === b.row.id &&
@@ -1094,6 +1096,27 @@ export function insertCompactionDivider(
  * position (by time), like opencode's GUI which keeps a compaction message in
  * the flow. Running / failed rows are rendered with their own status.
  */
+function collapseAdjacentCompletedCompactions(items: ProcessTimelineItem[]): ProcessTimelineItem[] {
+  const next: ProcessTimelineItem[] = []
+  for (const item of items) {
+    const prev = next[next.length - 1]
+    if (
+      item.kind === 'compaction' &&
+      item.row.status === 'completed' &&
+      prev?.kind === 'compaction' &&
+      prev.row.status === 'completed'
+    ) {
+      next[next.length - 1] = {
+        ...prev,
+        count: (prev.count ?? 1) + (item.count ?? 1),
+      }
+      continue
+    }
+    next.push(item)
+  }
+  return next
+}
+
 export function insertCompactionRows(
   items: ProcessTimelineItem[],
   rows: CompactionRow[] | undefined,
@@ -1105,7 +1128,7 @@ export function insertCompactionRows(
     const at = idx < 0 ? next.length : idx
     next.splice(at, 0, { kind: 'compaction', key: `compaction:${row.id}`, row })
   }
-  return next
+  return collapseAdjacentCompletedCompactions(next)
 }
 
 /** 一个回合里所有助手消息的改动文件（按消息 id 去重后聚合） */

@@ -279,7 +279,12 @@ const VirtualRow = memo(
           {item.kind === 'divider' ? (
             <CompactionDivider />
           ) : item.kind === 'compaction' ? (
-            <CompactionNode status={item.row.status} error={item.row.error} delta={compactionDelta} />
+            <CompactionNode
+              status={item.row.status}
+              error={item.row.error}
+              delta={compactionDelta}
+              count={item.count}
+            />
           ) : item.kind === 'message' ? (
             <div className="flex flex-col gap-2">
               <MessageBody

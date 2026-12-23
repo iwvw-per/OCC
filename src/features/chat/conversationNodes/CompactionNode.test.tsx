@@ -7,8 +7,14 @@ describe('CompactionNode', () => {
     const { container } = render(<CompactionNode status="completed" />)
     expect(container.querySelector('[data-compaction-row="completed"]')).toBeTruthy()
     expect(container.querySelector('[data-compaction-divider]')).toBeTruthy()
+    expect(container.querySelector('[data-compaction-count]')).toBeNull()
     expect(container.querySelector('[data-compaction-error]')).toBeNull()
     expect(container.querySelector('[data-compaction-delta]')).toBeNull()
+  })
+
+  it('shows a count badge when adjacent completed compactions were grouped', () => {
+    const { container } = render(<CompactionNode status="completed" count={3} />)
+    expect(container.querySelector('[data-compaction-count]')?.textContent).toContain('3')
   })
 
   it('renders the streaming delta while running', () => {

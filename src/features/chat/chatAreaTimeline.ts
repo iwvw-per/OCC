@@ -13,8 +13,8 @@ import type { ProcessTimelineItem } from './chatPageModel'
 
 export const ROW_ESTIMATE = 60
 export const PROCESS_SHELL_HEADER = 36
-/** 「历史已压缩」分隔条:py-2(16) + 单行文本(约 17);实际高度由 measureElement 校正 */
-export const COMPACTION_DIVIDER_ESTIMATE = 33
+/** 「历史已压缩」居中提示条:外层 py-1.5 + 文本/边框约 22;实际高度由 measureElement 校正 */
+export const COMPACTION_DIVIDER_ESTIMATE = 34
 
 export type ProcessShellChild = {
   message: Message

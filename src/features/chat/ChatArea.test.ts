@@ -9,6 +9,7 @@ import {
   shouldShowCompactionDivider,
   insertCompactionDivider,
   insertCompactionRows,
+  sameProcessTimelineItem,
 } from './chatPageModel'
 import {
   CHAT_TOP_FADE_SCROLL_RANGE,
@@ -1252,6 +1253,41 @@ describe('shouldShowCompactionDivider / insertCompactionDivider', () => {
     expect(next.map(i => i.kind)).toEqual(['message', 'compaction', 'message'])
     const row = next[1]
     expect(row.kind === 'compaction' && row.row.status).toBe('failed')
+  })
+
+  it('collapses adjacent completed compactions while keeping failed or running rows separate', () => {
+    const items = [
+      { kind: 'message' as const, key: 'msg_100', message: createUserMessage('msg_100', 100) },
+      { kind: 'message' as const, key: 'msg_500', message: createUserMessage('msg_500', 500) },
+    ]
+    const next = insertCompactionRows(items, [
+      { id: 'c1', at: 150, status: 'completed', reason: 'auto', summaryChars: 10 },
+      { id: 'c2', at: 160, status: 'completed', reason: 'auto', summaryChars: 10 },
+      { id: 'c3', at: 170, status: 'completed', reason: 'auto', summaryChars: 10 },
+      { id: 'f1', at: 180, status: 'failed', reason: 'auto', error: 'boom', summaryChars: 0 },
+      { id: 'c4', at: 190, status: 'completed', reason: 'auto', summaryChars: 10 },
+      { id: 'c5', at: 200, status: 'completed', reason: 'auto', summaryChars: 10 },
+    ])
+    expect(next.map(i => i.kind)).toEqual(['message', 'compaction', 'compaction', 'compaction', 'message'])
+    expect(next[1].kind === 'compaction' && next[1].count).toBe(3)
+    expect(next[1].kind === 'compaction' && next[1].row.id).toBe('c1')
+    expect(next[2].kind === 'compaction' && next[2].row.status).toBe('failed')
+    expect(next[2].kind === 'compaction' && next[2].count).toBeUndefined()
+    expect(next[3].kind === 'compaction' && next[3].count).toBe(2)
+    expect(next[3].kind === 'compaction' && next[3].row.id).toBe('c4')
+  })
+
+  it('does not reuse a grouped compaction item when the group count changes', () => {
+    const rows = [
+      { id: 'c1', at: 150, status: 'completed' as const, reason: 'auto' as const, summaryChars: 10 },
+      { id: 'c2', at: 160, status: 'completed' as const, reason: 'auto' as const, summaryChars: 10 },
+    ]
+    const first = insertCompactionRows([], rows)
+    const second = insertCompactionRows([], [
+      ...rows,
+      { id: 'c3', at: 170, status: 'completed' as const, reason: 'auto' as const, summaryChars: 10 },
+    ])
+    expect(sameProcessTimelineItem(first[0], second[0])).toBe(false)
   })
 
   it('returns the same reference when there is no compaction', () => {
