@@ -69,7 +69,8 @@ jobs:
 
       - name: Timeline plugin tests
         if: matrix.shard == 1
-        run: node node_modules/vitest/vitest.mjs run plugins/timeline
+        working-directory: plugins/timeline
+        run: node ../../node_modules/vitest/vitest.mjs run
 
       - name: Verify timeline plugin loads
         if: matrix.shard == 1
