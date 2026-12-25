@@ -18,9 +18,12 @@ import {
   getSessionFirstScreen,
   getSessionMessagePage,
   getSessionLightweightMessages,
+  getSessionOutlineEntries,
   getSessionTurnMessages,
   peekLightweightSupport,
+  peekOutlineSupport,
   probeLightweightSupport,
+  probeOutlineSupport,
   probeTurnSupport,
   encodeBeforeCursor,
   getSession,
@@ -35,7 +38,13 @@ import {
 import { sessionErrorHandler } from '../utils'
 import { scheduleBackfillSessionUsage, scheduleOutlineBackfill } from '../api/contextBackfill'
 import { isSessionNotFoundError } from '../utils/sessionErrors'
-import { INITIAL_TURN_LIMIT, HISTORY_TURN_BATCH_SIZE, RECENT_FULL_TURNS } from '../constants'
+import {
+  INITIAL_TURN_LIMIT,
+  HISTORY_TURN_BATCH_SIZE,
+  RECENT_FULL_TURNS,
+  OUTLINE_BACKFILL_CHUNK_PAGES,
+  OUTLINE_BACKFILL_MAX_CHUNKS,
+} from '../constants'
 import { extractTurnOutlineEntries } from '../components/outlineIndexModel'
 import { turnOutlineStore } from '../store/turnOutlineStore'
 import { backgroundJobStore } from '../store/backgroundJobStore'
@@ -784,6 +793,30 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             scheduleOutlineBackfill(() => {
               void (async () => {
                 try {
+                  let outlineSupported = peekOutlineSupport(serverId)
+                  if (outlineSupported === undefined) {
+                    outlineSupported = await probeOutlineSupport(sid, serverId).catch(() => false)
+                  }
+                  if (outlineSupported) {
+                    let cursor: string | undefined = tailCursor
+                    let chunks = 0
+                    let outlineAvailable = true
+                    while (cursor && chunks < OUTLINE_BACKFILL_MAX_CHUNKS) {
+                      const outline = await getSessionOutlineEntries(sid, dir, serverId, {
+                        cursor,
+                        pages: OUTLINE_BACKFILL_CHUNK_PAGES,
+                      })
+                      if (isStale()) return
+                      if (!outline) {
+                        outlineAvailable = chunks > 0
+                        break
+                      }
+                      chunks += 1
+                      if (outline.entries.length > 0) turnOutlineStore.merge(serverId, sid, outline.entries)
+                      cursor = outline.nextCursor
+                    }
+                    if (outlineAvailable || chunks > 0) return
+                  }
                   const older = await getSessionLightweightMessages(sid, dir, serverId, {
                     cursor: tailCursor,
                     pages: 60,

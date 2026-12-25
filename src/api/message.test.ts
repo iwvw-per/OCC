@@ -65,10 +65,13 @@ import {
   encodeV2MessageCursor,
   encodeBeforeCursor,
   probeLightweightSupport,
+  probeOutlineSupport,
   probeTurnSupport,
   peekTurnSupport,
+  peekOutlineSupport,
   resetLightweightSupportCache,
   getSessionLightweightMessages,
+  getSessionOutlineEntries,
   getSessionTurnMessages,
   resetLightweightInflight,
 } from './message'
@@ -431,6 +434,46 @@ describe('probeLightweightSupport', () => {
     vi.unstubAllGlobals()
   })
 
+  it('reuses capability headers from the skeleton probe without extra tier probes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('[]', {
+        status: 200,
+        headers: {
+          'X-Lightweight': 'skeleton',
+          'X-Lightweight-Capabilities': 'outline, turn',
+        },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await probeLightweightSupport('ses-1', '/dir', 'srv-caps')).toBe(true)
+    expect(peekOutlineSupport('srv-caps')).toBe(true)
+    expect(peekTurnSupport('srv-caps')).toBe(true)
+
+    fetchMock.mockClear()
+    expect(await probeOutlineSupport('ses-1', 'srv-caps')).toBe(true)
+    expect(await probeTurnSupport('ses-1', 'srv-caps')).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('leaves unsupported tiers unknown when the capability header omits them', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('[]', {
+          status: 200,
+          headers: { 'X-Lightweight': 'skeleton', 'X-Lightweight-Capabilities': 'outline' },
+        }),
+      ),
+    )
+
+    expect(await probeLightweightSupport('ses-1', '/dir', 'srv-caps-partial')).toBe(true)
+    expect(peekOutlineSupport('srv-caps-partial')).toBe(true)
+    expect(peekTurnSupport('srv-caps-partial')).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
   it('does not persist when the probe request fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')))
 
@@ -567,6 +610,90 @@ describe('probeTurnSupport and getSessionTurnMessages', () => {
       vi.fn().mockResolvedValue(new Response('{"data":[]}', { status: 200, headers: { 'X-Lightweight': '1' } })),
     )
     expect(await getSessionTurnMessages('ses-1', 'msg_u1', undefined, '/dir', 'srv-legacy-turn')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('probeOutlineSupport and getSessionOutlineEntries', () => {
+  beforeEach(() => {
+    storageMock.data.clear()
+    storageMock.getJSONFor.mockReset()
+    storageMock.getJSONFor.mockImplementation((key: string, serverId: string) =>
+      storageMock.data.get(`${serverId}:${key}`),
+    )
+    storageMock.setJSONFor.mockClear()
+    resetLightweightSupportCache()
+  })
+
+  it('probes the outline tier independently and caches a positive result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('{}', { status: 200, headers: { 'X-Lightweight': 'outline' } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(peekOutlineSupport('srv-outline')).toBeUndefined()
+    expect(await probeOutlineSupport('ses-1', 'srv-outline')).toBe(true)
+    expect(peekOutlineSupport('srv-outline')).toBe(true)
+    const init = fetchMock.mock.calls[0]?.[1] as { headers?: Record<string, string> } | undefined
+    expect(init?.headers?.['X-Lightweight']).toBe('outline')
+
+    fetchMock.mockClear()
+    expect(await probeOutlineSupport('ses-1', 'srv-outline')).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('treats a skeleton-only agent as unsupported for the outline tier', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{}', { status: 200, headers: { 'X-Lightweight': 'skeleton' } })),
+    )
+    expect(await probeOutlineSupport('ses-1', 'srv-old-outline')).toBe(false)
+    expect(peekOutlineSupport('srv-old-outline')).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('requests outline entries with cursor and pages and parses them', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: [
+            { type: 'turn-outline', id: 'msg_u1', title: '第一个问题', createdAt: 10 },
+            { type: 'assistant', id: 'ignored' },
+            { type: 'turn-outline', id: 'msg_u2', title: '第二个问题', createdAt: 20 },
+          ],
+          cursor: { next: 'cursor_next' },
+        }),
+        { status: 200, headers: { 'X-Lightweight': 'outline' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const page = await getSessionOutlineEntries('ses-1', '/dir', 'srv-outline', {
+      cursor: 'cursor_prev',
+      pages: 60,
+    })
+    expect(page).toEqual({
+      entries: [
+        { messageId: 'msg_u1', title: '第一个问题', createdAt: 10 },
+        { messageId: 'msg_u2', title: '第二个问题', createdAt: 20 },
+      ],
+      nextCursor: 'cursor_next',
+    })
+    const url = String(fetchMock.mock.calls[0]?.[0])
+    expect(url).toContain('cursor=cursor_prev')
+    expect(url).toContain('pages=60')
+    const init = fetchMock.mock.calls[0]?.[1] as { headers?: Record<string, string> } | undefined
+    expect(init?.headers?.['X-Lightweight']).toBe('outline')
+    vi.unstubAllGlobals()
+  })
+
+  it('returns null when the server answers with an older projection tier', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{"data":[]}', { status: 200, headers: { 'X-Lightweight': 'skeleton' } })),
+    )
+    expect(await getSessionOutlineEntries('ses-1', '/dir', 'srv-legacy-outline')).toBeNull()
     vi.unstubAllGlobals()
   })
 })

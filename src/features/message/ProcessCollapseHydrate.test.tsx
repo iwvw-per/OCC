@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROCESS_AUTO_COLLAPSE_GRACE_MS, ProcessCollapseBlock } from './MessageRenderer'
 
@@ -290,6 +290,64 @@ describe('折叠块反复挂载卸载不应重复回拉（闪烁）', () => {
 
     // 关键：重挂不重拉
     expect(onExpand).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ProcessCollapseBlock 折叠态悬停预取', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('悬停超过延迟后预取一次，重复进入不重复触发', async () => {
+    const onExpand = vi.fn(() => Promise.resolve())
+    const { container } = render(
+      <ProcessCollapseBlock stateKey={freshKey()} isActive={false} needsHydrate onExpand={onExpand}>
+        <div>占位内容</div>
+      </ProcessCollapseBlock>,
+    )
+    const root = container.firstElementChild as HTMLElement
+
+    fireEvent.mouseEnter(root)
+    await waitFor(() => expect(onExpand).toHaveBeenCalledTimes(1))
+
+    fireEvent.mouseEnter(root)
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 250))
+    })
+    expect(onExpand).toHaveBeenCalledTimes(1)
+  })
+
+  it('悬停后立即离开会取消预取', async () => {
+    const onExpand = vi.fn(() => Promise.resolve())
+    const { container } = render(
+      <ProcessCollapseBlock stateKey={freshKey()} isActive={false} needsHydrate onExpand={onExpand}>
+        <div>占位内容</div>
+      </ProcessCollapseBlock>,
+    )
+    const root = container.firstElementChild as HTMLElement
+
+    fireEvent.mouseEnter(root)
+    fireEvent.mouseLeave(root)
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 250))
+    })
+    expect(onExpand).not.toHaveBeenCalled()
+  })
+
+  it('不需要回拉时悬停不预取', async () => {
+    const onExpand = vi.fn(() => Promise.resolve())
+    const { container } = render(
+      <ProcessCollapseBlock stateKey={freshKey()} isActive={false} needsHydrate={false} onExpand={onExpand}>
+        <div>已有内容</div>
+      </ProcessCollapseBlock>,
+    )
+    const root = container.firstElementChild as HTMLElement
+
+    fireEvent.mouseEnter(root)
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 250))
+    })
+    expect(onExpand).not.toHaveBeenCalled()
   })
 })
 

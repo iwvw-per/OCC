@@ -65,6 +65,12 @@ export const TURN_FETCH_MESSAGE_LIMIT = 200
 /** 轮次分页内部最多连续请求几次，用于补齐轮次边界，避免病态循环 */
 export const TURN_FETCH_MAX_PAGES = 4
 
+/** 大纲回填单次请求的页数：控制单请求时长，返回的 cursor 用于继续向更早翻 */
+export const OUTLINE_BACKFILL_CHUNK_PAGES = 8
+
+/** 大纲回填最多连续请求次数，防止异常游标导致无限循环 */
+export const OUTLINE_BACKFILL_MAX_CHUNKS = 12
+
 /** 内存中保留完整过程（思考/工具输出）的最近轮数，更早的轮次压缩 */
 export const RECENT_FULL_TURNS = 5
 

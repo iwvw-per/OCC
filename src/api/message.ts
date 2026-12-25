@@ -8,6 +8,7 @@ import { logger } from '../utils/logger'
 import { nativePrompt, nativeListMessages } from './v2NativeMessage'
 import { adaptMessagePage, type CompactionMarker, type CompactionRow, type IdleMarker, type SessionConfigMarkers } from './v2/message'
 import { adaptTurnSkeleton, isTurnSkeleton, type SkeletonTurnRecord } from './turnSkeleton'
+import type { TurnOutlineEntry } from '../components/outlineIndexModel'
 import { sanitizeMessageWithParts } from './sanitize'
 import { resolveSessionTarget } from '../utils/sessionKey'
 import { peekSessionCache } from './session'
@@ -170,6 +171,7 @@ export const LIGHTWEIGHT_MESSAGE_LIMIT = 200
 
 /** 轻量投影响应的标记头：主机 Agent 命中投影时回填，用于判定服务端是否支持。 */
 const LIGHTWEIGHT_HEADER = 'X-Lightweight'
+const LIGHTWEIGHT_CAPABILITIES_HEADER = 'X-Lightweight-Capabilities'
 
 /**
  * 请求「轮次骨架」的档位值。
@@ -181,12 +183,18 @@ const LIGHTWEIGHT_HEADER = 'X-Lightweight'
  * 由 probeLightweightSupport 判负，调用方回落到分页路径。
  */
 const LIGHTWEIGHT_SKELETON = 'skeleton'
+const LIGHTWEIGHT_OUTLINE = 'outline'
 const LIGHTWEIGHT_TURN = 'turn'
 const TURN_SUPPORT_STORAGE_KEY = 'lightweight-turn-support'
 const TURN_SUPPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const OUTLINE_SUPPORT_STORAGE_KEY = 'lightweight-outline-support'
+const OUTLINE_SUPPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const TURN_FETCH_TIMEOUT_MS = 20_000
+const OUTLINE_FETCH_TIMEOUT_MS = 30_000
 const turnSupportCache = new Map<string, boolean>()
 const turnProbeInflight = new Map<string, Promise<boolean>>()
+const outlineSupportCache = new Map<string, boolean>()
+const outlineProbeInflight = new Map<string, Promise<boolean>>()
 
 /** 每个 serverId 是否支持轻量投影的内存缓存（进程内探测一次即可） */
 const lightweightSupportCache = new Map<string, boolean>()
@@ -317,6 +325,19 @@ async function probeV2LightweightSupport(serverId: string, sessionId: string): P
   // 只有明确回 "skeleton" 才算支持骨架。
   const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
   const supported = projection === LIGHTWEIGHT_SKELETON
+  if (supported) {
+    const capabilities = (res.headers.get(LIGHTWEIGHT_CAPABILITIES_HEADER) ?? '')
+      .split(',')
+      .map(item => item.trim())
+    if (capabilities.includes(LIGHTWEIGHT_OUTLINE)) {
+      outlineSupportCache.set(serverId, true)
+      writePersistedOutlineSupport(serverId)
+    }
+    if (capabilities.includes(LIGHTWEIGHT_TURN)) {
+      turnSupportCache.set(serverId, true)
+      writePersistedTurnSupport(serverId)
+    }
+  }
   // ⚠️ 必须掐断响应体。
   //
   // 主机 Agent 实现轻量投影时会**忽略 limit**，任何带 X-Lightweight 的消息
@@ -479,6 +500,66 @@ export function resetLightweightSupportCache(): void {
   lightweightProbeInflight.clear()
   turnSupportCache.clear()
   turnProbeInflight.clear()
+  outlineSupportCache.clear()
+  outlineProbeInflight.clear()
+}
+
+function readPersistedOutlineSupport(serverId: string): boolean | undefined {
+  const record = serverStorage.getJSONFor<{ supported: true; at: number }>(OUTLINE_SUPPORT_STORAGE_KEY, serverId)
+  if (!record || record.supported !== true || typeof record.at !== 'number') return undefined
+  if (Date.now() - record.at > OUTLINE_SUPPORT_TTL_MS) return undefined
+  return true
+}
+
+function writePersistedOutlineSupport(serverId: string): void {
+  serverStorage.setJSONFor(OUTLINE_SUPPORT_STORAGE_KEY, { supported: true, at: Date.now() }, serverId)
+}
+
+export function peekOutlineSupport(serverId?: string): boolean | undefined {
+  const cacheKey = serverId ?? serverStore.getActiveServerId()
+  const cached = outlineSupportCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  const persisted = readPersistedOutlineSupport(cacheKey)
+  if (persisted !== undefined) outlineSupportCache.set(cacheKey, persisted)
+  return persisted
+}
+
+export async function probeOutlineSupport(sessionId: string, serverId?: string): Promise<boolean> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const cacheKey = target.serverId
+  const cached = outlineSupportCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  const persisted = readPersistedOutlineSupport(cacheKey)
+  if (persisted !== undefined) {
+    outlineSupportCache.set(cacheKey, persisted)
+    return persisted
+  }
+  const inflight = outlineProbeInflight.get(cacheKey)
+  if (inflight) return inflight
+  const request = (async () => {
+    let supported = false
+    try {
+      const res = await fetchV2MessageRaw(
+        cacheKey,
+        v2MessageUrl(cacheKey, target.sessionId, { limit: '1' }),
+        undefined,
+        LIGHTWEIGHT_OUTLINE,
+      )
+      supported = res.ok && (res.headers.get(LIGHTWEIGHT_HEADER) ?? '') === LIGHTWEIGHT_OUTLINE
+      void res.body?.cancel().catch(() => {})
+    } catch {
+      supported = false
+    }
+    outlineSupportCache.set(cacheKey, supported)
+    if (supported) writePersistedOutlineSupport(cacheKey)
+    return supported
+  })()
+  outlineProbeInflight.set(cacheKey, request)
+  try {
+    return await request
+  } finally {
+    if (outlineProbeInflight.get(cacheKey) === request) outlineProbeInflight.delete(cacheKey)
+  }
 }
 
 function readPersistedTurnSupport(serverId: string): boolean | undefined {
@@ -686,6 +767,81 @@ async function fetchV2TurnMessages(
     idle: page.idle,
     config: page.config,
   }
+}
+
+export interface OutlineEntriesPage {
+  entries: TurnOutlineEntry[]
+  nextCursor?: string
+}
+
+async function fetchV2OutlineEntries(
+  serverId: string,
+  sessionId: string,
+  signal?: AbortSignal,
+  cursor?: string,
+  pages?: number,
+): Promise<OutlineEntriesPage | null> {
+  const res = await fetchV2MessageRaw(
+    serverId,
+    v2MessageUrl(serverId, sessionId, {
+      limit: String(LIGHTWEIGHT_MESSAGE_LIMIT),
+      ...(cursor ? { cursor } : {}),
+      ...(pages != null ? { pages: String(pages) } : {}),
+    }),
+    signal,
+    LIGHTWEIGHT_OUTLINE,
+    OUTLINE_FETCH_TIMEOUT_MS,
+  )
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => {})
+    return null
+  }
+  const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  if (projection !== LIGHTWEIGHT_OUTLINE) {
+    void res.body?.cancel().catch(() => {})
+    return null
+  }
+  const body: unknown = await res.json()
+  const root = body && typeof body === 'object' ? (body as { data?: unknown; cursor?: { next?: unknown } }) : undefined
+  const data = Array.isArray(root?.data) ? root.data : []
+  const entries: TurnOutlineEntry[] = []
+  for (const item of data) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Record<string, unknown>
+    if (entry.type !== 'turn-outline') continue
+    const messageId = typeof entry.id === 'string' ? entry.id : ''
+    const title = typeof entry.title === 'string' ? entry.title : ''
+    if (!messageId || !title) continue
+    entries.push({
+      messageId,
+      title,
+      createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : 0,
+    })
+  }
+  const nextCursor = typeof root?.cursor?.next === 'string' ? root.cursor.next : undefined
+  return { entries, nextCursor }
+}
+
+export async function getSessionOutlineEntries(
+  sessionId: string,
+  directory?: string,
+  serverId?: string,
+  options?: { signal?: AbortSignal; cursor?: string; pages?: number },
+): Promise<OutlineEntriesPage | null> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const key = `outline:${target.serverId}:${target.sessionId}:${directoryCacheKey(directory)}:${options?.cursor ?? ''}:${options?.pages ?? ''}`
+  return sharedInflightRequest(
+    key,
+    () =>
+      fetchV2OutlineEntries(
+        target.serverId,
+        target.sessionId,
+        options?.signal,
+        options?.cursor,
+        options?.pages,
+      ),
+    options?.signal,
+  )
 }
 
 export async function getSessionTurnMessages(

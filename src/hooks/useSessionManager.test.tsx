@@ -1,17 +1,21 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionManager } from './useSessionManager'
-import { HISTORY_TURN_BATCH_SIZE } from '../constants'
+import { HISTORY_TURN_BATCH_SIZE, OUTLINE_BACKFILL_CHUNK_PAGES } from '../constants'
+import { turnOutlineStore } from '../store/turnOutlineStore'
 
 const {
   getSessionMock,
   getSessionTurnPageMock,
   getSessionFirstScreenMock,
   lightweightMessagesMock,
+  getSessionOutlineEntriesMock,
   getSessionTurnMessagesMock,
   probeLightweightSupportMock,
+  probeOutlineSupportMock,
   probeTurnSupportMock,
   peekLightweightSupportMock,
+  peekOutlineSupportMock,
   getSessionStatusMock,
   messageStoreMock,
   activeSessionStoreMock,
@@ -24,10 +28,13 @@ const {
   getSessionTurnPageMock: vi.fn(),
   getSessionFirstScreenMock: vi.fn(),
   lightweightMessagesMock: vi.fn(),
+  getSessionOutlineEntriesMock: vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown> | null> => null),
   getSessionTurnMessagesMock: vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown> | null> => null),
   probeLightweightSupportMock: vi.fn(async () => false),
+  probeOutlineSupportMock: vi.fn(async () => false),
   probeTurnSupportMock: vi.fn(async () => false),
   peekLightweightSupportMock: vi.fn(),
+  peekOutlineSupportMock: vi.fn(),
   getSessionStatusMock: vi.fn(async () => ({})),
   messageStoreMock: {
     getSessionState: vi.fn(),
@@ -67,10 +74,13 @@ vi.mock('../api', () => ({
   // 轮次骨架路径：只有 peekLightweightSupport 已确认支持时才会被调用。
   // 未知时首屏一律走按量分页，绝不为探测付几十 MB 的代价。
   getSessionLightweightMessages: (...args: unknown[]) => lightweightMessagesMock(...args),
+  getSessionOutlineEntries: (...args: unknown[]) => getSessionOutlineEntriesMock(...(args as [])),
   getSessionTurnMessages: (...args: unknown[]) => getSessionTurnMessagesMock(...(args as [])),
   probeLightweightSupport: (...args: unknown[]) => probeLightweightSupportMock(...(args as [])),
+  probeOutlineSupport: (...args: unknown[]) => probeOutlineSupportMock(...(args as [])),
   probeTurnSupport: (...args: unknown[]) => probeTurnSupportMock(...(args as [])),
   peekLightweightSupport: (...args: unknown[]) => peekLightweightSupportMock(...(args as [])),
+  peekOutlineSupport: (...args: unknown[]) => peekOutlineSupportMock(...(args as [])),
   getSessionStatus: (...args: unknown[]) => getSessionStatusMock(...(args as [])),
   revertMessage: (...args: unknown[]) => revertMessageMock(...args),
   unrevertSession: vi.fn(),
@@ -94,6 +104,7 @@ vi.mock('../store', () => ({
 vi.mock('../api/contextBackfill', () => ({
   scheduleBackfillSessionUsage: (...args: unknown[]) => backfillSessionUsageMock(...(args as [])),
   backfillSessionUsage: (...args: unknown[]) => backfillSessionUsageMock(...(args as [])),
+  scheduleOutlineBackfill: (run: () => void) => run(),
   resetContextBackfill: vi.fn(),
 }))
 
@@ -113,14 +124,20 @@ describe('useSessionManager', () => {
       return { ...page, complete: true }
     })
     lightweightMessagesMock.mockReset()
+    getSessionOutlineEntriesMock.mockReset()
+    getSessionOutlineEntriesMock.mockResolvedValue(null)
     probeLightweightSupportMock.mockReset()
     probeLightweightSupportMock.mockResolvedValue(false)
+    probeOutlineSupportMock.mockReset()
+    probeOutlineSupportMock.mockResolvedValue(false)
     probeTurnSupportMock.mockReset()
     probeTurnSupportMock.mockResolvedValue(false)
     getSessionTurnMessagesMock.mockReset()
     getSessionTurnMessagesMock.mockResolvedValue(null)
     peekLightweightSupportMock.mockReset()
     peekLightweightSupportMock.mockReturnValue(undefined)
+    peekOutlineSupportMock.mockReset()
+    peekOutlineSupportMock.mockReturnValue(undefined)
     getSessionStatusMock.mockReset()
     getSessionStatusMock.mockResolvedValue({})
     activeSessionStoreMock.getSessionStatus.mockReset()
@@ -231,6 +248,145 @@ describe('useSessionManager', () => {
     // 骨架路径生效：不再走分页（具体调用次数取决于 effect 是否也触发一次加载）
     expect(lightweightMessagesMock).toHaveBeenCalled()
     expect(getSessionTurnPageMock).not.toHaveBeenCalled()
+  })
+
+  it('uses the outline tier for background outline backfill when supported', async () => {
+    peekLightweightSupportMock.mockReturnValue(true)
+    peekOutlineSupportMock.mockReturnValue(true)
+    lightweightMessagesMock.mockResolvedValue({
+      messages: [
+        { info: { id: 'user-1', role: 'user', time: { created: 1 } }, parts: [] },
+        { info: { id: 'reply-1', role: 'assistant', time: { created: 1 } }, parts: [] },
+      ],
+      hasMore: true,
+      nextCursor: 'cursor-tail',
+      turns: new Map([['user-1', { stepCount: 0 }]]),
+      unsettledTurns: [],
+    })
+    getSessionOutlineEntriesMock.mockResolvedValue({
+      entries: [{ messageId: 'older-1', title: '更早的问题', createdAt: 5 }],
+      nextCursor: undefined,
+    })
+    getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
+
+    const { result } = renderHook(() =>
+      useSessionManager({ sessionId: 'session-1', directory: '/workspace/demo' }),
+    )
+
+    await act(async () => {
+      await result.current.loadSession('session-1')
+    })
+
+    await waitFor(() => {
+      expect(getSessionOutlineEntriesMock).toHaveBeenCalledWith(
+        'session-1',
+        '/workspace/demo',
+        expect.anything(),
+        expect.objectContaining({ cursor: 'cursor-tail', pages: OUTLINE_BACKFILL_CHUNK_PAGES }),
+      )
+    })
+    const skeletonBackfill = lightweightMessagesMock.mock.calls.find(call => {
+      const options = call[3] as { cursor?: string; pages?: number } | undefined
+      return options?.cursor === 'cursor-tail' && options?.pages === 60
+    })
+    expect(skeletonBackfill).toBeUndefined()
+  })
+
+  it('walks outline chunks progressively and merges each chunk', async () => {
+    peekLightweightSupportMock.mockReturnValue(true)
+    peekOutlineSupportMock.mockReturnValue(true)
+    lightweightMessagesMock.mockResolvedValue({
+      messages: [
+        { info: { id: 'user-1', role: 'user', time: { created: 1 } }, parts: [] },
+        { info: { id: 'reply-1', role: 'assistant', time: { created: 1 } }, parts: [] },
+      ],
+      hasMore: true,
+      nextCursor: 'cursor-tail',
+      turns: new Map([['user-1', { stepCount: 0 }]]),
+      unsettledTurns: [],
+    })
+    const mergeSpy = vi.spyOn(turnOutlineStore, 'merge')
+    getSessionOutlineEntriesMock
+      .mockResolvedValueOnce({
+        entries: [{ messageId: 'older-2', title: '较早的问题', createdAt: 3 }],
+        nextCursor: 'cursor-prev',
+      })
+      .mockResolvedValueOnce({
+        entries: [{ messageId: 'older-1', title: '更早的问题', createdAt: 5 }],
+        nextCursor: undefined,
+      })
+    getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
+
+    const { result } = renderHook(() =>
+      useSessionManager({ sessionId: 'session-1', directory: '/workspace/demo' }),
+    )
+
+    await act(async () => {
+      await result.current.loadSession('session-1')
+    })
+
+    await waitFor(() => {
+      expect(getSessionOutlineEntriesMock).toHaveBeenCalledTimes(2)
+    })
+    expect(getSessionOutlineEntriesMock).toHaveBeenNthCalledWith(
+      1,
+      'session-1',
+      '/workspace/demo',
+      expect.anything(),
+      expect.objectContaining({ cursor: 'cursor-tail', pages: OUTLINE_BACKFILL_CHUNK_PAGES }),
+    )
+    expect(getSessionOutlineEntriesMock).toHaveBeenNthCalledWith(
+      2,
+      'session-1',
+      '/workspace/demo',
+      expect.anything(),
+      expect.objectContaining({ cursor: 'cursor-prev', pages: OUTLINE_BACKFILL_CHUNK_PAGES }),
+    )
+    const mergedIds = mergeSpy.mock.calls.flatMap(call =>
+      (call[2] as Array<{ messageId: string }>).map(entry => entry.messageId),
+    )
+    expect(mergedIds).toEqual(['older-2', 'older-1'])
+    mergeSpy.mockRestore()
+  })
+
+  it('falls back to skeleton outline backfill when the outline tier is unavailable', async () => {
+    peekLightweightSupportMock.mockReturnValue(true)
+    peekOutlineSupportMock.mockReturnValue(true)
+    lightweightMessagesMock.mockImplementation(async (...args: unknown[]) => {
+      const options = args[3] as { cursor?: string; pages?: number } | undefined
+      if (options?.cursor === 'cursor-tail' && options?.pages === 60) {
+        return { messages: [], hasMore: false }
+      }
+      return {
+        messages: [
+          { info: { id: 'user-1', role: 'user', time: { created: 1 } }, parts: [] },
+          { info: { id: 'reply-1', role: 'assistant', time: { created: 1 } }, parts: [] },
+        ],
+        hasMore: true,
+        nextCursor: 'cursor-tail',
+        turns: new Map([['user-1', { stepCount: 0 }]]),
+        unsettledTurns: [],
+      }
+    })
+    getSessionOutlineEntriesMock.mockResolvedValue(null)
+    getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
+
+    const { result } = renderHook(() =>
+      useSessionManager({ sessionId: 'session-1', directory: '/workspace/demo' }),
+    )
+
+    await act(async () => {
+      await result.current.loadSession('session-1')
+    })
+
+    await waitFor(() => {
+      const skeletonBackfill = lightweightMessagesMock.mock.calls.find(call => {
+        const options = call[3] as { cursor?: string; pages?: number } | undefined
+        return options?.cursor === 'cursor-tail' && options?.pages === 60
+      })
+      expect(skeletonBackfill).toBeTruthy()
+    })
+    expect(getSessionOutlineEntriesMock).toHaveBeenCalled()
   })
 
   it('skips the network status lookup when the local store already knows the session is running', async () => {

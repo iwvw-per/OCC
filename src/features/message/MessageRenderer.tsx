@@ -196,7 +196,9 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
  * 上限与 useUiDisclosureState 的缓存同级（2000），避免长会话无限增长。
  */
 const attemptedKeys = new Set<string>()
+const prefetchedKeys = new Set<string>()
 const MAX_ATTEMPTED_KEYS = 2000
+const PROCESS_PREFETCH_DELAY_MS = 150
 
 /**
  * 回拉 UI 的兜底超时。
@@ -323,6 +325,14 @@ export function ProcessCollapseBlock({
     onExpandRef.current = onExpand
   }, [onExpand])
 
+  const prefetchTimerRef = useRef<number | null>(null)
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimerRef.current != null) {
+      window.clearTimeout(prefetchTimerRef.current)
+      prefetchTimerRef.current = null
+    }
+  }, [])
+
   /**
    * 「这一轮已尝试过回拉」的持久标记（按 stateKey 记，跨挂载/跨卸载有效）。
    *
@@ -422,26 +432,65 @@ export function ProcessCollapseBlock({
    */
   useEffect(() => {
     if (!expanded || !needsHydrate || hydrating || hydrateFailed || attemptedRef.current) return
+    cancelPrefetch()
     markAttempted()
     const frame = requestAnimationFrame(runHydrate)
     return () => cancelAnimationFrame(frame)
-  }, [expanded, needsHydrate, hydrating, hydrateFailed, runHydrate, markAttempted])
+  }, [expanded, needsHydrate, hydrating, hydrateFailed, runHydrate, markAttempted, cancelPrefetch])
 
   const retryHydrate = useCallback(() => {
     markAttempted()
     runHydrate()
   }, [markAttempted, runHydrate])
 
+  const schedulePrefetch = useCallback(() => {
+    if (expanded || !needsHydrate || !onExpandRef.current) return
+    if (attemptedRef.current || prefetchedKeys.has(attemptKey)) return
+    if (prefetchTimerRef.current != null) return
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null
+      if (attemptedRef.current || prefetchedKeys.has(attemptKey)) return
+      const handler = onExpandRef.current
+      if (!handler) return
+      prefetchedKeys.add(attemptKey)
+      if (prefetchedKeys.size > MAX_ATTEMPTED_KEYS) {
+        const overflow = prefetchedKeys.size - MAX_ATTEMPTED_KEYS
+        let removed = 0
+        for (const key of prefetchedKeys) {
+          if (removed >= overflow) break
+          prefetchedKeys.delete(key)
+          removed += 1
+        }
+      }
+      try {
+        const pending = handler()
+        if (pending && typeof (pending as Promise<void>).then === 'function') {
+          void (pending as Promise<void>).catch(() => {
+            prefetchedKeys.delete(attemptKey)
+          })
+        }
+      } catch {
+        prefetchedKeys.delete(attemptKey)
+      }
+    }, PROCESS_PREFETCH_DELAY_MS)
+  }, [attemptKey, expanded, needsHydrate])
+
+  useEffect(() => {
+    if (expanded) cancelPrefetch()
+    return cancelPrefetch
+  }, [expanded, cancelPrefetch])
+
   const toggleExpanded = useCallback(() => {
+    cancelPrefetch()
     unlockScrollRef.current?.()
     unlockScrollRef.current = lockScrollAroundAnchor(headerRef.current, {
       observe: rootRef.current,
     })
     // 仅展开时回拉；折叠无需数据。
     // 回拉是异步的（经隧道约 1.5s），期间显示占位，避免展开后一片空白。
-    if (!expanded) runHydrate()
+    if (!expanded && needsHydrate) runHydrate()
     setExpanded(!expanded)
-  }, [expanded, runHydrate, setExpanded])
+  }, [cancelPrefetch, expanded, needsHydrate, runHydrate, setExpanded])
 
   useEffect(() => {
     return () => {
@@ -457,7 +506,14 @@ export function ProcessCollapseBlock({
   const animateGrid = !expandedState || expanded !== expandedState
 
   return (
-    <div ref={rootRef} className="flex flex-col">
+    <div
+      ref={rootRef}
+      className="flex flex-col"
+      onMouseEnter={schedulePrefetch}
+      onMouseLeave={cancelPrefetch}
+      onFocusCapture={schedulePrefetch}
+      onBlurCapture={cancelPrefetch}
+    >
       <ProcessCollapseHeader
         isActive={isActive}
         startedAt={startedAt}
