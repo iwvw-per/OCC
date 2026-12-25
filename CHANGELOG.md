@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.11] - 2026-12-25
+
+- perf(chat): 大纲 outline 分块回填、能力头复用与折叠块悬停预取 (d1ddb10a)
+
 ## [v2.4.10] - 2026-12-25
 
 - style(sidebar): soften project name colors (07eabe58)
