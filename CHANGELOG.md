@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.12] - 2026-12-25
+
+- fix(chat): collapse long single-line reasoning after block streaming (a8066510)
+
 ## [v2.4.11] - 2026-12-25
 
 - perf(chat): 大纲 outline 分块回填、能力头复用与折叠块悬停预取 (d1ddb10a)
