@@ -53,7 +53,9 @@ export function getErrorInfo(
        * 前端无法清掉那些图片（它们只存在于服务端会话历史），但必须把
        * 「为什么」和「怎么办」讲清楚，而不是丢一串英文。
        */
-      if (error.data.statusCode === 413) {
+      const statusCode =
+        typeof error.data.statusCode === 'number' && error.data.statusCode >= 400 ? error.data.statusCode : undefined
+      if (statusCode === 413) {
         return {
           title: t('errors.payloadTooLarge'),
           description: t('errors.payloadTooLargeDesc'),
@@ -62,9 +64,7 @@ export function getErrorInfo(
         }
       }
       return {
-        title: error.data.statusCode
-          ? t('errors.apiErrorWithCode', { code: error.data.statusCode })
-          : t('errors.apiError'),
+        title: statusCode ? t('errors.apiErrorWithCode', { code: statusCode }) : t('errors.apiError'),
         description: error.data.message,
         details: error.data.responseBody,
         severity: error.data.isRetryable ? 'warning' : 'error',

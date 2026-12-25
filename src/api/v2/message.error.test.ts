@@ -41,8 +41,29 @@ describe('adaptMessage：中断/错误信号', () => {
       content: [],
     }
     const adapted = adaptMessage(raw)
-    const info = adapted!.info as { error?: { name?: string; data?: { message?: string } } }
+    const info = adapted!.info as { error?: { name?: string; data?: { message?: string; statusCode?: number } } }
     expect(info.error?.name).toBe('APIError')
     expect(info.error?.data?.message).toBe('quota exceeded')
+    expect(info.error?.data?.statusCode).toBe(429)
+  })
+
+  it('不把传输中断携带的 200 当作错误状态码', () => {
+    const raw = {
+      type: 'assistant',
+      id: 'msg_3',
+      sessionID: 'ses_1',
+      time: { created: 1, completed: 2 },
+      finish: 'error',
+      error: {
+        type: 'provider.transport',
+        message: 'Connection lost while reading the response: ECONNRESET',
+        status: 200,
+      },
+      content: [],
+    }
+    const adapted = adaptMessage(raw)
+    const info = adapted!.info as { error?: { name?: string; data?: { statusCode?: number } } }
+    expect(info.error?.name).toBe('APIError')
+    expect(info.error?.data?.statusCode).toBeUndefined()
   })
 })

@@ -44,4 +44,10 @@ describe('getErrorInfo', () => {
     const info = getErrorInfo(apiError(), t)
     expect(info.title).toBe('errors.apiError')
   })
+
+  it('does not show a 2xx status code as an API error code', () => {
+    const info = getErrorInfo(apiError({ statusCode: 200, message: 'Connection lost while reading the response' }), t)
+    expect(info.title).toBe('errors.apiError')
+    expect(info.description).toBe('Connection lost while reading the response')
+  })
 })

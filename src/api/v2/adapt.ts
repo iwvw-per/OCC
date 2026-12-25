@@ -62,11 +62,13 @@ export function mapV2ErrorName(error: Record<string, unknown>): string {
 export function toMessageError(error: Record<string, unknown>): { name: string; data: Record<string, unknown> } {
   const name = mapV2ErrorName(error)
   const response = rec(error.response)
+  const rawStatus = num(error.status)
+  const statusCode = rawStatus !== undefined && rawStatus >= 400 ? rawStatus : undefined
   return {
     name,
     data: {
       message: str(error.message) ?? str(error.type) ?? 'error',
-      statusCode: num(error.status),
+      statusCode,
       isRetryable: name === 'APIError',
       responseBody: str(response.body),
       providerID: str(error.providerID),

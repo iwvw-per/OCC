@@ -466,6 +466,24 @@ describe('v2 event → GlobalEvent', () => {
     expect((p?.properties.data as { statusCode?: number }).statusCode).toBe(429)
   })
 
+  it('drops the upstream 200 status from provider.transport errors', () => {
+    const p = payloadOf({
+      type: 'session.execution.failed',
+      data: {
+        sessionID: 's',
+        error: {
+          type: 'provider.transport',
+          message: 'Connection lost while reading the response: ECONNRESET',
+          status: 200,
+        },
+      },
+      location: { directory: '/w' },
+    })
+    expect(p?.type).toBe(EventTypes.SESSION_ERROR)
+    expect(p?.properties.name).toBe('APIError')
+    expect((p?.properties.data as { statusCode?: number }).statusCode).toBeUndefined()
+  })
+
   it('maps aborted step.failed to a MessageAbortedError so the turn can show「已中断」', () => {
     /**
      * 2026-11-01 语义修正：abort 不再被静默丢弃。
