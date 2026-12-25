@@ -1067,8 +1067,8 @@ function FolderRecentSection({
                   folderStatus?.kind === 'retry'
                     ? 'text-text-100 font-medium'
                     : isProjectActive || isExpanded
-                      ? 'text-text-200'
-                      : 'text-text-300'
+                      ? 'text-text-400'
+                      : 'text-text-500'
                 }
                 reserveRightPx={projectActionsWidth}
               />
