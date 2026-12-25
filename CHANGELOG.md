@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.10] - 2026-12-25
+
+- style(sidebar): soften project name colors (07eabe58)
+- fix(errors): avoid showing 2xx status codes as API error codes (43f2b064)
+
 ## [v2.4.9] - 2026-12-23
 
 - fix(models): load models alongside conversation (7d326237)
