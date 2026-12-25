@@ -473,6 +473,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
   const shouldUseToggle = isInlineDisplayMode ? isPartStreaming || hasLineBreak || summaryOverflow : true
   const isBodyVisible =
     !tickerStreaming && !(isBlockMode && blockKeepMounted) && (shouldUseToggle ? shouldRenderBody : true)
+  const inlineBranchMounted = hasContent && !tickerStreaming && !(isBlockMode && blockKeepMounted)
   const translation = useReasoningTranslation({
     text: rawText,
     running: !!isPartStreaming,
@@ -547,7 +548,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
       reasoningDisplayMode !== 'block'
     )
       return
-    if (tickerStreaming || blockStreaming) return
+    if (!inlineBranchMounted) return
     measureSummaryOverflow()
 
     const raf = requestAnimationFrame(measureSummaryOverflow)
@@ -566,7 +567,7 @@ export const ReasoningPartView = memo(function ReasoningPartView({
       cancelAnimationFrame(raf)
       ro?.disconnect()
     }
-  }, [reasoningDisplayMode, summaryText, measureSummaryOverflow, tickerStreaming, blockStreaming])
+  }, [reasoningDisplayMode, summaryText, measureSummaryOverflow, inlineBranchMounted])
 
   if (!hasContent) return null
 

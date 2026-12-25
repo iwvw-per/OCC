@@ -284,4 +284,41 @@ describe('ReasoningPartView', () => {
     })
     expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument()
   })
+
+  it('collapses long single-paragraph reasoning after block mode finishes streaming', () => {
+    mockReasoningDisplayMode = 'block'
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+
+    const streamingPart = {
+      id: 'reason-block-single-line',
+      sessionID: 'session-1',
+      messageID: 'message-1',
+      type: 'reasoning',
+      text: 'This is a long single-paragraph reasoning without explicit line breaks '.repeat(20),
+      time: { start: 1 },
+    } as unknown as ReasoningPart
+
+    const { container, rerender } = render(<ReasoningPartView part={streamingPart} isStreaming={true} />)
+
+    act(() => {
+      vi.advanceTimersByTime(32)
+    })
+    expect(container.querySelector('div.block')).not.toBeNull()
+
+    const endedPart = { ...streamingPart, time: { start: 1, end: 100 } } as unknown as ReasoningPart
+    rerender(<ReasoningPartView part={endedPart} isStreaming={false} />)
+
+    act(() => {
+      vi.advanceTimersByTime(32)
+    })
+    expect(container.querySelector('div.block')).not.toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+
+    expect(container.querySelector('div.block')).toBeNull()
+    expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument()
+  })
 })
