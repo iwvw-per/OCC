@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.14] - 2026-12-27
+
+- fix(chat): add quote source jump-back and fix context menu (03999e57)
+
 ## [v2.4.13] - 2026-12-26
 
 - feat: per-session right panel state, undoable session actions, global context menu and chat search (f7ad206c)
