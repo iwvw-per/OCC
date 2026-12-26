@@ -19,6 +19,30 @@ export function storageKey(sessionID: string): string {
 /** 插件级配置与任何会话无关,单独一个键。 */
 export const CONFIG_STORAGE_KEY = 'timeline/config'
 
+export const NUDGE_PREFIX = 'timeline/nudge:'
+
+export async function readNudge(storage: StorageLike, sessionID: string): Promise<string | null> {
+  try {
+    const value = await storage.get(NUDGE_PREFIX + sessionID)
+    return typeof value === 'string' ? value : null
+  } catch (error) {
+    console.warn('[timeline] failed to read wrap-up nudge:', String(error))
+    return null
+  }
+}
+
+export async function writeNudge(storage: StorageLike, sessionID: string, signature: string): Promise<void> {
+  await storage.set(NUDGE_PREFIX + sessionID, signature)
+}
+
+export async function clearNudge(storage: StorageLike, sessionID: string): Promise<void> {
+  try {
+    await storage.remove(NUDGE_PREFIX + sessionID)
+  } catch (error) {
+    console.warn('[timeline] failed to clear wrap-up nudge:', String(error))
+  }
+}
+
 export async function readConfig(storage: StorageLike): Promise<TimelineConfig> {
   try {
     return normalizeConfig(await storage.get(CONFIG_STORAGE_KEY))

@@ -18,7 +18,16 @@ import {
 } from './prompts.ts'
 import { DEFAULT_CONFIG, normalizeConfig, validateConfig } from './config.ts'
 import type { TimelineConfig } from './config.ts'
-import { readConfig, readTimeline, removeTimeline, withSessionLock, writeConfig } from './storage.ts'
+import {
+  clearNudge,
+  readConfig,
+  readNudge,
+  readTimeline,
+  removeTimeline,
+  withSessionLock,
+  writeConfig,
+  writeNudge,
+} from './storage.ts'
 import { RPC_ID, TIMELINE_EVENT } from './rpc.ts'
 import { listTrees, patchTree, selectTree, startTree } from './tools.ts'
 import type { TimelineRepository, ToolResult } from './tools.ts'
@@ -440,7 +449,6 @@ export default {
 
       const contextCache = new Map<string, { prompt: string; summary: string }>()
       const stepCounters = new Map<string, number>()
-      const nudgedTasks = new Map<string, string>()
       const lastOutcome = new Map<string, 'running' | 'succeeded' | 'interrupted' | 'failed'>()
       /** 配置缓存:每步都读 storage 太贵,变更时由 RPC 主动失效。 */
       let configCache: TimelineConfig | null = null
@@ -520,11 +528,11 @@ export default {
       }
 
       try {
-        await ctx.session.hook('prompt', ((event: unknown) => {
+        await ctx.session.hook('prompt', (async (event: unknown) => {
           try {
             const sessionID = (event as { sessionID?: string }).sessionID
             if (!sessionID) return
-            nudgedTasks.delete(sessionID)
+            await clearNudge(ctx.storage, sessionID)
             lastOutcome.delete(sessionID)
           } catch (error) {
             console.warn('[timeline] prompt hook failed:', String(error))
@@ -550,27 +558,32 @@ export default {
               ? timeline.trees.find(tree => tree.id === timeline.selected)
               : timeline.trees.find(tree => pendingWrapUpTasks(tree.tasks).length > 0)
             if (!selected) {
-              nudgedTasks.delete(sessionID)
+              await clearNudge(ctx.storage, sessionID)
               return
             }
             const tasks = pendingWrapUpTasks(selected.tasks)
             if (tasks.length === 0 || !hasStartedWork(selected.tasks)) {
-              nudgedTasks.delete(sessionID)
+              await clearNudge(ctx.storage, sessionID)
               return
             }
             const signature = `${selected.id}:${tasks
               .map(task => `${task.id}:${task.status}:${task.done[0]}/${task.done[1]}`)
               .join('|')}`
-            if (nudgedTasks.get(sessionID) === signature) return
+            if ((await readNudge(ctx.storage, sessionID)) === signature) return
             const synthetic = ctx.session.synthetic
             if (typeof synthetic !== 'function') return
-            nudgedTasks.set(sessionID, signature)
-            await synthetic({
-              sessionID,
-              text: renderIdleNudge(selected, tasks),
-              description: 'Task tree wrap-up check',
-              metadata: { source: 'opencode.timeline', reminder: true },
-            })
+            await writeNudge(ctx.storage, sessionID, signature)
+            try {
+              await synthetic({
+                sessionID,
+                text: renderIdleNudge(selected, tasks),
+                description: 'Task tree wrap-up check',
+                metadata: { source: 'opencode.timeline', reminder: true },
+              })
+            } catch (error) {
+              await clearNudge(ctx.storage, sessionID)
+              throw error
+            }
             console.log('[timeline] idle wrap-up nudge sent', sessionID)
           } catch (error) {
             console.warn('[timeline] idle hook failed:', String(error))
@@ -605,8 +618,8 @@ export default {
               if (event.type === 'session.deleted') {
                 contextCache.delete(sessionID)
                 stepCounters.delete(sessionID)
-                nudgedTasks.delete(sessionID)
                 lastOutcome.delete(sessionID)
+                await clearNudge(ctx.storage, sessionID)
                 await withSessionLock(sessionID, () => removeTimeline(ctx.storage, sessionID))
                 console.log('[timeline] cleaned up session', sessionID)
               } else if (event.type === 'session.execution.started') {

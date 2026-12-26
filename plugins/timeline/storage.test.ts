@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  NUDGE_PREFIX,
+  clearNudge,
   findTree,
   normalizeTimeline,
+  readNudge,
   readTimeline,
   removeTimeline,
   storageKey,
+  writeNudge,
   writeTimeline,
 } from './storage.ts'
 import { LIMITS } from './types.ts'
@@ -53,6 +57,21 @@ function tree(id: string, tasks: Task[] = []): Tree {
 describe('storageKey', () => {
   it('按会话分键', () => {
     expect(storageKey('ses_a')).toBe('timeline/session:ses_a')
+  })
+})
+
+describe('wrap-up nudge state', () => {
+  it('按会话读写并清除签名', async () => {
+    const storage = memoryStorage()
+    await expect(readNudge(storage, 'ses_a')).resolves.toBeNull()
+    await writeNudge(storage, 'ses_a', 'tree-1:a:active:0/1')
+    await writeNudge(storage, 'ses_b', 'tree-2:b:pending:0/1')
+    expect(storage.store.get(NUDGE_PREFIX + 'ses_a')).toBe('tree-1:a:active:0/1')
+    await expect(readNudge(storage, 'ses_a')).resolves.toBe('tree-1:a:active:0/1')
+    await expect(readNudge(storage, 'ses_b')).resolves.toBe('tree-2:b:pending:0/1')
+    await clearNudge(storage, 'ses_a')
+    await expect(readNudge(storage, 'ses_a')).resolves.toBeNull()
+    await expect(readNudge(storage, 'ses_b')).resolves.toBe('tree-2:b:pending:0/1')
   })
 })
 

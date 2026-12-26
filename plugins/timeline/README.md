@@ -98,7 +98,7 @@ cd ~/.config/opencode/plugins/timeline
 npx vitest run
 ```
 
-当前覆盖：`tree.test.ts` / `progress.test.ts` / `storage.test.ts` / `prompts.test.ts` 等，共 132 个用例。
+当前覆盖：`tree.test.ts` / `progress.test.ts` / `storage.test.ts` / `prompts.test.ts` 等，共 133 个用例。
 
 插件目录若没有 `node_modules`，可建 junction 指向 `OpenCodeUI/node_modules`：
 
