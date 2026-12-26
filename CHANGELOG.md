@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.4.13] - 2026-12-26
+
+- feat: per-session right panel state, undoable session actions, global context menu and chat search (f7ad206c)
+- fix(timeline): persist idle wrap-up nudge state across plugin reloads (52c23226)
+- fix(timeline): nudge unfinished task reconciliation before idle (d6388399)
+
 ## [v2.4.12] - 2026-12-25
 
 - fix(chat): collapse long single-line reasoning after block streaming (a8066510)
