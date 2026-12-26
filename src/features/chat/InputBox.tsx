@@ -18,7 +18,7 @@ import type { ModelSelectorHandle } from './ModelSelector'
 import { InputFooter } from './input/InputFooter'
 import { FloatingActions } from './input/InputActions'
 import { ChatFab, type ChatFabMode } from './input/ChatFab'
-import { CheckIcon, ArrowUpIcon } from '../../components/Icons'
+import { ArrowUpIcon, CheckIcon, CloseIcon, MessageSquareIcon } from '../../components/Icons'
 import { Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
@@ -28,6 +28,15 @@ import { useMentionTrigger } from './input/useMentionTrigger'
 import { useSlashTrigger } from './input/useSlashTrigger'
 import { useInputHistory } from './input/useInputHistory'
 import { LargeTextPasteDialog } from './input/LargeTextPasteDialog'
+import {
+  appendQuoteText,
+  buildQuoteInsertion,
+  pruneQuoteSources,
+  quotePreview,
+  removeQuoteText,
+  type QuoteRole,
+  type QuoteSourceItem,
+} from './input/quoteDraft'
 import {
   TEXT_STYLE,
   bytesToDataUrl,
@@ -180,6 +189,7 @@ export interface InputBoxProps {
   registerInputBox?: (element: HTMLElement | null) => void
   isAtBottom?: boolean
   onScrollToBottom?: () => void
+  onScrollToMessage?: (messageId: string) => void
   // Collapsed dialog capsules
   collapsedPermission?: CollapsedDialogInfo
   collapsedQuestion?: CollapsedDialogInfo
@@ -253,6 +263,7 @@ function InputBoxComponent({
   registerInputBox,
   isAtBottom = true,
   onScrollToBottom,
+  onScrollToMessage,
   collapsedPermission,
   collapsedQuestion,
   heavyContent,
@@ -310,6 +321,7 @@ function InputBoxComponent({
   const [text, setText] = useState('')
   // 附件状态（图片、文件、文件夹、agent）
   const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [quoteSources, setQuoteSources] = useState<QuoteSourceItem[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   // 大文本粘贴：待处理的文本与弹窗开关
   const [pendingLargePaste, setPendingLargePaste] = useState<string | null>(null)
@@ -329,6 +341,8 @@ function InputBoxComponent({
   const inputContainerRef = useRef<HTMLDivElement>(null)
   const attachmentRailRef = useRef<HTMLDivElement>(null)
   const attachmentSectionRef = useRef<HTMLDivElement>(null)
+  const quoteSectionRef = useRef<HTMLDivElement>(null)
+  const quoteSeqRef = useRef(0)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const mentionMenuRef = useRef<MentionMenuHandle>(null)
   const slashMenuRef = useRef<SlashCommandMenuHandle>(null)
@@ -418,6 +432,7 @@ function InputBoxComponent({
         frameId = requestAnimationFrame(() => {
           setText(restoreText)
           setAttachments(revertedAttachments || [])
+          setQuoteSources([])
           // 聚焦并移动光标到末尾
           if (textareaRef.current) {
             textareaRef.current.focus()
@@ -428,6 +443,7 @@ function InputBoxComponent({
         frameId = requestAnimationFrame(() => {
           setText('')
           setAttachments([])
+          setQuoteSources([])
         })
       }
     }
@@ -471,6 +487,7 @@ function InputBoxComponent({
     latestDraftRef.current = draft ?? { text: '', attachments: [] }
     setText(draft?.text ?? '')
     setAttachments(draft?.attachments ?? [])
+    setQuoteSources([])
     resetHistoryIndex()
   }, [sessionId, resetHistoryIndex])
 
@@ -487,11 +504,12 @@ function InputBoxComponent({
     const paneHeight = getComposerPaneHeight(inputContainerRef.current ?? contentWrapRef.current)
     const nextComposerMaxHeight = getComposerMaxHeight(paneHeight, isCompact)
     const attachmentHeight = attachments.length > 0 ? (attachmentSectionRef.current?.offsetHeight ?? 0) : 0
+    const quoteHeight = quoteSources.length > 0 ? (quoteSectionRef.current?.offsetHeight ?? 0) : 0
     const toolbarHeight = toolbarRef.current?.offsetHeight || INPUT_TOOLBAR_FALLBACK_HEIGHT
     // footer 的布局高度恒为 h-8（2rem），与信息栏内容是否渲染无关：
     // 它是底部缓冲不变量的一半，不能随 showInputStatusBar 变化，否则收起/展开总高不等。
     const footerHeight = isCollapsed ? 0 : footerRef.current?.offsetHeight || INPUT_FOOTER_FALLBACK_HEIGHT
-    const inputContainerChrome = attachmentHeight + toolbarHeight + TEXTAREA_VERTICAL_CHROME
+    const inputContainerChrome = attachmentHeight + quoteHeight + toolbarHeight + TEXTAREA_VERTICAL_CHROME
     const nextInputContainerMaxHeight = Math.max(
       TEXTAREA_MIN_HEIGHT + TEXTAREA_VERTICAL_CHROME + toolbarHeight,
       nextComposerMaxHeight - footerHeight,
@@ -503,7 +521,7 @@ function InputBoxComponent({
       Math.abs(prev - nextInputContainerMaxHeight) < 1 ? prev : nextInputContainerMaxHeight,
     )
     setTextareaMaxHeight(prev => (Math.abs(prev - nextTextareaMaxHeight) < 1 ? prev : nextTextareaMaxHeight))
-  }, [attachments.length, isCollapsed, isCompact])
+  }, [attachments.length, quoteSources.length, isCollapsed, isCompact])
 
   useLayoutEffect(() => {
     updateComposerHeightBudget()
@@ -516,6 +534,7 @@ function InputBoxComponent({
       inputContainerRef.current?.closest<HTMLElement>('[data-chat-pane-root]'),
       inputContainerRef.current,
       attachmentSectionRef.current,
+      quoteSectionRef.current,
       toolbarRef.current,
       footerRef.current,
     ].filter((element): element is HTMLElement => !!element)
@@ -581,6 +600,7 @@ function InputBoxComponent({
     latestDraftRef.current = { text: '', attachments: [] }
     setText('')
     setAttachments([])
+    setQuoteSources([])
     resetHistoryIndex()
   }, [resetHistoryIndex])
 
@@ -589,6 +609,7 @@ function InputBoxComponent({
       latestDraftRef.current = draft
       setText(draft.text)
       setAttachments(draft.attachments)
+      setQuoteSources([])
       resetHistoryIndex()
 
       requestAnimationFrame(() => {
@@ -991,6 +1012,7 @@ function InputBoxComponent({
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newText = e.target.value
       setText(newText)
+      setQuoteSources(prev => pruneQuoteSources(prev, newText))
 
       // 移动端 IME 兜底：全选删除时 compositionend 可能不触发（已知的
       // 移动端输入法行为），isComposingRef 会永久卡在 true——之后回车
@@ -1186,7 +1208,7 @@ function InputBoxComponent({
     return false
   }, [])
 
-  // 在光标处插入文本（不替换已有内容）
+  // 在光标处插入文本（未聚焦时追加到末尾，避免 selectionStart 为 0 导致插到开头）
   const insertInlineText = useCallback(
     (value: string) => {
       const textarea = textareaRef.current
@@ -1194,8 +1216,9 @@ function InputBoxComponent({
         setText(prev => prev + value)
         return
       }
-      const start = textarea.selectionStart ?? text.length
-      const end = textarea.selectionEnd ?? text.length
+      const focused = document.activeElement === textarea
+      const start = focused ? (textarea.selectionStart ?? text.length) : text.length
+      const end = focused ? (textarea.selectionEnd ?? text.length) : text.length
       setText(prev => prev.slice(0, start) + value + prev.slice(end))
       requestAnimationFrame(() => {
         const pos = start + value.length
@@ -1218,22 +1241,76 @@ function InputBoxComponent({
     return () => window.removeEventListener('occ:insert-draft', onInsertDraft)
   }, [insertInlineText, sessionId])
 
+  const quoteRoleLabel = useCallback(
+    (role: QuoteRole | null) =>
+      role === 'user'
+        ? t('quoteSource.roleUser')
+        : role === 'assistant'
+          ? t('quoteSource.roleAssistant')
+          : t('quoteSource.roleMessage'),
+    [t],
+  )
+
+  const insertQuoteBlock = useCallback((insertedText: string) => {
+    setText(prev => appendQuoteText(prev, insertedText))
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current
+      if (!textarea) return
+      textarea.focus()
+      const pos = textarea.value.length
+      textarea.setSelectionRange(pos, pos)
+    })
+  }, [])
+
+  const removeQuoteSource = useCallback(
+    (id: string) => {
+      const target = quoteSources.find(item => item.id === id)
+      if (!target) return
+      setQuoteSources(prev => prev.filter(item => item.id !== id))
+      setText(current => removeQuoteText(current, target.insertedText))
+    },
+    [quoteSources],
+  )
+
   useEffect(() => {
     const onQuoteSelection = (event: Event) => {
-      const detail = (event as CustomEvent<{ paneId?: string | null; text?: string; prompt?: string }>).detail
+      const detail = (
+        event as CustomEvent<{
+          paneId?: string | null
+          text?: string
+          prompt?: string
+          messageId?: string | null
+          role?: QuoteRole | null
+        }>
+      ).detail
       if (!detail?.text) return
       if (detail.paneId && detail.paneId !== paneId) return
-      const quoted = detail.text
-        .trim()
-        .split(/\r?\n/)
-        .map(line => `> ${line}`)
-        .join('\n')
-      const prompt = detail.prompt?.trim()
-      insertInlineText(`${quoted}\n\n${prompt ? `${prompt}\n` : ''}`)
+      const role: QuoteRole | null = detail.role === 'user' || detail.role === 'assistant' ? detail.role : null
+      const messageId = detail.messageId || null
+      const { insertedText } = buildQuoteInsertion(detail.text, detail.prompt)
+      insertQuoteBlock(insertedText)
+      if (!messageId) return
+      quoteSeqRef.current += 1
+      const item: QuoteSourceItem = {
+        id: `quote-${quoteSeqRef.current}`,
+        messageId,
+        role,
+        preview: quotePreview(detail.text),
+        insertedText,
+      }
+      setQuoteSources(prev => {
+        const existingIndex = prev.findIndex(
+          entry => entry.messageId === item.messageId && entry.preview === item.preview,
+        )
+        if (existingIndex < 0) return [...prev, item]
+        const next = prev.slice()
+        next[existingIndex] = item
+        return next
+      })
     }
     window.addEventListener('occ:quote-selection', onQuoteSelection)
     return () => window.removeEventListener('occ:quote-selection', onQuoteSelection)
-  }, [insertInlineText, paneId])
+  }, [insertQuoteBlock, paneId, quoteRoleLabel, t])
 
   // 把大文本作为 .txt 附件加入
   const applyLargePasteAsAttachment = useCallback(
@@ -2122,6 +2199,42 @@ function InputBoxComponent({
                             </div>
                           </div>
                         </div>
+
+                        {quoteSources.length > 0 && (
+                          <div ref={quoteSectionRef} className="px-3.5 pt-3" data-quote-sources="">
+                            <div className="flex max-h-28 flex-col gap-1 overflow-y-auto custom-scrollbar">
+                              {quoteSources.map(item => (
+                                <div
+                                  key={item.id}
+                                  className="flex items-center gap-1 rounded-lg border border-edge-muted/70 bg-bg-000/50 py-1 pl-2 pr-1"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => onScrollToMessage?.(item.messageId)}
+                                    title={t('quoteSource.jump')}
+                                    aria-label={t('quoteSource.jump')}
+                                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-text-400 transition-colors hover:text-text-200"
+                                  >
+                                    <MessageSquareIcon size={12} className="shrink-0 text-text-400" />
+                                    <span className="shrink-0 text-ui-xs font-medium text-text-300">
+                                      {t('quoteSource.fromLabel').replace('{{role}}', quoteRoleLabel(item.role))}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate text-ui-xs text-text-500">{item.preview}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeQuoteSource(item.id)}
+                                    title={t('quoteSource.remove')}
+                                    aria-label={t('quoteSource.remove')}
+                                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+                                  >
+                                    <CloseIcon size={12} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {/* Text Input - 简单的 textarea，直接显示文本 */}
                         <div className="relative pt-3 pb-1.5">

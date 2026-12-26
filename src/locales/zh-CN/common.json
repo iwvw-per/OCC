@@ -113,6 +113,11 @@
     "paste": "粘贴",
     "selectAll": "全选",
     "searchInChat": "在会话中查找",
+    "quoteInInput": "引用到输入框",
+    "quickReplyLabel": "回复：{{label}}",
+    "quickReplyAgree": "同意这个方案",
+    "quickReplyExplain": "解释一下这段",
+    "quickReplyShorter": "精简一下这段",
     "copyLink": "复制链接"
   }
 }

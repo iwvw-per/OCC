@@ -51,6 +51,7 @@ export const MessageBody = memo(function MessageBody({
       ref={node => registerMessage?.(messageId, node as HTMLDivElement | null)}
       data-testid="message-row"
       data-message-id={messageId}
+      data-message-role={isUser ? 'user' : 'assistant'}
       data-anchor-source-id={forkMessageId ?? messageId}
     >
       <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>

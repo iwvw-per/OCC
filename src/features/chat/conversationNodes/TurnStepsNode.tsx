@@ -317,6 +317,7 @@ export const TurnStepsNode = memo(function TurnStepsNode({
         if (anchorId) registerMessage?.(anchorId, node)
       }}
       data-message-id={anchorId}
+      data-message-role="assistant"
       data-anchor-source-id={anchorId ? (forkMap.get(anchorId) ?? anchorId) : undefined}
       data-message-root
       className="flex justify-start"

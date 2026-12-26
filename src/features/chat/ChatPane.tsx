@@ -1616,6 +1616,7 @@ export const ChatPane = memo(function ChatPane({
             registerInputBox,
             isAtBottom,
             onScrollToBottom: handleScrollToBottom,
+            onScrollToMessage: handleOutlineScrollToMessage,
             heavyContent: heavyWarning,
             // 回前台补拉的实时状态:替代原先消息区顶部的浮层提示,改由输入框展示
             resumeStatus: resume.refreshing ? 'refreshing' : resume.updated ? 'updated' : 'idle',

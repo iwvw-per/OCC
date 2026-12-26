@@ -747,5 +747,13 @@
     "title": "当前任务",
     "view": "查看",
     "collapse": "收起"
+  },
+  "quoteSource": {
+    "roleUser": "你",
+    "roleAssistant": "助手",
+    "roleMessage": "消息",
+    "fromLabel": "引用自{{role}}",
+    "jump": "跳转到原消息",
+    "remove": "移除引用"
   }
 }

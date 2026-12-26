@@ -143,6 +143,43 @@ describe('GlobalContextMenu', () => {
     })
   })
 
+  it('emits quote events with the source message id and role', async () => {
+    mockClipboard()
+    const pane = document.createElement('div')
+    pane.setAttribute('data-chat-pane-root', 'true')
+    pane.setAttribute('data-pane-id', 'pane-1')
+    const message = document.createElement('div')
+    message.setAttribute('data-message-id', 'msg-1')
+    message.setAttribute('data-message-role', 'assistant')
+    const paragraph = document.createElement('p')
+    paragraph.textContent = 'quoted paragraph'
+    message.appendChild(paragraph)
+    pane.appendChild(message)
+    document.body.appendChild(pane)
+    selectElementText(paragraph)
+    const onQuote = vi.fn()
+    window.addEventListener('occ:quote-selection', onQuote)
+
+    render(<GlobalContextMenu enabled />)
+    fireEvent.contextMenu(paragraph, { clientX: 40, clientY: 40 })
+    fireEvent.click(await screen.findByRole('button', { name: 'contextMenu.quoteInInput' }))
+
+    expect(onQuote).toHaveBeenCalledTimes(1)
+    const event = onQuote.mock.calls[0]?.[0] as CustomEvent<{
+      text?: string
+      paneId?: string | null
+      messageId?: string | null
+      role?: string | null
+    }>
+    expect(event.detail).toMatchObject({
+      text: 'quoted paragraph',
+      paneId: 'pane-1',
+      messageId: 'msg-1',
+      role: 'assistant',
+    })
+    window.removeEventListener('occ:quote-selection', onQuote)
+  })
+
   it('suppresses the menu on blank areas without actions', () => {
     render(<GlobalContextMenu enabled />)
     const blank = document.createElement('div')

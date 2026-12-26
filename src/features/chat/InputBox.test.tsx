@@ -786,3 +786,81 @@ describe('InputBox Alt+Enter 投递方式', () => {
     expect(onSend).not.toHaveBeenCalled()
   })
 })
+
+describe('InputBox 引用来源', () => {
+  it('插入带来源的引用块，并支持跳转原消息与移除引用', async () => {
+    const onScrollToMessage = vi.fn()
+    render(<InputBox paneId="pane-test" onSend={vi.fn()} onScrollToMessage={onScrollToMessage} />)
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('occ:quote-selection', {
+          detail: {
+            paneId: 'pane-test',
+            text: '需要引用的内容',
+            messageId: 'msg-1',
+            role: 'assistant',
+            prompt: '',
+          },
+        }),
+      )
+    })
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    const role = i18n.t('chat:quoteSource.roleAssistant')
+    expect(textarea.value).toBe('> 需要引用的内容\n')
+
+    const jumpButton = await screen.findByRole('button', { name: i18n.t('chat:quoteSource.jump') })
+    expect(screen.getByText(i18n.t('chat:quoteSource.fromLabel').replace('{{role}}', role))).toBeTruthy()
+    fireEvent.click(jumpButton)
+    expect(onScrollToMessage).toHaveBeenCalledWith('msg-1')
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('chat:quoteSource.remove') }))
+    await waitFor(() => {
+      expect(textarea.value).toBe('')
+      expect(screen.queryByRole('button', { name: i18n.t('chat:quoteSource.jump') })).toBeNull()
+    })
+  })
+
+  it('只匹配当前 pane 的引用事件，并在重复引用时保留单条来源', async () => {
+    render(<InputBox paneId="pane-test" onSend={vi.fn()} />)
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('occ:quote-selection', {
+          detail: {
+            paneId: 'other-pane',
+            text: '别的分屏',
+            messageId: 'msg-other',
+            role: 'user',
+            prompt: '',
+          },
+        }),
+      )
+    })
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(textarea.value).toBe('')
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('occ:quote-selection', {
+          detail: { paneId: 'pane-test', text: '第一段', messageId: 'msg-1', role: 'assistant', prompt: '' },
+        }),
+      )
+    })
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('occ:quote-selection', {
+          detail: { paneId: 'pane-test', text: '第一段', messageId: 'msg-1', role: 'assistant', prompt: '' },
+        }),
+      )
+    })
+
+    const role = i18n.t('chat:quoteSource.roleAssistant')
+    await waitFor(() => {
+      expect(textarea.value).toBe('> 第一段\n\n> 第一段\n')
+    })
+    expect(screen.getByText(i18n.t('chat:quoteSource.fromLabel').replace('{{role}}', role))).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: i18n.t('chat:quoteSource.jump') })).toHaveLength(1)
+  })
+})

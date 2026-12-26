@@ -113,6 +113,11 @@
     "paste": "Paste",
     "selectAll": "Select All",
     "searchInChat": "Find in conversation",
+    "quoteInInput": "Quote in input",
+    "quickReplyLabel": "Reply: {{label}}",
+    "quickReplyAgree": "I agree with this",
+    "quickReplyExplain": "Explain this",
+    "quickReplyShorter": "Make this shorter",
     "copyLink": "Copy link"
   }
 }

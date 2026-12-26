@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ContextMenu, ContextMenuItem } from './ui'
-import { CopyIcon, CutIcon, LinkIcon, MessageSquareIcon, PasteIcon, SearchIcon, SelectAllIcon, CheckIcon } from './Icons'
+import { CopyIcon, CutIcon, LightbulbIcon, LinkIcon, MessageSquareIcon, MinusIcon, PasteIcon, SearchIcon, SelectAllIcon, CheckIcon } from './Icons'
+import { decodeLocalFileHref } from './markdownHtmlRenderer'
 import { copyTextToClipboard, readTextFromClipboard } from '../utils/clipboard'
 import {
   copySelectionInTerminal,
@@ -28,9 +29,34 @@ interface MenuState {
 function resolveCopyableLink(target: Element | null): string | null {
   const anchor = target?.closest<HTMLAnchorElement>('a[href]')
   if (!anchor) return null
-  const href = anchor.href
-  if (!href || href.startsWith('javascript:')) return null
-  return href
+  const rawHref = anchor.getAttribute('href') ?? ''
+  if (!rawHref || rawHref.startsWith('javascript:')) return null
+  const localPath = decodeLocalFileHref(rawHref)
+  if (localPath) return localPath
+  if (rawHref.startsWith('#')) return null
+  return anchor.href || null
+}
+
+interface QuoteTarget {
+  messageId: string
+  role: 'user' | 'assistant' | null
+}
+
+function elementFromNode(node: Node | null | undefined): Element | null {
+  if (!node) return null
+  if (node instanceof Element) return node
+  return (node as Node & { parentElement?: Element | null }).parentElement ?? null
+}
+
+function resolveQuoteTarget(target: Element | null, range: Range | null): QuoteTarget | null {
+  const startElement = elementFromNode(range?.startContainer) ?? target
+  const root = (startElement ?? target)?.closest<HTMLElement>('[data-message-id], [data-quote-message-id]')
+  if (!root) return null
+  const messageId = root.getAttribute('data-quote-message-id') ?? root.getAttribute('data-message-id')
+  if (!messageId) return null
+  const rawRole = root.getAttribute('data-message-role')
+  const role = rawRole === 'user' || rawRole === 'assistant' ? rawRole : null
+  return { messageId, role }
 }
 
 function normalizeSearchQuery(text: string): string {
@@ -146,11 +172,18 @@ export function GlobalContextMenu({
         target?.closest<HTMLElement>('[data-pane-id]')?.dataset.paneId ??
         rangeNode?.closest<HTMLElement>('[data-pane-id]')?.dataset.paneId ??
         null
+      const quoteTarget = resolveQuoteTarget(target, menu.snapshot.range)
       const quoteText = text
       setMenu(null)
       window.dispatchEvent(
         new CustomEvent('occ:quote-selection', {
-          detail: { text: quoteText, prompt: prompt ?? '', paneId },
+          detail: {
+            text: quoteText,
+            prompt: prompt ?? '',
+            paneId,
+            messageId: quoteTarget?.messageId ?? null,
+            role: quoteTarget?.role ?? null,
+          },
         }),
       )
     },
@@ -164,9 +197,9 @@ export function GlobalContextMenu({
   const hasExtraGroup =
     availability.searchInChat || availability.quoteSelection || availability.copyLink
   const quickReplies = [
-    { key: 'agree', prompt: t('contextMenu.quickReplyAgree') },
-    { key: 'explain', prompt: t('contextMenu.quickReplyExplain') },
-    { key: 'shorter', prompt: t('contextMenu.quickReplyShorter') },
+    { key: 'agree', prompt: t('contextMenu.quickReplyAgree'), icon: <CheckIcon size={14} /> },
+    { key: 'explain', prompt: t('contextMenu.quickReplyExplain'), icon: <LightbulbIcon size={14} /> },
+    { key: 'shorter', prompt: t('contextMenu.quickReplyShorter'), icon: <MinusIcon size={14} /> },
   ]
 
   return (
@@ -211,7 +244,7 @@ export function GlobalContextMenu({
         quickReplies.map(reply => (
           <ContextMenuItem
             key={reply.key}
-            icon={<CheckIcon size={14} />}
+            icon={reply.icon}
             onClick={() => handleQuoteSelection(reply.prompt)}
           >
             {t(`contextMenu.quickReplyLabel`, { label: reply.prompt })}

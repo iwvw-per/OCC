@@ -67,12 +67,22 @@ export const ProcessShellNode = memo(function ProcessShellNode({
     [item.children],
   )
   const finalMessages = item.finalMessages ?? (item.finalMessage ? [item.finalMessage] : [])
+  const quoteAnchorId =
+    item.finalMessage?.info.id ??
+    item.finalMessages?.[0]?.info.id ??
+    item.children[0]?.message.info.id ??
+    item.userMessageId ??
+    null
   const serverId = sessionKeyToServerId(
     sessionId ?? item.finalMessage?.info.sessionID ?? item.children[0]?.message.info.sessionID ?? '',
   )
 
   return (
-    <div className="flex justify-start">
+    <div
+      className="flex justify-start"
+      data-message-role="assistant"
+      data-quote-message-id={quoteAnchorId ?? undefined}
+    >
       <div className="message-renderer-shell min-w-0 w-full flex flex-col gap-2">
         <ProcessCollapseBlock
           stateKey={`turn-process:${item.userMessageId ?? item.key}`}

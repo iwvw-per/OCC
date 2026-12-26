@@ -747,5 +747,13 @@
     "title": "Current task",
     "view": "View",
     "collapse": "Collapse"
+  },
+  "quoteSource": {
+    "roleUser": "you",
+    "roleAssistant": "assistant",
+    "roleMessage": "message",
+    "fromLabel": "Quoted from {{role}}",
+    "jump": "Jump to original message",
+    "remove": "Remove quote"
   }
 }
