@@ -122,6 +122,11 @@ export async function nativeInterruptSession(serverId: string | undefined, sessi
   return true
 }
 
+export async function nativeWaitSession(serverId: string | undefined, sessionID: string): Promise<void> {
+  const client = getV2Client(serverId)
+  await client.session.wait({ sessionID })
+}
+
 /**
  * 原生把前台阻塞工具转入后台（v2 session.background）。
  *

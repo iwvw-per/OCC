@@ -51,8 +51,8 @@ describe('SlashCommandMenu', () => {
       await Promise.resolve()
     })
 
-    expect(screen.getByText('/compact')).toBeInTheDocument()
-    expect(screen.queryByText('/explain')).not.toBeInTheDocument()
+    expect(screen.getByText('compact')).toBeInTheDocument()
+    expect(screen.queryByText('explain')).not.toBeInTheDocument()
   })
 
   it('命中缓存时立刻渲染且不显示加载中', async () => {
@@ -69,7 +69,7 @@ describe('SlashCommandMenu', () => {
     )
 
     // 首帧就应看到缓存内容，不需要等任何定时器
-    expect(screen.getByText('/goal')).toBeInTheDocument()
+    expect(screen.getByText('goal')).toBeInTheDocument()
     expect(screen.queryByText('loading')).not.toBeInTheDocument()
   })
 
@@ -90,6 +90,6 @@ describe('SlashCommandMenu', () => {
       await Promise.resolve()
     })
 
-    expect(screen.getByText('/goal')).toBeInTheDocument()
+    expect(screen.getByText('goal')).toBeInTheDocument()
   })
 })

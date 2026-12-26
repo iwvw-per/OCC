@@ -8,6 +8,7 @@
     "openBottomPanel": "打开底部面板",
     "closePanel": "关闭面板",
     "openPanel": "打开面板",
+    "searchInSession": "在会话中查找",
     "openProjectDirectory": "打开项目目录",
     "chooseOpenMethod": "选择打开方式",
     "openInFileManager": "文件资源管理器",
@@ -135,7 +136,13 @@
     "pinToTop": "置顶",
     "model": "模型",
     "endpoint": "端点",
-    "effort": "思维强度"
+    "effort": "思维强度",
+    "context": "上下文",
+    "output": "输出上限",
+    "pdf": "PDF",
+    "audio": "音频",
+    "video": "视频",
+    "tools": "工具调用"
   },
   "retryStatus": {
     "retrying": "重试中（第 {{attempt}} 次）",
@@ -241,6 +248,12 @@
     "redoAll": "全部重做"
   },
   "sidebar": {
+    "waitingOnYou": "等待你处理",
+    "waitingPermission": "等待授权",
+    "waitingQuestion": "等待回答",
+    "deletedToast": "已删除「{{title}}」",
+    "archivedToast": "已归档「{{title}}」",
+    "undoHint": "5 秒内可撤销",
     "allProjects": "全部项目",
     "global": "全局",
     "collapseSidebar": "收起侧边栏",
@@ -680,10 +693,25 @@
   },
   "resumeRefreshing": "正在更新…",
   "resumeUpdated": "已更新到最新",
+  "messageSelection": {
+    "selectedCount": "已选 {{count}} 条消息",
+    "exportMarkdown": "导出 Markdown",
+    "exportImages": "导出图片",
+    "exportImagesFailed": "导出所选消息图片失败",
+    "clear": "退出多选"
+  },
+  "backgroundShells": {
+    "title": "后台命令 {{count}} 条运行中",
+    "stop": "停止",
+    "stopAll": "全部停止",
+    "stopFailed": "停止后台命令失败"
+  },
   "queuedInbox": {
     "title": "排队中({{count}})",
     "cancel": "取消",
     "sendNow": "立即发送",
+    "edit": "编辑",
+    "reorder": "拖动排序",
     "attachmentOnly": "(仅附件)"
   },
   "goal": {
@@ -707,6 +735,13 @@
       "paused": "已暂停",
       "complete": "已完成"
     }
+  },
+  "search": {
+    "placeholder": "在会话中查找",
+    "noMatches": "无结果",
+    "previous": "上一个匹配",
+    "next": "下一个匹配",
+    "close": "关闭查找"
   },
   "timelineActive": {
     "title": "当前任务",

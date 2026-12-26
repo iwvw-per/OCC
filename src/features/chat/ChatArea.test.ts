@@ -1477,6 +1477,15 @@ describe('状态同步：serverRunning 消除刷新盲区', () => {
     expect(shell?.isActive).toBe(true)
   })
 
+  it('上一段 stop 后服务端新执行已 busy → 仍视为进行中，不把过程块收起', () => {
+    const items = build([createUserMessage('u1', 1), snapshotAssistant('a1', 2, 3, 'stop')], false, true)
+    const shell = items.find(i => i.kind === 'process-shell') as
+      | { isActive?: boolean; finalMessages?: unknown[] }
+      | undefined
+    expect(shell?.isActive).toBe(true)
+    expect(shell?.finalMessages).toBeUndefined()
+  })
+
   it('服务端空闲 + finish=stop → 判为已结束', () => {
     const items = build([createUserMessage('u1', 1), snapshotAssistant('a1', 2, 3, 'stop')], true, false)
     const shell = items.find(i => i.kind === 'process-shell') as { isActive?: boolean } | undefined

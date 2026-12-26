@@ -1,7 +1,13 @@
 {
   "commandPalette": {
-    "placeholder": "输入命令...",
-    "noCommandsFound": "未找到命令"
+    "placeholder": "搜索命令、会话、项目...",
+    "noCommandsFound": "未找到匹配项",
+    "untitledSession": "未命名会话",
+    "tabAll": "全部",
+    "tabCommands": "命令",
+    "tabSessions": "会话",
+    "tabProjects": "项目",
+    "tabArchived": "归档"
   },
   "fileExplorer": {
     "selectProject": "选择项目以浏览文件",

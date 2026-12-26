@@ -28,6 +28,7 @@ import {
   sendMessageAsync,
   getSessionMessages,
   abortSession,
+  waitForSession,
   backgroundSessionTools,
   getSelectableAgents,
   getPendingPermissions,
@@ -1170,6 +1171,24 @@ export function useChatSession({
   // Abort handler
   const handleAbort = useCallback(async () => {
     if (!routeSessionId) return
+
+    const unansweredUserMessage = (() => {
+      const current = messagesRef.current
+      for (let i = current.length - 1; i >= 0; i--) {
+        const message = current[i]
+        if (message.info.role === 'user') {
+          return isUserMessage(message.info) ? message : null
+        }
+        const answered = message.content.some(
+          part =>
+            part.type === 'tool' ||
+            (part.type === 'text' && !part.synthetic && part.text.trim().length > 0),
+        )
+        if (answered) return null
+      }
+      return null
+    })()
+
     // 乐观置 idle：abort 是 HTTP 请求，服务端不一定立刻补推 session.status。
     // 只清 messageStore 清不掉 activeSessionStore 里的 status，
     // 而 isSessionBusy 由它主导——按钮点了像没反应就是这里空窗。
@@ -1185,6 +1204,30 @@ export function useChatSession({
     const directory = sessionDirectory || currentDirectory
     try {
       await abortSession(routeSessionId, directory, paneServerId)
+      if (unansweredUserMessage && isUserMessage(unansweredUserMessage.info)) {
+        const userInfo = unansweredUserMessage.info
+        const content = extractUserMessageContent(unansweredUserMessage)
+        await Promise.race([
+          waitForSession(routeSessionId, paneServerId).catch(() => {}),
+          new Promise<void>(resolve => setTimeout(resolve, 1500)),
+        ])
+        const revertState = await requestUndo(userInfo.id)
+        if (revertState) {
+          commitUndo(revertState)
+        } else if (content.text.trim() || content.attachments.length > 0) {
+          setRestoredContent({
+            sessionId: routeSessionId,
+            content: {
+              messageId: userInfo.id,
+              text: content.text,
+              attachments: content.attachments,
+              model: userInfo.model,
+              variant: userInfo.model?.variant,
+              agent: userInfo.agent,
+            },
+          })
+        }
+      }
     } catch (error) {
       handleError('abort session', error)
       // 取消失败：拉一次服务端状态并合并，让服务端重新成为唯一依据，
@@ -1193,7 +1236,14 @@ export function useChatSession({
         .then(statusMap => activeSessionStore.mergeStatusRefresh(statusMap))
         .catch(() => {})
     }
-  }, [routeSessionId, sessionDirectory, currentDirectory, paneServerId])
+  }, [
+    routeSessionId,
+    sessionDirectory,
+    currentDirectory,
+    paneServerId,
+    requestUndo,
+    commitUndo,
+  ])
 
   // Command handler (slash commands)
   const handleCommand = useCallback(
@@ -1476,15 +1526,17 @@ export function useChatSession({
 
   // Archive current session
   const handleArchiveSession = useCallback(async () => {
-    if (!routeSessionId) return
+    const archivedSessionId = routeSessionId
+    if (!archivedSessionId) return
     try {
-      await updateSession(routeSessionId, { time: { archived: Date.now() } }, effectiveDirectory, paneServerId)
+      await updateSession(archivedSessionId, { time: { archived: Date.now() } }, effectiveDirectory, paneServerId)
       // 归档后会话不再出现在侧栏：清掉活跃状态与通知，否则项目行/会话行会残留
       // 「运行中」标识或未读点（归档前正在跑的会话会永久留在 busy 集合）。
-      activeSessionStore.removeSession(routeSessionId)
-      notificationStore.removeSessionNotifications(routeSessionId)
+      activeSessionStore.removeSession(archivedSessionId)
+      notificationStore.removeSessionNotifications(archivedSessionId)
       // 让归档视图过期：本端动作不等 SSE 回环，下次打开面板就能看到这条。
       sessionListIndexStore.invalidateArchivedView(paneServerId ?? serverStore.getActiveServerId())
+      if (routeSessionIdRef.current !== archivedSessionId) return
       navigateHome()
       handleNewChat()
     } catch (error) {

@@ -2,7 +2,7 @@ name: Warm Release Caches
 
 # GitHub Actions 缓存按 ref 隔离：不同 tag 之间无法互读缓存，只能继承默认分支 (main) 的缓存。
 # 本 workflow 在 Rust 依赖 (Cargo.lock) 或 Android Gradle 配置变更时运行于 main 分支，
-# 将 3 个桌面平台与 2 个 Android 架构的 Rust/Gradle 缓存写入 main 作用域，
+# 将 Windows 桌面与 2 个 Android 架构的 Rust/Gradle 缓存写入 main 作用域，
 # 使后续所有 v* tag 发版都能直接命中缓存，避免每次从零全量编译。
 on:
   push:
@@ -30,23 +30,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            args: '--target aarch64-apple-darwin --config src-tauri/tauri.ci.conf.json'
-            rust_target: aarch64-apple-darwin
-            arch: aarch64
-            os: macos
-          # ⚠️ 与 release.yml 同步：macOS x86_64 任务暂时停用（2026-12-13），
-          # 该任务单次 13.9 min，是发版耗时瓶颈。恢复时与 release.yml 一起解开注释。
-          # - platform: macos-15-intel
-          #   args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
-          #   rust_target: x86_64-apple-darwin
-          #   arch: x86_64
-          #   os: macos
-          - platform: ubuntu-22.04
-            args: '--config src-tauri/tauri.ci.conf.json'
-            rust_target: ''
-            arch: x86_64
-            os: linux
           - platform: windows-latest
             args: '--config src-tauri/tauri.ci.conf.json'
             rust_target: ''
@@ -71,23 +54,6 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
           shared-key: desktop-${{ matrix.os }}-${{ matrix.arch }}
-
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        timeout-minutes: 15
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=15 \
-            -o Acquire::https::Timeout=15
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            --no-install-recommends \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=15 \
-            -o Acquire::https::Timeout=15 \
-            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Prepare placeholder frontendDist and Tauri CLI
         shell: bash

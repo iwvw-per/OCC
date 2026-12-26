@@ -147,18 +147,33 @@ describe('activeSessionStore scoped refresh handling', () => {
       unsubscribe()
     })
 
-    it('does not notify on a repeated busy status that already has server evidence', () => {
+    it('notifies once when a snapshot busy is confirmed by a live event, then dedupes repeats', () => {
       activeSessionStore.initialize({ root: { type: 'busy' } })
+      expect(activeSessionStore.getBusySessionEntry('root')?.serverStatusLive).toBeUndefined()
       let notifications = 0
       const unsubscribe = activeSessionStore.subscribe(() => {
         notifications += 1
       })
 
       activeSessionStore.updateStatus('root', { type: 'busy' })
+      expect(notifications).toBe(1)
+      expect(activeSessionStore.getBusySessionEntry('root')?.serverStatusLive).toBe(true)
       activeSessionStore.updateStatus('root', { type: 'busy' })
-      expect(notifications).toBe(0)
+      expect(notifications).toBe(1)
 
       unsubscribe()
+    })
+
+    it('clears live busy marker on idle', () => {
+      activeSessionStore.initialize({})
+      activeSessionStore.updateStatus('root', { type: 'busy' })
+      expect(activeSessionStore.getBusySessionEntry('root')?.serverStatusLive).toBe(true)
+
+      activeSessionStore.updateStatus('root', { type: 'idle' })
+      expect(activeSessionStore.getBusySessionEntry('root')).toBeUndefined()
+
+      activeSessionStore.initialize({ root: { type: 'busy' } })
+      expect(activeSessionStore.getBusySessionEntry('root')?.serverStatusLive).toBeUndefined()
     })
 
     it('still notifies when a busy upgrade turns a pending-only entry into a server-backed one', () => {

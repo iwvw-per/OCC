@@ -1611,6 +1611,7 @@ function HtmlFilePreview({
 }: HtmlFilePreviewProps) {
   const { t } = useTranslation(['components', 'common'])
   const [mode, setMode] = useState<'preview' | 'code'>(targetLine ? 'code' : 'preview')
+  const [reloadNonce, setReloadNonce] = useState(0)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -1629,10 +1630,23 @@ function HtmlFilePreview({
         >
           {t('common:code')}
         </button>
+        {mode === 'preview' && (
+          <button
+            type="button"
+            onClick={() => setReloadNonce(value => value + 1)}
+            className="ml-auto inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-text-400 transition-colors hover:bg-hover hover:text-text-100"
+            title={t('common:reload')}
+            aria-label={t('common:reload')}
+          >
+            <RetryIcon size={11} />
+            {t('common:reload')}
+          </button>
+        )}
       </div>
       {mode === 'preview' ? (
         <div className="min-h-0 flex-1">
           <HtmlFilePreviewFrame
+            key={reloadNonce}
             html={text}
             title={fileName}
             filePath={filePath}

@@ -1,7 +1,13 @@
 {
   "commandPalette": {
-    "placeholder": "Type a command...",
-    "noCommandsFound": "No commands found"
+    "placeholder": "Type a command, search sessions, projects...",
+    "noCommandsFound": "No matches found",
+    "untitledSession": "Untitled session",
+    "tabAll": "All",
+    "tabCommands": "Commands",
+    "tabSessions": "Sessions",
+    "tabProjects": "Projects",
+    "tabArchived": "Archived"
   },
   "fileExplorer": {
     "selectProject": "Select a project to browse files",

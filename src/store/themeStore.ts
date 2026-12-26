@@ -152,6 +152,7 @@ const DEFAULT_IMMERSIVE_MODE = true
 const DEFAULT_COMPACT_INLINE_PERMISSION = true
 const DEFAULT_GLASS_EFFECT = true
 const DEFAULT_CONTRAST_MODE: ContrastMode = 'default'
+const DEFAULT_REDUCED_MOTION = false
 const DEFAULT_MANUAL_TERMINAL_TITLES = false
 const DEFAULT_EXTERNAL_FILE_DROP_MODE: ExternalFileDropMode = 'upload-first'
 const DEFAULT_OUTLINE_CURRENT_HIGHLIGHT = true
@@ -309,6 +310,8 @@ export interface ThemeState {
   glassEffect: boolean
   /** 界面对比度模式（default / high） */
   contrastMode: ContrastMode
+  /** 减少动态效果：关闭界面动画与过渡 */
+  reducedMotion: boolean
   /** 终端标签是否改为手动命名模式 */
   manualTerminalTitles: boolean
   /** 外部文件拖入输入框时的处理方式 */
@@ -367,6 +370,7 @@ const STORAGE_KEY_IMMERSIVE_MODE = 'immersive-mode'
 const STORAGE_KEY_COMPACT_INLINE_PERMISSION = 'compact-inline-permission'
 const STORAGE_KEY_GLASS_EFFECT = 'glass-effect'
 const STORAGE_KEY_CONTRAST_MODE = 'contrast-mode'
+const STORAGE_KEY_REDUCED_MOTION = 'reduced-motion'
 const STORAGE_KEY_MANUAL_TERMINAL_TITLES = 'manual-terminal-titles'
 const STORAGE_KEY_EXTERNAL_FILE_DROP_MODE = 'external-file-drop-mode'
 const STORAGE_KEY_OUTLINE_CURRENT_HIGHLIGHT = 'outline-current-highlight'
@@ -520,6 +524,10 @@ class ThemeStore {
     const savedContrastMode = localStorage.getItem(STORAGE_KEY_CONTRAST_MODE)
     const contrastMode: ContrastMode = savedContrastMode === 'high' ? 'high' : DEFAULT_CONTRAST_MODE
 
+    const savedReducedMotion = localStorage.getItem(STORAGE_KEY_REDUCED_MOTION)
+    const reducedMotion =
+      savedReducedMotion === null ? DEFAULT_REDUCED_MOTION : savedReducedMotion === 'true'
+
     const savedManualTerminalTitles = localStorage.getItem(STORAGE_KEY_MANUAL_TERMINAL_TITLES)
     const manualTerminalTitles =
       savedManualTerminalTitles === null ? DEFAULT_MANUAL_TERMINAL_TITLES : savedManualTerminalTitles === 'true'
@@ -604,6 +612,7 @@ class ThemeStore {
       compactInlinePermission,
       glassEffect,
       contrastMode,
+      reducedMotion,
       manualTerminalTitles,
       externalFileDropMode,
       outlineCurrentHighlight,
@@ -632,6 +641,7 @@ class ThemeStore {
     this.applyFontScale()
     this.applyGlassClass()
     this.applyContrastAttr()
+    this.applyReducedMotionAttr()
     this.emit()
   }
 
@@ -707,6 +717,9 @@ class ThemeStore {
 
   get contrastMode(): ContrastMode {
     return this.state.contrastMode
+  }
+  get reducedMotion() {
+    return this.state.reducedMotion
   }
   get manualTerminalTitles() {
     return this.state.manualTerminalTitles
@@ -1070,6 +1083,14 @@ class ThemeStore {
     this.emit()
   }
 
+  setReducedMotion(enabled: boolean) {
+    if (this.state.reducedMotion === enabled) return
+    this.state = { ...this.state, reducedMotion: enabled }
+    localStorage.setItem(STORAGE_KEY_REDUCED_MOTION, String(enabled))
+    this.applyReducedMotionAttr()
+    this.emit()
+  }
+
   setManualTerminalTitles(enabled: boolean) {
     if (this.state.manualTerminalTitles === enabled) return
     this.state = { ...this.state, manualTerminalTitles: enabled }
@@ -1158,6 +1179,7 @@ class ThemeStore {
     this.applyFontScale()
     this.applyGlassClass()
     this.applyContrastAttr()
+    this.applyReducedMotionAttr()
 
     // 监听系统主题变化
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -1191,6 +1213,7 @@ class ThemeStore {
     // 3. 应用自定义 CSS 与高对比度属性（高对比度需要同步 resolvedMode，覆盖 system 跟随）
     this.applyCustomCSS()
     this.applyContrastAttr()
+    this.applyReducedMotionAttr()
 
     // 4. 更新 meta theme-color
     requestAnimationFrame(() => {
@@ -1312,6 +1335,16 @@ class ThemeStore {
     }
   }
 
+  /** 减少动态效果开关：data-reduced-motion 属性驱动 CSS 全局降级 */
+  private applyReducedMotionAttr() {
+    const root = document.documentElement
+    if (this.state.reducedMotion) {
+      root.setAttribute('data-reduced-motion', 'true')
+    } else {
+      root.removeAttribute('data-reduced-motion')
+    }
+  }
+
   private persistCustomCSSSnippets(customCSSSnippets: CustomCSSSnippet[]) {
     localStorage.setItem(STORAGE_KEY_CUSTOM_CSS_SNIPPETS, JSON.stringify(customCSSSnippets))
   }
@@ -1391,6 +1424,7 @@ function normalizeThemeBackup(raw: unknown): ThemeBackup {
         : DEFAULT_COMPACT_INLINE_PERMISSION,
     glassEffect: typeof parsed?.glassEffect === 'boolean' ? parsed.glassEffect : DEFAULT_GLASS_EFFECT,
     contrastMode: parsed?.contrastMode === 'high' ? 'high' : DEFAULT_CONTRAST_MODE,
+    reducedMotion: typeof parsed?.reducedMotion === 'boolean' ? parsed.reducedMotion : DEFAULT_REDUCED_MOTION,
     manualTerminalTitles:
       typeof parsed?.manualTerminalTitles === 'boolean' ? parsed.manualTerminalTitles : DEFAULT_MANUAL_TERMINAL_TITLES,
     externalFileDropMode: parsed?.externalFileDropMode === 'mention' ? 'mention' : DEFAULT_EXTERNAL_FILE_DROP_MODE,
@@ -1487,6 +1521,7 @@ export function importThemeBackup(raw: unknown): void {
   localStorage.setItem(STORAGE_KEY_COMPACT_INLINE_PERMISSION, String(backup.compactInlinePermission))
   localStorage.setItem(STORAGE_KEY_GLASS_EFFECT, String(backup.glassEffect))
   localStorage.setItem(STORAGE_KEY_CONTRAST_MODE, backup.contrastMode)
+  localStorage.setItem(STORAGE_KEY_REDUCED_MOTION, String(backup.reducedMotion))
   localStorage.setItem(STORAGE_KEY_MANUAL_TERMINAL_TITLES, String(backup.manualTerminalTitles))
   localStorage.setItem(STORAGE_KEY_EXTERNAL_FILE_DROP_MODE, backup.externalFileDropMode)
   localStorage.setItem(STORAGE_KEY_OUTLINE_CURRENT_HIGHLIGHT, String(backup.outlineCurrentHighlight))

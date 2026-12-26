@@ -375,42 +375,6 @@ describe('sessionListIndexStore', () => {
     expect(sessionListIndexStore.getSnapshot(sidebarKey).map(s => s.title)).toEqual(['Authoritative'])
   })
 
-  it('侧栏桶标题可从 localStorage 水合为陈旧种子（fetchedAt=1）', () => {
-    const sidebarKey = { serverId: 'srv-a', directory: '/repo', view: 'active' as const, scope: 'sidebar' }
-    const storageMap = new Map<string, string>()
-    const originalStorage = globalThis.localStorage
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      value: {
-        getItem: (k: string) => storageMap.get(k) ?? null,
-        setItem: (k: string, v: string) => storageMap.set(k, v),
-        removeItem: (k: string) => storageMap.delete(k),
-      },
-    })
-
-    try {
-      storageMap.set(
-        'occ:sidebar-session-titles:v1',
-        JSON.stringify([
-          {
-            serverId: 'srv-a',
-            directory: '/repo',
-            hasMore: true,
-            touchedAt: 1000,
-            items: [{ id: 's-cached', title: 'Cached Title', directory: '/repo', time: { created: 10, updated: 20 } }],
-          },
-        ]),
-      )
-
-      sessionListIndexStore.hydrateFromStorage()
-      expect(sessionListIndexStore.has(sidebarKey)).toBe(true)
-      expect(sessionListIndexStore.getFetchedAt(sidebarKey)).toBe(1)
-      expect(sessionListIndexStore.getSnapshot(sidebarKey)[0]?.title).toBe('Cached Title')
-    } finally {
-      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: originalStorage })
-    }
-  })
-
   it('非权威 seed 不会拿截断子集覆盖已有陈旧条目或清除 hasMore', () => {
     const sidebarKey = { serverId: 'srv-a', directory: '/repo', view: 'active' as const, scope: 'sidebar' }
     sessionListIndexStore.seed(

@@ -20,6 +20,8 @@ import type { BackgroundJob } from './backgroundJobs'
 
 /** 一次拉取的输出字节上限：够看一屏多，又不至于把弹窗拖慢 */
 const OUTPUT_PAGE_LIMIT = 16_000
+const OUTPUT_POLL_INTERVAL_MS = 1200
+const MAX_OUTPUT_POLL_FAILURES = 3
 
 interface BackgroundJobDialogProps {
   job: BackgroundJob | null
@@ -57,6 +59,8 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
   const requestIdRef = useRef(0)
 
   const jobId = job?.id ?? null
+  const jobStatusRef = useRef(job?.status)
+  jobStatusRef.current = job?.status
   /**
    * 输出加载状态挂在 key 上而不是靠 effect 清空。
    *
@@ -76,13 +80,30 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
   useEffect(() => {
     if (!jobId) return
     const requestId = ++requestIdRef.current
-    void (async () => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let cursor: number | undefined
+    let failures = 0
+
+    const tick = async () => {
+      if (cancelled) return
+      if (
+        cursor !== undefined &&
+        typeof document !== 'undefined' &&
+        document.visibilityState !== 'visible'
+      ) {
+        if (jobStatusRef.current === 'running') {
+          timer = setTimeout(() => void tick(), OUTPUT_POLL_INTERVAL_MS)
+        }
+        return
+      }
       const chunk = await tryGetShellOutput(jobId, {
         directory,
         serverId,
         limit: OUTPUT_PAGE_LIMIT,
+        ...(cursor !== undefined ? { cursor } : {}),
       })
-      if (requestId !== requestIdRef.current) return
+      if (cancelled || requestId !== requestIdRef.current) return
       if (!chunk) {
         /**
          * shell 已被清理（任务结束后 v2 会删掉它），读不到输出文件。
@@ -93,14 +114,33 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
          */
         setError(null)
         setLoading(false)
+        if (jobStatusRef.current !== 'running') return
+        failures += 1
+        if (failures < MAX_OUTPUT_POLL_FAILURES) {
+          timer = setTimeout(() => void tick(), OUTPUT_POLL_INTERVAL_MS)
+        }
         return
       }
-      setOutput(chunk.output)
+      failures = 0
+      cursor = chunk.cursor
+      if (chunk.output) {
+        setOutput(prev => prev + chunk.output)
+      }
+      setLoading(false)
       if (chunk.truncated) {
         setError(t('chat:workStatus.backgroundJob.outputTruncated'))
       }
-      setLoading(false)
-    })()
+      if (jobStatusRef.current === 'running') {
+        timer = setTimeout(() => void tick(), OUTPUT_POLL_INTERVAL_MS)
+      }
+    }
+
+    void tick()
+
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+    }
   }, [jobId, directory, serverId, t])
 
   /**

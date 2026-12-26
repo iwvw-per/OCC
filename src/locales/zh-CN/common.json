@@ -11,6 +11,7 @@
   "add": "添加",
   "remove": "移除",
   "delete": "删除",
+  "undo": "撤销",
   "retry": "重试",
   "refresh": "刷新",
   "create": "创建",
@@ -104,5 +105,14 @@
     "openSettings": "打开服务器设置",
     "tryAgain": "重试",
     "reload": "重新加载"
+  },
+  "contextMenu": {
+    "label": "右键菜单",
+    "cut": "剪切",
+    "copy": "复制",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "searchInChat": "在会话中查找",
+    "copyLink": "复制链接"
   }
 }

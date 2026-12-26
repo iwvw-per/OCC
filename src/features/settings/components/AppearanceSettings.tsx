@@ -606,6 +606,8 @@ export function AppearanceSettings() {
     setGlassEffect,
     contrastMode,
     setContrastMode,
+    reducedMotion,
+    setReducedMotion,
     uiFontScale,
     setUIFontScale,
     codeFontScale,
@@ -704,6 +706,14 @@ export function AppearanceSettings() {
             ]}
             onChange={setContrastMode}
           />
+        </SettingRow>
+
+        <SettingRow
+          label={t('appearance.reducedMotion')}
+          description={t('appearance.reducedMotionDesc')}
+          onClick={() => setReducedMotion(!reducedMotion)}
+        >
+          <Toggle enabled={reducedMotion} onChange={() => setReducedMotion(!reducedMotion)} />
         </SettingRow>
 
         <SettingRow

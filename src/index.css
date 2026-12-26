@@ -3272,3 +3272,29 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
   --pele-series-7: hsl(var(--tool-task));
   --pele-series-8: hsl(var(--tool-todo));
 }
+
+/* 设置项「减少动态效果」：由 <html data-reduced-motion="true"> 驱动，
+ * 与系统 prefers-reduced-motion 并行，用户可在外观设置里手动覆盖。 */
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+::highlight(chat-search) {
+  background-color: hsl(var(--accent-main-100) / 0.28);
+}
+
+::highlight(chat-search-current) {
+  background-color: hsl(var(--accent-main-100) / 0.62);
+}
+
+::selection {
+  background-color: hsl(var(--accent-main-100) / 0.34);
+  color: inherit;
+}

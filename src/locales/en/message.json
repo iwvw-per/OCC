@@ -9,6 +9,8 @@
   "sidechatFromHere": "Ask in sidechat",
   "openingSidechat": "Opening sidechat...",
   "exportImage": "Export as image",
+  "selectMessage": "Select message",
+  "deselectMessage": "Deselect message",
   "exportingImage": "Exporting...",
   "exportImageFailed": "Failed to export image",
   "stepsCount": "{{done}}/{{total}} steps",

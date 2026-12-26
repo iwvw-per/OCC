@@ -170,10 +170,20 @@ interface LayoutState {
   sendOnEnter: boolean
   /** 运行中发送跟进消息的默认方式：true = 排队等待（queue），false = 立即发送（中断当前轮次，默认） */
   queueFollowupMessages: boolean
+  /** 输入历史范围：session = 当前会话，all = 全部项目 */
+  inputHistoryScope: 'session' | 'all'
+  /** 输入历史条数上限 */
+  inputHistoryLimit: number
+  /** 是否仅在输入框为空时允许按 ↑ 调出历史 */
+  inputHistoryEmptyOnly: boolean
+  /** 是否跨会话持久化未发送草稿 */
+  promptStashEnabled: boolean
 
   // 右侧栏
   rightPanelOpen: boolean
   rightPanelWidth: number
+  rightPanelSessionKey: string | null
+  rightPanelSessions: Record<string, PersistedRightPanelSessionState>
 
   // 底部面板
   bottomPanelOpen: boolean
@@ -226,6 +236,10 @@ function writeLocalCollapsedExpandedProjects(names: string[]): void {
 }
 const STORAGE_KEY_SEND_ON_ENTER = 'opencode-send-on-enter'
 const STORAGE_KEY_QUEUE_FOLLOWUP = 'opencode-queue-followup'
+const STORAGE_KEY_INPUT_HISTORY_SCOPE = 'opencode-input-history-scope'
+const STORAGE_KEY_INPUT_HISTORY_LIMIT = 'opencode-input-history-limit'
+const STORAGE_KEY_INPUT_HISTORY_EMPTY_ONLY = 'opencode-input-history-empty-only'
+const STORAGE_KEY_PROMPT_STASH = 'opencode-prompt-stash-enabled'
 const STORAGE_KEY_PANEL_LAYOUT = 'opencode-panel-layout'
 const STORAGE_KEY_TERMINAL_LAYOUT = 'opencode-terminal-layout'
 const STORAGE_KEY_RIGHT_PANEL_WIDTH = 'opencode-right-panel-width'
@@ -241,12 +255,18 @@ interface PersistedPanelTab {
   title?: string
 }
 
+export interface PersistedRightPanelSessionState {
+  open: boolean
+  activeTabId: string | null
+}
+
 export interface PersistedPanelLayout {
   version: 1
   panelTabs: PersistedPanelTab[]
   activeTabId: LayoutState['activeTabId']
   rightPanelOpen: boolean
   bottomPanelOpen: boolean
+  rightPanelSessions: Record<string, PersistedRightPanelSessionState>
 }
 
 export interface PersistedTerminalDirectoryLayout {
@@ -385,7 +405,22 @@ function sanitizePersistedPanelLayout(raw: unknown): PersistedPanelLayout | null
     },
     rightPanelOpen: data.rightPanelOpen === true,
     bottomPanelOpen: data.bottomPanelOpen === true,
+    rightPanelSessions: sanitizeRightPanelSessions(data.rightPanelSessions),
   }
+}
+
+function sanitizeRightPanelSessions(raw: unknown): Record<string, PersistedRightPanelSessionState> {
+  if (!raw || typeof raw !== 'object') return {}
+  const sessions: Record<string, PersistedRightPanelSessionState> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue
+    const entry = value as Partial<PersistedRightPanelSessionState>
+    sessions[key] = {
+      open: entry.open === true,
+      activeTabId: typeof entry.activeTabId === 'string' && entry.activeTabId ? entry.activeTabId : null,
+    }
+  }
+  return sessions
 }
 
 function sanitizePersistedTerminalLayoutMap(raw: unknown): PersistedTerminalLayoutMap {
@@ -468,8 +503,14 @@ export class LayoutStore {
     sidebarExpandedProjects: [],
     sendOnEnter: true,
     queueFollowupMessages: false,
+    inputHistoryScope: 'session',
+    inputHistoryLimit: 100,
+    inputHistoryEmptyOnly: true,
+    promptStashEnabled: true,
     rightPanelOpen: false,
     rightPanelWidth: 450,
+    rightPanelSessionKey: null,
+    rightPanelSessions: {},
     bottomPanelOpen: false,
     bottomPanelHeight: 250,
     wakeLock: false,
@@ -498,6 +539,7 @@ export class LayoutStore {
         activeTabId: { ...this.state.activeTabId },
         rightPanelOpen: this.state.rightPanelOpen,
         bottomPanelOpen: this.state.bottomPanelOpen,
+        rightPanelSessions: this.state.rightPanelSessions,
       }
       const serialized = JSON.stringify(persisted)
       if (serialized === this.lastPanelPersistPayload) return
@@ -677,6 +719,26 @@ export class LayoutStore {
         this.state.queueFollowupMessages = savedQueueFollowup === 'true'
       }
 
+      const savedHistoryScope = localStorage.getItem(STORAGE_KEY_INPUT_HISTORY_SCOPE)
+      if (savedHistoryScope === 'all' || savedHistoryScope === 'session') {
+        this.state.inputHistoryScope = savedHistoryScope
+      }
+
+      const savedHistoryLimit = Number.parseInt(localStorage.getItem(STORAGE_KEY_INPUT_HISTORY_LIMIT) ?? '', 10)
+      if (Number.isFinite(savedHistoryLimit) && savedHistoryLimit >= 10 && savedHistoryLimit <= 500) {
+        this.state.inputHistoryLimit = savedHistoryLimit
+      }
+
+      const savedHistoryEmptyOnly = localStorage.getItem(STORAGE_KEY_INPUT_HISTORY_EMPTY_ONLY)
+      if (savedHistoryEmptyOnly !== null) {
+        this.state.inputHistoryEmptyOnly = savedHistoryEmptyOnly !== 'false'
+      }
+
+      const savedPromptStash = localStorage.getItem(STORAGE_KEY_PROMPT_STASH)
+      if (savedPromptStash !== null) {
+        this.state.promptStashEnabled = savedPromptStash !== 'false'
+      }
+
       const savedWakeLock = localStorage.getItem(STORAGE_KEY_WAKE_LOCK)
       if (savedWakeLock !== null) {
         this.state.wakeLock = savedWakeLock === 'true'
@@ -718,6 +780,7 @@ export class LayoutStore {
           this.state.activeTabId = { ...restored.activeTabId }
           this.state.rightPanelOpen = restored.rightPanelOpen
           this.state.bottomPanelOpen = restored.bottomPanelOpen
+          this.state.rightPanelSessions = restored.rightPanelSessions
         }
       }
     } catch {
@@ -735,9 +798,56 @@ export class LayoutStore {
   }
 
   private notify() {
+    this.rememberRightPanelSessionState()
     this.persistPanelLayout()
     this.persistTerminalLayout()
     this.subscribers.forEach(fn => fn())
+  }
+
+  private rememberRightPanelSessionState() {
+    const key = this.state.rightPanelSessionKey
+    if (key === null) return
+    const activeTabId = this.state.activeTabId.right
+    const current = this.state.rightPanelSessions[key]
+    if (current && current.open === this.state.rightPanelOpen && current.activeTabId === activeTabId) return
+    this.state.rightPanelSessions = {
+      ...this.state.rightPanelSessions,
+      [key]: { open: this.state.rightPanelOpen, activeTabId },
+    }
+  }
+
+  private pickDefaultRightTabId(): string | null {
+    const rightTabs = this.getTabsForPosition('right')
+    const preferred = rightTabs.find(tab => tab.type === 'files') ?? rightTabs.find(tab => tab.type === 'changes')
+    if (preferred) return preferred.id
+    const nonTimeline = rightTabs.find(tab => tab.type !== 'timeline')
+    return (nonTimeline ?? rightTabs[0])?.id ?? null
+  }
+
+  syncRightPanelSession(sessionKey: string | null) {
+    const nextKey = sessionKey ?? ''
+    if (this.state.rightPanelSessionKey === nextKey) return
+    this.rememberRightPanelSessionState()
+    const previousKey = this.state.rightPanelSessionKey
+    const hasSaved = Object.prototype.hasOwnProperty.call(this.state.rightPanelSessions, nextKey)
+    this.state.rightPanelSessionKey = nextKey
+    if (hasSaved) {
+      const saved = this.state.rightPanelSessions[nextKey]
+      this.state.rightPanelOpen = saved.open
+      const savedTab = saved.activeTabId
+        ? this.state.panelTabs.find(tab => tab.id === saved.activeTabId && tab.position === 'right')
+        : undefined
+      this.state.activeTabId.right = savedTab ? savedTab.id : this.pickDefaultRightTabId()
+    } else if (previousKey === null && Object.keys(this.state.rightPanelSessions).length === 0) {
+      this.state.rightPanelSessions = {
+        ...this.state.rightPanelSessions,
+        [nextKey]: { open: this.state.rightPanelOpen, activeTabId: this.state.activeTabId.right },
+      }
+    } else {
+      this.state.rightPanelOpen = false
+      this.state.activeTabId.right = this.pickDefaultRightTabId()
+    }
+    this.notify()
   }
 
   // ============================================
@@ -886,6 +996,51 @@ export class LayoutStore {
     this.state.queueFollowupMessages = enabled
     try {
       localStorage.setItem(STORAGE_KEY_QUEUE_FOLLOWUP, String(enabled))
+    } catch {
+      /* ignore */
+    }
+    this.notify()
+  }
+
+  setInputHistoryScope(scope: 'session' | 'all') {
+    if (this.state.inputHistoryScope === scope) return
+    this.state.inputHistoryScope = scope
+    try {
+      localStorage.setItem(STORAGE_KEY_INPUT_HISTORY_SCOPE, scope)
+    } catch {
+      /* ignore */
+    }
+    this.notify()
+  }
+
+  setInputHistoryLimit(limit: number) {
+    const next = Math.min(Math.max(Math.round(limit), 10), 500)
+    if (this.state.inputHistoryLimit === next) return
+    this.state.inputHistoryLimit = next
+    try {
+      localStorage.setItem(STORAGE_KEY_INPUT_HISTORY_LIMIT, String(next))
+    } catch {
+      /* ignore */
+    }
+    this.notify()
+  }
+
+  setInputHistoryEmptyOnly(enabled: boolean) {
+    if (this.state.inputHistoryEmptyOnly === enabled) return
+    this.state.inputHistoryEmptyOnly = enabled
+    try {
+      localStorage.setItem(STORAGE_KEY_INPUT_HISTORY_EMPTY_ONLY, String(enabled))
+    } catch {
+      /* ignore */
+    }
+    this.notify()
+  }
+
+  setPromptStashEnabled(enabled: boolean) {
+    if (this.state.promptStashEnabled === enabled) return
+    this.state.promptStashEnabled = enabled
+    try {
+      localStorage.setItem(STORAGE_KEY_PROMPT_STASH, String(enabled))
     } catch {
       /* ignore */
     }
@@ -1666,6 +1821,7 @@ function buildPersistedPanelLayout(state: LayoutState): PersistedPanelLayout {
     activeTabId: { ...state.activeTabId },
     rightPanelOpen: state.rightPanelOpen,
     bottomPanelOpen: state.bottomPanelOpen,
+    rightPanelSessions: state.rightPanelSessions,
   }
 }
 
@@ -1738,6 +1894,7 @@ export function importLayoutBackup(raw: unknown): void {
     },
     rightPanelOpen: panelLayout.rightPanelOpen,
     bottomPanelOpen: panelLayout.bottomPanelOpen,
+    rightPanelSessions: panelLayout.rightPanelSessions,
     sidebarExpanded: parsed?.sidebarExpanded === true,
     sidebarFolderRecents: parsed?.sidebarFolderRecents === true,
     sidebarFolderRecentsShowDiff: parsed?.sidebarFolderRecentsShowDiff !== false,

@@ -29,6 +29,10 @@ import {
   PanelBottomOpen,
   Image,
   Copy,
+  Scissors,
+  ClipboardPaste,
+  TextSelect,
+  Link,
   Code2,
   WrapText,
   Brain,
@@ -169,6 +173,10 @@ export const PanelBottomOpenIcon = wrap(PanelBottomOpen)
 export const PanelBottomCloseIcon = wrap(PanelBottomClose)
 export const ImageIcon = wrap(Image)
 export const CopyIcon = wrap(Copy)
+export const CutIcon = wrap(Scissors)
+export const PasteIcon = wrap(ClipboardPaste)
+export const SelectAllIcon = wrap(TextSelect)
+export const LinkIcon = wrap(Link)
 export const CodeIcon = wrap(Code2)
 export const AgentIcon = wrap(Brain)
 export const ExpandIcon = wrap(ExternalLink)

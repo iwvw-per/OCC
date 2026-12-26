@@ -26,6 +26,9 @@ export interface CommandItem {
   icon?: React.ReactNode
   action: () => void
   when?: () => boolean // 条件可见
+  kind?: 'command' | 'session' | 'project' | 'archived'
+  meta?: string
+  searchText?: string
 }
 
 interface CommandPaletteProps {
@@ -73,6 +76,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
   const { t } = useTranslation(['components', 'common'])
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [activeTab, setActiveTab] = useState<'all' | 'commands' | 'sessions' | 'projects' | 'archived'>('all')
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [isVisible, setIsVisible] = useState(false)
@@ -86,6 +90,7 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
       frameId = requestAnimationFrame(() => {
         setQuery('')
         setSelectedIndex(0)
+        setActiveTab('all')
       })
     }
 
@@ -117,28 +122,59 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
     }
   }, [shouldRender, isOpen])
 
+  const hasSearchKinds = useMemo(
+    () => commands.some(cmd => cmd.kind && cmd.kind !== 'command'),
+    [commands],
+  )
+
   // Filter commands
   const filteredCommands = useMemo(() => {
     const visible = commands.filter(cmd => !cmd.when || cmd.when())
+    const kindOf = (cmd: CommandItem) => cmd.kind ?? 'command'
+    const tabbed = visible.filter(cmd => {
+      if (activeTab === 'all') return true
+      if (activeTab === 'commands') return kindOf(cmd) === 'command'
+      return kindOf(cmd) === activeTab
+    })
 
-    if (!query.trim()) return visible
+    if (!query.trim()) {
+      if (activeTab !== 'all') return tabbed
+      const commandsOnly = tabbed.filter(cmd => kindOf(cmd) === 'command')
+      const others = tabbed.filter(cmd => kindOf(cmd) !== 'command')
+      return [...commandsOnly, ...others]
+    }
 
-    const q = query.toLowerCase()
-    return visible
-      .filter(
-        cmd =>
-          cmd.label.toLowerCase().includes(q) ||
-          cmd.description?.toLowerCase().includes(q) ||
-          cmd.category?.toLowerCase().includes(q) ||
-          cmd.id.toLowerCase().includes(q),
-      )
-      .sort((a, b) => {
-        // 精确前缀匹配优先
-        const aStart = a.label.toLowerCase().startsWith(q) ? 0 : 1
-        const bStart = b.label.toLowerCase().startsWith(q) ? 0 : 1
-        return aStart - bStart
-      })
-  }, [commands, query])
+    const q = query.trim().toLowerCase()
+    const score = (cmd: CommandItem): number => {
+      const label = cmd.label.toLowerCase()
+      const description = cmd.description?.toLowerCase() ?? ''
+      const category = cmd.category?.toLowerCase() ?? ''
+      const searchText = cmd.searchText?.toLowerCase() ?? ''
+      const id = cmd.id.toLowerCase()
+      if (label.startsWith(q)) return 120
+      if (label.includes(q)) return 100
+      if (searchText.includes(q)) return 80
+      if (description.includes(q) || category.includes(q)) return 50
+      if (id.includes(q)) return 30
+      return 0
+    }
+
+    return tabbed
+      .map(cmd => ({ cmd, score: score(cmd) }))
+      .filter(entry => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(entry => entry.cmd)
+  }, [commands, query, activeTab])
+
+  const tabs: Array<{ key: typeof activeTab; label: string }> = hasSearchKinds
+    ? [
+        { key: 'all', label: t('components:commandPalette.tabAll') },
+        { key: 'commands', label: t('components:commandPalette.tabCommands') },
+        { key: 'sessions', label: t('components:commandPalette.tabSessions') },
+        { key: 'projects', label: t('components:commandPalette.tabProjects') },
+        { key: 'archived', label: t('components:commandPalette.tabArchived') },
+      ]
+    : []
 
   const activeIndex = filteredCommands.length === 0 ? 0 : Math.min(selectedIndex, filteredCommands.length - 1)
 
@@ -271,6 +307,29 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
           )}
           <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted/80" />
         </div>
+
+        {tabs.length > 0 && (
+          <div className="flex items-center gap-1 overflow-x-auto px-3 py-1.5 border-b border-edge-muted/60">
+            {tabs.map(tab => (
+              <button
+                key={tab.key}
+                type="button"
+                data-compact
+                onClick={() => {
+                  setActiveTab(tab.key)
+                  setSelectedIndex(0)
+                }}
+                className={`shrink-0 rounded-md px-2.5 py-1 text-ui-xs transition-colors cursor-default-ui ${
+                  activeTab === tab.key
+                    ? 'bg-selected text-text-100 shadow-selected-inset'
+                    : 'text-text-400 hover:bg-hover hover:text-text-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Command List */}
         <div ref={listRef} className="overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-0.5 p-1.5">

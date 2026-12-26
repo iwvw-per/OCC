@@ -32,7 +32,8 @@ import {
 import { useDirectory, useKeybindingLabel } from '../../../hooks'
 import { useSessionContext } from '../../../contexts/useSessionContext'
 import { useLayoutSelector, childSessionStore } from '../../../store'
-import { useBusySessions } from '../../../store/activeSessionStore'
+import { useBusySessions, usePendingRequestsList } from '../../../store/activeSessionStore'
+import { WaitingOnYouSection } from './WaitingOnYouSection'
 import { notificationStore, useNotifications } from '../../../store/notificationStore'
 import { pinnedSessionsStore } from '../../../store/pinnedSessionsStore'
 import {
@@ -218,6 +219,12 @@ export function SidePanel({
 }: SidePanelProps) {
   const { t } = useTranslation(['chat', 'common'])
   const { currentDirectory, setCurrentDirectory, removeDirectory, reorderDirectories, pathInfo } = useDirectory()
+  const selectedSessionIdRef = useRef(selectedSessionId)
+  const onNewSessionRef = useRef(onNewSession)
+  useEffect(() => {
+    selectedSessionIdRef.current = selectedSessionId
+    onNewSessionRef.current = onNewSession
+  }, [selectedSessionId, onNewSession])
   // 项目 tab 数据源 = 活动服务器（per-server 存储）里用户显式保存的项目。
   // 不做服务器侧自动发现：项目列表完全由同步的 saved-directories 决定，
   // 这样多端看到的是同一份，用户不必在每台设备上重复隐藏噪音目录。
@@ -280,6 +287,7 @@ export function SidePanel({
 
   // Active sessions
   const busySessions = useBusySessions()
+  const pendingRequestList = usePendingRequestsList()
   useSyncExternalStore(
     childSessionStore.subscribe.bind(childSessionStore),
     childSessionStore.getVersion,
@@ -469,19 +477,21 @@ export function SidePanel({
         await refresh()
       }
 
-      if (selectedSessionId && splitSessionKey(selectedSessionId).sessionId === session.id) {
-        onNewSession()
+      const currentSelectedSessionId = selectedSessionIdRef.current
+      if (
+        currentSelectedSessionId &&
+        splitSessionKey(currentSelectedSessionId).sessionId === session.id
+      ) {
+        onNewSessionRef.current()
       }
     },
-    [currentDirectory, onNewSession, refresh, selectedSessionId],
+    [currentDirectory, refresh],
   )
 
   // ---- 批量删除 session ----
   const handleBatchDeleteSessions = useCallback(async () => {
     if (selectedSessionIds.size === 0) return
     setIsBatchDeleting(true)
-
-    const needSwitchSession = selectedSessionId && selectedSessionIds.has(selectedSessionId)
 
     // 文件夹模式下可能跨目录，需要按 session 逐个调用
     // 普通模式下也用 sessionLookup 获取目录信息
@@ -504,20 +514,23 @@ export function SidePanel({
     )
 
     await refresh()
+    const currentSelectedSessionId = selectedSessionIdRef.current
+    const needSwitchSession = Boolean(
+      currentSelectedSessionId &&
+        selectedSessionIds.has(splitSessionKey(currentSelectedSessionId).sessionId),
+    )
     clearSessionSelection()
     setBatchDeleteSessionConfirm(false)
     setIsBatchDeleting(false)
 
     if (needSwitchSession) {
-      onNewSession()
+      onNewSessionRef.current()
     }
   }, [
     selectedSessionIds,
-    selectedSessionId,
     sessionLookup,
     currentDirectory,
     refresh,
-    onNewSession,
     clearSessionSelection,
   ])
 
@@ -1170,6 +1183,15 @@ export function SidePanel({
                   </span>
                 </div>
               </div>
+            )}
+            {!search && (
+              <WaitingOnYouSection
+                requests={pendingRequestList}
+                serverId={activeServerId}
+                sessionLookup={sessionLookup}
+                selectedSessionId={selectedSessionId}
+                onSelectSession={handleSelectActive}
+              />
             )}
             <FolderRecentList
               projects={sortedFolderProjects}

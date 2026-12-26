@@ -11,6 +11,7 @@
   "add": "Add",
   "remove": "Remove",
   "delete": "Delete",
+  "undo": "Undo",
   "retry": "Retry",
   "refresh": "Refresh",
   "create": "Create",
@@ -104,5 +105,14 @@
     "openSettings": "Open server settings",
     "tryAgain": "Try again",
     "reload": "Reload"
+  },
+  "contextMenu": {
+    "label": "Context menu",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "searchInChat": "Find in conversation",
+    "copyLink": "Copy link"
   }
 }

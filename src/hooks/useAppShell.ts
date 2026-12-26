@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { layoutStore, useLayoutSelector } from '../store'
 import type { ChatViewportValue } from '../features/chat/chatViewport'
 import { getDesktopPlatform, usesCustomDesktopTitlebar } from '../utils/tauri'
+import { OPEN_CHAT_SEARCH_EVENT } from '../features/chat/search/chatSearch'
 
 export interface UseAppShellOptions {
   chatViewport: ChatViewportValue
@@ -37,6 +38,7 @@ export interface AppShell {
     | {
         onOpenSidebar: () => void
         onToggleRightPanel: () => void
+        onOpenSearch: () => void
         onSplitPane?: () => void
         isPaneFullscreen: boolean
         onTogglePaneFullscreen?: () => void
@@ -134,6 +136,9 @@ export function useAppShell(options: UseAppShellOptions): AppShell {
       ? {
           onOpenSidebar: openSidebar,
           onToggleRightPanel: toggleRightPanel,
+          onOpenSearch: () => {
+            window.dispatchEvent(new CustomEvent(OPEN_CHAT_SEARCH_EVENT))
+          },
           onSplitPane: options.splitEnabled && !options.fullscreenPaneId ? options.onSplitPane : undefined,
           isPaneFullscreen: options.fullscreenPaneId !== null,
           onTogglePaneFullscreen: options.isSplit ? options.onToggleFocusedPaneFullscreen : undefined,

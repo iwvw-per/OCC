@@ -8,6 +8,7 @@
     "openBottomPanel": "Open bottom panel",
     "closePanel": "Close panel",
     "openPanel": "Open panel",
+    "searchInSession": "Find in conversation",
     "openProjectDirectory": "Open project directory",
     "chooseOpenMethod": "Choose how to open",
     "openInFileManager": "File Explorer",
@@ -135,7 +136,13 @@
     "pinToTop": "Pin to top",
     "model": "Model",
     "endpoint": "Endpoint",
-    "effort": "Thinking level"
+    "effort": "Thinking level",
+    "context": "Context",
+    "output": "Output",
+    "pdf": "PDF",
+    "audio": "Audio",
+    "video": "Video",
+    "tools": "Tools"
   },
   "retryStatus": {
     "retrying": "Retrying (attempt {{attempt}})",
@@ -241,6 +248,12 @@
     "redoAll": "Redo All"
   },
   "sidebar": {
+    "waitingOnYou": "Waiting on you",
+    "waitingPermission": "Needs approval",
+    "waitingQuestion": "Needs answer",
+    "deletedToast": "Deleted \"{{title}}\"",
+    "archivedToast": "Archived \"{{title}}\"",
+    "undoHint": "Undo within 5 seconds",
     "allProjects": "All projects",
     "global": "Global",
     "collapseSidebar": "Collapse sidebar",
@@ -680,10 +693,25 @@
   },
   "resumeRefreshing": "Updating…",
   "resumeUpdated": "Up to date",
+  "messageSelection": {
+    "selectedCount": "{{count}} messages selected",
+    "exportMarkdown": "Export Markdown",
+    "exportImages": "Export images",
+    "exportImagesFailed": "Failed to export selected message images",
+    "clear": "Exit multi-select"
+  },
+  "backgroundShells": {
+    "title": "{{count}} background shell running",
+    "stop": "Stop",
+    "stopAll": "Stop all",
+    "stopFailed": "Failed to stop background shell"
+  },
   "queuedInbox": {
     "title": "Queued ({{count}})",
     "cancel": "Cancel",
     "sendNow": "Send now",
+    "edit": "Edit",
+    "reorder": "Drag to reorder",
     "attachmentOnly": "(attachment only)"
   },
   "goal": {
@@ -707,6 +735,13 @@
       "paused": "paused",
       "complete": "complete"
     }
+  },
+  "search": {
+    "placeholder": "Find in conversation",
+    "noMatches": "No results",
+    "previous": "Previous match",
+    "next": "Next match",
+    "close": "Close search"
   },
   "timelineActive": {
     "title": "Current task",

@@ -485,6 +485,70 @@ describe('LayoutStore reloadFromStorage', () => {
     expect(changesTab?.type).toBe('changes')
   })
 
+  it('binds the right panel open state and active tab to each session', () => {
+    const store = new LayoutStore()
+    store.syncRightPanelSession('local::ses_a')
+    store.addTimelineTab('right')
+
+    store.syncRightPanelSession('local::ses_b')
+    expect(store.getState().rightPanelOpen).toBe(false)
+    expect(store.getActiveTab('right')?.type).toBe('files')
+
+    store.openRightPanel()
+    store.syncRightPanelSession('local::ses_a')
+    expect(store.getState().rightPanelOpen).toBe(true)
+    expect(store.getActiveTab('right')?.type).toBe('timeline')
+
+    store.closeRightPanel()
+    store.syncRightPanelSession('local::ses_b')
+    expect(store.getState().rightPanelOpen).toBe(true)
+    expect(store.getActiveTab('right')?.type).toBe('files')
+
+    store.syncRightPanelSession('local::ses_a')
+    expect(store.getState().rightPanelOpen).toBe(false)
+    expect(store.getActiveTab('right')?.type).toBe('timeline')
+  })
+
+  it('persists per-session right panel state across reloads', () => {
+    const store = new LayoutStore()
+    store.syncRightPanelSession('local::ses_a')
+    store.addTimelineTab('right')
+    store.syncRightPanelSession('local::ses_b')
+
+    const restored = new LayoutStore()
+    restored.syncRightPanelSession('local::ses_a')
+    expect(restored.getState().rightPanelOpen).toBe(true)
+    expect(restored.getActiveTab('right')?.type).toBe('timeline')
+
+    restored.syncRightPanelSession('local::ses_b')
+    expect(restored.getState().rightPanelOpen).toBe(false)
+    expect(restored.getActiveTab('right')?.type).toBe('files')
+  })
+
+  it('adopts the restored right panel state for the first session after upgrading', () => {
+    localStorage.setItem(
+      STORAGE_KEY_PANEL_LAYOUT,
+      JSON.stringify({
+        version: 1,
+        panelTabs: [
+          { id: 'files', type: 'files', position: 'right' },
+          { id: 'changes', type: 'changes', position: 'right' },
+        ],
+        activeTabId: { bottom: null, right: 'files' },
+        rightPanelOpen: true,
+        bottomPanelOpen: false,
+      }),
+    )
+
+    const store = new LayoutStore()
+    store.syncRightPanelSession('local::ses_a')
+    expect(store.getState().rightPanelOpen).toBe(true)
+    expect(store.getActiveTab('right')?.type).toBe('files')
+
+    store.syncRightPanelSession('local::ses_b')
+    expect(store.getState().rightPanelOpen).toBe(false)
+  })
+
   it('persists queueFollowupMessages preference and defaults to false', () => {
     const store = new LayoutStore()
     expect(store.getState().queueFollowupMessages).toBe(false)

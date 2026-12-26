@@ -30,7 +30,7 @@ describe('CommandPalette', () => {
       vi.runAllTimers()
     })
 
-    const input = screen.getByPlaceholderText('Type a command...') as HTMLInputElement
+    const input = screen.getByPlaceholderText('Type a command, search sessions, projects...') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'settings' } })
     expect(input.value).toBe('settings')
 
@@ -46,13 +46,13 @@ describe('CommandPalette', () => {
     act(() => {
       vi.runAllTimers()
     })
-    expect(screen.queryByPlaceholderText('Type a command...')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Type a command, search sessions, projects...')).not.toBeInTheDocument()
 
     rerender(<CommandPalette isOpen={true} onClose={onClose} commands={commands} />)
     act(() => {
       vi.runAllTimers()
     })
 
-    expect((screen.getByPlaceholderText('Type a command...') as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('Type a command, search sessions, projects...') as HTMLInputElement).value).toBe('')
   })
 })

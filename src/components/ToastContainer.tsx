@@ -18,7 +18,8 @@ import {
 } from '../store/notificationStore'
 import { hasUpdateAvailable, shouldShowUpdateToast, updateStore, useUpdateStore } from '../store/updateStore'
 import { LAYER_TOAST } from '../constants/layers'
-import { CloseIcon, HandIcon, QuestionIcon, CheckIcon, AlertCircleIcon, DownloadIcon } from './Icons'
+import { CloseIcon, HandIcon, QuestionIcon, CheckIcon, AlertCircleIcon, DownloadIcon, UndoIcon, ArchiveIcon, TrashIcon } from './Icons'
+import { undoableSessionActionStore, useUndoableSessionActions } from '../store/undoableSessionActionStore'
 
 // ============================================
 // 类型图标映射
@@ -175,11 +176,12 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
 export function ToastContainer({ onOpenAbout }: { onOpenAbout: () => void }) {
   const { t } = useTranslation(['components', 'common'])
   const { toasts } = useNotificationStore()
+  const undoActions = useUndoableSessionActions()
 
   const updateState = useUpdateStore()
   const showUpdateToast = shouldShowUpdateToast(updateState)
 
-  if (!showUpdateToast && toasts.length === 0) return null
+  if (!showUpdateToast && toasts.length === 0 && undoActions.length === 0) return null
 
   const handleClick = (item: ToastItem) => {
     const { id, sessionId, directory } = item.notification
@@ -199,6 +201,43 @@ export function ToastContainer({ onOpenAbout }: { onOpenAbout: () => void }) {
         style={{ zIndex: LAYER_TOAST }}
       >
       <UpdateToast onOpenAbout={onOpenAbout} />
+
+      {undoActions.map(action => (
+        <div
+          key={action.id}
+          role="status"
+          data-undo-toast
+          className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-toast border border-popover-border rounded-xl shadow-floating cursor-default-ui hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+        >
+          <div
+            className={`shrink-0 flex items-center justify-center w-6 h-6 rounded-md ${
+              action.kind === 'delete' ? 'bg-danger-bg' : 'bg-info-bg'
+            }`}
+          >
+            {action.kind === 'delete' ? (
+              <TrashIcon size={14} className="text-danger-100" />
+            ) : (
+              <ArchiveIcon size={14} className="text-info-100" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-ui-caption font-medium text-text-100 truncate leading-tight">
+              {action.title}
+            </div>
+            {action.body && (
+              <div className="text-ui-sm text-text-300 truncate mt-0.5 leading-tight">{action.body}</div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => undoableSessionActionStore.undo(action.id)}
+            className="shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-xs font-medium text-accent-brand hover:bg-hover active:bg-selected transition-colors"
+          >
+            <UndoIcon size={12} />
+            {t('common:undo')}
+          </button>
+        </div>
+      ))}
 
       {toasts.map(item => (
         <Toast

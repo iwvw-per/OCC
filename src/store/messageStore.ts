@@ -1282,6 +1282,21 @@ class MessageStore {
     this.notify([sessionId])
   }
 
+  reorderQueuedInbox(sessionId: string, fromId: string, toId: string) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    const list = state?.queuedInbox
+    if (!state || !list?.length || fromId === toId) return
+    const fromIndex = list.findIndex(q => q.id === fromId)
+    const toIndex = list.findIndex(q => q.id === toId)
+    if (fromIndex < 0 || toIndex < 0) return
+    const next = [...list]
+    const [moved] = next.splice(fromIndex, 1)
+    next.splice(toIndex, 0, moved)
+    state.queuedInbox = next
+    this.notify([sessionId])
+  }
+
   getSessionUsage(sessionId: string | null): SessionState['usage'] {
     if (!sessionId) return undefined
     return this.sessions.get(this.resolveKey(sessionId))?.usage

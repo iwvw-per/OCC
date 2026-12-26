@@ -40,6 +40,7 @@ import {
   ForkActionButton,
   MESSAGE_ACTION_BUTTON_CLASS,
   MessageActionBar,
+  MessageSelectToggle,
   PinActionButton,
 } from './MessageActionBar'
 import { buildDescriptiveToolStepsSummary, isToolPartActive } from './toolStepsSummary'
@@ -923,6 +924,7 @@ const UserMessageView = memo(function UserMessageView({
     <div
       ref={wrapperRef}
       data-message-root
+      data-message-id={info.id}
       data-user-html-artifact={hasUserHtmlArtifact ? '' : undefined}
       className={`flex flex-col items-end group ${hasUserHtmlArtifact ? 'w-full' : ''}`}
     >
@@ -982,6 +984,7 @@ const UserMessageView = memo(function UserMessageView({
 
         {/* Action buttons — PC 悬浮消息显示；触控设备或最新一轮始终显示 */}
         <MessageActionBar alwaysVisible={alwaysShowActions}>
+          <MessageSelectToggle messageId={info.id} sessionId={sessionId} />
           {/* Undo button */}
           {canUndo && onUndo && (
             <NativeTooltip>
@@ -1180,7 +1183,7 @@ const AssistantMessageView = memo(function AssistantMessageView({
   }
 
   return (
-    <div ref={wrapperRef} data-message-root className={`flex flex-col ${MSG_SPACING.stack} w-full group`}>
+    <div ref={wrapperRef} data-message-root data-message-id={info.id} className={`flex flex-col ${MSG_SPACING.stack} w-full group`}>
       {/* 流式增高走自然撑开 + 贴底 scroll，默认不做 height 补间，避免每帧 layout/remeasure */}
       <SmoothHeight isActive={!!isStreaming && allowStreamingLayoutAnimation && processContentScope === 'all'}>
         <div className={`flex flex-col ${MSG_SPACING.stack}`}>

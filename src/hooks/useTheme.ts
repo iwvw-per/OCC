@@ -35,7 +35,7 @@ export function useTheme() {
   }, [])
 
   const setThemeWithAnimation = useCallback((newMode: ThemeMode, event?: React.MouseEvent) => {
-    if (!document.startViewTransition || !event) {
+    if (!document.startViewTransition || !event || themeStore.reducedMotion) {
       themeStore.setColorMode(newMode)
       return
     }
@@ -355,6 +355,12 @@ export function useTheme() {
     contrastMode: state.contrastMode,
     setContrastMode: useCallback((mode: 'default' | 'high') => {
       themeStore.setContrastMode(mode)
+    }, []),
+
+    // 减少动态效果
+    reducedMotion: state.reducedMotion,
+    setReducedMotion: useCallback((enabled: boolean) => {
+      themeStore.setReducedMotion(enabled)
     }, []),
 
     // 终端标签标题模式

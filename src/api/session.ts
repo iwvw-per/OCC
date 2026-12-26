@@ -11,6 +11,7 @@ import {
   nativeUpdateSession,
   nativeRemoveSession,
   nativeInterruptSession,
+  nativeWaitSession,
   nativeCancelInbox,
   nativeBackgroundSession,
   nativeRevertMessage,
@@ -426,6 +427,11 @@ export async function cancelInboxItem(
 export async function abortSession(sessionId: string, _directory?: string, serverId?: string): Promise<boolean> {
   const target = resolveSessionTarget(sessionId, serverId)
   return nativeInterruptSession(target.serverId, target.sessionId)
+}
+
+export async function waitForSession(sessionId: string, serverId?: string): Promise<void> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  await nativeWaitSession(target.serverId, target.sessionId)
 }
 
 /**

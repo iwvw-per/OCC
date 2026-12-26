@@ -16,6 +16,7 @@ import {
   SidebarIcon,
   MaximizeIcon,
   MinimizeIcon,
+  SearchIcon,
 } from '../../components/Icons'
 import { IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
@@ -46,6 +47,7 @@ interface PaneHeaderProps {
   showSidebarButton?: boolean
   onOpenSidebar?: () => void
   onToggleRightPanel?: () => void
+  onOpenSearch?: () => void
   onTogglePaneFullscreen?: () => void
   /** 网页/Linux 桌面端：pane 顶栏顶在最上方，需与侧栏 logo 区（h-11）等高对齐。
    *  Windows/macOS 桌面（顶栏在标题栏之下）与移动端（另有 3.5rem 顶部栏）不适用。 */
@@ -63,6 +65,7 @@ export function PaneHeader({
   showSidebarButton = false,
   onOpenSidebar,
   onToggleRightPanel,
+  onOpenSearch,
   onTogglePaneFullscreen,
   alignHeaderWithSidebar = false,
   onFocus,
@@ -257,6 +260,20 @@ export function PaneHeader({
               <SplitVerticalIcon size={14} />
             </IconButton>
           </>
+        )}
+
+        {onOpenSearch && sessionId && (
+          <IconButton
+            aria-label={t('header.searchInSession')}
+            title={t('header.searchInSession')}
+            onClick={e => {
+              e.stopPropagation()
+              onOpenSearch()
+            }}
+            className={actionBtnClass}
+          >
+            <SearchIcon size={14} />
+          </IconButton>
         )}
 
         {/* 面板类按钮作用于整个布局而非当前 pane，未聚焦时降低不透明度以保留层级提示 */}

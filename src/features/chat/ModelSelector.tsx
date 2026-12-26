@@ -25,7 +25,18 @@ import { DropdownMenu } from '../../components/ui'
 import type { ModelInfo } from '../../api'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { getModelKey, groupModelsByProvider, recordModelUsage } from '../../utils/modelUtils'
+import { getRecentModelKeys, rememberRecentModel } from '../../utils/recentModels'
 import { ModelBrandIcon } from './ModelBrandIcon'
+
+function formatContextLimit(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '—'
+  if (value >= 1_000_000) {
+    const millions = value / 1_000_000
+    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`
+  }
+  if (value >= 1_000) return `${Math.round(value / 1_000)}K`
+  return String(value)
+}
 
 // ============================================
 // Public types
@@ -90,6 +101,8 @@ export const ModelSelector = memo(
     const [browseProviderId, setBrowseProviderId] = useState<string | null>(null)
     /** 端点子菜单是否展开 */
     const [endpointsOpen, setEndpointsOpen] = useState(false)
+    const [recentKeys, setRecentKeys] = useState<string[]>(() => getRecentModelKeys())
+    const [hoveredModelKey, setHoveredModelKey] = useState<string | null>(null)
 
     const containerRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
@@ -131,6 +144,19 @@ export const ModelSelector = memo(
       [activeProviderId, models],
     )
 
+    const recentModels = useMemo(() => {
+      if (recentKeys.length === 0) return []
+      const byKey = new Map(models.map(model => [getModelKey(model), model]))
+      return recentKeys
+        .map(key => byKey.get(key))
+        .filter((model): model is ModelInfo => !!model && model.providerId === activeProviderId)
+    }, [activeProviderId, models, recentKeys])
+
+    const hoveredModel = useMemo(() => {
+      if (!hoveredModelKey) return null
+      return models.find(model => getModelKey(model) === hoveredModelKey) ?? null
+    }, [hoveredModelKey, models])
+
     // ---- 思维强度档位 ----
 
     const thoughtLevels = useMemo(() => {
@@ -157,6 +183,7 @@ export const ModelSelector = memo(
     const closeMenu = useCallback((options?: { focusTrigger?: boolean }) => {
       setIsOpen(false)
       setEndpointsOpen(false)
+      setHoveredModelKey(null)
       // 下次打开时回到当前模型所属端点,不保留上次临时浏览的端点。
       setBrowseProviderId(null)
       if (options?.focusTrigger !== false) {
@@ -197,6 +224,7 @@ export const ModelSelector = memo(
         // 打开时列表为空就顺手补拉一次：很多「未找到模型」只是上一次拉取
         // 失败后放弃了重试（断网、后台回来），用户重开菜单即可自愈。
         if (models.length === 0) onRequestModels?.()
+        setRecentKeys(getRecentModelKeys())
         let targetIndex = 0
         if (typeof preferredIndex === 'number') {
           targetIndex = Math.max(0, Math.min(preferredIndex, visibleModels.length - 1))
@@ -259,6 +287,7 @@ export const ModelSelector = memo(
       (model: ModelInfo) => {
         const key = getModelKey(model)
         recordModelUsage(model)
+        setRecentKeys(rememberRecentModel(key))
         onSelect(key, model)
         closeMenu({ focusTrigger: trigger !== 'toolbar' })
         // 触摸端选完模型不抢焦点:聚焦输入框会直接唤起软键盘。
@@ -576,6 +605,11 @@ export const ModelSelector = memo(
                 data-focus-target="item"
                 type="button"
                 onClick={() => handleSelect(model)}
+                onMouseEnter={() => {
+                  setHighlightedIndex(index)
+                  setHoveredModelKey(itemKey)
+                }}
+                onMouseLeave={() => setHoveredModelKey(prev => (prev === itemKey ? null : prev))}
                 onFocus={() => setHighlightedIndex(index)}
                 onMouseMove={() => setHighlightedIndex(index)}
                 onKeyDown={e => handleItemKeyDown(e, index)}
@@ -736,6 +770,31 @@ export const ModelSelector = memo(
               <>
                 <div className="p-1.5 pb-1">{endpointRow}</div>
                 <div className="h-px bg-edge-muted" />
+                {recentModels.length > 0 && (
+                  <>
+                    <div className="px-1.5 pb-1.5 pt-1.5" data-recent-models>
+                      <div className="px-1 pb-1 text-ui-xs text-text-400">{t('modelSelector.recent')}</div>
+                      <div className="flex flex-wrap gap-1">
+                        {recentModels.map(model => {
+                          const key = getModelKey(model)
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              data-recent-model={key}
+                              onClick={() => handleSelect(model)}
+                              className="inline-flex max-w-full items-center gap-1 rounded-md bg-bg-100 px-1.5 py-0.5 text-ui-xs text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
+                            >
+                              <ModelBrandIcon model={model.id || model.name} providerId={model.providerId} size={12} />
+                              <span className="min-w-0 truncate">{`${model.providerName} · ${model.name}`}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <div className="h-px bg-edge-muted" />
+                  </>
+                )}
                 {modelList}
                 {thoughtSection && (
                   <>
@@ -744,6 +803,71 @@ export const ModelSelector = memo(
                   </>
                 )}
               </>
+            )}
+
+            {hoveredModel && canHover && !preferTouchUi && !endpointsOpen && (
+              <div
+                data-model-detail-card
+                className="overlay-surface bg-menu absolute -top-px left-full z-30 ml-1.5 flex w-60 flex-col gap-2 rounded-xl border border-popover-border p-3 shadow-floating"
+              >
+                <div className="flex items-center gap-2">
+                  <ModelBrandIcon
+                    model={hoveredModel.id || hoveredModel.name}
+                    providerId={hoveredModel.providerId}
+                    size={16}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-ui-caption font-medium text-text-100">{hoveredModel.name}</div>
+                    <div className="truncate text-ui-xs text-text-400">
+                      {hoveredModel.providerName || hoveredModel.providerId}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-ui-xs">
+                  <span className="text-text-400">{t('modelSelector.context')}</span>
+                  <span className="font-medium text-text-200 tabular-nums">
+                    {formatContextLimit(hoveredModel.contextLimit)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-ui-xs">
+                  <span className="text-text-400">{t('modelSelector.output')}</span>
+                  <span className="font-medium text-text-200 tabular-nums">
+                    {formatContextLimit(hoveredModel.outputLimit)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {hoveredModel.supportsReasoning && (
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 text-ui-xs text-text-300">
+                      {t('modelSelector.thinking')}
+                    </span>
+                  )}
+                  {hoveredModel.supportsImages && (
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 text-ui-xs text-text-300">
+                      {t('modelSelector.vision')}
+                    </span>
+                  )}
+                  {hoveredModel.supportsPdf && (
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 text-ui-xs text-text-300">
+                      {t('modelSelector.pdf')}
+                    </span>
+                  )}
+                  {hoveredModel.supportsAudio && (
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 text-ui-xs text-text-300">
+                      {t('modelSelector.audio')}
+                    </span>
+                  )}
+                  {hoveredModel.supportsVideo && (
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 text-ui-xs text-text-300">
+                      {t('modelSelector.video')}
+                    </span>
+                  )}
+                  {hoveredModel.supportsToolcall && (
+                    <span className="rounded-sm bg-tint-strong px-1.5 py-0.5 text-ui-xs text-text-300">
+                      {t('modelSelector.tools')}
+                    </span>
+                  )}
+                </div>
+              </div>
             )}
 
             {/* 桌面:端点列表向右展开,顶部与模型菜单对齐,左侧留出空隙;

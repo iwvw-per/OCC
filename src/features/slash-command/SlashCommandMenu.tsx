@@ -4,8 +4,28 @@
 // ============================================
 
 import { useState, useEffect, useLayoutEffect, useRef, useImperativeHandle, forwardRef, useMemo } from 'react'
+import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getCommands, getCachedCommands, type Command } from '../../api/command'
+import {
+  AlertCircleIcon,
+  AppWindowIcon,
+  ArchiveIcon,
+  AutomationIcon,
+  BotIcon,
+  CodeIcon,
+  EyeIcon,
+  GitDiffIcon,
+  GlobeIcon,
+  HandIcon,
+  LightbulbIcon,
+  NewChatIcon,
+  SearchIcon,
+  SkillsIcon,
+  StatsIcon,
+  TargetIcon,
+  TerminalIcon,
+} from '../../components/Icons'
 import { apiErrorHandler } from '../../utils'
 import { scrollItemIntoView } from '../../utils/scrollUtils'
 import { NativeTooltip } from '../../components/ui'
@@ -16,6 +36,56 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 // ============================================
 // Types
 // ============================================
+
+interface CommandIconMeta {
+  Icon: ComponentType<{ size?: number; className?: string }>
+  tone: string
+}
+
+const COMMAND_ICON_MAP: Record<string, CommandIconMeta> = {
+  init: { Icon: LightbulbIcon, tone: 'text-info-100' },
+  review: { Icon: GitDiffIcon, tone: 'text-tool-plan' },
+  goal: { Icon: TargetIcon, tone: 'text-warning-100' },
+  automation: { Icon: AutomationIcon, tone: 'text-accent-main-100' },
+  opencode: { Icon: BotIcon, tone: 'text-accent-main-100' },
+  report: { Icon: AlertCircleIcon, tone: 'text-danger-100' },
+  browser: { Icon: GlobeIcon, tone: 'text-info-100' },
+  'open-code-review': { Icon: CodeIcon, tone: 'text-tool-write' },
+  anysearch: { Icon: SearchIcon, tone: 'text-tool-search' },
+  caveman: { Icon: HandIcon, tone: 'text-warning-100' },
+  'cua-driver': { Icon: AppWindowIcon, tone: 'text-tool-network' },
+  diagnose: { Icon: StatsIcon, tone: 'text-tool-task' },
+  'ego-browser': { Icon: EyeIcon, tone: 'text-success-100' },
+  'find-skills': { Icon: SkillsIcon, tone: 'text-tool-question' },
+  new: { Icon: NewChatIcon, tone: 'text-success-100' },
+  compact: { Icon: ArchiveIcon, tone: 'text-tool-default' },
+}
+
+const FALLBACK_COMMAND_TONES = [
+  'text-info-100',
+  'text-success-100',
+  'text-warning-100',
+  'text-danger-100',
+  'text-tool-plan',
+  'text-tool-search',
+  'text-tool-write',
+  'text-tool-task',
+  'text-tool-question',
+]
+
+function resolveCommandIconMeta(command: Command): CommandIconMeta {
+  const mapped = COMMAND_ICON_MAP[command.name.toLowerCase()]
+  if (mapped) return mapped
+  let hash = 0
+  for (const char of command.name) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  }
+  const tone = FALLBACK_COMMAND_TONES[hash % FALLBACK_COMMAND_TONES.length] ?? 'text-tool-default'
+  return {
+    Icon: command.source === 'skill' ? SkillsIcon : TerminalIcon,
+    tone,
+  }
+}
 
 interface SlashCommandMenuProps {
   isOpen: boolean
@@ -51,6 +121,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
 
   const menuRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const keyboardNavRef = useRef(false)
   const [dynamicMaxHeight, setDynamicMaxHeight] = useState<number | undefined>(undefined)
   const [isVisible, setIsVisible] = useState(false)
   // 卸载延迟必须覆盖收起动画（grid 260ms + 内容 140ms），否则收起会被硬切断。
@@ -72,25 +143,33 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     if (!isOpen) return []
 
     const lowerQuery = query.toLowerCase()
-    return commands.filter(
+    const matched = commands.filter(
       cmd => cmd.name.toLowerCase().includes(lowerQuery) || cmd.description?.toLowerCase().includes(lowerQuery),
     )
+    return [
+      ...matched.filter(cmd => cmd.source !== 'skill'),
+      ...matched.filter(cmd => cmd.source === 'skill'),
+    ]
   }, [commands, isOpen, query])
-  /**
-   * 命令名列宽：按**当前过滤结果**里最长的命令自适应，不再截断。
-   *
-   * 旧实现有两个问题：
-   *   1. 上限写死 18ch（`Math.min(..., 18)`），而 `/open-code-review` 加前导 `/`
-   *      需要 18ch 以上，于是被截成 `/open-code-revie...` —— 用户根本分不清
-   *      是哪一条；
-   *   2. 用全量 `commands` 计算，过滤后列表变短时列宽也不会收窄。
-   *
-   * 这里改成按过滤后的列表计算，并设一个上限防止极端长名把描述挤没
-   * （超过上限才截断，正常命令都放得下）。
-   */
-  const commandColumnWidth = useMemo(() => {
-    const longest = filteredCommands.reduce((max, cmd) => Math.max(max, cmd.name.length + 1), 0)
-    return `${Math.min(Math.max(longest + 1, 8), 28)}ch`
+  const groupedCommands = useMemo(() => {
+    const groups = [
+      {
+        key: 'commands' as const,
+        labelKey: 'slashCommand.commands',
+        items: filteredCommands.filter(cmd => cmd.source !== 'skill'),
+      },
+      {
+        key: 'skills' as const,
+        labelKey: 'slashCommand.skills',
+        items: filteredCommands.filter(cmd => cmd.source === 'skill'),
+      },
+    ].filter(group => group.items.length > 0)
+    let offset = 0
+    return groups.map(group => {
+      const startIndex = offset
+      offset += group.items.length
+      return { ...group, startIndex }
+    })
   }, [filteredCommands])
   const activeIndex = filteredCommands.length === 0 ? 0 : Math.min(selectedIndex, filteredCommands.length - 1)
 
@@ -223,8 +302,10 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
 
   // 滚动选中项到可见区域
   useLayoutEffect(() => {
+    if (!keyboardNavRef.current) return
+    keyboardNavRef.current = false
     if (!listRef.current) return
-    const selectedEl = listRef.current.children[activeIndex] as HTMLElement
+    const selectedEl = listRef.current.querySelector<HTMLElement>(`[data-slash-index="${activeIndex}"]`)
     if (selectedEl) {
       scrollItemIntoView(listRef.current, selectedEl)
     }
@@ -251,9 +332,11 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     ref,
     () => ({
       moveUp: () => {
+        keyboardNavRef.current = true
         setSelectedIndex(prev => (prev <= 0 ? filteredCommands.length - 1 : prev - 1))
       },
       moveDown: () => {
+        keyboardNavRef.current = true
         setSelectedIndex(prev => (prev >= filteredCommands.length - 1 ? 0 : prev + 1))
       },
       selectCurrent: () => {
@@ -325,43 +408,72 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
             </div>
           )}
 
-          {filteredCommands.map((cmd, index) => (
-            <NativeTooltip key={cmd.name}>
-              <button
-                title={cmd.description}
-                className={
-                  isMobile
-                    ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
-                        index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
-                      }`
-                    : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
-                        // 选中态只用中性底 + 提亮文字，不再染强调色：
-                        // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
-                        // 和「可执行动作」两种语义混在一起，视觉上过重。
-                        index === activeIndex
-                          ? 'bg-selected text-text-100 shadow-inset-edge'
-                          : 'text-text-200 hover:bg-hover'
-                      }`
-                }
-                onClick={() => onSelect(cmd)}
-                onPointerEnter={() => setSelectedIndex(index)}
-              >
-                <span
-                  className={`text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap truncate ${
-                    isMobile ? 'max-w-full' : ''
-                  } text-text-100`}
-                  style={isMobile ? undefined : { width: commandColumnWidth }}
-                >
-                  /{cmd.name}
-                </span>
-                <div className={isMobile ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
-                  {cmd.description && <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>}
-                </div>
-                {!isMobile && cmd.keybind && (
-                  <span className="text-ui-caption text-text-500 font-mono flex-shrink-0">{cmd.keybind}</span>
-                )}
-              </button>
-            </NativeTooltip>
+          {groupedCommands.map(group => (
+            <div
+              key={group.key}
+              role="group"
+              aria-label={t(group.labelKey)}
+              className="mt-1 flex flex-col gap-0.5 first:mt-0"
+            >
+              <div className="px-3 pb-0.5 pt-1 text-ui-xs font-medium tracking-wide text-text-500">
+                {t(group.labelKey)}
+              </div>
+              {group.items.map((cmd, itemIndex) => {
+                const index = group.startIndex + itemIndex
+                const { Icon, tone } = resolveCommandIconMeta(cmd)
+                const iconTile = (
+                  <span
+                    className={`flex size-6 shrink-0 items-center justify-center ${tone}`}
+                    aria-hidden="true"
+                  >
+                    <Icon size={15} />
+                  </span>
+                )
+                return (
+                  <NativeTooltip key={cmd.name}>
+                    <button
+                      type="button"
+                      data-slash-index={index}
+                      title={cmd.description}
+                      className={
+                        isMobile
+                          ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
+                              index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
+                            }`
+                          : `w-full px-3 py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors ${
+                              // 选中态只用中性底 + 提亮文字，不再染强调色：
+                              // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
+                              // 和「可执行动作」两种语义混在一起，视觉上过重。
+                              index === activeIndex
+                                ? 'bg-selected text-text-100 shadow-inset-edge'
+                                : 'text-text-200 hover:bg-hover'
+                            }`
+                      }
+                      onClick={() => onSelect(cmd)}
+                      onPointerEnter={() => {
+                        keyboardNavRef.current = false
+                        setSelectedIndex(index)
+                      }}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {iconTile}
+                        <span className="text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap text-text-100">
+                          {cmd.name}
+                        </span>
+                      </span>
+                      <div className={isMobile ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
+                        {cmd.description && (
+                          <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>
+                        )}
+                      </div>
+                      {!isMobile && cmd.keybind && (
+                        <span className="text-ui-caption text-text-500 font-mono flex-shrink-0">{cmd.keybind}</span>
+                      )}
+                    </button>
+                  </NativeTooltip>
+                )
+              })}
+            </div>
           ))}
         </div>
 

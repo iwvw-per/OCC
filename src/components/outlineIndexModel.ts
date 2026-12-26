@@ -6,6 +6,7 @@ const FULL_TITLE_MAX = 80
 export interface OutlineSourceEntry {
   messageId: string
   title: string
+  role?: 'user' | 'assistant'
   /**
    * 该轮次的消息是否已经在内存里（可立即滚动到位）。
    *
@@ -20,6 +21,7 @@ export interface TurnOutlineEntry {
   messageId: string
   title: string
   createdAt: number
+  role?: 'user' | 'assistant'
 }
 
 /** 从一条用户消息的原始文本里取标题：优先 summary.title，否则首行非空文本 */
@@ -94,6 +96,19 @@ export function extractTurnOutlineEntries(messages: Message[]): TurnOutlineEntry
     })
   }
   return entries
+}
+
+export function filterOutlineEntries<T extends { title: string; role?: 'user' | 'assistant' }>(
+  entries: readonly T[],
+  query: string,
+  userOnly: boolean,
+): T[] {
+  const needle = query.trim().toLowerCase()
+  return entries.filter(entry => {
+    if (userOnly && (entry.role ?? 'user') !== 'user') return false
+    if (!needle) return true
+    return entry.title.toLowerCase().includes(needle)
+  })
 }
 
 /**

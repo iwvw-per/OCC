@@ -109,7 +109,10 @@ const TAB_LABEL_KEYS: Record<SettingsTab, string> = {
 }
 
 const GROUP_DEFS: { labelKey: string; tabs: SettingsTab[] }[] = [
-  { labelKey: 'groups.core', tabs: ['servers', 'models', 'agent', 'chat', 'workspace', 'appearance', 'notifications'] },
+  {
+    labelKey: 'groups.core',
+    tabs: ['servers', 'models', 'agent', 'chat', 'workspace', 'appearance', 'notifications'],
+  },
   { labelKey: 'groups.advanced', tabs: ['service', 'config', 'capabilities', 'keybindings', 'about'] },
 ]
 

@@ -31,6 +31,7 @@ const {
   abortSessionMock,
   cancelInboxItemMock,
   recoverPendingInboxMock,
+  updateSessionMock,
   layoutState,
 } = vi.hoisted(() => ({
   createSessionMock: vi.fn(),
@@ -70,6 +71,7 @@ const {
   abortSessionMock: vi.fn((..._args: unknown[]) => Promise.resolve(true)),
   cancelInboxItemMock: vi.fn((..._args: unknown[]) => Promise.resolve(true)),
   recoverPendingInboxMock: vi.fn((..._args: unknown[]) => Promise.resolve()),
+  updateSessionMock: vi.fn((..._args: unknown[]): Promise<unknown> => Promise.resolve({})),
   layoutState: { queueFollowupMessages: false },
 }))
 
@@ -120,6 +122,7 @@ vi.mock('../store', () => ({
   useSessionStatus: (sessionId: string | null) => (sessionId ? activeSessionStatusMap[sessionId] : undefined),
   notificationStore: {
     push: vi.fn(),
+    removeSessionNotifications: vi.fn(),
   },
   layoutStore: {
     getState: () => ({ queueFollowupMessages: layoutState.queueFollowupMessages }),
@@ -202,7 +205,7 @@ vi.mock('../api', () => ({
   executeSkill: executeSkillMock,
   findSkillId: findSkillIdMock,
   summarizeSession: (...args: unknown[]) => summarizeSessionMock(...args),
-  updateSession: vi.fn(),
+  updateSession: (...args: unknown[]) => updateSessionMock(...args),
   forkSession: vi.fn(),
   extractUserMessageContent: vi.fn(),
 }))
@@ -1026,5 +1029,82 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
     expect(ok).toBe(false)
     expect(recoverPendingInboxMock).toHaveBeenCalledWith('local')
     expect(sendMessageAsyncMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('useChatSession 归档当前会话', () => {
+  beforeEach(async () => {
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.getSessionState).mockReset().mockReturnValue({ messages: [] } as never)
+    updateSessionMock.mockReset().mockResolvedValue({})
+    errorHandlerMock.mockReset()
+    registerSessionConsumerMock.mockReset().mockReturnValue(vi.fn())
+    getSelectableAgentsMock.mockReset().mockResolvedValue([])
+    getPaneFullAutoModeMock.mockReset().mockReturnValue('off')
+    onFullAutoChangeMock.mockReset().mockReturnValue(vi.fn())
+    autoApproveSubscribeMock.mockReset().mockReturnValue(vi.fn())
+    useSessionFamilyMock.mockReset().mockReturnValue([])
+    useSessionStateMock.mockReset().mockReturnValue(null)
+    refreshPendingRequestsMock.mockReset().mockResolvedValue(undefined)
+    handlePermissionReplyMock.mockReset().mockResolvedValue(true)
+    for (const key of Object.keys(activeSessionStatusMap)) {
+      delete activeSessionStatusMap[key]
+    }
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function renderArchiveSession(initialSessionId: string, navigateHome: () => void) {
+    return renderHook(
+      ({ sessionId }: { sessionId: string }) =>
+        useChatSession({
+          paneId: 'pane-1',
+          chatAreaRef: { current: null },
+          currentModel: { id: 'model-1', providerId: 'provider-1', variants: [] } as never,
+          refetchModels: vi.fn(async () => {}),
+          sessionId,
+          navigateToSession: vi.fn(),
+          navigateHome,
+        }),
+      { initialProps: { sessionId: initialSessionId } },
+    )
+  }
+
+  it('归档完成前切到别的会话时，不跳回欢迎页', async () => {
+    let resolveArchive: (() => void) | undefined
+    updateSessionMock.mockReturnValue(
+      new Promise<void>(resolve => {
+        resolveArchive = () => resolve()
+      }),
+    )
+    const navigateHome = vi.fn()
+    const { result, rerender } = renderArchiveSession('session-a', navigateHome)
+
+    let archivePromise: Promise<void> | undefined
+    act(() => {
+      archivePromise = result.current.handleArchiveSession()
+    })
+    rerender({ sessionId: 'session-b' })
+
+    await act(async () => {
+      resolveArchive?.()
+      await archivePromise
+    })
+
+    expect(updateSessionMock).toHaveBeenCalledWith('session-a', expect.any(Object), '/workspace/demo', 'local')
+    expect(navigateHome).not.toHaveBeenCalled()
+  })
+
+  it('仍停留在被归档会话时，归档完成后回到欢迎页', async () => {
+    const navigateHome = vi.fn()
+    const { result } = renderArchiveSession('session-a', navigateHome)
+
+    await act(async () => {
+      await result.current.handleArchiveSession()
+    })
+
+    expect(navigateHome).toHaveBeenCalledTimes(1)
   })
 })

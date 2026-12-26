@@ -10,6 +10,7 @@ import {
   MaximizeIcon,
   MinimizeIcon,
   GaugeIcon,
+  SearchIcon,
 } from '../../components/Icons'
 import { IconButton, NativeTooltip } from '../../components/ui'
 import { cn } from '../../utils/cn'
@@ -31,6 +32,7 @@ import { isTauri, isTauriMobile } from '../../utils/tauri'
 interface HeaderProps {
   onOpenSidebar?: () => void
   onToggleRightPanel?: () => void
+  onOpenSearch?: () => void
   onSplitPane?: () => void
   isPaneFullscreen?: boolean
   onTogglePaneFullscreen?: () => void
@@ -155,6 +157,7 @@ function SessionTitleControl({
 export function Header({
   onOpenSidebar,
   onToggleRightPanel,
+  onOpenSearch,
   onSplitPane,
   isPaneFullscreen = false,
   onTogglePaneFullscreen,
@@ -379,6 +382,17 @@ export function Header({
             {rightPanelOpen ? <PanelRightCloseIcon size={15} /> : <PanelRightOpenIcon size={15} />}
           </IconButton>
 
+          {onOpenSearch && (
+            <IconButton
+              aria-label={t('header.searchInSession')}
+              title={t('header.searchInSession')}
+              onClick={onOpenSearch}
+              className={embeddedBtnClass}
+            >
+              <SearchIcon size={15} />
+            </IconButton>
+          )}
+
           <IconButton
             aria-label={t('workStatus.railToggle')}
             title={t('workStatus.railToggle')}
@@ -509,6 +523,21 @@ export function Header({
           >
             {rightPanelOpen ? <PanelRightCloseIcon size={17} /> : <PanelRightOpenIcon size={17} />}
           </IconButton>
+
+          {onOpenSearch && (
+            <IconButton
+              aria-label={t('header.searchInSession')}
+              title={t('header.searchInSession')}
+              onClick={onOpenSearch}
+              className={cn(
+                isMobileLayout ? 'h-10 w-10' : '',
+                'text-text-300 hover:text-text-100',
+                interactive.subtle,
+              )}
+            >
+              <SearchIcon size={16} />
+            </IconButton>
+          )}
 
           {!isMobileLayout && (
             <IconButton

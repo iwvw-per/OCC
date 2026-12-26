@@ -71,6 +71,7 @@ import { getChatMorphing, subscribeChatMorphing } from './chatMorph'
 import { useAutoScroll } from './virtual/useAutoScroll'
 import { CompactionDivider, CompactionNode, MessageBody, ProcessShellNode, TurnStepsNode } from './conversationNodes'
 import { useEmptyWorkingShellGate } from './virtual/useEmptyWorkingShellGate'
+import { findOccurrenceRangeInElement } from './search/chatSearchHighlight'
 
 /** 过程壳 header 行高（Working / Worked 一行） */
 /** 用户入场生长结束后，空 Working 壳再等多久（有 assistant 则立刻挂，不等） */
@@ -157,6 +158,7 @@ export type ChatAreaHandle = {
   scrollToLastMessage: () => void
   scrollToMessageIndex: (index: number) => void
   scrollToMessageId: (messageId: string) => void
+  scrollToSearchMatch: (messageId: string, query: string, occurrenceIndex: number) => void
 }
 
 // ─── 虚拟行 ──────────────────────────────────────────────────
@@ -1385,7 +1387,11 @@ export const ChatArea = memo(
        * 位置（居中 / 顶部）再补一次 scrollTop。只补一次，避免和用户滚动抢。
        */
       const scrollToTimelineIndex = useCallback(
-        (index: number, align: 'center' | 'start' = 'center') => {
+        (
+          index: number,
+          align: 'center' | 'start' = 'center',
+          searchTarget?: { messageId: string; query: string; occurrenceIndex: number },
+        ) => {
           if (index < 0 || index >= timeline.length) return
           const rowKey = timeline[index]?.key
           autoPause()
@@ -1402,11 +1408,25 @@ export const ChatArea = memo(
               const rootRect = root.getBoundingClientRect()
               const rowRect = el.getBoundingClientRect()
               const paddingTop = parseFloat(getComputedStyle(root).paddingTop) || 0
+              let targetRect: DOMRect | null = null
+              if (searchTarget) {
+                const messageRoot = el.matches('[data-message-id]')
+                  ? el
+                  : el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(searchTarget.messageId)}"]`)
+                const range = findOccurrenceRangeInElement(
+                  messageRoot ?? el,
+                  searchTarget.query,
+                  searchTarget.occurrenceIndex,
+                )
+                const rect = range?.getBoundingClientRect()
+                if (rect && (rect.width > 0 || rect.height > 0)) targetRect = rect
+              }
+              const anchorRect = targetRect ?? rowRect
               const desiredTop =
-                align === 'center'
-                  ? rootRect.top + paddingTop + (root.clientHeight - paddingTop - rowRect.height) / 2
+                align === 'center' || targetRect
+                  ? rootRect.top + paddingTop + (root.clientHeight - paddingTop - anchorRect.height) / 2
                   : rootRect.top + paddingTop
-              const delta = rowRect.top - desiredTop
+              const delta = anchorRect.top - desiredTop
               // 阈值 2px：小于一像素的抖动不值得再改 scrollTop（会打断平滑滚动）
               if (Math.abs(delta) > 2) {
                 root.scrollTop += delta
@@ -1471,6 +1491,11 @@ export const ChatArea = memo(
              * 尾部内容占掉半个屏幕，看起来像「点到了上一轮」。
              */
             scrollToTimelineIndex(timelineIndex, 'start')
+          },
+          scrollToSearchMatch: (messageId: string, query: string, occurrenceIndex: number) => {
+            const timelineIndex = messageIdToTimelineIndex.get(messageId)
+            if (timelineIndex == null) return
+            scrollToTimelineIndex(timelineIndex, 'center', { messageId, query, occurrenceIndex })
           },
         }),
         [

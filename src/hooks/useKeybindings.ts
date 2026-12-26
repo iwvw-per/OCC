@@ -45,6 +45,17 @@ export function useKeybindingStore() {
     return keybindingStore.isKeyUsed(keyStr, excludeAction, scope)
   }, [])
 
+  const getConflicts = useCallback(
+    (keyStr: string, excludeAction?: KeybindingAction, scope?: KeybindingConfig['scope']) => {
+      return keybindingStore.getConflicts(keyStr, excludeAction, scope)
+    },
+    [],
+  )
+
+  const replaceKeybinding = useCallback((action: KeybindingAction, newKey: string) => {
+    return keybindingStore.replaceKeybinding(action, newKey)
+  }, [])
+
   const getByCategory = useCallback((category: KeybindingConfig['category']) => {
     return keybindingStore.getByCategory(category)
   }, [])
@@ -56,6 +67,8 @@ export function useKeybindingStore() {
     resetAll,
     getKey,
     isKeyUsed,
+    getConflicts,
+    replaceKeybinding,
     getByCategory,
   }
 }

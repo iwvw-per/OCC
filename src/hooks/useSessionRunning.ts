@@ -28,6 +28,7 @@ import { isContinuationAssistantStep, messageCompletedAt } from '../store/messag
  */
 export function isSessionRunning(input: {
   serverRunning?: boolean
+  serverRunningLive?: boolean
   localStreaming?: boolean
   /** 末条消息是否为 user（新一轮已发出、但本轮 assistant 尚未落盘，此时 lastAssistant 属于上一轮） */
   hasPendingUserTurn?: boolean
@@ -39,7 +40,7 @@ export function isSessionRunning(input: {
     content?: ReadonlyArray<{ type?: string; text?: string; synthetic?: boolean; state?: { status?: string } }>
   } | null
 }): boolean {
-  const { serverRunning, localStreaming, hasPendingUserTurn, lastAssistant } = input
+  const { serverRunning, serverRunningLive, localStreaming, hasPendingUserTurn, lastAssistant } = input
   /**
    * 服务端说在跑 → 在跑（快照可能比本地旧，优先级最高）。
    *
@@ -72,7 +73,7 @@ export function isSessionRunning(input: {
     !lastAssistantHasLiveTool(lastAssistant) &&
     // tool-calls / tool_calls / 无最终文本的纯工具步表示模型还要继续跑，别拿它当「服务端残留」
     !isContinuationAssistantStep(lastAssistant)
-  if (serverRunning) return !hasSettledAssistant
+  if (serverRunning) return Boolean(serverRunningLive) || !hasSettledAssistant
   if (!lastAssistant || hasPendingUserTurn) return Boolean(localStreaming)
   /**
    * 有 assistant 时以**消息本身是否定稿**为准。
@@ -118,11 +119,13 @@ export function readSessionRunning(sessionKey: string | null | undefined): boole
   const serverRunning = Boolean(
     entry && entry.source !== 'pending' && (entry.status.type === 'busy' || entry.status.type === 'retry'),
   )
+  const serverRunningLive = serverRunning && entry?.serverStatusLive === true
   const state = messageStore.getSessionState(sessionKey)
   if (!state) return serverRunning
   const { lastAssistant, hasPendingUserTurn } = extractTurnTail(state.messages)
   return isSessionRunning({
     serverRunning,
+    serverRunningLive,
     localStreaming: state.isStreaming,
     hasPendingUserTurn,
     lastAssistant: lastAssistant as Parameters<typeof isSessionRunning>[0]['lastAssistant'],
@@ -140,6 +143,7 @@ export function useSessionRunning(sessionId: string | null | undefined): boolean
   const serverRunning = Boolean(
     sessionId && entry && entry.source !== 'pending' && (entry.status.type === 'busy' || entry.status.type === 'retry'),
   )
+  const serverRunningLive = serverRunning && entry?.serverStatusLive === true
 
   const subscribe = useCallback((cb: () => void) => messageStore.subscribeSession(sessionId ?? '', cb), [sessionId])
   const getSnapshot = useCallback(() => {
@@ -150,12 +154,13 @@ export function useSessionRunning(sessionId: string | null | undefined): boolean
     const { lastAssistant, hasPendingUserTurn } = extractTurnTail(state.messages)
     const running = isSessionRunning({
       serverRunning,
+      serverRunningLive,
       localStreaming: state.isStreaming,
       hasPendingUserTurn,
       lastAssistant: lastAssistant as Parameters<typeof isSessionRunning>[0]['lastAssistant'],
     })
     return `${version}:${running ? 1 : 0}`
-  }, [sessionId, serverRunning])
+  }, [sessionId, serverRunning, serverRunningLive])
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   return snapshot.endsWith(':1')

@@ -128,6 +128,35 @@ describe('isSessionRunning：统一判据', () => {
     ).toBe(false)
   })
 
+  it('stays running when live server busy arrives after a settled stop for a new segment', () => {
+    expect(
+      isSessionRunning({
+        serverRunning: true,
+        serverRunningLive: true,
+        localStreaming: false,
+        lastAssistant: {
+          isStreaming: false,
+          info: { time: { created: 5, completed: 9 }, finish: 'stop' },
+          content: [{ type: 'text', text: 'done' }],
+        },
+      }),
+    ).toBe(true)
+  })
+
+  it('treats a synthetic-only assistant message as a continuation step', () => {
+    expect(
+      isSessionRunning({
+        serverRunning: true,
+        localStreaming: false,
+        lastAssistant: {
+          isStreaming: false,
+          info: { time: { created: 5, completed: 5 } },
+          content: [{ type: 'text', text: '<background-result/>', synthetic: true }],
+        },
+      }),
+    ).toBe(true)
+  })
+
   it('treats an unfinished assistant as running even when the session flag is false', () => {
     /**
      * 回归：会话级 isStreaming 可能已被收尾路径清掉，而消息仍未定稿。
@@ -248,6 +277,19 @@ describe('readSessionRunning：与 isSessionRunning 一致', () => {
   it('ignores stale server busy when last assistant is already settled', () => {
     activeSessionStore.initialize({ 'session-1': { type: 'busy' } })
     messageStore.setMessages('session-1', [user('u1', 1), assistant('a1', { created: 2, completed: 3 })] as never, {})
+    expect(readSessionRunning('session-1')).toBe(false)
+  })
+
+  it('reopens a settled stop turn once a live busy event starts a new segment', () => {
+    activeSessionStore.initialize({ 'session-1': { type: 'busy' } })
+    const stop = assistant('a1', { created: 2, completed: 3 }, 'stop')
+    messageStore.setMessages('session-1', [user('u1', 1), stop] as never, {})
+    expect(readSessionRunning('session-1')).toBe(false)
+
+    activeSessionStore.updateStatus('session-1', { type: 'busy' })
+    expect(readSessionRunning('session-1')).toBe(true)
+
+    activeSessionStore.updateStatus('session-1', { type: 'idle' })
     expect(readSessionRunning('session-1')).toBe(false)
   })
 

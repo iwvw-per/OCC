@@ -52,7 +52,7 @@ import { inputDraftStore } from '../../store/inputDraftStore'
 import { themeStore } from '../../store/themeStore'
 import { notificationStore } from '../../store/notificationStore'
 import { largeTextPasteStore, useLargeTextPasteSettings } from '../../store/largeTextPasteStore'
-import { useLayoutSelector } from '../../store/layoutStore'
+import { layoutStore, useLayoutSelector } from '../../store/layoutStore'
 import { useChatViewport } from './chatViewport'
 import { setChatMorphing } from './chatMorph'
 import { chatContentMaxWidthStyle, getContentPaddingClass } from './contentWidth'
@@ -456,9 +456,18 @@ function InputBoxComponent({
         text: latestDraftRef.current.text,
         attachments: latestDraftRef.current.attachments,
       })
+      if (layoutStore.getState().promptStashEnabled && latestDraftRef.current.text.trim()) {
+        inputDraftStore.saveStash(prev, latestDraftRef.current.text)
+      }
     }
-    // 恢复新会话草稿（无桶则为空输入）
-    const draft = current !== null ? inputDraftStore.load(current) : undefined
+    // 恢复新会话草稿（无桶则回退到跨会话暂存，再没有则为空输入）
+    const draft =
+      current !== null
+        ? (inputDraftStore.load(current) ??
+          (layoutStore.getState().promptStashEnabled && inputDraftStore.loadStash(current)
+            ? { text: inputDraftStore.loadStash(current)!.text, attachments: [] as Attachment[] }
+            : undefined))
+        : undefined
     latestDraftRef.current = draft ?? { text: '', attachments: [] }
     setText(draft?.text ?? '')
     setAttachments(draft?.attachments ?? [])
@@ -774,7 +783,13 @@ function InputBoxComponent({
         () => {
           onClearRevert?.()
           // 发送成功：清掉该会话的草稿桶，切回来不会显示已发送的旧预输入
-          if (sessionId) inputDraftStore.clear(sessionId)
+          if (sessionId) {
+            inputDraftStore.clear(sessionId)
+            inputDraftStore.removeStash(sessionId)
+            inputDraftStore.recordSentPrompt(sessionId, text)
+          } else {
+            inputDraftStore.recordSentPrompt('', text)
+          }
         },
         () => {
           const currentDraft = latestDraftRef.current
@@ -921,8 +936,9 @@ function InputBoxComponent({
       }
 
       // 发送消息：发送方式设置决定 Enter / Shift+Enter 哪个是发送键；
-      // 另一个键保留默认换行。自定义 sendMessage 键（默认 Ctrl+Enter）始终可用。
+      // 另一个键保留默认换行。自定义 sendMessage（立即发送）与 queueMessage（入队）键始终可用。
       const sendKey = keybindingStore.getKey('sendMessage')
+      const queueKey = keybindingStore.getKey('queueMessage')
       const isPlainEnter = e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
 
       if (!enterSends) {
@@ -932,7 +948,10 @@ function InputBoxComponent({
           handleSend('keyboard')
         } else if (sendKey && !isImeComposing && !isPlainEnter && matchesKeybinding(nativeEvent, sendKey)) {
           e.preventDefault()
-          handleSend('keyboard')
+          handleSend('keyboard', 'immediate')
+        } else if (queueKey && !isImeComposing && matchesKeybinding(nativeEvent, queueKey)) {
+          e.preventDefault()
+          handleSend('keyboard', 'queue')
         }
         return
       }
@@ -943,7 +962,10 @@ function InputBoxComponent({
         handleSend('keyboard')
       } else if (sendKey && !isImeComposing && !isPlainEnter && matchesKeybinding(nativeEvent, sendKey)) {
         e.preventDefault()
-        handleSend('keyboard')
+        handleSend('keyboard', 'immediate')
+      } else if (queueKey && !isImeComposing && matchesKeybinding(nativeEvent, queueKey)) {
+        e.preventDefault()
+        handleSend('keyboard', 'queue')
       }
     },
     [
@@ -1195,6 +1217,23 @@ function InputBoxComponent({
     window.addEventListener('occ:insert-draft', onInsertDraft)
     return () => window.removeEventListener('occ:insert-draft', onInsertDraft)
   }, [insertInlineText, sessionId])
+
+  useEffect(() => {
+    const onQuoteSelection = (event: Event) => {
+      const detail = (event as CustomEvent<{ paneId?: string | null; text?: string; prompt?: string }>).detail
+      if (!detail?.text) return
+      if (detail.paneId && detail.paneId !== paneId) return
+      const quoted = detail.text
+        .trim()
+        .split(/\r?\n/)
+        .map(line => `> ${line}`)
+        .join('\n')
+      const prompt = detail.prompt?.trim()
+      insertInlineText(`${quoted}\n\n${prompt ? `${prompt}\n` : ''}`)
+    }
+    window.addEventListener('occ:quote-selection', onQuoteSelection)
+    return () => window.removeEventListener('occ:quote-selection', onQuoteSelection)
+  }, [insertInlineText, paneId])
 
   // 把大文本作为 .txt 附件加入
   const applyLargePasteAsAttachment = useCallback(

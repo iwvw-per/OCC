@@ -41,6 +41,8 @@
   "toggleAgentDesc": "Switch agent mode",
   "sendMessage": "Send Message",
   "sendMessageDesc": "Send current message",
+  "queueMessage": "Queue Message",
+  "queueMessageDesc": "Queue current message after the active turn",
   "copyLastResponse": "Copy Last Response",
   "copyLastResponseDesc": "Copy last AI response to clipboard",
   "cancelMessage": "Cancel Message",
@@ -99,6 +101,7 @@
   },
   "slashCommand": {
     "commands": "Commands",
+    "skills": "Skills",
     "newSessionDesc": "Create a new chat session",
     "compactDesc": "Compact session by summarizing conversation history",
     "noMatchingCommands": "No matching commands",

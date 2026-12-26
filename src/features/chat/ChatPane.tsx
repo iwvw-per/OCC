@@ -27,6 +27,7 @@ import { LoadingState } from '../../components/ui'
 import { useResumeRefresh, RESUME_UPDATED_HINT_MS } from '../../hooks/useResumeRefresh'
 import { useSessionStatus } from '../../store/activeSessionStore'
 import { PaneHeader } from './PaneHeader'
+import { ChatSearchBar } from './search/ChatSearchBar'
 import { PaneDropOverlay, resolveDropZone, type DropZone, type PaneDropOverlayHandle } from './PaneDropOverlay'
 import { useFolderProjectDrop } from './useFolderProjectDrop'
 import { FolderProjectDropOverlay } from './FolderProjectDropOverlay'
@@ -57,6 +58,8 @@ import { ChatWidthControls } from './ChatWidthControls'
 import { useChatPageViewModel } from './useChatPageViewModel'
 import { PaneInputDock } from './PaneInputDock'
 import { QueuedInboxBar } from './QueuedInboxBar'
+import { BackgroundShellsStrip } from './BackgroundShellsStrip'
+import { MessageSelectionBar } from './MessageSelectionBar'
 import { useVisibleQueuedInbox } from './useVisibleQueuedInbox'
 import { GoalBar } from './GoalBar'
 import { useSessionGoal } from '../../hooks/useSessionGoal'
@@ -433,6 +436,9 @@ export const ChatPane = memo(function ChatPane({
   // ============================================
   // Chat Session
   // ============================================
+  const [searchOpen, setSearchOpen] = useState(false)
+  const handleOpenSearch = useCallback(() => setSearchOpen(true), [])
+  const handleSearchOpenChange = useCallback((open: boolean) => setSearchOpen(open), [])
   const {
     messages,
     isStreaming, // session busy（statusMap busy/retry || message streaming）
@@ -1248,6 +1254,10 @@ export const ChatPane = memo(function ChatPane({
     chatAreaRef.current?.scrollToBottom()
   }, [])
 
+  useEffect(() => {
+    setSearchOpen(false)
+  }, [routeSessionId])
+
   // ============================================
   // Render
   // ============================================
@@ -1270,6 +1280,7 @@ export const ChatPane = memo(function ChatPane({
           <Header
             onOpenSidebar={onOpenSidebar}
             onToggleRightPanel={onToggleRightPanel}
+            onOpenSearch={handleOpenSearch}
             onSplitPane={onSplitPane}
             isPaneFullscreen={isPaneFullscreen}
             onTogglePaneFullscreen={onTogglePaneFullscreen}
@@ -1356,6 +1367,15 @@ export const ChatPane = memo(function ChatPane({
 
   const chatContent = (
     <div ref={setChatContentRef} className="flex-1 relative overflow-hidden flex flex-col min-h-0">
+      <ChatSearchBar
+        key={routeSessionId ?? 'home'}
+        open={searchOpen}
+        onOpenChange={handleSearchOpenChange}
+        messages={chatPageViewModel.visibleMessages}
+        chatAreaRef={chatAreaRef}
+        isActivePane={isFocused || displayMode === 'single'}
+        sessionId={routeSessionId}
+      />
       <div key={activeServerId} className={`absolute inset-0 ${hostSlide}`}>
         <InlineToolRequestContext.Provider value={inlineToolRequestCtx}>
           <ErrorBoundary scope="chat" onOpenSettings={onOpenSettings} resetKeys={[routeSessionId]}>
@@ -1465,7 +1485,14 @@ export const ChatPane = memo(function ChatPane({
             ) : undefined
           }
           topAccessory={
-            !inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed ? (
+            <>
+              <MessageSelectionBar sessionId={routeSessionId} messages={messages} />
+              <BackgroundShellsStrip
+                sessionId={routeSessionId}
+                directory={effectiveDirectory}
+                serverId={paneServerId}
+              />
+              {!inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed ? (
               <button
                 type="button"
                 onClick={() => setPermissionCollapsed(false)}
@@ -1514,6 +1541,19 @@ export const ChatPane = memo(function ChatPane({
                 items={visibleQueuedInbox}
                 onCancel={handleCancelQueued}
                 onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
+                onEdit={item => {
+                  handleCancelQueued(item.id)
+                  if (routeSessionId) {
+                    window.dispatchEvent(
+                      new CustomEvent('occ:insert-draft', {
+                        detail: { sessionId: routeSessionId, text: item.text },
+                      }),
+                    )
+                  }
+                }}
+                onReorder={(fromId, toId) => {
+                  if (routeSessionId) messageStore.reorderQueuedInbox(routeSessionId, fromId, toId)
+                }}
               />
             ) : sessionGoal || hasActiveTimelineTask ? (
               <div className="flex w-full min-w-0 flex-col gap-1.5">
@@ -1522,7 +1562,8 @@ export const ChatPane = memo(function ChatPane({
                 )}
                 {sessionGoal && <GoalBar goal={sessionGoal} onCommand={handleCommand} />}
               </div>
-            ) : undefined
+            ) : undefined}
+            </>
           }
           inputBoxWrapperRef={inputBoxWrapperRef}
           hostSlideSwitching={hostSlideState.switching}
@@ -1604,6 +1645,7 @@ export const ChatPane = memo(function ChatPane({
       <div
         ref={paneRootRef}
         data-chat-pane-root="true"
+        data-pane-id={paneId}
         className={
           showCompactShell
             ? `relative h-full flex flex-col overflow-hidden transition-colors duration-200 ${
@@ -1633,6 +1675,7 @@ export const ChatPane = memo(function ChatPane({
             showSidebarButton={showSidebarButton}
             onOpenSidebar={onOpenSidebar}
             onToggleRightPanel={onToggleRightPanel}
+            onOpenSearch={handleOpenSearch}
             canSplitPane={splitPaneEnabled}
             isPaneFullscreen={isPaneFullscreen}
             onTogglePaneFullscreen={onTogglePaneFullscreen}

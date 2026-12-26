@@ -9,6 +9,8 @@
   "sidechatFromHere": "在侧边栏追问",
   "openingSidechat": "正在打开侧边对话...",
   "exportImage": "导出为图片",
+  "selectMessage": "选择消息",
+  "deselectMessage": "取消选择消息",
   "exportingImage": "正在导出...",
   "exportImageFailed": "导出图片失败",
   "stepsCount": "{{done}}/{{total}} 步",

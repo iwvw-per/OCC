@@ -33,6 +33,7 @@ const ACTION_TRANSLATION_KEYS: Record<KeybindingAction, { label: string; descrip
   selectModel: { label: 'selectModel', description: 'selectModelDesc' },
   toggleAgent: { label: 'toggleAgent', description: 'toggleAgentDesc' },
   sendMessage: { label: 'sendMessage', description: 'sendMessageDesc' },
+  queueMessage: { label: 'queueMessage', description: 'queueMessageDesc' },
   cancelMessage: { label: 'cancelMessage', description: 'cancelMessageDesc' },
   copyLastResponse: { label: 'copyLastResponse', description: 'copyLastResponseDesc' },
   toggleFullAuto: { label: 'toggleFullAuto', description: 'toggleFullAutoDesc' },
@@ -81,46 +82,47 @@ function ShortcutDisplay({ shortcut, className }: { shortcut: string; className?
 interface KeybindingRowProps {
   config: KeybindingConfig
   onEdit: (action: KeybindingAction, newKey: string) => void
+  onReplace: (action: KeybindingAction, newKey: string) => void
   onReset: (action: KeybindingAction) => void
-  isKeyUsed: (key: string, exclude?: KeybindingAction, scope?: KeybindingConfig['scope']) => boolean
-  t: (key: string) => string
+  getConflicts: (
+    key: string,
+    exclude?: KeybindingAction,
+    scope?: KeybindingConfig['scope'],
+  ) => KeybindingConfig[]
+  t: (key: string, options?: Record<string, unknown>) => string
 }
 
-function KeybindingRow({ config, onEdit, onReset, isKeyUsed, t }: KeybindingRowProps) {
+function KeybindingRow({ config, onEdit, onReplace, onReset, getConflicts, t }: KeybindingRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [tempKey, setTempKey] = useState('')
-  const [error, setError] = useState('')
   const captureRef = useRef<HTMLDivElement>(null)
   const isModified = config.currentKey !== config.defaultKey
+
+  const conflicts = useMemo(
+    () => (tempKey ? getConflicts(tempKey, config.action, config.scope) : []),
+    [tempKey, getConflicts, config.action, config.scope],
+  )
 
   useEffect(() => {
     if (isEditing) captureRef.current?.focus()
   }, [isEditing])
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return
-
-      const newKey = keyEventToString(e)
-      setTempKey(newKey)
-      setError(isKeyUsed(newKey, config.action, config.scope) ? t('keybindings.alreadyInUse') : '')
-    },
-    [isKeyUsed, config.action, config.scope, t],
-  )
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return
+    setTempKey(keyEventToString(e))
+  }, [])
 
   const confirm = useCallback(() => {
-    if (tempKey && !error) onEdit(config.action, tempKey)
+    if (tempKey && conflicts.length === 0) onEdit(config.action, tempKey)
     setIsEditing(false)
     setTempKey('')
-    setError('')
-  }, [tempKey, error, onEdit, config.action])
+  }, [tempKey, conflicts.length, onEdit, config.action])
 
   const cancel = useCallback(() => {
     setIsEditing(false)
     setTempKey('')
-    setError('')
   }, [])
 
   useEffect(() => {
@@ -131,7 +133,7 @@ function KeybindingRow({ config, onEdit, onReset, isKeyUsed, t }: KeybindingRowP
         cancel()
         return
       }
-      if (e.key === 'Enter' && tempKey && !error) {
+      if (e.key === 'Enter' && tempKey && conflicts.length === 0) {
         e.preventDefault()
         confirm()
         return
@@ -140,7 +142,11 @@ function KeybindingRow({ config, onEdit, onReset, isKeyUsed, t }: KeybindingRowP
     }
     document.addEventListener('keydown', handler, { capture: true })
     return () => document.removeEventListener('keydown', handler, { capture: true })
-  }, [isEditing, tempKey, error, handleKeyDown, confirm, cancel])
+  }, [isEditing, tempKey, conflicts.length, handleKeyDown, confirm, cancel])
+
+  const conflictLabels = conflicts
+    .map(c => t(`commands:${ACTION_TRANSLATION_KEYS[c.action].label}`))
+    .join(' / ')
 
   return (
     <div
@@ -183,7 +189,7 @@ function KeybindingRow({ config, onEdit, onReset, isKeyUsed, t }: KeybindingRowP
               min-w-[120px] h-7 flex items-center justify-center px-3
               text-ui-caption font-mono rounded border-2 outline-none
               ${
-                error
+                conflicts.length > 0
                   ? 'border-danger-100/60 bg-danger-100/5 text-danger-100'
                   : 'border-accent-main-100/60 bg-accent-main-100/5 text-accent-main-100'
               }
@@ -191,7 +197,27 @@ function KeybindingRow({ config, onEdit, onReset, isKeyUsed, t }: KeybindingRowP
           >
             {tempKey || <span className="text-text-400">...</span>}
           </div>
-          {error && <span className="text-ui-sm text-danger-100">{error}</span>}
+          {conflicts.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-ui-sm text-danger-100">
+                {t('keybindings.conflictWith', { action: conflictLabels })}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onReplace(config.action, tempKey)
+                  cancel()
+                }}
+                className={cn(
+                  'h-7 shrink-0 rounded-md px-2 text-ui-sm font-medium text-accent-brand',
+                  interactive.subtle,
+                  interactive.focusRingCompact,
+                )}
+              >
+                {t('keybindings.replaceConflict')}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <button
@@ -199,7 +225,6 @@ function KeybindingRow({ config, onEdit, onReset, isKeyUsed, t }: KeybindingRowP
           onClick={() => {
             setIsEditing(true)
             setTempKey('')
-            setError('')
           }}
           className={cn(
             'h-7 shrink-0 flex items-center gap-0.5 px-1 rounded transition-colors',
@@ -243,7 +268,8 @@ const CATEGORY_LABELS: Record<KeybindingConfig['category'], string> = {
 
 export function KeybindingsSection() {
   const { t } = useTranslation(['settings', 'common', 'commands'])
-  const { keybindings, setKeybinding, resetKeybinding, resetAll, isKeyUsed } = useKeybindingStore()
+  const { keybindings, setKeybinding, replaceKeybinding, resetKeybinding, resetAll, getConflicts } =
+    useKeybindingStore()
   const [search, setSearch] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -333,8 +359,9 @@ export function KeybindingsSection() {
                     key={item.action}
                     config={item}
                     onEdit={setKeybinding}
+                    onReplace={replaceKeybinding}
                     onReset={resetKeybinding}
-                    isKeyUsed={isKeyUsed}
+                    getConflicts={getConflicts}
                     t={t}
                   />
                 ))}

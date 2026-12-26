@@ -2,6 +2,8 @@ import { useRef, useMemo, useCallback, useEffect } from 'react'
 import { useMessages } from '../../../store/messageStoreHooks'
 import { getMessageText } from '../../../types/message'
 import type { Attachment } from '../../attachment'
+import { useLayoutSelector } from '../../../store/layoutStore'
+import { inputDraftStore } from '../../../store/inputDraftStore'
 
 // ============================================
 // useInputHistory
@@ -40,10 +42,15 @@ interface UseInputHistoryReturn {
 export function useInputHistory({ textareaRef, sessionId }: UseInputHistoryOptions): UseInputHistoryReturn {
   // 构建历史条目：从消息列表中提取去重的用户消息
   const messages = useMessages(sessionId)
+  const historyScope = useLayoutSelector(s => s.inputHistoryScope)
+  const historyLimit = useLayoutSelector(s => s.inputHistoryLimit)
+  const emptyOnly = useLayoutSelector(s => s.inputHistoryEmptyOnly)
   const userHistory = useMemo((): HistoryEntry[] => {
+    const storedHistory = inputDraftStore.getPromptHistory(sessionId ?? '', historyScope)
     const entries: HistoryEntry[] = []
     const seen = new Set<string>()
-    for (const msg of messages) {
+    const scopedMessages = historyScope === 'all' ? [] : messages
+    for (const msg of scopedMessages) {
       if (msg.info.role !== 'user') continue
       const t = getMessageText(msg).trim()
       if (!t || seen.has(t)) continue
@@ -52,8 +59,14 @@ export function useInputHistory({ textareaRef, sessionId }: UseInputHistoryOptio
       const atts: Attachment[] = msg.info.role === 'user' ? (msg.info.attachments ?? []) : []
       entries.push({ text: t, attachments: atts })
     }
-    return entries
-  }, [messages])
+    for (const entry of storedHistory) {
+      const t = entry.text.trim()
+      if (!t || seen.has(t)) continue
+      seen.add(t)
+      entries.push({ text: t, attachments: [] })
+    }
+    return entries.slice(-Math.max(1, historyLimit))
+  }, [messages, sessionId, historyScope, historyLimit])
 
   // -1 = 未进入历史模式，0 = 最后一条，往上递增
   const historyIndexRef = useRef(-1)
@@ -110,7 +123,11 @@ export function useInputHistory({ textareaRef, sessionId }: UseInputHistoryOptio
       if (e.key === 'ArrowUp') {
         const inHistory = historyIndexRef.current >= 0
         const isEmpty = text.trim() === '' && attachments.length === 0
-        const canRecallHistory = inHistory ? isHistoryUnmodified() : isEmpty
+        const canRecallHistory = inHistory
+          ? isHistoryUnmodified()
+          : emptyOnly
+            ? isEmpty
+            : canNavigateHistoryAtCursor('up', false)
 
         if (canRecallHistory && canNavigateHistoryAtCursor('up', inHistory)) {
           e.preventDefault()
@@ -141,7 +158,7 @@ export function useInputHistory({ textareaRef, sessionId }: UseInputHistoryOptio
 
       return null
     },
-    [textareaRef],
+    [textareaRef, emptyOnly],
   )
 
   const handleHistoryChange = useCallback((newText: string) => {

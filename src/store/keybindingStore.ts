@@ -29,6 +29,7 @@ export type KeybindingAction =
   | 'toggleAgent'
   // Message
   | 'sendMessage'
+  | 'queueMessage'
   | 'cancelMessage'
   | 'copyLastResponse'
   // Permission
@@ -247,6 +248,15 @@ const DEFAULT_KEYBINDINGS: KeybindingConfig[] = [
     description: 'Send current message',
     defaultKey: 'Ctrl+Enter',
     currentKey: 'Ctrl+Enter',
+    category: 'message',
+    scope: 'global',
+  },
+  {
+    action: 'queueMessage',
+    label: 'Queue Message',
+    description: 'Queue current message instead of interrupting',
+    defaultKey: 'Ctrl+Shift+Enter',
+    currentKey: 'Ctrl+Shift+Enter',
     category: 'message',
     scope: 'global',
   },
@@ -697,8 +707,16 @@ class KeybindingStore {
    * 检查快捷键是否已被使用 (使用规范化比较)
    */
   isKeyUsed(keyStr: string, excludeAction?: KeybindingAction, scope?: KeybindingConfig['scope']): boolean {
+    return this.getConflicts(keyStr, excludeAction, scope).length > 0
+  }
+
+  getConflicts(
+    keyStr: string,
+    excludeAction?: KeybindingAction,
+    scope?: KeybindingConfig['scope'],
+  ): KeybindingConfig[] {
     const normalizedInput = normalizeKeybindingString(keyStr)
-    return this.keybindings.some(
+    return this.keybindings.filter(
       kb =>
         normalizeKeybindingString(kb.currentKey) === normalizedInput &&
         kb.action !== excludeAction &&
@@ -734,6 +752,29 @@ class KeybindingStore {
     if (!kb) return false
 
     kb.currentKey = newKey
+    this.saveToStorage()
+    this.notify()
+    return true
+  }
+
+  /**
+   * 设置快捷键。若与同作用域其它动作冲突，把冲突动作换到当前动作的旧按键上。
+   */
+  replaceKeybinding(action: KeybindingAction, newKey: string): boolean {
+    const kb = this.keybindings.find(k => k.action === action)
+    if (!kb) return false
+
+    const conflicts = this.getConflicts(newKey, action, kb.scope)
+    const previousKey = kb.currentKey
+    kb.currentKey = newKey
+
+    if (conflicts.length > 0) {
+      conflicts[0].currentKey = previousKey
+      for (let i = 1; i < conflicts.length; i++) {
+        conflicts[i].currentKey = conflicts[i].defaultKey
+      }
+    }
+
     this.saveToStorage()
     this.notify()
     return true

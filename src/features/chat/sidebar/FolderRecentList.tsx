@@ -30,6 +30,7 @@ import { uiErrorHandler } from '../../../utils'
 import { useBusySessions, activeSessionStore } from '../../../store/activeSessionStore'
 import { makeSessionKey, splitSessionKey } from '../../../utils/sessionKey'
 import { notificationStore, useNotifications } from '../../../store/notificationStore'
+import { undoableSessionActionStore, useUndoableSessionActions } from '../../../store/undoableSessionActionStore'
 import { pinnedSessionsStore, type PinnedSessionEntry } from '../../../store/pinnedSessionsStore'
 import { serverStore } from '../../../store/serverStore'
 import { sessionListIndexStore } from '../../../store/sessionListIndexStore'
@@ -196,7 +197,12 @@ export function FolderRecentList({
   const { preferTouchUi } = useInputCapabilities()
   const sidebarFolderRecentsShowDiff = useLayoutSelector(s => s.sidebarFolderRecentsShowDiff)
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteSession | null>(null)
-  const [isDeletingSession, setIsDeletingSession] = useState(false)
+  const [isDeletingSession] = useState(false)
+  const pendingSessionActions = useUndoableSessionActions()
+  const hiddenSessionIds = useMemo(
+    () => new Set(pendingSessionActions.map(action => action.sessionId)),
+    [pendingSessionActions],
+  )
   const allBusySessions = useBusySessions()
   const allNotifications = useNotifications()
   // 项目行状态按服务器收窄：缺省用活动服务器（多服务器模式由 SidePanel 显式传入）
@@ -320,7 +326,7 @@ export function FolderRecentList({
           <div onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
             {(pinnedSessions.length > 0 || unavailablePinnedEntries.length > 0) && (
               <PinnedFolderSection
-                sessions={pinnedSessions}
+                sessions={pinnedSessions.filter(session => !hiddenSessionIds.has(session.id))}
                 unavailableEntries={unavailablePinnedEntries}
                 selectedSessionId={selectedSessionId}
                 preferTouchUi={preferTouchUi}
@@ -394,15 +400,20 @@ export function FolderRecentList({
           if (isDeletingSession) return
           setPendingDelete(null)
         }}
-        onConfirm={async () => {
+        onConfirm={() => {
           if (pendingDelete) {
-            setIsDeletingSession(true)
-            try {
-              await onDeleteSession(pendingDelete.session)
-              pendingDelete.removeLocal()
-            } finally {
-              setIsDeletingSession(false)
-            }
+            const target = pendingDelete
+            const title = target.session.title?.trim() || t('chat:commandPalette.untitledSession', { defaultValue: '未命名会话' })
+            undoableSessionActionStore.schedule({
+              sessionId: target.session.id,
+              kind: 'delete',
+              title: t('sidebar.deletedToast', { title, defaultValue: `已删除「${title}」` }),
+              body: t('sidebar.undoHint', { defaultValue: '5 秒内可撤销' }),
+              execute: async () => {
+                await onDeleteSession(target.session)
+                target.removeLocal()
+              },
+            })
           }
           setPendingDelete(null)
         }}
@@ -789,10 +800,15 @@ function FolderRecentSection({
     pinnedSessionsStore.getSnapshot,
     pinnedSessionsStore.getSnapshot,
   )
+  const pendingSessionActions = useUndoableSessionActions()
+  const hiddenSessionIds = useMemo(
+    () => new Set(pendingSessionActions.map(action => action.sessionId)),
+    [pendingSessionActions],
+  )
   const visibleSessions = useMemo(() => {
     const pinnedSet = new Set(pinnedEntries.map(entry => entry.sessionId))
-    return sessions.filter(session => !pinnedSet.has(session.id))
-  }, [pinnedEntries, sessions])
+    return sessions.filter(session => !pinnedSet.has(session.id) && !hiddenSessionIds.has(session.id))
+  }, [pinnedEntries, sessions, hiddenSessionIds])
 
   const handleRename = useCallback(
     async (sessionId: string, newTitle: string) => {
@@ -816,33 +832,46 @@ function FolderRecentSection({
     [sessions, onRequestDeleteSession, removeLocalSession],
   )
 
-  // 归档：updateSession({ time: { archived: now } })，成功后本地移除并重新拉取
+  const selectedSessionIdRef = useRef(selectedSessionId)
+  const onArchivedSelectedSessionRef = useRef(onArchivedSelectedSession)
+  useEffect(() => {
+    selectedSessionIdRef.current = selectedSessionId
+    onArchivedSelectedSessionRef.current = onArchivedSelectedSession
+  }, [selectedSessionId, onArchivedSelectedSession])
+
+  // 归档：延迟 5 秒执行，期间本地隐藏并允许撤销
   const handleArchive = useCallback(
     async (sessionId: string) => {
       const session = sessions.find(item => item.id === sessionId)
       if (!session) return
-      try {
-        await updateSession(session.id, { time: { archived: Date.now() } }, session.directory, serverId)
-        // 归档后会话不再出现在列表，通知也要清掉，否则项目行残留未读点
-        notificationStore.removeSessionNotifications(sessionId)
-        // 清活跃状态：否则「归档前正在跑」的会话会永久留在 busy 集合，
-        // 项目行/会话行一直显示运行中。
-        activeSessionStore.removeSession(makeSessionKey(serverId ?? serverStore.getActiveServerId(), sessionId))
-        removeLocalSession(sessionId)
-        // 让归档视图过期：否则「已归档」面板会继续显示归档前的快照，
-        // 用户必须刷新页面才看得到刚归档的会话。
-        sessionListIndexStore.invalidateArchivedView(serverId ?? serverStore.getActiveServerId())
-        // 本地移除不会收敛分页上限：归档掉最后一条「多取的探针行」后，
-        // hasMore 会停在 true，导致只剩 5 条也显示加载更多。重新拉取校准。
-        await refresh()
-        // 归档的是当前打开的会话:关掉它,回到欢迎页(否则页面还停在已归档会话上)
-        if (selectedSessionId && splitSessionKey(selectedSessionId).sessionId === sessionId)
-          onArchivedSelectedSession?.()
-      } catch {
-        // 归档失败静默（由列表刷新兜底）
-      }
+      const title = session.title?.trim() || sessionId
+      undoableSessionActionStore.schedule({
+        sessionId,
+        kind: 'archive',
+        title: t('sidebar.archivedToast', { title, defaultValue: `已归档「${title}」` }),
+        body: t('sidebar.undoHint', { defaultValue: '5 秒内可撤销' }),
+        execute: async () => {
+          try {
+            await updateSession(session.id, { time: { archived: Date.now() } }, session.directory, serverId)
+            notificationStore.removeSessionNotifications(sessionId)
+            activeSessionStore.removeSession(makeSessionKey(serverId ?? serverStore.getActiveServerId(), sessionId))
+            removeLocalSession(sessionId)
+            sessionListIndexStore.invalidateArchivedView(serverId ?? serverStore.getActiveServerId())
+            await refresh()
+            const currentSelectedSessionId = selectedSessionIdRef.current
+            if (
+              currentSelectedSessionId &&
+              splitSessionKey(currentSelectedSessionId).sessionId === sessionId
+            ) {
+              onArchivedSelectedSessionRef.current?.()
+            }
+          } catch {
+            // 归档失败静默（由列表刷新兜底）
+          }
+        },
+      })
     },
-    [sessions, serverId, selectedSessionId, onArchivedSelectedSession, removeLocalSession, refresh],
+    [sessions, serverId, removeLocalSession, refresh, t],
   )
 
   const projectName =

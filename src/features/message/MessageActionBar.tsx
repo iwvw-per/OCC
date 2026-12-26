@@ -5,7 +5,7 @@
  */
 import { memo, useCallback, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ImageIcon, MessageSquareIcon, PinIcon, SplitIcon } from '../../components/Icons'
+import { ImageIcon, MessageSquareIcon, PinIcon, SplitIcon, CheckIcon } from '../../components/Icons'
 import { CopyButton, NativeTooltip, Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { useTheme } from '../../hooks/useTheme'
@@ -13,6 +13,7 @@ import { forkSession } from '../../api/session'
 import { layoutStore } from '../../store/layoutStore'
 import { messageStore } from '../../store/messageStore'
 import { messageCompletedAt } from '../../store/messagePartMerge'
+import { messageSelectionStore, useMessageSelection } from '../../store/messageSelectionStore'
 import { notificationStore } from '../../store/notificationStore'
 import { buildPinnedMessageExcerpt, pinnedMessagesStore, usePinnedMessage } from '../../store/pinnedMessagesStore'
 import { getMessageText, type Message } from '../../types/message'
@@ -23,6 +24,40 @@ import { exportNodeAsImage } from '../../utils/imageExport'
 /** 统一消息底部操作按钮样式：28×28 正方命中区 + 14px 图标，无外框干扰。 */
 export const MESSAGE_ACTION_BUTTON_CLASS =
   'inline-flex size-7 items-center justify-center rounded-md text-text-400 transition-colors duration-150 hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-default disabled:opacity-40'
+
+export const MessageSelectToggle = memo(function MessageSelectToggle({
+  messageId,
+  sessionId,
+}: {
+  messageId: string
+  sessionId?: string | null
+}) {
+  const { t } = useTranslation('message')
+  const selection = useMessageSelection(sessionId)
+  const checked = selection.selectedIds.includes(messageId)
+  return (
+    <NativeTooltip>
+      <button
+        type="button"
+        onClick={() => {
+          if (sessionId !== undefined) messageSelectionStore.ensureSession(sessionId ?? null)
+          messageSelectionStore.toggle(messageId)
+        }}
+        className={
+          checked
+            ? 'inline-flex size-7 items-center justify-center rounded-md text-accent-brand bg-accent-brand/10 transition-colors duration-150 hover:bg-accent-brand/15 active:bg-accent-brand/20'
+            : MESSAGE_ACTION_BUTTON_CLASS
+        }
+        title={checked ? t('deselectMessage') : t('selectMessage')}
+        aria-label={checked ? t('deselectMessage') : t('selectMessage')}
+        aria-pressed={checked}
+        data-message-select-toggle
+      >
+        <CheckIcon size={14} />
+      </button>
+    </NativeTooltip>
+  )
+})
 
 interface ForkActionButtonProps {
   message: Message
@@ -281,6 +316,7 @@ export const AssistantMessageFooter = memo(function AssistantMessageFooter({
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-0.5">
       {showActionBar && (
         <MessageActionBar alwaysVisible={alwaysShowActions}>
+          <MessageSelectToggle messageId={message.info.id} sessionId={sessionId} />
           <ForkActionButton message={message} onFork={onFork} forkMessageId={forkMessageId} />
           <SidechatActionButton
             message={message}

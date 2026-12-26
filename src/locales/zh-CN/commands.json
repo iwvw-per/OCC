@@ -41,6 +41,8 @@
   "toggleAgentDesc": "切换 Agent 模式",
   "sendMessage": "发送消息",
   "sendMessageDesc": "发送当前消息",
+  "queueMessage": "入队消息",
+  "queueMessageDesc": "把当前消息排到当前轮次之后",
   "copyLastResponse": "复制最后回复",
   "copyLastResponseDesc": "复制最后的 AI 回复到剪贴板",
   "cancelMessage": "取消消息",
@@ -99,6 +101,7 @@
   },
   "slashCommand": {
     "commands": "命令",
+    "skills": "技能",
     "newSessionDesc": "创建新的对话会话",
     "compactDesc": "通过总结对话历史来压缩当前会话",
     "noMatchingCommands": "没有匹配的命令",

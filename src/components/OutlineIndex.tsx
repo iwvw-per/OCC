@@ -64,9 +64,11 @@ function saveOutlineSide(side: OutlineSide): void {
 
 interface OutlineEntry {
   messageId: string
+  title: string
   fullTitle: string
   railLabel: string
   overlayLabel: string
+  role: 'user' | 'assistant'
   /** 该轮次的消息是否已在内存中（false 时点击需先补拉） */
   loaded: boolean
 }
@@ -222,9 +224,11 @@ function bucketCenterPercent(
 function formatEntries(entries: OutlineSourceEntry[], visual: VisualConfig): OutlineEntry[] {
   return entries.map(entry => ({
     messageId: entry.messageId,
+    title: entry.title,
     fullTitle: entry.title,
     railLabel: truncateOutlineLabel(entry.title, visual.railLabelMax),
     overlayLabel: truncateOutlineLabel(entry.title, visual.overlayLabelMax),
+    role: entry.role ?? 'user',
     // 未标注视为已加载：老调用方（消息派生条目）不带这个字段，
     // 而那些条目本来就来自内存里的消息。
     loaded: entry.loaded !== false,
@@ -483,28 +487,32 @@ export const OutlineIndex = memo(function OutlineIndex({
 
   if (layout.viewportWidth < CHAT_VIEWPORT_MOBILE_BREAKPOINT) return null
 
-  return interaction.outlineInteraction === 'touch' ? (
-    <TouchFisheye
-      buckets={buckets}
-      totalCount={allEntries.length}
-      activeMessageId={activeMessageId}
-      side={side}
-      onToggleSide={handleToggleSide}
-      onSelect={onScrollToMessageId}
-      visual={visual}
-      ownerVisibleIndex={ownerVisibleIndex}
-    />
-  ) : (
-    <PointerFisheye
-      buckets={buckets}
-      totalCount={allEntries.length}
-      activeMessageId={activeMessageId}
-      side={side}
-      onToggleSide={handleToggleSide}
-      onSelect={onScrollToMessageId}
-      visual={visual}
-      ownerVisibleIndex={ownerVisibleIndex}
-    />
+  return (
+    <>
+      {allEntries.length < 2 ? null : interaction.outlineInteraction === 'touch' ? (
+        <TouchFisheye
+          buckets={buckets}
+          totalCount={allEntries.length}
+          activeMessageId={activeMessageId}
+          side={side}
+          onToggleSide={handleToggleSide}
+          onSelect={onScrollToMessageId}
+          visual={visual}
+          ownerVisibleIndex={ownerVisibleIndex}
+        />
+      ) : (
+        <PointerFisheye
+          buckets={buckets}
+          totalCount={allEntries.length}
+          activeMessageId={activeMessageId}
+          side={side}
+          onToggleSide={handleToggleSide}
+          onSelect={onScrollToMessageId}
+          visual={visual}
+          ownerVisibleIndex={ownerVisibleIndex}
+        />
+      )}
+    </>
   )
 })
 

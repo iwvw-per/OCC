@@ -65,6 +65,10 @@ export function ChatSettings() {
   } = useTheme()
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
   const queueFollowupMessages = useLayoutSelector(s => s.queueFollowupMessages)
+  const inputHistoryScope = useLayoutSelector(s => s.inputHistoryScope)
+  const inputHistoryLimit = useLayoutSelector(s => s.inputHistoryLimit)
+  const inputHistoryEmptyOnly = useLayoutSelector(s => s.inputHistoryEmptyOnly)
+  const promptStashEnabled = useLayoutSelector(s => s.promptStashEnabled)
   const { behavior: largePasteBehavior } = useLargeTextPasteSettings()
   const { models, isLoading: modelsLoading } = useModels()
   const hiddenModelKeys = useHiddenModelKeys()
@@ -111,6 +115,57 @@ export function ChatSettings() {
           <Toggle
             enabled={queueFollowupMessages}
             onChange={() => layoutStore.setQueueFollowupMessages(!queueFollowupMessages)}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label={t('chat.inputHistoryScope')}
+          description={t('chat.inputHistoryScopeDesc')}
+        >
+          <SegmentedControl
+            value={inputHistoryScope}
+            options={[
+              { value: 'session', label: t('chat.inputHistoryScopeSession') },
+              { value: 'all', label: t('chat.inputHistoryScopeAll') },
+            ]}
+            onChange={v => layoutStore.setInputHistoryScope(v === 'all' ? 'all' : 'session')}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label={t('chat.inputHistoryLimit')}
+          description={t('chat.inputHistoryLimitDesc')}
+        >
+          <SegmentedControl
+            value={String(inputHistoryLimit)}
+            options={[
+              { value: '50', label: '50' },
+              { value: '100', label: '100' },
+              { value: '200', label: '200' },
+            ]}
+            onChange={v => layoutStore.setInputHistoryLimit(Number(v))}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label={t('chat.inputHistoryEmptyOnly')}
+          description={t('chat.inputHistoryEmptyOnlyDesc')}
+          onClick={() => layoutStore.setInputHistoryEmptyOnly(!inputHistoryEmptyOnly)}
+        >
+          <Toggle
+            enabled={inputHistoryEmptyOnly}
+            onChange={() => layoutStore.setInputHistoryEmptyOnly(!inputHistoryEmptyOnly)}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label={t('chat.promptStash')}
+          description={t('chat.promptStashDesc')}
+          onClick={() => layoutStore.setPromptStashEnabled(!promptStashEnabled)}
+        >
+          <Toggle
+            enabled={promptStashEnabled}
+            onChange={() => layoutStore.setPromptStashEnabled(!promptStashEnabled)}
           />
         </SettingRow>
 

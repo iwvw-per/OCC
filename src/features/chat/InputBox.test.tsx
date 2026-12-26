@@ -6,6 +6,7 @@ import i18n from '../../i18n'
 import type { Command } from '../../api/command'
 import type { Message } from '../../types/message'
 import { layoutStore } from '../../store/layoutStore'
+import { inputDraftStore } from '../../store/inputDraftStore'
 
 let slashCommands: Command[] = []
 let messagesMock: Message[] = []
@@ -120,6 +121,7 @@ vi.mock('../../hooks/useInputCapabilities', () => ({
 
 beforeEach(() => {
   inputCaps.preferTouchUi = false
+  inputDraftStore.reset()
 })
 
 describe('InputBox 收起动画', () => {

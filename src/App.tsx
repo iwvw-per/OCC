@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { invoke } from '@tauri-apps/api/core'
 import { Sidebar } from './features/chat'
 import { ChatPane } from './features/chat/ChatPane'
 import { SplitContainer } from './features/chat/SplitContainer'
+import { GlobalContextMenu } from './components/GlobalContextMenu'
 import { ToastContainer } from './components/ToastContainer'
 import { SessionAutoResumeCard } from './components/SessionAutoResumeCard'
 import { RightPanel } from './components/RightPanel'
@@ -21,6 +22,7 @@ import { useAppShell } from './hooks/useAppShell'
 import { sessionAutoResumeStore, type AutoResumeItem } from './store/sessionAutoResumeStore'
 import { sendMessageAsync } from './api/message'
 import { usePaletteCommands, type PaletteCommandActions } from './hooks/usePaletteCommands'
+import { useUnifiedSearchCommands } from './hooks/useUnifiedSearchCommands'
 import {
   layoutStore,
   messageStore,
@@ -264,6 +266,11 @@ function App() {
     syncingFromRouteRef.current = true
     paneLayoutStore.setFocusedSession(routeSessionKey)
   }, [routeSessionKey])
+
+  useLayoutEffect(() => {
+    if (!paneLayout.focusedSessionId && routeSessionKey) return
+    layoutStore.syncRightPanelSession(paneLayout.focusedSessionId)
+  }, [paneLayout.focusedSessionId, routeSessionKey])
 
   // home（无 session）且 URL 指定了服务器：同步 active server（恢复链接/新建会话的服务器上下文）
   useEffect(() => {
@@ -671,7 +678,7 @@ function App() {
     ],
   )
 
-  const commands = usePaletteCommands(
+  const baseCommands = usePaletteCommands(
     paletteActions,
     focusedController,
     useMemo(
@@ -681,6 +688,22 @@ function App() {
       }),
       [splitPaneEnabled, handleToggleFocusedPaneFullscreen],
     ),
+  )
+
+  const unifiedSearchActions = useMemo(
+    () => ({
+      openSession: handleSelectSession,
+      openProject: (directory: string) => setCurrentDirectory(directory),
+      openArchived: handleSelectSession,
+    }),
+    [handleSelectSession, setCurrentDirectory],
+  )
+
+  const unifiedSearchItems = useUnifiedSearchCommands(unifiedSearchActions, commandPaletteOpen)
+
+  const commands = useMemo(
+    () => [...baseCommands, ...unifiedSearchItems],
+    [baseCommands, unifiedSearchItems],
   )
 
   const { showCloseDialog, handleCloseDialogConfirm, handleCloseDialogCancel } = dialogs.closeService
@@ -897,6 +920,7 @@ function App() {
           </>
         )}
         <ToastContainer onOpenAbout={openAboutSettings} />
+        <GlobalContextMenu />
         <SessionAutoResumeCard
           onOpenSession={handleOpenAutoResumeSession}
           onResumeSession={handleResumeInterruptedSession}

@@ -181,6 +181,7 @@ export function isContinuationAssistantStep(message: ContinuationAssistantLike):
   if (message.info?.error != null || finish === 'stop' || finish === 'error') return false
 
   const content = message.content ?? []
+  if (content.length > 0 && content.every(part => part.type === 'text' && part.synthetic === true)) return true
   let lastToolIndex = -1
   let lastVisibleTextIndex = -1
   for (let i = 0; i < content.length; i += 1) {

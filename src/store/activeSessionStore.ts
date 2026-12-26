@@ -45,6 +45,7 @@ export interface ActiveSessionEntry {
    * 避免一个从没被点开过的权限请求让折叠的目录一直转圈。
    */
   source: 'server' | 'pending' | 'local'
+  serverStatusLive?: boolean
 }
 
 /**
@@ -101,6 +102,7 @@ function isSameBusySessions(a: ActiveSessionEntry[], b: ActiveSessionEntry[]): b
     if (left.pendingAction?.type !== right.pendingAction?.type) return false
     if (left.pendingAction?.description !== right.pendingAction?.description) return false
     if (left.source !== right.source) return false
+    if (Boolean(left.serverStatusLive) !== Boolean(right.serverStatusLive)) return false
     if (left.status.type !== right.status.type) return false
     if (left.status.type === 'retry' && right.status.type === 'retry') {
       if (
@@ -131,6 +133,7 @@ class ActiveSessionStore {
 
   // 未回复的 permission/question 请求 — requestId → PendingRequest
   private pendingRequests = new Map<string, PendingRequest>()
+  private cachedPendingRequests: PendingRequest[] = []
 
   // 服务端已报告 idle，但因有未回复请求而暂缓移出的 session
   private deferredIdleSessions = new Set<string>()
@@ -146,6 +149,9 @@ class ActiveSessionStore {
 
   /** 有服务端 status（busy/retry，或服务端快照里列出）佐证的 session */
   private serverBusySessions = new Set<string>()
+
+  /** 服务端 busy/retry 由本轮实时事件（而非快照）写入的 session */
+  private liveServerBusySessions = new Set<string>()
 
   // 派生数据缓存
   private cachedBusySessions: ActiveSessionEntry[] = []
@@ -164,6 +170,7 @@ class ActiveSessionStore {
   }
 
   private recomputeDerived() {
+    this.cachedPendingRequests = Array.from(this.pendingRequests.values()).map(req => ({ ...req }))
     // 先把 pending 按 sessionId 建索引：原实现对每个 busy session 都线性扫一遍
     // pendingRequests，整体 O(busy × pending)。建一次索引后查询为 O(1)，
     // 整体降为 O(busy + pending)。
@@ -209,6 +216,9 @@ class ActiveSessionStore {
           directory: meta?.directory,
           pendingAction: pending ? { type: pending.type, description: pending.description } : undefined,
           source,
+          ...(source === 'server' && this.liveServerBusySessions.has(sessionId)
+            ? { serverStatusLive: true }
+            : {}),
         } as ActiveSessionEntry
       })
     // 内容不变时复用旧数组引用，避免 useBusySessions 订阅方因引用抖动重渲染
@@ -238,6 +248,7 @@ class ActiveSessionStore {
 
   getSnapshot = (): ActiveSessionState => this.state
   getBusySessionsSnapshot = (): ActiveSessionEntry[] => this.cachedBusySessions
+  getPendingRequestsSnapshot = (): PendingRequest[] => this.cachedPendingRequests
   getBusyCountSnapshot = (): number => this.cachedBusyCount
 
   /**
@@ -292,6 +303,9 @@ class ActiveSessionStore {
       for (const sessionId of [...this.serverBusySessions]) {
         if (sessionId.startsWith(prefix)) this.serverBusySessions.delete(sessionId)
       }
+      for (const sessionId of [...this.liveServerBusySessions]) {
+        if (sessionId.startsWith(prefix)) this.liveServerBusySessions.delete(sessionId)
+      }
       for (const sessionId of [...this.optimisticBusyAt.keys()]) {
         if (sessionId.startsWith(prefix)) this.optimisticBusyAt.delete(sessionId)
       }
@@ -300,6 +314,7 @@ class ActiveSessionStore {
       }
     } else {
       this.serverBusySessions.clear()
+      this.liveServerBusySessions.clear()
       this.optimisticBusyAt.clear()
       this.deferredIdleSessions.clear()
     }
@@ -328,6 +343,7 @@ class ActiveSessionStore {
     for (const [sessionId, status] of Object.entries(statusMap)) {
       if (status.type === 'idle') {
         this.serverBusySessions.delete(sessionId)
+        this.liveServerBusySessions.delete(sessionId)
         continue
       }
       this.deferredIdleSessions.delete(sessionId)
@@ -371,6 +387,12 @@ class ActiveSessionStore {
     // 该服务器的旧佐证整体作废，再按本次快照重建
     for (const sessionId of [...this.serverBusySessions]) {
       if (sessionId.startsWith(prefix)) this.serverBusySessions.delete(sessionId)
+    }
+    for (const sessionId of [...this.liveServerBusySessions]) {
+      if (sessionId.startsWith(prefix)) {
+        const status = statusMap[sessionId]
+        if (!status || status.type === 'idle') this.liveServerBusySessions.delete(sessionId)
+      }
     }
     for (const sessionId of [...this.optimisticBusyAt.keys()]) {
       if (sessionId.startsWith(prefix)) this.optimisticBusyAt.delete(sessionId)
@@ -582,6 +604,7 @@ class ActiveSessionStore {
       // 该条目只是「服务端已 idle、等这个请求」的临时占位：请求处理完就彻底移除，
       // 否则它会以「无服务端佐证」的 busy 一直留在项目行上转圈。
       this.serverBusySessions.delete(req.sessionId)
+      this.liveServerBusySessions.delete(req.sessionId)
       this.optimisticBusyAt.delete(req.sessionId)
       this.state = { ...this.state, statusMap: newMap }
     }
@@ -615,6 +638,7 @@ class ActiveSessionStore {
         const newMap = { ...this.state.statusMap }
         delete newMap[sessionId]
         this.serverBusySessions.delete(sessionId)
+        this.liveServerBusySessions.delete(sessionId)
         this.optimisticBusyAt.delete(sessionId)
         this.state = { ...this.state, statusMap: newMap }
       }
@@ -631,6 +655,7 @@ class ActiveSessionStore {
       // 服务端明确 idle：旧的服务端佐证作废，未回复的 pending 仍保留条目。
       // delete 的返回值说明 source 是否会从 'server' 降级为 'pending'。
       const hadServerEvidence = this.serverBusySessions.delete(sessionId)
+      this.liveServerBusySessions.delete(sessionId)
       this.optimisticBusyAt.delete(sessionId)
 
       if (this.hasPendingForSession(sessionId)) {
@@ -663,6 +688,8 @@ class ActiveSessionStore {
     }
 
     const newMap = { ...this.state.statusMap }
+    const wasLive = this.liveServerBusySessions.has(sessionId)
+    this.liveServerBusySessions.add(sessionId)
     if (status.type === 'retry') {
       this.deferredIdleSessions.delete(sessionId)
       // 开新轮(或进入重试)意味着一轮正在进行,上一轮的 idle 结论作废:
@@ -678,7 +705,11 @@ class ActiveSessionStore {
       this.deferredIdleSessions.delete(sessionId)
       this.clearSessionIdleAt(sessionId)
       this.markEvidence(sessionId)
-      if (alreadyBusyWithEvidence) return false
+      if (alreadyBusyWithEvidence) {
+        if (wasLive) return false
+        this.notify()
+        return false
+      }
       newMap[sessionId] = { type: 'busy' }
     }
 
@@ -765,6 +796,7 @@ class ActiveSessionStore {
     if (this.deferredIdleSessions.delete(sessionId)) changed = true
     if (this.sessionMeta.delete(sessionId)) changed = true
     if (this.serverBusySessions.delete(sessionId)) changed = true
+    if (this.liveServerBusySessions.delete(sessionId)) changed = true
     if (this.optimisticBusyAt.delete(sessionId)) changed = true
 
     if (!changed) return
@@ -894,6 +926,14 @@ export function useActiveSessionStore() {
 
 export function useBusySessions(): ActiveSessionEntry[] {
   return useSyncExternalStore(activeSessionStore.subscribe, activeSessionStore.getBusySessionsSnapshot)
+}
+
+export function usePendingRequestsList(): PendingRequest[] {
+  return useSyncExternalStore(
+    activeSessionStore.subscribe,
+    activeSessionStore.getPendingRequestsSnapshot,
+    activeSessionStore.getPendingRequestsSnapshot,
+  )
 }
 
 /**

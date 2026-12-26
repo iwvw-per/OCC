@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   # ============================================
-  # Frontend build (构建一次，供桌面 3 平台 + Android 2 架构复用)
+  # Frontend build (构建一次，供 Windows 桌面与 Android 复用)
   # ============================================
   build-frontend:
     runs-on: ubuntu-latest
@@ -35,42 +35,19 @@ jobs:
           retention-days: 1
 
   # ============================================
-  # Desktop builds (Windows, macOS, Linux)
+  # Desktop build (Windows x64 only)
   # ============================================
   build-desktop:
     needs: [build-frontend]
     permissions:
       contents: write
-    # 兜底：正常情况下单平台构建 3~8 分钟。没有上限时，apt/网络类 hang 会让
-    # 任务空转到 GitHub 的 6 小时上限（实测卡在 apt 安装 50 分钟仍未结束）。
+    # 兜底：正常情况下构建 3~8 分钟。没有上限时，网络类 hang 会让任务空转到
+    # GitHub 的 6 小时上限（实测卡住 50 分钟仍未结束）。
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          # macOS arm64 用 macos-latest（= macos-26-arm64 池），保持既有可用的选择。
-          - platform: macos-latest
-            args: '--target aarch64-apple-darwin --config src-tauri/tauri.ci.conf.json'
-            rust_target: aarch64-apple-darwin
-            arch: aarch64
-            os: macos
-          # ⚠️ macOS x86_64 任务暂时停用（2026-12-13）：
-          # 该任务是整个 Release 的耗时瓶颈，v2.2.51 实测 13.9 min，总墙钟 15.3 min
-          # 全被它拖住；其余平台都在 5 min 内并行完成。
-          # 停用后 latest.json 会自动跳过 darwin-x86_64（脚本按 .sig 存在与否判断），
-          # 不影响其余平台的发布与自动更新。
-          # 恢复方式：去掉下面 5 行注释即可（macos-15-intel 是 Intel 原生池，
-          # 不能用 macos-latest 交叉编译，否则会与紧张的 arm64 池争抢并排队超时）。
-          # - platform: macos-15-intel
-          #   args: '--target x86_64-apple-darwin --config src-tauri/tauri.ci.conf.json'
-          #   rust_target: x86_64-apple-darwin
-          #   arch: x86_64
-          #   os: macos
-          - platform: ubuntu-22.04
-            args: '--config src-tauri/tauri.ci.conf.json'
-            rust_target: ''
-            arch: x86_64
-            os: linux
           - platform: windows-latest
             args: '--config src-tauri/tauri.ci.conf.json'
             rust_target: ''
@@ -105,28 +82,6 @@ jobs:
           shared-key: desktop-${{ matrix.os }}-${{ matrix.arch }}
           save-if: false
 
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        timeout-minutes: 15
-        env:
-          # ⚠️ 必须非交互：只加 -y 不会自动回答 debconf 提问，某些依赖会卡在
-          # 「等待输入」并且永远不返回（实测 v2.0.69 连续两次卡死在该步骤，
-          # 分别在 50min / 25min 仍未完成，只能手动取消）。
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          # apt 的网络超时要显式设置：默认超时很长，镜像源抖动时表现为「静默卡住」，
-          # 而不是快速失败。给 15s 超时 + 3 次重试，卡住时尽快暴露。
-          sudo apt-get update \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=15 \
-            -o Acquire::https::Timeout=15
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            --no-install-recommends \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=15 \
-            -o Acquire::https::Timeout=15 \
-            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
       - name: Install Tauri CLI
         shell: bash
         run: |
@@ -138,8 +93,6 @@ jobs:
         shell: bash
         run: |
           TAG="${{ github.ref_name }}"
-          # 用 awk 而非 GNU sed：该步骤现在跑在各平台任务里，macOS 是 BSD sed，
-          # GNU 的 `:a;N;ba` 循环会直接报 unexpected EOF。
           BODY=$(awk -v tag="## [${TAG}]" '
             index($0, tag) == 1 { found = 1; next }
             found && index($0, "## [") == 1 { exit }
@@ -150,7 +103,7 @@ jobs:
           fi
           {
             printf '%s\n' "$BODY"
-            printf '\n---\n\n**Desktop:** Windows (.exe), macOS (.dmg), Linux (.deb, .AppImage)\n**Mobile:** Android (.apk) — arm64, armeabi-v7a\n'
+            printf '\n---\n\n**Desktop:** Windows (.exe)\n**Mobile:** Android (.apk) — arm64, armeabi-v7a\n'
           } > /tmp/release-body.md
           {
             echo 'body<<RELEASE_BODY_EOF'
@@ -161,15 +114,10 @@ jobs:
       # tauri-action 自动执行 beforeBuildCommand (npm run build) + cargo build，
       # 创建/更新 Release，并上传安装包与更新包的 .sig 签名。
       #
-      # ⚠️ includeUpdaterJson 必须关掉：4 个平台任务并发写同一个 latest.json，
-      # action 内部是「删除旧资产 → 重新上传」，A 删掉后 B 拿着已失效的资产 ID
-      # 再去删就是 404（tauri-action issue #1270，官方确认「并行构建下 latest.json
-      # 上传必然偶发 404」）。更糟的是先写完的条目会被后写方覆盖 ——
-      # 实测 v2.0.68：latest.json 只剩 darwin-aarch64 两个平台，Windows / Linux /
-      # macOS x64 用户全部收不到自动更新。
-      #
+      # ⚠️ includeUpdaterJson 必须关掉：tauri-action 写 latest.json 是
+      # 「删除旧资产 → 重新上传」，并发构建时必然偶发 404（tauri-action issue #1270）。
       # 现在改为「构建与上传产物」和「生成 latest.json」分离：本 job 只传产物，
-      # latest.json 由下面的 publish-latest-json 在所有平台完成后统一写一次。
+      # latest.json 由下面的 publish-latest-json 在桌面完成后统一写一次。
       # createUpdaterArtifacts 需要签名私钥，缺失会导致构建失败。
       - name: Build and publish desktop app
         uses: tauri-apps/tauri-action@v0
@@ -317,13 +265,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     needs: [build-desktop, build-android]
-    # 桌面矩阵里任何一个平台失败（例如 macOS 两架构并发上传 latest.json
-    # 撞车），`needs` 默认会把本 job 一起跳过，导致 APK 全部丢失
-    # —— 实测 v2.0.68：macOS x86_64 上传 latest.json 报 404，
-    # publish-android 被 skipped，Release 只剩 13 个资产、没有 APK。
-    #
-    # 这里改成「只要 Android 构建成功就上传」：APK 与桌面产物互不依赖，
-    # 不该因为另一个平台失败而一起丢掉。
+    # Android 构建成功即上传，不受桌面构建结果影响。
     if: ${{ always() && needs.build-android.result == 'success' }}
     steps:
       - uses: actions/checkout@v6
@@ -343,14 +285,12 @@ jobs:
         run: gh release upload "${{ github.ref_name }}" artifacts/* --clobber
 
   # ============================================
-  # latest.json（自动更新清单）—— 必须串行
+  # latest.json（自动更新清单）—— 串行
   #
   # 为什么单独一个 job：tauri-action 写 latest.json 是「删旧资产 → 重传」，
-  # 4 个平台并发时必然偶发 404（官方 issue #1270），且后写方会覆盖先写方的
-  # 平台条目 —— 实测 v2.0.68 只剩 darwin-aarch64，Windows/Linux/macOS x64
-  # 用户收不到自动更新。
+  # 并发时必然偶发 404（官方 issue #1270）。
   #
-  # 这里在所有桌面构建完成后，从 Release 上按产物重新拼出完整清单，只写一次。
+  # 这里在桌面构建完成后，从 Release 上按产物重新拼出完整清单，只写一次。
   # 每个平台的 signature 直接读对应 .sig 资产（内容就是 minisign 签名原文），
   # 与 tauri 生成的一致。
   # ============================================
@@ -406,25 +346,11 @@ jobs:
 
           # platform key -> 承载签名的产物文件
           PLATFORMS = {
-              "darwin-aarch64": "OCC_aarch64.app.tar.gz.sig",
-              "darwin-aarch64-app": "OCC_aarch64.app.tar.gz.sig",
-              "darwin-x86_64": "OCC_x64.app.tar.gz.sig",
-              "darwin-x86_64-app": "OCC_x64.app.tar.gz.sig",
-              "linux-x86_64": f"OCC_{version}_amd64.AppImage.sig",
-              "linux-x86_64-appimage": f"OCC_{version}_amd64.AppImage.sig",
-              "linux-x86_64-deb": f"OCC_{version}_amd64.deb.sig",
               "windows-x86_64": f"OCC_{version}_x64-setup.exe.sig",
               "windows-x86_64-nsis": f"OCC_{version}_x64-setup.exe.sig",
           }
           # platform key -> 更新包（updater 下载的正是这个）
           URLS = {
-              "darwin-aarch64": "OCC_aarch64.app.tar.gz",
-              "darwin-aarch64-app": "OCC_aarch64.app.tar.gz",
-              "darwin-x86_64": "OCC_x64.app.tar.gz",
-              "darwin-x86_64-app": "OCC_x64.app.tar.gz",
-              "linux-x86_64": f"OCC_{version}_amd64.AppImage",
-              "linux-x86_64-appimage": f"OCC_{version}_amd64.AppImage",
-              "linux-x86_64-deb": f"OCC_{version}_amd64.deb",
               "windows-x86_64": f"OCC_{version}_x64-setup.exe",
               "windows-x86_64-nsis": f"OCC_{version}_x64-setup.exe",
           }
