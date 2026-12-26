@@ -8,7 +8,14 @@ import {
   setPriority,
   toView,
 } from './writes.ts'
-import { PLANNING_PROMPT, renderContextSummary, renderReminder } from './prompts.ts'
+import {
+  PLANNING_PROMPT,
+  hasStartedWork,
+  pendingWrapUpTasks,
+  renderContextSummary,
+  renderIdleNudge,
+  renderReminder,
+} from './prompts.ts'
 import { DEFAULT_CONFIG, normalizeConfig, validateConfig } from './config.ts'
 import type { TimelineConfig } from './config.ts'
 import { readConfig, readTimeline, removeTimeline, withSessionLock, writeConfig } from './storage.ts'
@@ -42,6 +49,12 @@ interface PluginContext {
   }
   session: {
     hook(name: string, handler: (event: never) => unknown): Promise<unknown>
+    synthetic?(input: {
+      sessionID: string
+      text: string
+      description?: string
+      metadata?: Record<string, unknown>
+    }): Promise<unknown>
   }
   event: { subscribe(input: { types: string[] }): unknown; [key: string]: unknown }
   permission: { assert(input: unknown): Promise<void> }
@@ -427,6 +440,8 @@ export default {
 
       const contextCache = new Map<string, { prompt: string; summary: string }>()
       const stepCounters = new Map<string, number>()
+      const nudgedTasks = new Map<string, string>()
+      const lastOutcome = new Map<string, 'running' | 'succeeded' | 'interrupted' | 'failed'>()
       /** 配置缓存:每步都读 storage 太贵,变更时由 RPC 主动失效。 */
       let configCache: TimelineConfig | null = null
       const loadConfig = async (): Promise<TimelineConfig> => {
@@ -505,20 +520,104 @@ export default {
       }
 
       try {
-        const stream = ctx.event.subscribe({ types: ['session.deleted'] }) as AsyncIterable<{
+        await ctx.session.hook('prompt', ((event: unknown) => {
+          try {
+            const sessionID = (event as { sessionID?: string }).sessionID
+            if (!sessionID) return
+            nudgedTasks.delete(sessionID)
+            lastOutcome.delete(sessionID)
+          } catch (error) {
+            console.warn('[timeline] prompt hook failed:', String(error))
+          }
+        }) as never)
+      } catch (error) {
+        console.error('[timeline] prompt hook registration failed:', String(error))
+      }
+
+      try {
+        await ctx.session.hook('experimental.idle', (async (event: unknown) => {
+          try {
+            const candidate = event as { sessionID?: string; background?: unknown[] }
+            const sessionID = candidate.sessionID
+            if (!sessionID) return
+            if (Array.isArray(candidate.background) && candidate.background.length > 0) return
+            const outcome = lastOutcome.get(sessionID)
+            if (outcome === 'interrupted' || outcome === 'failed') return
+            const config = await loadConfig()
+            if (config.reminderIterations <= 0) return
+            const timeline = await readTimeline(ctx.storage, sessionID)
+            const selected = timeline.selected
+              ? timeline.trees.find(tree => tree.id === timeline.selected)
+              : timeline.trees.find(tree => pendingWrapUpTasks(tree.tasks).length > 0)
+            if (!selected) {
+              nudgedTasks.delete(sessionID)
+              return
+            }
+            const tasks = pendingWrapUpTasks(selected.tasks)
+            if (tasks.length === 0 || !hasStartedWork(selected.tasks)) {
+              nudgedTasks.delete(sessionID)
+              return
+            }
+            const signature = `${selected.id}:${tasks
+              .map(task => `${task.id}:${task.status}:${task.done[0]}/${task.done[1]}`)
+              .join('|')}`
+            if (nudgedTasks.get(sessionID) === signature) return
+            const synthetic = ctx.session.synthetic
+            if (typeof synthetic !== 'function') return
+            nudgedTasks.set(sessionID, signature)
+            await synthetic({
+              sessionID,
+              text: renderIdleNudge(selected, tasks),
+              description: 'Task tree wrap-up check',
+              metadata: { source: 'opencode.timeline', reminder: true },
+            })
+            console.log('[timeline] idle wrap-up nudge sent', sessionID)
+          } catch (error) {
+            console.warn('[timeline] idle hook failed:', String(error))
+          }
+        }) as never)
+        console.log('[timeline] idle hook installed')
+      } catch (error) {
+        console.error('[timeline] idle hook registration failed:', String(error))
+      }
+
+      try {
+        const stream = ctx.event.subscribe({
+          types: [
+            'session.deleted',
+            'session.execution.started',
+            'session.execution.succeeded',
+            'session.execution.failed',
+            'session.execution.interrupted',
+          ],
+        }) as AsyncIterable<{
           type?: string
           sessionID?: string
+          data?: { sessionID?: string }
           properties?: { sessionID?: string; info?: { id?: string } }
         }>
         void (async () => {
           try {
             for await (const event of stream) {
-              const sessionID = event.sessionID ?? event.properties?.sessionID ?? event.properties?.info?.id
+              const sessionID =
+                event.sessionID ?? event.data?.sessionID ?? event.properties?.sessionID ?? event.properties?.info?.id
               if (!sessionID) continue
-              contextCache.delete(sessionID)
-              stepCounters.delete(sessionID)
-              await withSessionLock(sessionID, () => removeTimeline(ctx.storage, sessionID))
-              console.log('[timeline] cleaned up session', sessionID)
+              if (event.type === 'session.deleted') {
+                contextCache.delete(sessionID)
+                stepCounters.delete(sessionID)
+                nudgedTasks.delete(sessionID)
+                lastOutcome.delete(sessionID)
+                await withSessionLock(sessionID, () => removeTimeline(ctx.storage, sessionID))
+                console.log('[timeline] cleaned up session', sessionID)
+              } else if (event.type === 'session.execution.started') {
+                lastOutcome.set(sessionID, 'running')
+              } else if (event.type === 'session.execution.succeeded') {
+                lastOutcome.set(sessionID, 'succeeded')
+              } else if (event.type === 'session.execution.failed') {
+                lastOutcome.set(sessionID, 'failed')
+              } else if (event.type === 'session.execution.interrupted') {
+                lastOutcome.set(sessionID, 'interrupted')
+              }
             }
           } catch (error) {
             console.warn('[timeline] event stream ended:', String(error))

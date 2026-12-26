@@ -1,6 +1,6 @@
-import { unfinishedTopLevel } from './tree.ts'
+import { leafTasks, unfinishedTopLevel } from './tree.ts'
 import { formatPercent, measureTree } from './progress.ts'
-import type { Tree } from './types.ts'
+import type { Task, Tree } from './types.ts'
 
 export const PLANNING_PROMPT = `## Task planning with Timeline
 
@@ -16,6 +16,16 @@ Use \`timeline_plan\` at meaningful checkpoints:
 - Preserve completed work. Do not rebuild the tree for a small change.
 
 Skip the tree for single-step or purely conversational requests.
+
+### Finishing a turn
+
+Before writing your final reply, check the task tree against what you actually finished:
+- If the requested work is complete, call \`timeline_plan\` to mark every remaining \`active\` or \`pending\`
+  task \`done\` with a note explaining what was verified. Save a \`timeline_report\` when the turn covered
+  meaningful work.
+- Never end a turn with tasks still \`active\` or \`pending\` while telling the user the work is complete.
+- If work remains or is blocked, mark the task \`blocked\` or \`paused\` with the reason and say so in the reply.
+- Update the tree before the final reply, not only when the user asks.
 
 ### Relationship to todowrite
 
@@ -42,8 +52,26 @@ Do not write a report for every step; group the work that belongs together.`
 export const REMINDER_TEMPLATE = `<system-reminder>
 The task tree has not been updated for {steps} steps while work continued.
 If progress changed, update it with timeline_plan: move finished work to done, mark current work active,
-and record any blocker. Keep this note out of the reply to the user.
+and record any blocker. Before your final reply, check the tree again: mark finished tasks done
+(or mark remaining work blocked/paused with a reason) and save a timeline_report if appropriate.
+Keep this note out of the reply to the user.
 </system-reminder>`
+
+export const IDLE_NUDGE_TEMPLATE = `Wrap-up check: task tree "{title}" still has unfinished tasks: {tasks}.
+Reconcile the tree with what you actually completed before replying: call timeline_plan to mark finished
+tasks done with a note, or mark remaining work blocked/paused with a reason. If you are waiting on the
+user's answer or a decision, mark the remaining tasks paused with that reason instead of continuing work.
+Do not leave active/pending tasks while claiming the work is complete.`
+
+export function pendingWrapUpTasks(tasks: readonly Task[]): Task[] {
+  return leafTasks(tasks).filter(task => task.status === 'active' || task.status === 'pending')
+}
+
+export function hasStartedWork(tasks: readonly Task[]): boolean {
+  return tasks.some(
+    task => task.status !== 'retired' && (task.status === 'active' || task.status === 'done' || task.done[0] > 0),
+  )
+}
 
 export function renderContextSummary(trees: readonly Tree[]): string {
   const active = trees.filter(tree => tree.tasks.some(task => task.status !== 'retired'))
@@ -62,10 +90,23 @@ export function renderContextSummary(trees: readonly Tree[]): string {
         `  - [${task.id}] ${task.title} · ${task.status} · ${done}${task.priority ? ` · ${task.priority}` : ''}`,
       )
     }
+    if (unfinished.length > 0) {
+      lines.push(
+        '  Wrap-up: before your final reply, update unfinished tasks with timeline_plan (done with a note, or blocked/paused with a reason).',
+      )
+    }
   }
   return `## Current task trees\n\n${lines.join('\n')}`
 }
 
 export function renderReminder(steps: number): string {
   return REMINDER_TEMPLATE.replace('{steps}', String(steps))
+}
+
+export function renderIdleNudge(tree: Tree, tasks: readonly Task[]): string {
+  const list = tasks
+    .slice(0, 8)
+    .map(task => `[${task.id}] ${task.title} (${task.status}, ${task.done[0]}/${task.done[1]})`)
+    .join('; ')
+  return IDLE_NUDGE_TEMPLATE.replace('{title}', tree.title).replace('{tasks}', list)
 }
