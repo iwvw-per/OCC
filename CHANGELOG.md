@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.17] - 2026-12-27
+
+- fix(sidebar): keep archived session hidden until delayed action finishes (1abb54f8)
+
 ## [v2.4.16] - 2026-12-27
 
 - feat(chat): polish input dock status bars and task trees (1138a677)
