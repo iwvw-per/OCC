@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.15] - 2026-12-27
+
+- fix(models): isolate model visibility state per server (609b724c)
+
 ## [v2.4.14] - 2026-12-27
 
 - fix(chat): add quote source jump-back and fix context menu (03999e57)
