@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.18] - 2026-12-27
+
+- fix(chat): restore welcome project picker alongside top accessory (1342ae89)
+
 ## [v2.4.17] - 2026-12-27
 
 - fix(sidebar): keep archived session hidden until delayed action finishes (1abb54f8)
