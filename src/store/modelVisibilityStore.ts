@@ -10,70 +10,78 @@ const STORAGE_KEY_HIDDEN_MODELS = 'hidden-model-keys'
 const STORAGE_KEY_KNOWN_MODELS = 'known-model-keys'
 const STORAGE_KEY_HIDDEN_PROVIDERS = 'hidden-provider-names'
 
-function loadHiddenModelKeys(): string[] {
-  const stored = serverStorage.getJSON<unknown>(STORAGE_KEY_HIDDEN_MODELS, serverStore.getActiveServerId())
+function loadStringList(key: string, serverId: string): string[] {
+  const stored = serverStorage.getJSON<unknown>(key, serverId)
   if (!Array.isArray(stored)) return []
   return stored.filter((item): item is string => typeof item === 'string')
 }
 
-function loadHiddenProviderNames(): string[] {
-  const stored = serverStorage.getJSON<unknown>(STORAGE_KEY_HIDDEN_PROVIDERS, serverStore.getActiveServerId())
-  if (!Array.isArray(stored)) return []
-  return stored.filter((item): item is string => typeof item === 'string')
-}
-
-function loadKnownModelKeys(): string[] {
-  const stored = serverStorage.getJSON<unknown>(STORAGE_KEY_KNOWN_MODELS, serverStore.getActiveServerId())
-  if (!Array.isArray(stored)) return []
-  return stored.filter((item): item is string => typeof item === 'string')
+interface ServerVisibilityState {
+  hiddenModelKeys: Set<string>
+  knownModelKeys: Set<string>
+  hiddenProviders: Set<string>
+  snapshot: string[]
+  providerSnapshot: string[]
 }
 
 class ModelVisibilityStore {
-  private hiddenModelKeys = new Set<string>()
-  private knownModelKeys = new Set<string>()
-  private hiddenProviders = new Set<string>()
+  private states = new Map<string, ServerVisibilityState>()
   private listeners = new Set<Listener>()
-  private snapshot: string[] = []
-  private providerSnapshot: string[] = []
 
   constructor() {
-    this.reload()
-    serverStore.onServerChange(() => {
-      this.reload()
+    this.getState(serverStore.getActiveServerId())
+    serverStore.onServerChange(serverId => {
+      this.reload(serverId)
       this.emit()
     })
   }
 
-  private syncSnapshot() {
-    this.snapshot = Array.from(this.hiddenModelKeys).sort()
-    this.providerSnapshot = Array.from(this.hiddenProviders).sort()
+  private createState(serverId: string): ServerVisibilityState {
+    const hiddenModelKeys = new Set(loadStringList(STORAGE_KEY_HIDDEN_MODELS, serverId))
+    const knownModelKeys = new Set(loadStringList(STORAGE_KEY_KNOWN_MODELS, serverId))
+    const hiddenProviders = new Set(loadStringList(STORAGE_KEY_HIDDEN_PROVIDERS, serverId))
+    return {
+      hiddenModelKeys,
+      knownModelKeys,
+      hiddenProviders,
+      snapshot: Array.from(hiddenModelKeys).sort(),
+      providerSnapshot: Array.from(hiddenProviders).sort(),
+    }
+  }
+
+  private getState(serverId: string): ServerVisibilityState {
+    const existing = this.states.get(serverId)
+    if (existing) return existing
+    const created = this.createState(serverId)
+    this.states.set(serverId, created)
+    return created
   }
 
   private emit() {
     this.listeners.forEach(listener => listener())
   }
 
-  private commit() {
-    this.syncSnapshot()
-    serverStorage.setJSON(STORAGE_KEY_HIDDEN_MODELS, this.snapshot, serverStore.getActiveServerId())
+  private commit(serverId: string) {
+    const state = this.getState(serverId)
+    state.snapshot = Array.from(state.hiddenModelKeys).sort()
+    serverStorage.setJSON(STORAGE_KEY_HIDDEN_MODELS, state.snapshot, serverId)
     this.emit()
   }
 
-  private commitProviders() {
-    this.syncSnapshot()
-    serverStorage.setJSON(STORAGE_KEY_HIDDEN_PROVIDERS, this.providerSnapshot, serverStore.getActiveServerId())
+  private commitProviders(serverId: string) {
+    const state = this.getState(serverId)
+    state.providerSnapshot = Array.from(state.hiddenProviders).sort()
+    serverStorage.setJSON(STORAGE_KEY_HIDDEN_PROVIDERS, state.providerSnapshot, serverId)
     this.emit()
   }
 
-  private reload() {
-    this.hiddenModelKeys = new Set(loadHiddenModelKeys())
-    this.knownModelKeys = new Set(loadKnownModelKeys())
-    this.hiddenProviders = new Set(loadHiddenProviderNames())
-    this.syncSnapshot()
+  private reload(serverId: string) {
+    this.states.set(serverId, this.createState(serverId))
   }
 
   private persistKnown(serverId: string) {
-    serverStorage.setJSON(STORAGE_KEY_KNOWN_MODELS, Array.from(this.knownModelKeys).sort(), serverId)
+    const state = this.getState(serverId)
+    serverStorage.setJSON(STORAGE_KEY_KNOWN_MODELS, Array.from(state.knownModelKeys).sort(), serverId)
   }
 
   /**
@@ -86,18 +94,18 @@ class ModelVisibilityStore {
   syncKnownModels(models: ModelInfo[], serverId: string = serverStore.getActiveServerId()) {
     const keys = models.map(getModelKey)
     if (keys.length === 0) return
+    const state = this.getState(serverId)
 
-    if (this.knownModelKeys.size === 0) {
-      keys.forEach(key => this.knownModelKeys.add(key))
+    if (state.knownModelKeys.size === 0) {
+      keys.forEach(key => state.knownModelKeys.add(key))
       this.persistKnown(serverId)
       return
     }
 
     const newKeys: string[] = []
-    let hiddenChanged = false
     for (const key of keys) {
-      if (this.knownModelKeys.has(key)) continue
-      this.knownModelKeys.add(key)
+      if (state.knownModelKeys.has(key)) continue
+      state.knownModelKeys.add(key)
       newKeys.push(key)
     }
 
@@ -108,19 +116,20 @@ class ModelVisibilityStore {
     // 否则一次改名就会把用户原来启用的模型全关掉。
     if (newKeys.length === keys.length) return
 
+    let hiddenChanged = false
     for (const key of newKeys) {
-      if (!this.hiddenModelKeys.has(key)) {
-        this.hiddenModelKeys.add(key)
+      if (!state.hiddenModelKeys.has(key)) {
+        state.hiddenModelKeys.add(key)
         hiddenChanged = true
       }
     }
     if (!hiddenChanged) return
 
     // 兜底:若默认关闭后一个可见模型都不剩,保留第一个新模型
-    if (keys.every(key => this.hiddenModelKeys.has(key))) {
-      this.hiddenModelKeys.delete(newKeys[0])
+    if (keys.every(key => state.hiddenModelKeys.has(key))) {
+      state.hiddenModelKeys.delete(newKeys[0])
     }
-    this.commit()
+    this.commit(serverId)
   }
 
   subscribe = (listener: Listener): (() => void) => {
@@ -130,70 +139,80 @@ class ModelVisibilityStore {
 
   /** 从 localStorage 重读(供偏好同步拉取后调用)。 */
   reloadFromStorage() {
-    this.reload()
+    this.states.clear()
+    this.getState(serverStore.getActiveServerId())
     this.emit()
   }
 
-  getSnapshot = (): string[] => this.snapshot
+  getSnapshot = (serverId?: string): string[] =>
+    this.getState(serverId ?? serverStore.getActiveServerId()).snapshot
 
-  getProviderSnapshot = (): string[] => this.providerSnapshot
+  getProviderSnapshot = (serverId?: string): string[] =>
+    this.getState(serverId ?? serverStore.getActiveServerId()).providerSnapshot
 
-  isVisible(model: ModelInfo | string): boolean {
+  isVisible(model: ModelInfo | string, serverId: string = serverStore.getActiveServerId()): boolean {
     const key = typeof model === 'string' ? model : getModelKey(model)
-    return !this.hiddenModelKeys.has(key)
+    return !this.getState(serverId).hiddenModelKeys.has(key)
   }
 
-  setVisible(model: ModelInfo | string, visible: boolean) {
+  setVisible(model: ModelInfo | string, visible: boolean, serverId: string = serverStore.getActiveServerId()) {
     const key = typeof model === 'string' ? model : getModelKey(model)
+    const state = this.getState(serverId)
     let changed = false
     if (visible) {
-      changed = this.hiddenModelKeys.delete(key)
-    } else if (!this.hiddenModelKeys.has(key)) {
-      this.hiddenModelKeys.add(key)
+      changed = state.hiddenModelKeys.delete(key)
+    } else if (!state.hiddenModelKeys.has(key)) {
+      state.hiddenModelKeys.add(key)
       changed = true
     }
     if (!changed) return
-    this.commit()
+    this.commit(serverId)
   }
 
-  setManyVisible(models: ModelInfo[], visible: boolean) {
+  setManyVisible(models: ModelInfo[], visible: boolean, serverId: string = serverStore.getActiveServerId()) {
+    const state = this.getState(serverId)
     let changed = false
     for (const model of models) {
       const key = getModelKey(model)
       if (visible) {
-        changed = this.hiddenModelKeys.delete(key) || changed
-      } else if (!this.hiddenModelKeys.has(key)) {
-        this.hiddenModelKeys.add(key)
+        changed = state.hiddenModelKeys.delete(key) || changed
+      } else if (!state.hiddenModelKeys.has(key)) {
+        state.hiddenModelKeys.add(key)
         changed = true
       }
     }
     if (!changed) return
-    this.commit()
+    this.commit(serverId)
   }
 
-  isProviderVisible(providerName: string): boolean {
-    return !this.hiddenProviders.has(providerName)
+  isProviderVisible(providerName: string, serverId: string = serverStore.getActiveServerId()): boolean {
+    return !this.getState(serverId).hiddenProviders.has(providerName)
   }
 
-  setProviderVisible(providerName: string, visible: boolean) {
+  setProviderVisible(providerName: string, visible: boolean, serverId: string = serverStore.getActiveServerId()) {
+    const state = this.getState(serverId)
     let changed = false
     if (visible) {
-      changed = this.hiddenProviders.delete(providerName)
-    } else if (!this.hiddenProviders.has(providerName)) {
-      this.hiddenProviders.add(providerName)
+      changed = state.hiddenProviders.delete(providerName)
+    } else if (!state.hiddenProviders.has(providerName)) {
+      state.hiddenProviders.add(providerName)
       changed = true
     }
     if (!changed) return
-    this.commitProviders()
+    this.commitProviders(serverId)
   }
 }
 
 export const modelVisibilityStore = new ModelVisibilityStore()
 
-export function useHiddenModelKeys(): string[] {
-  return useSyncExternalStore(modelVisibilityStore.subscribe, modelVisibilityStore.getSnapshot)
+export function useHiddenModelKeys(serverId?: string): string[] {
+  return useSyncExternalStore(modelVisibilityStore.subscribe, () =>
+    modelVisibilityStore.getSnapshot(serverId),
+  )
 }
 
-export function useHiddenProviderNames(): string[] {
-  return useSyncExternalStore(modelVisibilityStore.subscribe, modelVisibilityStore.getProviderSnapshot)
+export function useHiddenProviderNames(serverId?: string): string[] {
+  return useSyncExternalStore(modelVisibilityStore.subscribe, () =>
+    modelVisibilityStore.getProviderSnapshot(serverId),
+  )
 }

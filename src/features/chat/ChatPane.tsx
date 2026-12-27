@@ -253,8 +253,8 @@ export const ChatPane = memo(function ChatPane({
     activeServerId,
   )
   const hostSlide = hostSlideState.className
-  const hiddenModelKeys = useHiddenModelKeys()
-  const hiddenProviderNames = useHiddenProviderNames()
+  const hiddenModelKeys = useHiddenModelKeys(paneServerId)
+  const hiddenProviderNames = useHiddenProviderNames(paneServerId)
   const { selectableModels } = useMemo(
     () => resolveSelectableModels(models, hiddenProviderNames, hiddenModelKeys),
     [models, hiddenModelKeys, hiddenProviderNames],

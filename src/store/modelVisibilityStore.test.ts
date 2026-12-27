@@ -136,4 +136,37 @@ describe('modelVisibilityStore', () => {
     expect(modelVisibilityStore.isVisible(a)).toBe(true)
     expect(modelVisibilityStore.isVisible(b)).toBe(true)
   })
+
+  it('非活动服务器首次同步不会污染活动服务器的隐藏列表和已知集合', async () => {
+    const { modelVisibilityStore } = await import('./modelVisibilityStore')
+    const shared = model('openai', 'gpt-4')
+    const remoteOnly = model('anthropic', 'claude-4')
+
+    modelVisibilityStore.syncKnownModels([shared])
+    modelVisibilityStore.syncKnownModels([shared, remoteOnly], 'remote-2')
+
+    expect(localStorage.getItem('srv:local:hidden-model-keys')).toBeNull()
+    expect(modelVisibilityStore.isVisible(remoteOnly)).toBe(true)
+    expect(localStorage.getItem('srv:remote-2:hidden-model-keys')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('srv:remote-2:known-model-keys') ?? '[]')).toEqual([
+      'anthropic:claude-4',
+      'openai:gpt-4',
+    ])
+  })
+
+  it('非活动服务器后续新增模型只隐藏到该服务器自己的列表', async () => {
+    const { modelVisibilityStore } = await import('./modelVisibilityStore')
+    const a = model('openai', 'gpt-4')
+    const b = model('openai', 'gpt-5')
+
+    modelVisibilityStore.syncKnownModels([a], 'remote-2')
+    modelVisibilityStore.syncKnownModels([a, b], 'remote-2')
+
+    expect(JSON.parse(localStorage.getItem('srv:remote-2:hidden-model-keys') ?? '[]')).toEqual(['openai:gpt-5'])
+    expect(localStorage.getItem('srv:local:hidden-model-keys')).toBeNull()
+    expect(modelVisibilityStore.getSnapshot()).toEqual([])
+    expect(modelVisibilityStore.getSnapshot('remote-2')).toEqual(['openai:gpt-5'])
+    expect(modelVisibilityStore.isVisible(b)).toBe(true)
+    expect(modelVisibilityStore.isVisible(b, 'remote-2')).toBe(false)
+  })
 })
