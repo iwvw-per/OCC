@@ -67,6 +67,26 @@ export function PaneInputDock({
   dockOverlay,
   dockOverlayOpen,
 }: PaneInputDockProps) {
+  const showWelcomeProjectPill = !showCompactShell && welcomeHeroActive
+  const welcomeProjectPill = showWelcomeProjectPill ? (
+    <WelcomeProjectPill
+      active={welcomeHeroActive}
+      directory={welcomeDirectory}
+      onSelectProject={onWelcomeSelectProject}
+      onClearProject={onWelcomeClearProject}
+      onAddProject={onWelcomeAddProject}
+    />
+  ) : null
+  const accessory =
+    topAccessory && welcomeProjectPill ? (
+      <>
+        {topAccessory}
+        {welcomeProjectPill}
+      </>
+    ) : (
+      (topAccessory ?? welcomeProjectPill ?? undefined)
+    )
+
   return (
     <>
       {/* 欢迎语：在输入框上方的画布区域垂直水平居中，保持在底层（z-[1]），绝不盖过设置页、侧栏抽屉或输入框浮层。 */}
@@ -114,20 +134,7 @@ export function PaneInputDock({
           hideFooter={showWelcome}
           dockOverlay={dockOverlay}
           dockOverlayOpen={dockOverlayOpen}
-          topAccessory={
-            // 会话内的上层附件(如「排队中」消息条)优先于欢迎态项目胶囊；
-            // 仅在欢迎态激活时挂载，避免非欢迎态留下空槽位撑高外层托盘顶部。
-            topAccessory ??
-            (!showCompactShell && welcomeHeroActive ? (
-              <WelcomeProjectPill
-                active={welcomeHeroActive}
-                directory={welcomeDirectory}
-                onSelectProject={onWelcomeSelectProject}
-                onClearProject={onWelcomeClearProject}
-                onAddProject={onWelcomeAddProject}
-              />
-            ) : undefined)
-          }
+          topAccessory={accessory}
         />
       )}
       </div>

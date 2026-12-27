@@ -27,7 +27,7 @@ vi.mock('../../contexts/useDirectory', () => ({
   }),
 }))
 
-function renderDock(overrides: { showWelcome: boolean; welcomeHeroActive?: boolean }) {
+function renderDock(overrides: { showWelcome: boolean; welcomeHeroActive?: boolean; topAccessory?: ReactNode }) {
   const { container } = render(
     <PaneInputDock
       inputBoxWrapperRef={{ current: null }}
@@ -44,6 +44,7 @@ function renderDock(overrides: { showWelcome: boolean; welcomeHeroActive?: boole
       onWelcomeSelectProject={vi.fn()}
       onWelcomeClearProject={vi.fn()}
       onWelcomeAddProject={vi.fn()}
+      topAccessory={overrides.topAccessory}
       inputBoxProps={{ paneId: 'pane-test', onSend: vi.fn() }}
     />,
   )
@@ -61,5 +62,15 @@ describe('PaneInputDock 欢迎层可见性', () => {
     const container = renderDock({ showWelcome: true, welcomeHeroActive: false })
     expect(container.querySelector('[data-welcome-layer] h1')).toBeNull()
     expect(container.textContent).not.toContain('Repo')
+  })
+
+  it('存在 topAccessory 时欢迎态仍显示项目 pill', () => {
+    const container = renderDock({
+      showWelcome: true,
+      topAccessory: <div data-testid="extra-accessory">extra</div>,
+    })
+    expect(container.querySelector('[data-testid="extra-accessory"]')).not.toBeNull()
+    expect(container.textContent).toContain('extra')
+    expect(container.textContent).toContain('Repo')
   })
 })
