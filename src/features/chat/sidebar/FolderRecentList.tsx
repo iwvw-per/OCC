@@ -30,7 +30,7 @@ import { uiErrorHandler } from '../../../utils'
 import { useBusySessions, activeSessionStore } from '../../../store/activeSessionStore'
 import { makeSessionKey, splitSessionKey } from '../../../utils/sessionKey'
 import { notificationStore, useNotifications } from '../../../store/notificationStore'
-import { undoableSessionActionStore, useUndoableSessionActions } from '../../../store/undoableSessionActionStore'
+import { undoableSessionActionStore, usePendingSessionIds } from '../../../store/undoableSessionActionStore'
 import { pinnedSessionsStore, type PinnedSessionEntry } from '../../../store/pinnedSessionsStore'
 import { serverStore } from '../../../store/serverStore'
 import { sessionListIndexStore } from '../../../store/sessionListIndexStore'
@@ -198,11 +198,8 @@ export function FolderRecentList({
   const sidebarFolderRecentsShowDiff = useLayoutSelector(s => s.sidebarFolderRecentsShowDiff)
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteSession | null>(null)
   const [isDeletingSession] = useState(false)
-  const pendingSessionActions = useUndoableSessionActions()
-  const hiddenSessionIds = useMemo(
-    () => new Set(pendingSessionActions.map(action => action.sessionId)),
-    [pendingSessionActions],
-  )
+  const pendingSessionIds = usePendingSessionIds()
+  const hiddenSessionIds = useMemo(() => new Set(pendingSessionIds), [pendingSessionIds])
   const allBusySessions = useBusySessions()
   const allNotifications = useNotifications()
   // 项目行状态按服务器收窄：缺省用活动服务器（多服务器模式由 SidePanel 显式传入）
@@ -800,11 +797,8 @@ function FolderRecentSection({
     pinnedSessionsStore.getSnapshot,
     pinnedSessionsStore.getSnapshot,
   )
-  const pendingSessionActions = useUndoableSessionActions()
-  const hiddenSessionIds = useMemo(
-    () => new Set(pendingSessionActions.map(action => action.sessionId)),
-    [pendingSessionActions],
-  )
+  const pendingSessionIds = usePendingSessionIds()
+  const hiddenSessionIds = useMemo(() => new Set(pendingSessionIds), [pendingSessionIds])
   const visibleSessions = useMemo(() => {
     const pinnedSet = new Set(pinnedEntries.map(entry => entry.sessionId))
     return sessions.filter(session => !pinnedSet.has(session.id) && !hiddenSessionIds.has(session.id))

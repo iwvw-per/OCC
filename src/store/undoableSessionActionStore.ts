@@ -22,6 +22,8 @@ type Listener = () => void
 class UndoableSessionActionStore {
   private actions: InternalAction[] = []
   private snapshot: UndoableSessionAction[] = []
+  private executingSessions = new Map<string, number>()
+  private pendingSnapshot: string[] = []
   private listeners = new Set<Listener>()
 
   subscribe = (listener: Listener): (() => void) => {
@@ -33,8 +35,18 @@ class UndoableSessionActionStore {
 
   getSnapshot = (): UndoableSessionAction[] => this.snapshot
 
+  getPendingSessionIds = (): string[] => this.pendingSnapshot
+
   private publish() {
     this.snapshot = this.actions.map(({ timer: _timer, execute: _execute, onExpire: _onExpire, ...action }) => action)
+    const ids = new Set<string>()
+    for (const action of this.actions) ids.add(action.sessionId)
+    for (const sessionId of this.executingSessions.keys()) ids.add(sessionId)
+    const nextPending = [...ids]
+    const prevPending = this.pendingSnapshot
+    if (nextPending.length !== prevPending.length || nextPending.some((id, i) => id !== prevPending[i])) {
+      this.pendingSnapshot = nextPending
+    }
     this.listeners.forEach(listener => listener())
   }
 
@@ -84,17 +96,31 @@ class UndoableSessionActionStore {
   private commit(target: InternalAction) {
     clearTimeout(target.timer)
     this.actions = this.actions.filter(action => action.id !== target.id)
+    this.executingSessions.set(target.sessionId, (this.executingSessions.get(target.sessionId) ?? 0) + 1)
     this.publish()
     try {
       target.onExpire?.()
-      void Promise.resolve(target.execute()).catch(() => {})
     } catch {
       /* ignore */
     }
+    let result: Promise<void> | void
+    try {
+      result = target.execute()
+    } catch {
+      result = undefined
+    }
+    void Promise.resolve(result)
+      .catch(() => {})
+      .finally(() => {
+        const count = (this.executingSessions.get(target.sessionId) ?? 1) - 1
+        if (count <= 0) this.executingSessions.delete(target.sessionId)
+        else this.executingSessions.set(target.sessionId, count)
+        this.publish()
+      })
   }
 
   isSessionPending(sessionId: string): boolean {
-    return this.snapshot.some(action => action.sessionId === sessionId)
+    return this.pendingSnapshot.includes(sessionId)
   }
 }
 
@@ -105,5 +131,13 @@ export function useUndoableSessionActions(): UndoableSessionAction[] {
     undoableSessionActionStore.subscribe,
     undoableSessionActionStore.getSnapshot,
     undoableSessionActionStore.getSnapshot,
+  )
+}
+
+export function usePendingSessionIds(): string[] {
+  return useSyncExternalStore(
+    undoableSessionActionStore.subscribe,
+    undoableSessionActionStore.getPendingSessionIds,
+    undoableSessionActionStore.getPendingSessionIds,
   )
 }
