@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { InputDockCard } from './InputDockCard'
 
 describe('InputDockCard', () => {
@@ -31,8 +31,8 @@ describe('InputDockCard', () => {
     const { container } = render(<InputDockCard icon={null} label="x" />)
     const root = container.querySelector('[data-input-dock-card]') as HTMLElement
     const cls = root.className
-    // 圆角与命令面板 / @ 面板内层、输入框卡片同为 --radius-composer(22px)
-    expect(cls).toContain('rounded-composer')
+    // 与 26px 外层托盘隔 1px 边框 + 4px 内距同心：26 − 1 − 4 = 21px
+    expect(cls).toContain('rounded-composer-dock')
     expect(cls).toContain('border-edge')
     // 内嵌微光底：托盘内部区块用半透明底色 + 内高光语义档（shadow-inset-raised），
     // 不再用 glass 浮层投影。任意值阴影已收敛为 @theme 里的 --shadow-* 档位。
@@ -54,11 +54,43 @@ describe('InputDockCard', () => {
 
   it('透传 status 与额外 data 属性', () => {
     const { container } = render(
-      <InputDockCard icon={null} label="x" status="active" rootAttrs={{ 'data-goal-bar': '', 'data-goal-status': 'active' }} />,
+      <InputDockCard
+        icon={null}
+        label="x"
+        status="active"
+        rootAttrs={{ 'data-goal-bar': '', 'data-goal-status': 'active' }}
+      />,
     )
     const root = container.querySelector('[data-input-dock-card]') as HTMLElement
     expect(root.getAttribute('data-dock-status')).toBe('active')
     expect(root.hasAttribute('data-goal-bar')).toBe(true)
     expect(root.getAttribute('data-goal-status')).toBe('active')
+  })
+
+  it('可折叠卡片默认收起，点击标题展开并切换箭头状态', () => {
+    const onToggle = vi.fn()
+    const { container, rerender } = render(
+      <InputDockCard icon={null} label="标题" collapsible expanded={false} onToggle={onToggle}>
+        <span>内容</span>
+      </InputDockCard>,
+    )
+    const body = container.querySelector('[data-dock-collapsible]') as HTMLElement
+    const root = container.querySelector('[data-input-dock-card]') as HTMLElement
+    expect(body.getAttribute('data-state')).toBe('closed')
+    expect(body.className).toContain('grid-rows-[0fr]')
+    expect(body.hasAttribute('inert')).toBe(true)
+    expect(root.firstElementChild).toBe(body)
+
+    fireEvent.click(screen.getByRole('button', { name: '标题' }))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <InputDockCard icon={null} label="标题" collapsible expanded onToggle={onToggle}>
+        <span>内容</span>
+      </InputDockCard>,
+    )
+    expect(body.getAttribute('data-state')).toBe('open')
+    expect(body.className).toContain('grid-rows-[1fr]')
+    expect(body.hasAttribute('inert')).toBe(false)
   })
 })

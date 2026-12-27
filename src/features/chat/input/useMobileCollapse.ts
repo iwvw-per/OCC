@@ -19,6 +19,7 @@ interface UseMobileCollapseOptions {
   inputContainerRef: React.RefObject<HTMLDivElement | null>
   /** 内容包裹层 ref（用于 ResizeObserver 采样展开态高度） */
   contentWrapRef: React.RefObject<HTMLDivElement | null>
+  excludeHeightRef?: React.RefObject<HTMLElement | null>
   /** Footer 区域 ref（移动端点击不应触发收起） */
   footerRef: React.RefObject<HTMLDivElement | null>
   /** 注册输入框容器用于动画 */
@@ -56,6 +57,7 @@ export function useMobileCollapse({
   textareaRef,
   inputContainerRef,
   contentWrapRef,
+  excludeHeightRef,
   footerRef,
   registerInputBox,
   collapsedPermission,
@@ -99,9 +101,12 @@ export function useMobileCollapse({
       setJustCleared(false)
     }, 4_000)
   }, [hasContent])
-  useEffect(() => () => {
-    if (justClearedTimerRef.current) clearTimeout(justClearedTimerRef.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (justClearedTimerRef.current) clearTimeout(justClearedTimerRef.current)
+    },
+    [],
+  )
 
   // 直接计算是否收起（纯派生值）
   // isAtBottom 语义是「用户未主动离底」（ChatArea 用 !userScrolled），不是几何 dist。
@@ -139,7 +144,8 @@ export function useMobileCollapse({
     // 用小数精度测量：offsetHeight 取整，与真实布局高度最多差 0.5px，
     // 收起/展开翻转时会看到亚像素级跳变。此时转场已结束（transform 为 none），
     // getBoundingClientRect 不会被位移污染。
-    const measured = el.getBoundingClientRect().height
+    const excluded = excludeHeightRef?.current?.getBoundingClientRect().height ?? 0
+    const measured = el.getBoundingClientRect().height - excluded
     if (measured > 0) expandedHeightRef.current = measured
   })
 

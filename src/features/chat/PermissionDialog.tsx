@@ -92,147 +92,147 @@ export function PermissionDialog({
     : null
 
   return (
-    <div className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/95 shadow-inset-raised overflow-hidden">
+    <div className="pointer-events-auto w-full min-w-0 rounded-composer-dock border border-edge-muted/90 bg-bg-000/95 shadow-inset-raised overflow-hidden">
       <div>
         <div>
-            {/* Header */}
-            <div className="flex items-center justify-between py-3 px-4">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center justify-center text-text-100 w-5 h-5">
-                  <PermissionListIcon size={20} />
-                </div>
-                <h3 className="text-ui-base leading-none font-medium text-text-100">
-                  {t('permissionDialog.permission', { permission: request.permission })}
-                </h3>
-                {queueLength > 1 && (
-                  <span className="text-ui-caption text-text-400 bg-bg-200 px-1.5 py-0.5 rounded">
-                    {t('permissionDialog.moreCount', { count: queueLength - 1 })}
-                  </span>
-                )}
+          {/* Header */}
+          <div className="flex items-center justify-between py-3 px-4">
+            <div className="flex items-center gap-2">
+              <div className="inline-flex size-5 shrink-0 items-center justify-center text-warning-100">
+                <PermissionListIcon size={15} />
               </div>
-              <NativeTooltip>
-                <button
-                  onClick={() => onCollapsedChange?.(true)}
-                  className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors"
-                  title={t('permissionDialog.minimize')}
-                >
-                  <ChevronDownIcon size={16} />
-                </button>
-              </NativeTooltip>
-            </div>
-
-            {/* Child session indicator */}
-            {isFromChildSession && (
-              <div className="px-4 pb-2 flex items-center gap-2">
-                <UsersIcon className="w-3.5 h-3.5 text-info-100" />
-                <span className="text-ui-caption text-info-100">
-                  {t('permissionDialog.fromSubtask', {
-                    title: childSessionInfo?.title || t('permissionDialog.subtaskFallback'),
-                  })}
+              <h3 className="text-ui-base leading-none font-medium text-text-100">
+                {t('permissionDialog.permission', { permission: request.permission })}
+              </h3>
+              {queueLength > 1 && (
+                <span className="text-ui-caption text-text-400 bg-bg-200 px-1.5 py-0.5 rounded">
+                  {t('permissionDialog.moreCount', { count: queueLength - 1 })}
                 </span>
+              )}
+            </div>
+            <NativeTooltip>
+              <button
+                onClick={() => onCollapsedChange?.(true)}
+                className="p-1 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors"
+                title={t('permissionDialog.minimize')}
+              >
+                <ChevronDownIcon size={16} />
+              </button>
+            </NativeTooltip>
+          </div>
+
+          {/* Child session indicator */}
+          {isFromChildSession && (
+            <div className="px-4 pb-2 flex items-center gap-2">
+              <UsersIcon className="w-3.5 h-3.5 text-info-100" />
+              <span className="text-ui-caption text-info-100">
+                {t('permissionDialog.fromSubtask', {
+                  title: childSessionInfo?.title || t('permissionDialog.subtaskFallback'),
+                })}
+              </span>
+            </div>
+          )}
+
+          <div className="border-t border-edge-strong" />
+
+          {/* Content */}
+          <div className="px-4 py-3 space-y-4 max-h-[45vh] overflow-y-auto custom-scrollbar">
+            {/* Diff Preview for file edits */}
+            {isFileEdit && (diffData || (before !== undefined && after !== undefined)) && (
+              <div>
+                <p className="text-ui-caption text-text-400 mb-2">{t('permissionDialog.changesPreview')}</p>
+                <DiffView
+                  diff={diffData}
+                  before={before}
+                  after={after}
+                  filePath={filepath}
+                  defaultCollapsed={false}
+                  maxHeight={150}
+                />
               </div>
             )}
 
-            <div className="border-t border-edge-strong" />
+            {/* Request */}
+            {request.patterns && request.patterns.length > 0 && (
+              <ContentBlock
+                label={t('permissionDialog.request')}
+                content={request.patterns.map(p => p.replace(/\\n/g, '\n')).join('\n\n')}
+                language="bash"
+                maxHeight={150}
+                collapsible={false}
+              />
+            )}
 
-            {/* Content */}
-            <div className="px-4 py-3 space-y-4 max-h-[45vh] overflow-y-auto custom-scrollbar">
-              {/* Diff Preview for file edits */}
-              {isFileEdit && (diffData || (before !== undefined && after !== undefined)) && (
-                <div>
-                  <p className="text-ui-caption text-text-400 mb-2">{t('permissionDialog.changesPreview')}</p>
-                  <DiffView
-                    diff={diffData}
-                    before={before}
-                    after={after}
-                    filePath={filepath}
-                    defaultCollapsed={false}
-                    maxHeight={150}
-                  />
-                </div>
-              )}
+            {/* Rule */}
+            {request.always && request.always.length > 0 && (
+              <ContentBlock
+                label={t('permissionDialog.rule')}
+                content={request.always.join('\n')}
+                language="bash"
+                maxHeight={80}
+                collapsible={false}
+              />
+            )}
+          </div>
 
-              {/* Request */}
-              {request.patterns && request.patterns.length > 0 && (
-                <ContentBlock
-                  label={t('permissionDialog.request')}
-                  content={request.patterns.map(p => p.replace(/\\n/g, '\n')).join('\n\n')}
-                  language="bash"
-                  maxHeight={150}
-                  collapsible={false}
-                />
-              )}
+          {/* Actions */}
+          <div className="px-3 py-3 space-y-[6px]">
+            {/* Primary: Allow once */}
+            <button
+              onClick={() => onReply('once')}
+              disabled={isReplying}
+              data-haptic="strong"
+              className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-inset-raised-strong hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span>{isReplying ? t('common:sending') : t('permissionDialog.allowOnce')}</span>
+              {!isReplying && <ReturnIcon />}
+            </button>
 
-              {/* Rule */}
-              {request.always && request.always.length > 0 && (
-                <ContentBlock
-                  label={t('permissionDialog.rule')}
-                  content={request.always.join('\n')}
-                  language="bash"
-                  maxHeight={80}
-                  collapsible={false}
-                />
-              )}
-            </div>
-
-            {/* Actions */}
-            <div className="px-3 py-3 space-y-[6px]">
-              {/* Primary: Allow once */}
-              <button
-                onClick={() => onReply('once')}
-                disabled={isReplying}
-                data-haptic="strong"
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md bg-primary text-primary-foreground shadow-inset-raised-strong hover:bg-primary/90 active:bg-primary/80 transition-colors font-medium text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>{isReplying ? t('common:sending') : t('permissionDialog.allowOnce')}</span>
-                {!isReplying && <ReturnIcon />}
-              </button>
-
-              {/* Secondary: Always allow */}
-              <button
-                onClick={() => {
-                  if (autoApproveStore.enabled) {
-                    // 同时存 always + patterns，确保下次不管哪种格式都能命中
-                    const rulePatterns = [...(request.always || []), ...(request.patterns || [])]
-                    // 去重
-                    const unique = [...new Set(rulePatterns)]
-                    if (unique.length > 0) {
-                      autoApproveStore.addRules(request.sessionID, request.permission, unique)
-                      onAutoApprove?.(request.sessionID, request.permission, unique)
-                      onReply('once')
-                      return
-                    }
+            {/* Secondary: Always allow */}
+            <button
+              onClick={() => {
+                if (autoApproveStore.enabled) {
+                  // 同时存 always + patterns，确保下次不管哪种格式都能命中
+                  const rulePatterns = [...(request.always || []), ...(request.patterns || [])]
+                  // 去重
+                  const unique = [...new Set(rulePatterns)]
+                  if (unique.length > 0) {
+                    autoApproveStore.addRules(request.sessionID, request.permission, unique)
+                    onAutoApprove?.(request.sessionID, request.permission, unique)
+                    onReply('once')
+                    return
                   }
-                  // fallback：发送 always 给后端
-                  onReply('always')
-                }}
-                disabled={isReplying}
-                data-haptic="strong"
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md border border-edge text-text-100 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>{t('permissionDialog.alwaysAllow')}</span>
-                <span className="text-ui-caption text-text-400">
-                  {autoApproveStore.enabled ? t('permissionDialog.browserSession') : t('permissionDialog.thisSession')}
-                </span>
-              </button>
+                }
+                // fallback：发送 always 给后端
+                onReply('always')
+              }}
+              disabled={isReplying}
+              data-haptic="strong"
+              className="w-full flex items-center justify-between px-3.5 py-2 rounded-md border border-edge text-text-100 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span>{t('permissionDialog.alwaysAllow')}</span>
+              <span className="text-ui-caption text-text-400">
+                {autoApproveStore.enabled ? t('permissionDialog.browserSession') : t('permissionDialog.thisSession')}
+              </span>
+            </button>
 
-              {/* Tertiary: Reject */}
-              <button
-                onClick={() => onReply('reject')}
-                disabled={isReplying}
-                data-haptic="strong"
-                className="w-full flex items-center justify-between px-3.5 py-2 rounded-md text-text-300 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>{t('common:reject')}</span>
-                <span className="text-ui-caption text-text-500">Esc</span>
-              </button>
+            {/* Tertiary: Reject */}
+            <button
+              onClick={() => onReply('reject')}
+              disabled={isReplying}
+              data-haptic="strong"
+              className="w-full flex items-center justify-between px-3.5 py-2 rounded-md text-text-300 hover:bg-hover active:bg-selected transition-colors text-ui-base disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span>{t('common:reject')}</span>
+              <span className="text-ui-caption text-text-500">Esc</span>
+            </button>
 
-              <p className="text-ui-sm text-text-500 pt-1 px-1 leading-relaxed">
-                {autoApproveStore.enabled
-                  ? t('permissionDialog.autoApproveEnabled')
-                  : t('permissionDialog.changePermissionSettings')}
-              </p>
-            </div>
+            <p className="text-ui-sm text-text-500 pt-1 px-1 leading-relaxed">
+              {autoApproveStore.enabled
+                ? t('permissionDialog.autoApproveEnabled')
+                : t('permissionDialog.changePermissionSettings')}
+            </p>
+          </div>
         </div>
       </div>
     </div>

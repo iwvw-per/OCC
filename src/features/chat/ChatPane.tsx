@@ -1493,76 +1493,80 @@ export const ChatPane = memo(function ChatPane({
                 serverId={paneServerId}
               />
               {!inlineToolRequests && pendingPermissionRequests.length > 0 && permissionCollapsed ? (
-              <button
-                type="button"
-                onClick={() => setPermissionCollapsed(false)}
-                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-inset-raised transition-colors duration-150 hover:bg-hover active:bg-selected"
-              >
-                <PermissionListIcon size={13} className="shrink-0 text-warning-100" />
-                <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-text-200">
-                  {t('chat:permissionDialog.permission', {
-                    permission: pendingPermissionRequests[0].permission,
-                  })}
-                </span>
-                {pendingPermissionRequests.length > 1 && (
-                  <span className="shrink-0 rounded-md bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
-                    +{pendingPermissionRequests.length - 1}
+                <button
+                  type="button"
+                  onClick={() => setPermissionCollapsed(false)}
+                  className="pointer-events-auto flex min-h-11 w-full min-w-0 items-center gap-2 rounded-composer-dock border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-inset-raised transition-colors duration-150 hover:bg-hover active:bg-selected"
+                >
+                  <PermissionListIcon size={13} className="shrink-0 text-warning-100" />
+                  <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-text-200">
+                    {t('chat:permissionDialog.permission', {
+                      permission: pendingPermissionRequests[0].permission,
+                    })}
                   </span>
-                )}
-                <ChevronUpIcon size={13} className="shrink-0 text-text-400" />
-              </button>
-            ) : !inlineToolRequests &&
-              pendingPermissionRequests.length === 0 &&
-              pendingQuestionRequests.length > 0 &&
-              questionCollapsed ? (
-              <button
-                type="button"
-                onClick={() => setQuestionCollapsed(false)}
-                className="pointer-events-auto flex w-full min-w-0 items-center gap-2 rounded-composer border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-inset-raised transition-colors duration-150 hover:bg-hover active:bg-selected"
-              >
-                <QuestionIcon size={13} className="shrink-0 text-info-100" />
-                <span className="shrink-0 text-ui-caption font-medium text-text-200">
-                  {t('chat:questionDialog.title')}
-                </span>
-                {pendingQuestionRequests[0]?.questions?.[0]?.question && (
-                  <span className="min-w-0 flex-1 truncate text-ui-caption text-text-400">
-                    {pendingQuestionRequests[0].questions[0].question}
+                  {pendingPermissionRequests.length > 1 && (
+                    <span className="shrink-0 rounded-md bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
+                      +{pendingPermissionRequests.length - 1}
+                    </span>
+                  )}
+                  <ChevronUpIcon size={13} className="shrink-0 text-text-400" />
+                </button>
+              ) : !inlineToolRequests &&
+                pendingPermissionRequests.length === 0 &&
+                pendingQuestionRequests.length > 0 &&
+                questionCollapsed ? (
+                <button
+                  type="button"
+                  onClick={() => setQuestionCollapsed(false)}
+                  className="pointer-events-auto flex min-h-11 w-full min-w-0 items-center gap-2 rounded-composer-dock border border-edge-muted/90 bg-bg-000/80 px-3.5 py-2 text-left shadow-inset-raised transition-colors duration-150 hover:bg-hover active:bg-selected"
+                >
+                  <QuestionIcon size={13} className="shrink-0 text-info-100" />
+                  <span className="shrink-0 text-ui-caption font-medium text-text-200">
+                    {t('chat:questionDialog.title')}
                   </span>
-                )}
-                {pendingQuestionRequests.length > 1 && (
-                  <span className="shrink-0 rounded-md bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
-                    +{pendingQuestionRequests.length - 1}
-                  </span>
-                )}
-                <ChevronUpIcon size={13} className="ml-auto shrink-0 text-text-400" />
-              </button>
-            ) : visibleQueuedInbox && visibleQueuedInbox.length > 0 ? (
-              <QueuedInboxBar
-                items={visibleQueuedInbox}
-                onCancel={handleCancelQueued}
-                onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
-                onEdit={item => {
-                  handleCancelQueued(item.id)
-                  if (routeSessionId) {
-                    window.dispatchEvent(
-                      new CustomEvent('occ:insert-draft', {
-                        detail: { sessionId: routeSessionId, text: item.text },
-                      }),
-                    )
-                  }
-                }}
-                onReorder={(fromId, toId) => {
-                  if (routeSessionId) messageStore.reorderQueuedInbox(routeSessionId, fromId, toId)
-                }}
-              />
-            ) : sessionGoal || hasActiveTimelineTask ? (
-              <div className="flex w-full min-w-0 flex-col gap-1.5">
-                {hasActiveTimelineTask && (
-                  <TimelineActiveBar state={sessionTimeline} open={timelinePanelOpen} onToggle={toggleTimelinePanel} />
-                )}
-                {sessionGoal && <GoalBar goal={sessionGoal} onCommand={handleCommand} />}
-              </div>
-            ) : undefined}
+                  {pendingQuestionRequests[0]?.questions?.[0]?.question && (
+                    <span className="min-w-0 flex-1 truncate text-ui-caption text-text-400">
+                      {pendingQuestionRequests[0].questions[0].question}
+                    </span>
+                  )}
+                  {pendingQuestionRequests.length > 1 && (
+                    <span className="shrink-0 rounded-md bg-bg-200 px-1.5 py-0.5 text-ui-xs text-text-400 tabular-nums">
+                      +{pendingQuestionRequests.length - 1}
+                    </span>
+                  )}
+                  <ChevronUpIcon size={13} className="ml-auto shrink-0 text-text-400" />
+                </button>
+              ) : visibleQueuedInbox && visibleQueuedInbox.length > 0 ? (
+                <QueuedInboxBar
+                  items={visibleQueuedInbox}
+                  onCancel={handleCancelQueued}
+                  onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
+                  onEdit={item => {
+                    handleCancelQueued(item.id)
+                    if (routeSessionId) {
+                      window.dispatchEvent(
+                        new CustomEvent('occ:insert-draft', {
+                          detail: { sessionId: routeSessionId, text: item.text },
+                        }),
+                      )
+                    }
+                  }}
+                  onReorder={(fromId, toId) => {
+                    if (routeSessionId) messageStore.reorderQueuedInbox(routeSessionId, fromId, toId)
+                  }}
+                />
+              ) : sessionGoal || hasActiveTimelineTask ? (
+                <div className="flex w-full min-w-0 flex-col gap-1.5">
+                  {hasActiveTimelineTask && (
+                    <TimelineActiveBar
+                      state={sessionTimeline}
+                      open={timelinePanelOpen}
+                      onToggle={toggleTimelinePanel}
+                    />
+                  )}
+                  {sessionGoal && <GoalBar goal={sessionGoal} onCommand={handleCommand} />}
+                </div>
+              ) : undefined}
             </>
           }
           inputBoxWrapperRef={inputBoxWrapperRef}

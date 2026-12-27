@@ -27,10 +27,11 @@ describe('QueuedInboxBar', () => {
   it('渲染每条消息并在取消时回调', () => {
     const onCancel = vi.fn()
     render(<QueuedInboxBar items={[item({ id: 'a' }), item({ id: 'b', text: '第二条' })]} onCancel={onCancel} />)
-    expect(screen.getByText('排队中的消息')).toBeInTheDocument()
+    expect(screen.getAllByText('排队中的消息').length).toBeGreaterThan(0)
     expect(screen.getByText('第二条')).toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('button')[0])
+    fireEvent.click(screen.getByRole('button', { name: /排队中|Queued/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /取消|Cancel/ })[0])
     expect(onCancel).toHaveBeenCalledWith('a')
   })
 
@@ -38,7 +39,8 @@ describe('QueuedInboxBar', () => {
     const onPromote = vi.fn()
     render(<QueuedInboxBar items={[item({ id: 'a' }), item({ id: 'b' })]} onCancel={() => {}} onPromote={onPromote} />)
 
-    fireEvent.click(screen.getAllByRole('button')[0])
+    fireEvent.click(screen.getByRole('button', { name: /排队中|Queued/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /立即发送|Send now/ })[0])
     expect(onPromote).toHaveBeenCalledWith('a')
   })
 
@@ -46,9 +48,9 @@ describe('QueuedInboxBar', () => {
     const onPromote = vi.fn()
     render(<QueuedInboxBar items={[item({ id: 'a', text: '' })]} onCancel={() => {}} onPromote={onPromote} />)
 
-    const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(1)
-    fireEvent.click(buttons[0])
+    fireEvent.click(screen.getByRole('button', { name: /排队中|Queued/ }))
+    expect(screen.queryAllByRole('button', { name: /立即发送|Send now/ })).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: /取消|Cancel/ }))
     expect(onPromote).not.toHaveBeenCalled()
   })
 })

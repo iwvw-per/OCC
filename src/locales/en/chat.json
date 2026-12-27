@@ -704,6 +704,8 @@
     "title": "{{count}} background shell running",
     "stop": "Stop",
     "stopAll": "Stop all",
+    "expand": "Show background shells",
+    "collapse": "Hide background shells",
     "stopFailed": "Failed to stop background shell"
   },
   "queuedInbox": {
@@ -712,6 +714,8 @@
     "sendNow": "Send now",
     "edit": "Edit",
     "reorder": "Drag to reorder",
+    "expand": "Show queued messages",
+    "collapse": "Hide queued messages",
     "attachmentOnly": "(attachment only)"
   },
   "goal": {
@@ -729,6 +733,8 @@
     "updatedAt": "Updated {{time}}",
     "pause": "Pause",
     "resume": "Resume",
+    "expand": "Show goal",
+    "collapse": "Hide goal",
     "clear": "Clear",
     "status": {
       "active": "active",
@@ -746,7 +752,9 @@
   "timelineActive": {
     "title": "Current task",
     "view": "View",
-    "collapse": "Collapse"
+    "collapse": "Collapse",
+    "expandDetails": "Show current task",
+    "collapseDetails": "Hide current task"
   },
   "quoteSource": {
     "roleUser": "you",

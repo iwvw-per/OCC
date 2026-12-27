@@ -181,7 +181,7 @@ export function QuestionDialog({
   return (
     <div
       onKeyDown={handleKeyDown}
-      className="pointer-events-auto w-full min-w-0 rounded-composer border border-edge-muted/90 bg-bg-000/85 px-4 py-3 shadow-inset-raised overflow-hidden"
+      className="pointer-events-auto w-full min-w-0 rounded-composer-dock border border-edge-muted/90 bg-bg-000/85 px-4 py-3 shadow-inset-raised overflow-hidden"
     >
       {/* Header — 遵循 InputDockCard 的轻量层次：靠字号与色彩区分，不加硬分隔线与通栏灰底 */}
       <div className="flex items-center justify-between gap-2 pb-2">

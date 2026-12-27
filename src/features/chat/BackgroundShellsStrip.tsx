@@ -23,6 +23,7 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
   const [detailJob, setDetailJob] = useState<BackgroundJob | null>(null)
   const [stoppingIds, setStoppingIds] = useState<Set<string>>(() => new Set())
   const [stoppingAll, setStoppingAll] = useState(false)
+  const [expanded, setExpanded] = useState(false)
 
   const registeredSubagentIds = useMemo(
     () => new Set(childSessions.map(child => sessionKeyToSessionId(child.id))),
@@ -111,26 +112,47 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
         <InputDockCard
           rootAttrs={{ 'data-background-shells-strip': '' }}
           icon={<TerminalIcon size={12} />}
+          iconTone="terminal"
+          collapsible
+          expanded={expanded}
+          onToggle={() => setExpanded(prev => !prev)}
+          expandLabel={t('backgroundShells.expand', { defaultValue: '展开后台命令列表' })}
+          collapseLabel={t('backgroundShells.collapse', { defaultValue: '折叠后台命令列表' })}
           label={
-            <span className="font-medium text-text-300">
-              {t('backgroundShells.title', {
-                count: runningJobs.length,
-                defaultValue: '后台命令 {{count}} 条运行中',
-              })}
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <span className="shrink-0">
+                {t('backgroundShells.title', {
+                  count: runningJobs.length,
+                  defaultValue: '后台命令 {{count}} 条运行中',
+                })}
+              </span>
+              {!expanded && runningJobs[0]?.title && (
+                <span className="min-w-0 truncate font-normal text-text-400">· {runningJobs[0].title}</span>
+              )}
             </span>
           }
-          actions={
+          headerActions={
             runningJobs.length > 1 ? (
               <button
                 type="button"
                 onClick={() => void handleStopAll()}
                 disabled={stoppingAll}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-xs text-text-400 transition-colors hover:bg-hover hover:text-danger-100 active:bg-selected disabled:opacity-50"
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-ui-xs text-text-400 transition-colors hover:bg-hover hover:text-danger-100 active:bg-selected disabled:opacity-50"
               >
                 <StopIcon size={10} />
                 {t('backgroundShells.stopAll', { defaultValue: '全部停止' })}
               </button>
-            ) : undefined
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleStop(runningJobs[0].id)}
+                disabled={stoppingIds.has(runningJobs[0].id)}
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-ui-xs text-text-400 transition-colors hover:bg-hover hover:text-danger-100 active:bg-selected disabled:opacity-50"
+              >
+                <StopIcon size={10} />
+                {t('backgroundShells.stop', { defaultValue: '停止' })}
+              </button>
+            )
           }
         >
           <div className="flex max-h-24 flex-col gap-0.5 overflow-y-auto custom-scrollbar">

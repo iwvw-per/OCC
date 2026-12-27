@@ -132,10 +132,7 @@ function TreeSelect({
   const { progressDecimals: decimals } = usePanelConfig()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const measures = useMemo(
-    () => new Map(trees.map(item => [item.id, measureTaskTree(item.tasks)])),
-    [trees],
-  )
+  const measures = useMemo(() => new Map(trees.map(item => [item.id, measureTaskTree(item.tasks)])), [trees])
   const active = trees.find(item => item.id === activeId)
 
   return (
@@ -267,7 +264,9 @@ function ProgressBar({
       aria-valuenow={Number(formatTreePercent(value, decimals))}
       aria-valuetext={
         visible.length > 0
-          ? visible.map(state => `${t(PART_LABEL_KEY[state])} ${formatTreePercent(parts![state].fraction, decimals)}%`).join('，')
+          ? visible
+              .map(state => `${t(PART_LABEL_KEY[state])} ${formatTreePercent(parts![state].fraction, decimals)}%`)
+              .join('，')
           : `${formatTreePercent(value, decimals)}%`
       }
       tabIndex={showSegments ? 0 : undefined}
@@ -307,11 +306,7 @@ function ProgressBar({
                   onMouseEnter={() => setHover(state)}
                 />
               </PopoverTrigger>
-              <PopoverContent
-                side="bottom"
-                align="center"
-                className="w-max max-w-[280px] p-2.5 text-ui-sm"
-              >
+              <PopoverContent side="bottom" align="center" className="w-max max-w-[280px] p-2.5 text-ui-sm">
                 <ProgressPartBreakdown state={state} parts={parts![state]} decimals={decimals} />
               </PopoverContent>
             </Popover>
@@ -383,33 +378,30 @@ function TaskRow({
   const done = status === 'done'
   return (
     <li className="relative">
-      {/* 分支横线挂在 li 上(对齐 DSH 的 `.timeline-tasks ul>li:before`):
-          竖线由父级 ul 的 border 贯穿,横线只负责这一段,两者在 26px 处相交。 */}
-      {depth > 0 && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-3 w-3 border-t-[1.5px] border-border-200/70"
-          style={{ top: 26 }}
-        />
-      )}
       {/* 行用 rowPress:只有按到主体按钮(data-row-main)才整行点亮,
           按折叠箭头或行内进度条不该让整行发光。 */}
       <div
-        className={cn('group/row relative flex min-h-13 items-center gap-1.5 rounded-md py-0.5 pl-1 pr-1.5', interactive.rowPress)}
+        className={cn(
+          'group/row relative flex min-h-13 items-center gap-1.5 rounded-md py-0.5 pl-1 pr-1.5',
+          interactive.rowPress,
+        )}
       >
+        {depth > 0 && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-[12.75px] top-1/2 w-4 -translate-y-1/2 border-t-[1.5px] border-border-200/70"
+          />
+        )}
         {/* 左侧标记:分组是折叠箭头,叶子是对勾/状态点(对齐 DSH 的
             .timeline-disclosure / .timeline-leaf)。两种都占同样宽度,缩进才齐。 */}
-        <span className="flex h-7 w-5 shrink-0 items-center justify-center">
+        <span className="relative z-10 flex h-7 w-5 shrink-0 items-center justify-center">
           {hasChildren ? (
             <button
               type="button"
               onClick={onToggle}
               aria-expanded={expanded}
               aria-label={t('workStatus.timeline.toggleChildren', { title: task.title })}
-              className={cn(
-                'flex h-5 w-4 shrink-0 items-center justify-center rounded text-text-400',
-                interactive.subtle,
-              )}
+              className="flex h-8 w-7 shrink-0 -mx-1 items-center justify-center rounded text-text-400 transition-colors hover:text-text-200 active:text-text-100"
             >
               <ChevronRightIcon
                 size={13}
@@ -488,7 +480,7 @@ function TaskRow({
         >
           {/* 竖线用 ul 的 border 贯穿整段(对齐 DSH 的 `.timeline-tasks ul`):
               border 会随内容高度自然延伸,折叠过渡时不会露出游离的短线。 */}
-          <ul className="relative ml-[11px] min-h-0 overflow-hidden border-l-[1.5px] border-border-200/70 pl-3">
+          <ul className="relative ml-[13.25px] min-h-0 overflow-hidden border-l-[1.5px] border-border-200/70 pl-3">
             {children}
           </ul>
         </div>
@@ -751,7 +743,7 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
               run(() => annotateTimeline({ ...annotationInput(rawSessionId, target), text }, resolvedServerId))
             }
             busy={busy}
-          error={actionError}
+            error={actionError}
           />
         ) : (
           <div className="min-h-0 flex-1">
@@ -788,17 +780,22 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
           tree={tree}
           task={activeTask}
           annotations={annotations ?? []}
-            now={now}
+          now={now}
           onBack={() => setDetail(null)}
           onAnnotate={(target, text) =>
             run(() => annotateTimeline({ ...annotationInput(rawSessionId, target), text }, resolvedServerId))
           }
           onComplete={task =>
-            void run(() => completeTimelineTask({ sessionID: rawSessionId, tree: tree.id, task: task.id }, resolvedServerId))
+            void run(() =>
+              completeTimelineTask({ sessionID: rawSessionId, tree: tree.id, task: task.id }, resolvedServerId),
+            )
           }
           onPriority={(task, priority: TimelinePriority | null) =>
             void run(() =>
-              setTimelinePriority({ sessionID: rawSessionId, tree: tree.id, task: task.id, priority }, resolvedServerId),
+              setTimelinePriority(
+                { sessionID: rawSessionId, tree: tree.id, task: task.id, priority },
+                resolvedServerId,
+              ),
             )
           }
           onControl={action =>
@@ -886,16 +883,16 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
           </div>
 
           {actionError && (
-            <p
-              role="alert"
-              className="mb-2.5 rounded-md bg-danger-100/10 px-2 py-1.5 text-ui-xs text-danger-100"
-            >
+            <p role="alert" className="mb-2.5 rounded-md bg-danger-100/10 px-2 py-1.5 text-ui-xs text-danger-100">
               {t('workStatus.timeline.actionFailed', { message: actionError })}
             </p>
           )}
 
           <div className="flex items-center gap-3">
-            <strong data-timeline-overall-percent className="shrink-0 text-ui-xl font-medium leading-none tracking-tight tabular-nums text-text-100">
+            <strong
+              data-timeline-overall-percent
+              className="shrink-0 text-ui-xl font-medium leading-none tracking-tight tabular-nums text-text-100"
+            >
               {formatTreePercent(overall.progress, config.progressDecimals)}
               <span className="ml-0.5 text-ui-base font-normal text-text-500">%</span>
             </strong>
@@ -911,7 +908,10 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-ui-xs tabular-nums text-text-500">
             <span>
-              <span data-timeline-leaves>{counts.done}/{counts.total}</span> {t('workStatus.timeline.leafTasks')}
+              <span data-timeline-leaves>
+                {counts.done}/{counts.total}
+              </span>{' '}
+              {t('workStatus.timeline.leafTasks')}
             </span>
             <span className="flex items-center gap-2">
               <span>
@@ -1019,12 +1019,7 @@ export const TimelinePanel = memo(function TimelinePanel({ sessionId, serverId, 
 
   return (
     <ConfigContext.Provider value={config}>
-      <TimelinePanelBody
-        sessionId={sessionId}
-        serverId={serverId}
-        isResizing={isResizing}
-        config={config}
-      />
+      <TimelinePanelBody sessionId={sessionId} serverId={serverId} isResizing={isResizing} config={config} />
     </ConfigContext.Provider>
   )
 })

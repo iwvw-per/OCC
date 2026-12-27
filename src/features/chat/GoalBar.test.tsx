@@ -22,8 +22,19 @@ describe('GoalBar', () => {
     const bar = container.querySelector('[data-goal-bar]')
     expect(bar).toBeTruthy()
     expect(bar?.getAttribute('data-goal-status')).toBe('active')
-    expect(screen.getByText('把文档补齐')).toBeTruthy()
+    expect(screen.getAllByText('把文档补齐').length).toBeGreaterThan(0)
     expect(bar?.textContent).toContain('3/50')
+  })
+
+  it('toggles the goal body from the header button', () => {
+    const { container } = render(<GoalBar goal={goal()} onCommand={() => {}} />)
+    const body = container.querySelector('[data-dock-collapsible]') as HTMLElement
+    expect(body.getAttribute('data-state')).toBe('closed')
+    expect(screen.getByRole('button', { name: /^(目标|Goal)/ }).getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: /^(目标|Goal)/ }))
+    expect(body.getAttribute('data-state')).toBe('open')
+    expect(screen.getByRole('button', { name: /^(目标|Goal)/ }).getAttribute('aria-expanded')).toBe('true')
   })
 
   it('hides rounds before any continuation (rounds === 0)', () => {
@@ -52,7 +63,9 @@ describe('GoalBar', () => {
   })
 
   it('shows the reason on a separate footer line when present', () => {
-    const { container } = render(<GoalBar goal={goal({ status: 'paused', reason: '等待外部依赖' })} onCommand={() => {}} />)
+    const { container } = render(
+      <GoalBar goal={goal({ status: 'paused', reason: '等待外部依赖' })} onCommand={() => {}} />,
+    )
     const reasonEl = container.querySelector('[data-goal-reason]')
     expect(reasonEl?.textContent).toBe('等待外部依赖')
   })

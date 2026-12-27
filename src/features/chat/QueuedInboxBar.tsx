@@ -22,14 +22,27 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({
 }: QueuedInboxBarProps) {
   const { t } = useTranslation('chat')
   const [dragId, setDragId] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
   if (items.length === 0) return null
 
   return (
     <InputDockCard
       rootAttrs={{ 'data-queued-inbox': '' }}
       icon={<ClockIcon size={12} />}
-      label={<span className="font-medium text-text-300">{t('queuedInbox.title', { count: items.length })}</span>}
-      meta={<span className="text-ui-xs text-text-500">{items.length}</span>}
+      iconTone="queue"
+      collapsible
+      expanded={expanded}
+      onToggle={() => setExpanded(prev => !prev)}
+      expandLabel={t('queuedInbox.expand', { defaultValue: '展开排队消息' })}
+      collapseLabel={t('queuedInbox.collapse', { defaultValue: '折叠排队消息' })}
+      label={
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <span className="shrink-0">{t('queuedInbox.title', { count: items.length })}</span>
+          {!expanded && items[0]?.text && (
+            <span className="min-w-0 truncate font-normal text-text-400">{items[0].text}</span>
+          )}
+        </span>
+      }
     >
       <ul className="max-h-32 overflow-y-auto custom-scrollbar">
         {items.map(item => (

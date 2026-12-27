@@ -357,9 +357,11 @@ function InputBoxComponent({
   const appliedRevertKeyRef = useRef<string | null>(null)
   const latestDraftRef = useRef<HistoryEntry>({ text: '', attachments: [] })
   const contentWrapRef = useRef<HTMLDivElement>(null)
+  const topAccessoryRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLDivElement>(null)
   const isComposingRef = useRef(false)
   const compositionEndTimerRef = useRef<number | null>(null)
+  const [composerPaneHeight, setComposerPaneHeight] = useState(0)
   const [composerMaxHeight, setComposerMaxHeight] = useState(280)
   const [inputContainerMaxHeight, setInputContainerMaxHeight] = useState(240)
   const [textareaMaxHeight, setTextareaMaxHeight] = useState(180)
@@ -391,6 +393,7 @@ function InputBoxComponent({
       textareaRef,
       inputContainerRef,
       contentWrapRef,
+      excludeHeightRef: topAccessoryRef,
       footerRef,
       registerInputBox,
       collapsedPermission,
@@ -503,6 +506,7 @@ function InputBoxComponent({
   const updateComposerHeightBudget = useCallback(() => {
     const paneHeight = getComposerPaneHeight(inputContainerRef.current ?? contentWrapRef.current)
     const nextComposerMaxHeight = getComposerMaxHeight(paneHeight, isCompact)
+    setComposerPaneHeight(prev => (Math.abs(prev - paneHeight) < 1 ? prev : paneHeight))
     const attachmentHeight = attachments.length > 0 ? (attachmentSectionRef.current?.offsetHeight ?? 0) : 0
     const quoteHeight = quoteSources.length > 0 ? (quoteSectionRef.current?.offsetHeight ?? 0) : 0
     const toolbarHeight = toolbarRef.current?.offsetHeight || INPUT_TOOLBAR_FALLBACK_HEIGHT
@@ -1891,6 +1895,10 @@ function InputBoxComponent({
     return () => ro.disconnect()
   }, [syncBoxHeight])
 
+  const contentMaxHeight =
+    topAccessory && composerPaneHeight > 0 ? Math.max(composerMaxHeight, composerPaneHeight - 96) : composerMaxHeight
+  const collapsedHeight = Math.min(expandedHeightRef.current, composerMaxHeight)
+
   return (
     <div className="w-full">
       <div
@@ -1903,19 +1911,19 @@ function InputBoxComponent({
           ref={contentWrapRef}
           data-input-surface
           onPointerDown={handleContainerPointerDown}
-          className={`relative flex flex-col gap-2 ${isCollapsed || isMorphing ? 'justify-end' : ''}`}
+          className="relative flex flex-col justify-end gap-2"
           style={{
             // 翻转全程（isMorphing）用固定 height 钉住展开高度：composer 在里面变形、
             // FloatingActions 进出文档流都不会改变外层盒子高度 → ChatPane 量到的
             // inputBoxHeight 恒定 → virtualizer bottomPadding 不动 → 消息列表不重排
             // （卡顿根因）。用 height 而非 minHeight，是因为收起瞬间 FA 回到文档流会把
             // 内容撑高，minHeight 挡不住。超出部分向上溢出，正好让 FA 浮在药丸上方。
-            ...(isMorphing && expandedHeightRef.current > 0
-              ? { height: expandedHeightRef.current }
-              : isCollapsed && expandedHeightRef.current > 0
-                ? { minHeight: expandedHeightRef.current }
+            ...(isMorphing && collapsedHeight > 0
+              ? { height: collapsedHeight }
+              : isCollapsed && collapsedHeight > 0
+                ? { minHeight: collapsedHeight }
                 : {}),
-            maxHeight: composerMaxHeight,
+            maxHeight: contentMaxHeight,
             // 收起态视觉下移；transform 与几何用同一条缓动，展开时平滑归零。
             transform: isCollapsed ? collapsedVisualOffset : 'none',
             transition: 'transform 480ms var(--motion-popup-easing)',
@@ -1975,7 +1983,7 @@ function InputBoxComponent({
               成为子级 backdrop-filter 的包含块而让模糊采样错位。
               收起态只做视觉隐藏，不能卸载输入区，否则移动端虚拟键盘会随焦点元素销毁而关闭。
               变形主体是容器本身（见下方 [data-input-box]），这里只负责菜单定位。 */}
-          <div className="relative z-30">
+          <div className="relative z-30 flex min-h-0 flex-col">
             {/* @ Mention Menu 与 / Slash Command Menu 同处托盘内部，见下方 */}
             {/* 大文本粘贴处理选择 */}
             <LargeTextPasteDialog
@@ -2055,7 +2063,7 @@ function InputBoxComponent({
               <div
                 data-input-tray=""
                 data-tray-hidden={isCollapsed || isMorphing ? '' : undefined}
-                className={`relative p-1 border transition-[border-radius,border-color,background-color] duration-[180ms] ease-[var(--motion-popup-easing)] ${
+                className={`relative flex min-h-0 flex-col p-1 border transition-[border-radius,border-color,background-color] duration-[180ms] ease-[var(--motion-popup-easing)] ${
                   isCollapsed || isMorphing
                     ? 'rounded-composer-tray border-transparent bg-transparent'
                     : `bg-sidebar border-edge-muted ${
@@ -2068,7 +2076,9 @@ function InputBoxComponent({
                 {/* 托盘顶部上下文槽位（欢迎页项目选择 / 排队中提示 / 收起态提问与权限条）：
                   使用 grid-template-rows 0fr ↔ 1fr 平滑展开收起，避免显隐瞬间托盘高度硬跳。 */}
                 <div
-                  className="grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[var(--motion-popup-easing)]"
+                  ref={topAccessoryRef}
+                  data-top-accessory-slot=""
+                  className="grid min-h-0 transition-[grid-template-rows,opacity] duration-[220ms] ease-[var(--motion-popup-easing)]"
                   style={{
                     gridTemplateRows:
                       topAccessory && !isCollapsed && !slashOpen && !mentionOpen && !isDockOverlayActive
@@ -2081,12 +2091,17 @@ function InputBoxComponent({
                         : 'none',
                   }}
                 >
-                  <div className="min-h-0 overflow-hidden">
-                    {topAccessory && <div className="empty:hidden flex flex-col items-start gap-1.5 pb-1.5">{topAccessory}</div>}
+                  <div
+                    data-top-accessory=""
+                    className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain custom-scrollbar"
+                  >
+                    {topAccessory && (
+                      <div className="empty:hidden flex flex-col items-start gap-1.5 pb-1.5">{topAccessory}</div>
+                    )}
                   </div>
                 </div>
 
-                <div className="relative">
+                <div className="relative shrink-0">
                   <div className="chat-fab-anchor" data-collapsed={isCollapsed}>
                     <ChatFab
                       collapsed={isCollapsed}
@@ -2219,7 +2234,9 @@ function InputBoxComponent({
                                     <span className="shrink-0 text-ui-xs font-medium text-text-300">
                                       {t('quoteSource.fromLabel').replace('{{role}}', quoteRoleLabel(item.role))}
                                     </span>
-                                    <span className="min-w-0 flex-1 truncate text-ui-xs text-text-500">{item.preview}</span>
+                                    <span className="min-w-0 flex-1 truncate text-ui-xs text-text-500">
+                                      {item.preview}
+                                    </span>
                                   </button>
                                   <button
                                     type="button"
@@ -2296,7 +2313,7 @@ function InputBoxComponent({
                             modelsLoading={modelsLoading}
                             onModelMenuOpenChange={setModelMenuOpen}
                             onRequestModels={onRefreshModels}
-                                            inputContainerRef={inputContainerRef}
+                            inputContainerRef={inputContainerRef}
                             modelSelectorRef={modelSelectorRef}
                             showContextRing={!!sessionId && !hideFooter}
                             contextLimit={contextLimit}

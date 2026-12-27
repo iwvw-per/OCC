@@ -240,6 +240,59 @@ describe('InputBox 收起动画', () => {
     expect(inputBox.hasAttribute('data-morphing')).toBe(true)
   })
 
+  it('顶部状态条区域可收缩并内部滚动，输入框保持可见', () => {
+    render(<InputBox paneId="pane-test" onSend={vi.fn()} topAccessory={<div>状态条</div>} />)
+
+    const surface = document.querySelector('[data-input-surface]') as HTMLElement
+    const tray = document.querySelector('[data-input-tray]') as HTMLElement
+    const accessory = document.querySelector('[data-top-accessory]') as HTMLElement
+    const inputWrapper = document.querySelector('[data-input-box]')?.parentElement as HTMLElement
+
+    expect(surface.className).toContain('justify-end')
+    expect(tray.className).toContain('min-h-0')
+    expect(accessory.className).toContain('min-h-0')
+    expect(accessory.className).toContain('overflow-y-auto')
+    expect(inputWrapper.className).toContain('shrink-0')
+  })
+
+  it('顶部状态条展开后收起，占位高度限制在输入框预算内', () => {
+    const innerHeightDescriptor = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
+    const rect = (height: number) =>
+      ({
+        x: 0,
+        y: 0,
+        width: 320,
+        height,
+        top: 0,
+        right: 320,
+        bottom: height,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.hasAttribute('data-input-surface')) return rect(900)
+      if (this.hasAttribute('data-top-accessory-slot')) return rect(100)
+      return rect(0)
+    })
+
+    try {
+      viewportState.enableCollapsedInputDock = true
+      const { rerender } = render(<InputBox paneId="pane-test" onSend={vi.fn()} topAccessory={<div>状态条</div>} />)
+      const surface = document.querySelector('[data-input-surface]') as HTMLElement
+      expect(surface.style.maxHeight).toBe('704px')
+
+      rerender(<InputBox paneId="pane-test" onSend={vi.fn()} topAccessory={<div>状态条</div>} isAtBottom={false} />)
+      expect(surface.style.height).toBe('320px')
+      expect(surface.style.minHeight).toBe('')
+    } finally {
+      spy.mockRestore()
+      if (innerHeightDescriptor) Object.defineProperty(window, 'innerHeight', innerHeightDescriptor)
+    }
+  })
+
   it('运行中发送请求未返回（isSubmitting 仍为 true）时，FAB 是停止态且不禁用', async () => {
     viewportState.enableCollapsedInputDock = false
     let resolveSend: ((value: boolean) => void) | null = null
@@ -251,9 +304,7 @@ describe('InputBox 收起动画', () => {
     )
     const onAbort = vi.fn()
 
-    const { rerender } = render(
-      <InputBox paneId="pane-test" onSend={onSend} onAbort={onAbort} isStreaming />,
-    )
+    const { rerender } = render(<InputBox paneId="pane-test" onSend={onSend} onAbort={onAbort} isStreaming />)
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
     fireEvent.change(textarea, { target: { value: 'running' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
@@ -622,9 +673,7 @@ describe('InputBox 撤回重编辑', () => {
     expect(textarea.value).toBe('edited')
 
     // 模拟撤销态被服务端快照重建:文本没变,但 attachments 是新的数组引用
-    rerender(
-      <InputBox paneId="pane-test" onSend={vi.fn()} revertedText="original" revertedAttachments={[]} />,
-    )
+    rerender(<InputBox paneId="pane-test" onSend={vi.fn()} revertedText="original" revertedAttachments={[]} />)
 
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 40))
@@ -663,9 +712,7 @@ describe('InputBox 回前台补拉状态', () => {
   const updatedText = () => i18n.t('chat:resumeUpdated') as string
 
   it('输入框为空时用状态顶替 placeholder', () => {
-    const { rerender } = render(
-      <InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />,
-    )
+    const { rerender } = render(<InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />)
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
     expect(textarea.placeholder).toBe(refreshingText())
 
@@ -678,9 +725,7 @@ describe('InputBox 回前台补拉状态', () => {
   })
 
   it('输入框非空时把状态放到第一行右侧,不再顶替 placeholder', () => {
-    const { rerender } = render(
-      <InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />,
-    )
+    const { rerender } = render(<InputBox paneId="pane-test" onSend={vi.fn()} resumeStatus="refreshing" />)
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
     fireEvent.change(textarea, { target: { value: 'draft' } })
 
@@ -770,14 +815,7 @@ describe('InputBox Alt+Enter 投递方式', () => {
   it('输入框为空且存在排队消息时，Alt+Enter 触发立即发送队头', () => {
     const onSend = vi.fn()
     const onPromoteQueued = vi.fn()
-    render(
-      <InputBox
-        paneId="pane-test"
-        onSend={onSend}
-        hasQueuedMessages
-        onPromoteQueued={onPromoteQueued}
-      />,
-    )
+    render(<InputBox paneId="pane-test" onSend={onSend} hasQueuedMessages onPromoteQueued={onPromoteQueued} />)
 
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
     fireEvent.keyDown(textarea, { key: 'Enter', altKey: true })

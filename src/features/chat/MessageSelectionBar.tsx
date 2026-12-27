@@ -8,13 +8,7 @@ import { saveSelectedMessagesMarkdown } from '../../utils/messageSelectionExport
 import { exportNodeAsImage } from '../../utils/imageExport'
 import { notificationStore } from '../../store/notificationStore'
 
-export function MessageSelectionBar({
-  sessionId,
-  messages,
-}: {
-  sessionId: string | null
-  messages: Message[]
-}) {
+export function MessageSelectionBar({ sessionId, messages }: { sessionId: string | null; messages: Message[] }) {
   const { t } = useTranslation('chat')
   const selection = useMessageSelection(sessionId)
   const [exportingImages, setExportingImages] = useState(false)
@@ -53,11 +47,8 @@ export function MessageSelectionBar({
     <InputDockCard
       rootAttrs={{ 'data-message-selection-bar': '' }}
       icon={<DownloadIcon size={12} />}
-      label={
-        <span className="font-medium text-text-300">
-          {t('messageSelection.selectedCount', { count: selectedCount })}
-        </span>
-      }
+      iconTone="selection"
+      label={t('messageSelection.selectedCount', { count: selectedCount })}
       actions={
         <div className="flex items-center gap-1">
           <button

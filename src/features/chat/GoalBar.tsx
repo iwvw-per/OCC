@@ -80,6 +80,7 @@ function formatUpdatedAt(timestamp: number): string | null {
 export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) {
   const { t } = useTranslation(['chat', 'common'])
   const [detailOpen, setDetailOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const meta = STATUS_META[goal.status]
   const statusLabel = t(meta.labelKey, { defaultValue: meta.fallback })
   const roundsLabel =
@@ -115,21 +116,32 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
         data-testid="goal-bar"
         rootAttrs={{ 'data-goal-bar': '', 'data-goal-status': goal.status }}
         icon={<TargetIcon size={12} />}
-        label={<span className="font-medium text-text-300">{t('goal.title', { defaultValue: '目标' })}</span>}
+        iconTone="goal"
+        collapsible
+        expanded={expanded}
+        onToggle={() => setExpanded(prev => !prev)}
+        expandLabel={t('goal.expand', { defaultValue: '展开目标' })}
+        collapseLabel={t('goal.collapse', { defaultValue: '折叠目标' })}
+        label={
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <span className="shrink-0">{t('goal.title', { defaultValue: '目标' })}</span>
+            {!expanded && <span className="min-w-0 truncate font-normal text-text-400">{goal.objective}</span>}
+          </span>
+        }
         badge={statusBadge}
         meta={roundsLabel ? <span className="text-ui-xs text-text-500">{roundsLabel}</span> : undefined}
-        actions={
+        headerActions={
           <>
             <NativeTooltip>
               <button
                 type="button"
                 data-goal-action="details"
                 onClick={() => setDetailOpen(true)}
-                className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
+                className="inline-flex size-6 sm:size-auto sm:h-6 sm:px-1.5 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
                 title={t('goal.details', { defaultValue: '详情' })}
                 aria-label={t('goal.details', { defaultValue: '详情' })}
               >
-                <EyeIcon size={14} />
+                <EyeIcon size={13} />
                 <span className="hidden sm:inline">{t('goal.details', { defaultValue: '详情' })}</span>
               </button>
             </NativeTooltip>
@@ -140,11 +152,11 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                   type="button"
                   data-goal-action="pause"
                   onClick={() => onCommand('/goal pause')}
-                  className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
+                  className="inline-flex size-6 sm:size-auto sm:h-6 sm:px-1.5 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
                   title={t('goal.pause', { defaultValue: '暂停' })}
                   aria-label={t('goal.pause', { defaultValue: '暂停' })}
                 >
-                  <PauseIcon size={14} />
+                  <PauseIcon size={13} />
                   <span className="hidden sm:inline">{t('goal.pause', { defaultValue: '暂停' })}</span>
                 </button>
               </NativeTooltip>
@@ -154,11 +166,11 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                   type="button"
                   data-goal-action="resume"
                   onClick={() => onCommand('/goal resume')}
-                  className="inline-flex size-7 sm:size-auto sm:h-7 sm:px-2 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
+                  className="inline-flex size-6 sm:size-auto sm:h-6 sm:px-1.5 shrink-0 items-center justify-center gap-1 rounded-md text-ui-caption text-text-300 transition-colors hover:bg-hover active:bg-selected"
                   title={t('goal.resume', { defaultValue: '继续' })}
                   aria-label={t('goal.resume', { defaultValue: '继续' })}
                 >
-                  <PlayIcon size={14} />
+                  <PlayIcon size={13} />
                   <span className="hidden sm:inline">{t('goal.resume', { defaultValue: '继续' })}</span>
                 </button>
               </NativeTooltip>
@@ -169,11 +181,11 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
                 type="button"
                 data-goal-action="clear"
                 onClick={() => onCommand('/goal clear')}
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-200 active:bg-selected"
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-200 active:bg-selected"
                 title={t('goal.clear', { defaultValue: '清除' })}
                 aria-label={t('goal.clear', { defaultValue: '清除' })}
               >
-                <CloseIcon size={14} />
+                <CloseIcon size={13} />
               </button>
             </NativeTooltip>
           </>

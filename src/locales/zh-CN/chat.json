@@ -704,6 +704,8 @@
     "title": "后台命令 {{count}} 条运行中",
     "stop": "停止",
     "stopAll": "全部停止",
+    "expand": "展开后台命令列表",
+    "collapse": "折叠后台命令列表",
     "stopFailed": "停止后台命令失败"
   },
   "queuedInbox": {
@@ -712,6 +714,8 @@
     "sendNow": "立即发送",
     "edit": "编辑",
     "reorder": "拖动排序",
+    "expand": "展开排队消息",
+    "collapse": "折叠排队消息",
     "attachmentOnly": "(仅附件)"
   },
   "goal": {
@@ -729,6 +733,8 @@
     "updatedAt": "更新于 {{time}}",
     "pause": "暂停",
     "resume": "继续",
+    "expand": "展开目标",
+    "collapse": "折叠目标",
     "clear": "清除",
     "status": {
       "active": "进行中",
@@ -746,7 +752,9 @@
   "timelineActive": {
     "title": "当前任务",
     "view": "查看",
-    "collapse": "收起"
+    "collapse": "收起",
+    "expandDetails": "展开当前任务",
+    "collapseDetails": "折叠当前任务"
   },
   "quoteSource": {
     "roleUser": "你",
