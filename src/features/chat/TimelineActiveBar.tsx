@@ -56,9 +56,9 @@ export const TimelineActiveBar = memo(function TimelineActiveBar({ state, open =
   const statusBadge = (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-px',
+        'inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-px',
         'text-ui-xs font-medium leading-4',
-        'border-accent-main-100/30 bg-accent-main-100/10 text-accent-main-100',
+        'bg-accent-main-100/10 text-accent-main-100',
       )}
     >
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent-main-100 goal-status-pulse" />
@@ -105,7 +105,7 @@ export const TimelineActiveBar = memo(function TimelineActiveBar({ state, open =
       progress={
         <div
           data-timeline-active-progress=""
-          className="relative flex h-2 w-full min-w-0 overflow-hidden rounded-full border border-edge bg-fill-100"
+          className="relative flex h-1.5 w-full min-w-0 overflow-hidden rounded-full bg-fill-100"
           role="progressbar"
           aria-label={t('workStatus.timeline.progress')}
           aria-valuemin={0}

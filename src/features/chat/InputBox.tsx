@@ -2082,7 +2082,7 @@ function InputBoxComponent({
                   }}
                 >
                   <div className="min-h-0 overflow-hidden">
-                    {topAccessory && <div className="empty:hidden flex items-center gap-2 pb-1.5">{topAccessory}</div>}
+                    {topAccessory && <div className="empty:hidden flex flex-col items-start gap-1.5 pb-1.5">{topAccessory}</div>}
                   </div>
                 </div>
 

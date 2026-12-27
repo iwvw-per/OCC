@@ -85,7 +85,7 @@ describe('TimelineActiveBar', () => {
     )
     const bar = screen.getByRole('progressbar')
     expect(bar.getAttribute('aria-valuenow')).toBe('75')
-    expect(bar.className).toContain('border-edge')
+    expect(bar.className).toContain('bg-fill-100')
     expect(container.querySelector('[data-timeline-active-progress] [data-part="done"]')).toBeTruthy()
     expect(container.querySelector('[data-timeline-active-progress] [data-part="active"]')).toBeTruthy()
     expect(container.querySelector('[data-timeline-active-progress] [data-part="done"]')?.className).toContain('timeline-progress-fill')

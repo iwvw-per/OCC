@@ -119,21 +119,18 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
               })}
             </span>
           }
-          meta={
-            <span className="rounded-md bg-info-100/12 px-1.5 py-0.5 text-ui-xs font-medium text-info-100 tabular-nums leading-none">
-              {runningJobs.length}
-            </span>
-          }
           actions={
-            <button
-              type="button"
-              onClick={() => void handleStopAll()}
-              disabled={stoppingAll}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-xs text-text-400 transition-colors hover:bg-hover hover:text-danger-100 active:bg-selected disabled:opacity-50"
-            >
-              <StopIcon size={10} />
-              {t('backgroundShells.stopAll', { defaultValue: '全部停止' })}
-            </button>
+            runningJobs.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => void handleStopAll()}
+                disabled={stoppingAll}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-xs text-text-400 transition-colors hover:bg-hover hover:text-danger-100 active:bg-selected disabled:opacity-50"
+              >
+                <StopIcon size={10} />
+                {t('backgroundShells.stopAll', { defaultValue: '全部停止' })}
+              </button>
+            ) : undefined
           }
         >
           <div className="flex max-h-24 flex-col gap-0.5 overflow-y-auto custom-scrollbar">
