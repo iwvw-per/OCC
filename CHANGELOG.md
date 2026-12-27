@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.16] - 2026-12-27
+
+- feat(chat): polish input dock status bars and task trees (1138a677)
+- fix(chat): simplify input dock status bars (a219078f)
+
 ## [v2.4.15] - 2026-12-27
 
 - fix(models): isolate model visibility state per server (609b724c)
