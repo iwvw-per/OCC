@@ -316,6 +316,46 @@ function isEffectiveAssistantMessage(message: Message): boolean {
   return false
 }
 
+const HOUSEKEEPING_TOOL_NAMES = new Set(['timeline_tree', 'timeline_plan', 'timeline_report', 'todowrite'])
+
+function isTimelineWrapUpNudge(message: Message): boolean {
+  if (message.info.role !== 'assistant' || message.content.length === 0) return false
+  if (!message.content.every(part => part.type === 'text' && part.synthetic === true)) return false
+  const text = message.content.map(part => (part.type === 'text' ? part.text : '')).join('')
+  return text.startsWith('Wrap-up check: task tree "')
+}
+
+function hasSubstantiveToolWork(messages: Message[], start: number, end: number): boolean {
+  for (let index = start; index < end; index++) {
+    for (const part of messages[index].content) {
+      if (part.type === 'tool' && !HOUSEKEEPING_TOOL_NAMES.has(part.tool)) return true
+    }
+  }
+  return false
+}
+
+function dropWrapUpNudgeFinals(assistants: Message[], finalIndexes: number[]): number[] {
+  const markers: number[] = []
+  for (let index = 0; index < assistants.length; index++) {
+    if (isTimelineWrapUpNudge(assistants[index])) markers.push(index)
+  }
+  if (markers.length === 0) return finalIndexes
+  const kept: number[] = []
+  for (const finalIndex of finalIndexes) {
+    let marker = -1
+    for (const candidate of markers) {
+      if (candidate >= finalIndex) break
+      marker = candidate
+    }
+    if (marker < 0 || !finalIndexes.some(index => index < marker)) {
+      kept.push(finalIndex)
+      continue
+    }
+    if (hasSubstantiveToolWork(assistants, marker + 1, finalIndex)) kept.push(finalIndex)
+  }
+  return kept
+}
+
 /**
  * 这条消息是否以**可见正文**收尾（忽略空 text / 空 reasoning / 隐藏内容）。
  *
@@ -731,6 +771,11 @@ export function buildProcessTimeline(
       // 兜底：没有任何「以正文收尾」的消息时，退回「带正文」（兼容老数据）
       if (last < 0 && !skeletonLike) last = assistants.findLastIndex(hasFinalText)
       if (last >= 0) finalIndexes.push(last)
+    }
+    const filteredFinals = dropWrapUpNudgeFinals(assistants, finalIndexes)
+    if (filteredFinals !== finalIndexes) {
+      finalIndexes.length = 0
+      finalIndexes.push(...filteredFinals)
     }
     if (finalIndexes.length > 1) finalIndexes.splice(0, finalIndexes.length - 1)
     const finalIndexSet = new Set(finalIndexes)

@@ -64,14 +64,13 @@ node scripts/install-timeline-plugin.mjs --home /path/to/.config/opencode   # �
 4. 全部完成才允许为 1，否则上限压到 `0.9999`，避免「差一点」显示成满格。
 5. `remaining`：`serial` 求和、`parallel` 取最大，任一项为 `null` 则整体 `null`。
 
-## 与模型交互的三条通道
-
 | 通道 | 时机 | 内容 |
 | --- | --- | --- |
 | `session.hook('context')` | 每次请求前 | 注入规划提示词 + 当前任务树摘要 + 收尾检查提示 |
 | `session.hook('experimental.step')` | 每步开始 | 连续 8 步未更新任务树时提醒一次 |
-| `session.hook('experimental.idle')` | 回合结束且空闲时 | 任务树已开始推进且仍有 active/pending 叶子任务时发一次收尾核对提醒，同一任务状态不重复触发；`reminderIterations=0` 时不发 |
 | `rpc.opencode.timeline/get` | 前端首屏 | 返回完整树，工具输出只给摘要 |
+
+插件不会在回合结束后自动唤醒智能体补发收尾消息：收尾核对完全依赖请求前注入的提示词与步数提醒，避免在真实最终回复之后多出一轮回复。
 
 `context` 钩子里的读盘走**预读缓存**：宿主不等待同步钩子里的异步操作，所以第一次请求注入的是缓存的摘要，同时异步刷新供下一次使用。
 
@@ -98,7 +97,7 @@ cd ~/.config/opencode/plugins/timeline
 npx vitest run
 ```
 
-当前覆盖：`tree.test.ts` / `progress.test.ts` / `storage.test.ts` / `prompts.test.ts` 等，共 133 个用例。
+当前覆盖：`tree.test.ts` / `progress.test.ts` / `storage.test.ts` / `prompts.test.ts` 等，共 129 个用例。
 
 插件目录若没有 `node_modules`，可建 junction 指向 `OpenCodeUI/node_modules`：
 

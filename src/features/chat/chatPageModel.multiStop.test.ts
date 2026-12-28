@@ -33,6 +33,20 @@ function text(messageID: string, id: string, value: string): TextContent {
   return { id, sessionID: 's', messageID, type: 'text', text: value, synthetic: false } as TextContent
 }
 
+function syntheticText(messageID: string, id: string, value: string): TextContent {
+  return { id, sessionID: 's', messageID, type: 'text', text: value, synthetic: true } as TextContent
+}
+
+function wrapUpNudge(id: string, title = 'Release'): Message {
+  return assistant(id, [
+    syntheticText(
+      id,
+      `${id}-s`,
+      `Wrap-up check: task tree "${title}" still has unfinished tasks: [build] Build (active, 0/1).\nReconcile the tree with what you actually completed before replying.`,
+    ),
+  ])
+}
+
 function tool(messageID: string, id: string): ToolContent {
   return {
     id,
@@ -126,5 +140,62 @@ describe('后台任务完成通知把一轮拆成两段执行（同一轮两个 
     expect(outside).toHaveLength(1)
     const shell = timeline.find(i => i.kind === 'process-shell')
     expect(shell?.kind === 'process-shell' && shell.children.some(c => c.message.info.id === 'm3')).toBe(true)
+  })
+})
+
+describe('timeline 收尾提醒触发的额外回复', () => {
+  it('历史收尾提醒的回复不替代真实最终回复', () => {
+    const messages: Message[] = [
+      userMessage('u1'),
+      assistant('m1', [text('m1', 'm1-t', '真实最终回复')], 'stop'),
+      wrapUpNudge('m2'),
+      assistant('m3', [text('m3', 'm3-t', '仍在等待确认，任务树保留。')], 'stop'),
+    ]
+    const timeline = buildProcessTimeline(messages, base)
+    const outside = outsideTexts(timeline)
+    expect(outside).toEqual(['真实最终回复'])
+    const shell = timeline.find(i => i.kind === 'process-shell')
+    expect(shell?.kind === 'process-shell' && shell.children.some(c => c.message.info.id === 'm3')).toBe(true)
+  })
+
+  it('连续多次收尾提醒后仍保留真实最终回复', () => {
+    const messages: Message[] = [
+      userMessage('u1'),
+      assistant('m1', [text('m1', 'm1-t', '真实最终回复')], 'stop'),
+      wrapUpNudge('m2'),
+      assistant('m3', [text('m3', 'm3-t', '第一次收尾回复')], 'stop'),
+      wrapUpNudge('m4'),
+      assistant('m5', [text('m5', 'm5-t', '第二次收尾回复')], 'stop'),
+    ]
+    expect(outsideTexts(buildProcessTimeline(messages, base))).toEqual(['真实最终回复'])
+  })
+
+  it('收尾提醒轮调用了非任务树工具时保留该轮结论', () => {
+    const messages: Message[] = [
+      userMessage('u1'),
+      assistant('m1', [text('m1', 'm1-t', '此前进度')], 'stop'),
+      wrapUpNudge('m2'),
+      assistant('m3', [tool('m3', 'c3')], 'tool-calls'),
+      assistant('m4', [text('m4', 'm4-t', '继续处理后的新结论')], 'stop'),
+    ]
+    expect(outsideTexts(buildProcessTimeline(messages, base))).toEqual(['继续处理后的新结论'])
+  })
+
+  it('收尾提醒注入后没有新回复时，原有最终回复不受影响', () => {
+    const messages: Message[] = [
+      userMessage('u1'),
+      assistant('m1', [text('m1', 'm1-t', '真实最终回复')], 'stop'),
+      wrapUpNudge('m2'),
+    ]
+    expect(outsideTexts(buildProcessTimeline(messages, base))).toEqual(['真实最终回复'])
+  })
+
+  it('没有更早结论时保留收尾提醒轮的回复', () => {
+    const messages: Message[] = [
+      userMessage('u1'),
+      wrapUpNudge('m1'),
+      assistant('m2', [text('m2', 'm2-t', '收尾提醒后的回复')], 'stop'),
+    ]
+    expect(outsideTexts(buildProcessTimeline(messages, base))).toEqual(['收尾提醒后的回复'])
   })
 })
