@@ -1,5 +1,14 @@
 # Changelog
 
+## [v2.4.20] - 2026-12-28
+
+- feat: polish Mica surfaces and fix session loading, models, metrics and global hotkey (e9f18cd0)
+  - Windows Mica/Acrylic 材质分层打磨，统一面板、侧栏与工具卡片的通透度
+  - 修复超长会话加载缓慢或卡住，以及展开项目时旧会话列表闪现
+  - 修复模型恢复后的持久化、按会话目录补拉模型与模型选择器空态提示
+  - 主机指标在 Tauri 下改用 HTTP 长轮询，避免 WebSocket 403
+  - 全局唤起快捷键并入快捷键设置，支持自定义与禁用
+
 ## [v2.4.19] - 2026-12-28
 
 - fix(timeline): remove idle wrap-up nudge and ignore legacy nudge replies (4b2c530b)
