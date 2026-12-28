@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.21] - 2026-12-28
+
+- feat(timeline): add copyable plugin install guide for agents (4df89023)
+  - 时间线面板未检测到插件时展示可复制的安装指令，可直接发给 Agent 代为安装
+
 ## [v2.4.20] - 2026-12-28
 
 - feat: polish Mica surfaces and fix session loading, models, metrics and global hotkey (e9f18cd0)
