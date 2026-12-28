@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.19] - 2026-12-28
+
+- fix(timeline): remove idle wrap-up nudge and ignore legacy nudge replies (4b2c530b)
+
 ## [v2.4.18] - 2026-12-27
 
 - fix(chat): restore welcome project picker alongside top accessory (1342ae89)
