@@ -14,6 +14,7 @@ export type KeybindingAction =
   | 'toggleRightPanel'
   | 'toggleCodeWordWrap'
   | 'focusInput'
+  | 'globalSummon'
   // Session
   | 'newSession'
   | 'archiveSession'
@@ -141,6 +142,15 @@ const DEFAULT_KEYBINDINGS: KeybindingConfig[] = [
     description: 'Focus message input',
     defaultKey: 'Alt+I',
     currentKey: 'Alt+I',
+    category: 'general',
+    scope: 'global',
+  },
+  {
+    action: 'globalSummon',
+    label: 'Summon Window',
+    description: 'Show and focus OCC window from anywhere',
+    defaultKey: 'Alt+Shift+C',
+    currentKey: 'Alt+Shift+C',
     category: 'general',
     scope: 'global',
   },
@@ -583,6 +593,7 @@ export function keyEventToString(e: KeyboardEvent): string {
  * 检查 KeyboardEvent 是否匹配快捷键
  */
 export function matchesKeybinding(e: KeyboardEvent, keyStr: string): boolean {
+  if (!keyStr) return false
   const parsed = parseKeybinding(keyStr)
   const eventKey = normalizeKeyName(e.key)
 
@@ -628,7 +639,7 @@ class KeybindingStore {
       if (stored) {
         const customKeys: Record<string, string> = JSON.parse(stored)
         for (const kb of this.keybindings) {
-          if (customKeys[kb.action]) {
+          if (typeof customKeys[kb.action] === 'string') {
             kb.currentKey = customKeys[kb.action]
           }
         }
@@ -715,6 +726,7 @@ class KeybindingStore {
     excludeAction?: KeybindingAction,
     scope?: KeybindingConfig['scope'],
   ): KeybindingConfig[] {
+    if (!keyStr) return []
     const normalizedInput = normalizeKeybindingString(keyStr)
     return this.keybindings.filter(
       kb =>
@@ -728,6 +740,7 @@ class KeybindingStore {
    * 根据快捷键查找动作 (使用规范化比较)
    */
   findActionByKey(keyStr: string, scope?: KeybindingConfig['scope']): KeybindingAction | null {
+    if (!keyStr) return null
     const normalizedInput = normalizeKeybindingString(keyStr)
     const kb = this.keybindings.find(
       k => normalizeKeybindingString(k.currentKey) === normalizedInput && (scope === undefined || k.scope === scope),
@@ -736,7 +749,9 @@ class KeybindingStore {
   }
 
   findMatchingAction(event: KeyboardEvent, scope: KeybindingConfig['scope']): KeybindingAction | null {
-    const kb = this.keybindings.find(k => k.scope === scope && matchesKeybinding(event, k.currentKey))
+    const kb = this.keybindings.find(
+      k => k.scope === scope && Boolean(k.currentKey) && matchesKeybinding(event, k.currentKey),
+    )
     return kb?.action ?? null
   }
 
@@ -825,8 +840,9 @@ export function importKeybindingBackup(raw: unknown): void {
   keybindingStore.resetAll()
 
   for (const keybinding of DEFAULT_KEYBINDINGS) {
+    if (!(keybinding.action in nextCustomKeys)) continue
     const customKey = (nextCustomKeys as Record<string, unknown>)[keybinding.action]
-    if (typeof customKey === 'string' && customKey.trim()) {
+    if (typeof customKey === 'string') {
       keybindingStore.setKeybinding(keybinding.action, customKey)
     }
   }

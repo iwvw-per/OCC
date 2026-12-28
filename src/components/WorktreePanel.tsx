@@ -272,7 +272,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
             <RetryIcon size={12} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* VCS Branch */}
@@ -286,7 +286,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
               </span>
             </NativeTooltip>
           </div>
-          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
         </div>
       )}
 
@@ -308,7 +308,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
             <PlusIcon size={12} />
           </button>
         </NativeTooltip>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-edge-muted" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Error */}
@@ -435,14 +435,14 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-3 mt-2 p-2.5 rounded-xl bg-card/50 border border-edge-muted">
+    <form onSubmit={handleSubmit} className="mx-3 mt-2 rounded-xl border border-edge-muted bg-card/50 p-2.5">
       <div className="text-ui-sm text-text-300 font-medium mb-2">{t('worktreePanel.newWorktree')}</div>
       <input
         type="text"
         value={name}
         onChange={e => setName(e.target.value)}
         placeholder={t('worktreePanel.worktreeNamePlaceholder')}
-        className="w-full bg-input border border-input-border rounded-md px-2.5 py-1.5 text-ui-caption text-text-100 placeholder:text-text-400 focus:outline-none focus:border-input-border-hover transition-colors"
+        className="w-full rounded-lg border border-input-border bg-input px-2.5 py-1.5 text-ui-caption text-text-100 placeholder:text-text-400 transition-colors focus:border-input-border-hover"
         autoFocus
         disabled={isLoading}
       />

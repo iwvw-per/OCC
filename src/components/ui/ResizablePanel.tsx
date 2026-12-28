@@ -364,6 +364,7 @@ export const ResizablePanel = memo(function ResizablePanel({
   return (
     <div
       ref={panelRef}
+      data-panel-shell
       style={activeSizeStyle}
       className={`flex flex-col bg-bg-100 min-w-0 ${className} ${desktopLayoutClass} ${transitionClass}`}
     >

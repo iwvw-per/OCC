@@ -114,6 +114,8 @@ function isRetryableLoadError(error: unknown): boolean {
   // 主动取消不算瞬态错误，不重试
   if (error instanceof DOMException && error.name === 'AbortError') return false
   if (error instanceof Error && error.name === 'AbortError') return false
+  // 已等满单次请求超时，立即回落/报错比再叠两轮超时更快恢复
+  if (error instanceof Error && error.name === 'TimeoutError') return false
 
   const record = error && typeof error === 'object' ? (error as Record<string, unknown>) : null
   const status =
@@ -542,7 +544,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
           const turnsMap = skeleton.turns
           const tailTurnId = turnsMap && turnsMap.size > 0 ? [...turnsMap.keys()].pop() : undefined
           let sessionIsRunning = false
-          if (tailTurnId && !(skeleton.unsettledTurns ?? []).includes(tailTurnId)) {
+          if (tailTurnId && (skeleton.unsettledTurns ?? []).length === 0) {
             try {
               /**
                * A2：本地运行态优先，命中才省下回源；只有本地**没有运行证据**时才
@@ -607,69 +609,81 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             const MAX_TAIL_PAGES = 10
             const unsettledSet = new Set(unsettledTurns)
 
-            let cursor: string | undefined
-            let collected: ApiMessageWithParts[] = []
-            /** 是否已找到本轮起点（user 消息） */
-            let foundTurnStart = false
-
-            for (let pageIndex = 0; pageIndex < MAX_TAIL_PAGES; pageIndex++) {
-              const page: Awaited<ReturnType<typeof getSessionMessagePage>> | null = await withLoadRetry(
-                () =>
-                  getSessionMessagePage(sid, LIGHTWEIGHT_MESSAGE_LIMIT, cursor, dir, serverId, {
-                    signal: abortController.signal,
-                  }),
-                isStale,
-              ).catch(() => null)
-              if (!page || page.messages.length === 0) break
-
-              collected = [...page.messages, ...collected]
-
-              // 本轮起点有两种判定：命中 unsettled 的 user id，或页内出现任何 user
-              const hasTurnUser = page.messages.some(
-                m => m.info.role === 'user' && unsettledSet.has(m.info.id),
-              )
-              const hasAnyUser = page.messages.some(m => m.info.role === 'user')
-              if (hasTurnUser || hasAnyUser) {
-                foundTurnStart = true
-                break
+            const pickTurnStart = (messages: ApiMessageWithParts[]) => {
+              const exact = messages.findIndex(m => m.info.role === 'user' && unsettledSet.has(m.info.id))
+              if (exact >= 0) return messages.slice(exact)
+              for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i].info.role === 'user') return messages.slice(i)
               }
-
-              // 没有 user 说明这一轮还没到头，继续向前
-              if (!page.nextCursor) break
-              cursor = page.nextCursor
+              return messages
             }
 
-            if (foundTurnStart) {
-              /**
-               * 从「本轮 user」开始截取。
-               *
-               * 用 unsettled 里的 id 优先（最精确）；否则退化为「最后一段连续
-               * assistant 之前的那条 user」，也就是正常切分逻辑能识别的起点。
-               */
-              let startIdx = collected.findIndex(
-                m => m.info.role === 'user' && unsettledSet.has(m.info.id),
-              )
-              if (startIdx < 0) {
-                // 取最后一条 user：它后面就是本轮
-                for (let i = collected.length - 1; i >= 0; i--) {
-                  if (collected[i].info.role === 'user') {
-                    startIdx = i
-                    break
-                  }
+            const turnSupported = await probeTurnSupport(sid, serverId).catch(() => false)
+            if (turnSupported) {
+              for (const turnId of unsettledTurns) {
+                if (isStale() || abortController.signal.aborted) return
+                const turnPage = await withLoadRetry(
+                  () => getSessionTurnMessages(sid, turnId, undefined, dir, serverId, { signal: abortController.signal }),
+                  isStale,
+                ).catch(() => null)
+                if (turnPage && turnPage.messages.length > 0) {
+                  tailMessages = pickTurnStart(turnPage.messages)
+                  break
                 }
               }
-              tailMessages = startIdx >= 0 ? collected.slice(startIdx) : collected
-            } else {
-              /**
-               * 翻满上限仍未找到 user（异常数据）：保留已有消息。
-               *
-               * 这些消息没有 user 打头会被切分逻辑丢弃，但不塞进去更糟 ——
-               * 至少 store 里留下了它们，后续 loadMoreHistory 补到 user 时
-               * 能自然接上。
-               */
-              tailMessages = collected
+            }
+
+            if (tailMessages.length === 0) {
+              let cursor: string | undefined
+              let collected: ApiMessageWithParts[] = []
+              /** 是否已找到本轮起点（user 消息） */
+              let foundTurnStart = false
+
+              for (let pageIndex = 0; pageIndex < MAX_TAIL_PAGES; pageIndex++) {
+                if (isStale() || abortController.signal.aborted) return
+                const page: Awaited<ReturnType<typeof getSessionMessagePage>> | null = await withLoadRetry(
+                  () =>
+                    getSessionMessagePage(sid, LIGHTWEIGHT_MESSAGE_LIMIT, cursor, dir, serverId, {
+                      signal: abortController.signal,
+                      timeoutMs: 15_000,
+                    }),
+                  isStale,
+                ).catch(() => null)
+                if (!page || page.messages.length === 0) break
+
+                collected = [...page.messages, ...collected]
+
+                // 本轮起点有两种判定：命中 unsettled 的 user id，或页内出现任何 user
+                const hasTurnUser = page.messages.some(
+                  m => m.info.role === 'user' && unsettledSet.has(m.info.id),
+                )
+                const hasAnyUser = page.messages.some(m => m.info.role === 'user')
+                if (hasTurnUser || hasAnyUser) {
+                  foundTurnStart = true
+                  break
+                }
+
+                // 没有 user 说明这一轮还没到头，继续向前
+                if (!page.nextCursor) break
+                cursor = page.nextCursor
+              }
+
+              if (foundTurnStart) {
+                tailMessages = pickTurnStart(collected)
+              } else {
+                /**
+                 * 翻满上限仍未找到 user（异常数据）：保留已有消息。
+                 *
+                 * 这些消息没有 user 打头会被切分逻辑丢弃，但不塞进去更糟 ——
+                 * 至少 store 里留下了它们，后续 loadMoreHistory 补到 user 时
+                 * 能自然接上。
+                 */
+                tailMessages = collected
+              }
             }
           }
+
+          if (isStale() || abortController.signal.aborted) return
 
           const localAdvanced = !force && messageStore.getSessionChangeVersion(sid) !== effectiveSnapshotGeneration
           const currentState = messageStore.getSessionState(sid)
@@ -869,7 +883,11 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
          * 而用户真正需要先看到的是最近几轮。
          */
         const firstScreen = await withLoadRetry(
-          () => getSessionFirstScreen(sid, INITIAL_TURN_LIMIT, dir, serverId, { signal: abortController.signal }),
+          () =>
+            getSessionFirstScreen(sid, INITIAL_TURN_LIMIT, dir, serverId, {
+              signal: abortController.signal,
+              timeoutMs: 15_000,
+            }),
           isStale,
         )
 
@@ -1372,7 +1390,9 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
           let collected: ApiMessageWithParts[] = []
           let pageCursor = before
           for (let pageIndex = 0; pageIndex < MAX_HYDRATE_PAGES; pageIndex++) {
-            const page = await getSessionMessagePage(sessionId, requestLimit, pageCursor, dir, serverId)
+            const page = await getSessionMessagePage(sessionId, requestLimit, pageCursor, dir, serverId, {
+              timeoutMs: 15_000,
+            })
             collected = [...page.messages, ...collected]
             if (page.messages.some(m => m.info.id === anchorId)) break
             if (!page.nextCursor) break

@@ -25,13 +25,16 @@ interface InputToolbarProps {
   selectedModelKey?: string | null
   onModelChange?: (modelKey: string, model: ModelInfo) => void
   modelsLoading?: boolean
+  modelsError?: string | null
+  allModelsHidden?: boolean
+  onShowAllModels?: () => void
   // 输入框容器 ref，用于约束菜单边界
   inputContainerRef?: React.RefObject<HTMLDivElement | null>
   modelSelectorRef?: React.RefObject<ModelSelectorHandle | null>
   /** 模型菜单开合:菜单打开时抑制输入框滚动收起 */
   onModelMenuOpenChange?: (open: boolean) => void
   /** 菜单打开且无可用模型时补拉一次 */
-  onRequestModels?: () => void
+  onRequestModels?: () => void | Promise<unknown>
   /** 是否显示上下文占用圆环（会话态显示，欢迎页隐藏） */
   showContextRing?: boolean
   /** 当前模型上下文窗口上限 */
@@ -55,6 +58,9 @@ export function InputToolbar({
   selectedModelKey = null,
   onModelChange,
   modelsLoading = false,
+  modelsError = null,
+  allModelsHidden = false,
+  onShowAllModels,
   inputContainerRef,
   modelSelectorRef,
   onModelMenuOpenChange,
@@ -209,6 +215,9 @@ export function InputToolbar({
               onVariantChange={onVariantChange}
               onMenuOpenChange={onModelMenuOpenChange}
               onRequestModels={onRequestModels}
+              error={modelsError}
+              allModelsHidden={allModelsHidden}
+              onShowAllModels={onShowAllModels}
                     />
           </div>
         )}

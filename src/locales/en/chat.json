@@ -127,9 +127,12 @@
     "noModelsFound": "No models found",
     "retryFetch": "Fetch again",
     "loadingModels": "Loading models...",
+    "retryingModels": "Connecting and fetching models, retrying automatically…",
+    "fetchModelsError": "Failed to fetch models",
+    "allModelsHidden": "Models are hidden by filters",
+    "showAllModels": "Show all models",
     "tryDifferentKeyword": "Try a different keyword",
     "pinned": "Pinned",
-    "recent": "Recent",
     "thinking": "Thinking",
     "vision": "Vision",
     "unpin": "Unpin",
@@ -142,7 +145,17 @@
     "pdf": "PDF",
     "audio": "Audio",
     "video": "Video",
-    "tools": "Tools"
+    "tools": "Tools",
+    "effortLevels": {
+      "default": "Default",
+      "minimal": "Minimal",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "XHigh",
+      "max": "Max",
+      "none": "None"
+    }
   },
   "retryStatus": {
     "retrying": "Retrying (attempt {{attempt}})",

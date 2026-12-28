@@ -190,6 +190,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
 
   return (
     <aside
+      data-work-status-panel
       aria-label={t('chat:workStatus.ariaLabel')}
       aria-hidden={!interactive}
       // 卡片在隐藏时保持挂载，好让它自己播完收起动画；
@@ -205,7 +206,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
         // 上限扣掉顶栏、上下两段间距，避免长面板把底部顶出可视区
         'max-h-[calc(100%-var(--chat-header-height,2.75rem)-var(--app-safe-top,0px)-1.5rem)]',
         'motion-reduce:transition-none',
-        'rounded-2xl border border-edge-muted/90 bg-card/90 shadow-raised',
+        'rounded-2xl border border-edge-muted/90 bg-card/90 shadow-button',
       )}
       style={{
         width: WORK_STATUS_PANEL_WIDTH,

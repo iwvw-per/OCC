@@ -19,6 +19,8 @@
   "toggleCodeWordWrapDesc": "在文件浏览和代码浏览中切换自动换行",
   "focusInput": "聚焦输入框",
   "focusInputDesc": "聚焦消息输入框",
+  "globalSummon": "全局唤起窗口",
+  "globalSummonDesc": "在任意应用中按下快捷键，显示并聚焦 OCC 窗口（按 Backspace 可禁用）",
   "newSession": "新建会话",
   "newSessionDesc": "创建新的对话会话",
   "archiveSession": "归档会话",

@@ -133,7 +133,6 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'windowsNative.followAccentColor',
     'windowsNative.taskbarProgress',
     'windowsNative.closeToTray',
-    'windowsNative.globalHotkey',
   ]),
   {
     tab: 'notifications',

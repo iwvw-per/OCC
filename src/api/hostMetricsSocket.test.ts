@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { normalizeRealtimeMetrics } from './hostMetricsSocket'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { normalizeRealtimeMetrics, subscribeHostMetrics, type RealtimeHostMetrics } from './hostMetricsSocket'
+
+vi.mock('../store/serverStore', () => ({
+  getUnifiedFetch: () => Promise.resolve(globalThis.fetch),
+}))
 
 /**
  * 面板实时推送（Socket.IO `metrics:update`）的负载解析。
@@ -84,5 +88,181 @@ describe('normalizeRealtimeMetrics', () => {
       platform: undefined,
       timestamp: undefined,
     })
+  })
+})
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = []
+  url: string
+  sent: string[] = []
+  closed = false
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  constructor(url: string) {
+    this.url = url
+    FakeWebSocket.instances.push(this)
+  }
+
+  send(msg: string) {
+    this.sent.push(msg)
+  }
+
+  close() {
+    this.closed = true
+    this.onclose?.()
+  }
+
+  emit(data: string) {
+    this.onmessage?.({ data })
+  }
+}
+
+const metricsFrame = (serverId: string, cpu: number) =>
+  `42/metrics,${JSON.stringify(['metrics:update', { serverId, timestamp: 1793556000000, metrics: { cpu } }] )}`
+
+describe('subscribeHostMetrics 通道降级与重连', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = []
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('WebSocket 握手前被关闭时降级为 HTTP 长轮询，并正常接收推送与回应心跳', async () => {
+    const received: RealtimeHostMetrics[] = []
+    const states: string[] = []
+    const posted: string[] = []
+    let pollCount = 0
+
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      expect(url).toContain('transport=polling')
+      if (init?.method === 'POST') {
+        posted.push(String(init.body))
+        return new Response('ok', { status: 200 })
+      }
+      if (!url.includes('sid=')) {
+        return new Response('0{"sid":"sid-1","upgrades":[]}', { status: 200 })
+      }
+      pollCount += 1
+      if (pollCount === 1) {
+        return new Response(`40/metrics,{"sid":"sid-1"}\x1e2\x1e${metricsFrame('s1', 42)}`, { status: 200 })
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const unsubscribe = subscribeHostMetrics({
+      domain: 'https://panel.example.com',
+      onMetrics: m => received.push(m),
+      onStateChange: s => states.push(s),
+    })
+
+    FakeWebSocket.instances[0].close()
+
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    expect(received[0]).toMatchObject({ serverId: 's1', cpu: 42 })
+    expect(states).toContain('open')
+    expect(posted[0]).toBe('40/metrics,')
+    expect(posted.some(body => body.split('\x1e').includes('3'))).toBe(true)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+
+    unsubscribe()
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('降级后轮询会话失败按指数退避重试长轮询，不再回头重连 WebSocket', async () => {
+    vi.useFakeTimers()
+    let openAttempts = 0
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (!url.includes('sid=')) {
+        openAttempts += 1
+        return new Response('bad gateway', { status: 502 })
+      }
+      return new Response('', { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const unsubscribe = subscribeHostMetrics({
+      domain: 'https://panel.example.com',
+      onMetrics: () => {},
+    })
+
+    FakeWebSocket.instances[0].close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(openAttempts).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(openAttempts).toBe(2)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(openAttempts).toBe(3)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+
+    unsubscribe()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(openAttempts).toBe(3)
+  })
+
+  it('WebSocket 正常握手时直接走 WS，并在退订后不再重连', () => {
+    const received: RealtimeHostMetrics[] = []
+    const states: string[] = []
+    const unsubscribe = subscribeHostMetrics({
+      domain: 'https://panel.example.com',
+      onMetrics: m => received.push(m),
+      onStateChange: s => states.push(s),
+    })
+
+    const socket = FakeWebSocket.instances[0]
+    expect(socket.url).toBe('wss://panel.example.com/socket.io/?EIO=4&transport=websocket')
+    socket.emit('0{"pingInterval":25000,"pingTimeout":75000}')
+    expect(socket.sent).toContain('40/metrics,')
+    socket.emit('40/metrics,{"sid":"ws-1"}')
+    socket.emit('2')
+    expect(socket.sent).toContain('3')
+    socket.emit(metricsFrame('s2', 17))
+    expect(received).toEqual([expect.objectContaining({ serverId: 's2', cpu: 17 })])
+    expect(states).toContain('open')
+
+    unsubscribe()
+    expect(socket.closed).toBe(true)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+  })
+
+  it('Tauri 环境下直接走原生 HTTP 长轮询，不创建会被 403 拒绝的 WebSocket', async () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} })
+    try {
+      const received: RealtimeHostMetrics[] = []
+      let pollCount = 0
+      vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (init?.method === 'POST') return new Response('ok', { status: 200 })
+        if (!url.includes('sid=')) return new Response('0{"sid":"tauri-1"}', { status: 200 })
+        pollCount += 1
+        if (pollCount === 1) return new Response(metricsFrame('s-tauri', 55), { status: 200 })
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        })
+      }))
+
+      const unsubscribe = subscribeHostMetrics({
+        domain: 'https://dsukhub.com',
+        onMetrics: m => received.push(m),
+      })
+
+      await vi.waitFor(() => expect(received).toHaveLength(1))
+      expect(received[0].serverId).toBe('s-tauri')
+      expect(FakeWebSocket.instances).toHaveLength(0)
+      unsubscribe()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

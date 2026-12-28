@@ -100,7 +100,14 @@ export async function nativePrompt(
  */
 export async function nativeListMessages(
   serverId: string | undefined,
-  input: { sessionID: string; limit?: number; cursor?: string; order?: 'desc'; headers?: Record<string, string> },
+  input: {
+    sessionID: string
+    limit?: number
+    cursor?: string
+    order?: 'desc'
+    headers?: Record<string, string>
+    timeoutMs?: number
+  },
 ): Promise<{
   messages: ApiMessageWithParts[]
   nextCursor?: string
@@ -112,18 +119,26 @@ export async function nativeListMessages(
   config: SessionConfigMarkers
 }> {
   const client = getV2Client(serverId)
-  const res = await client.message.list(
-    {
-      sessionID: input.sessionID,
-      limit: input.limit,
-      cursor: input.cursor,
-      // 有 cursor 时不能传 order（服务端 400）；首页显式 desc，与官方客户端一致。
-      ...(input.cursor ? {} : { order: input.order ?? 'desc' }),
-    },
-    input.headers ? { headers: input.headers } : undefined,
-  )
-  // 分块适配：一页几千条时避免长时间占用主线程
-  const page = await adaptMessagePageAsync(res)
-  // desc（最新在前）→ 升序（时间正序），与前端渲染顺序一致。
-  return { ...page, messages: [...page.messages].reverse() }
+  const controller = new AbortController()
+  const timeoutError = new Error('v2 message list timed out')
+  timeoutError.name = 'TimeoutError'
+  const timeoutId = setTimeout(() => controller.abort(timeoutError), input.timeoutMs ?? 30_000)
+  try {
+    const res = await client.message.list(
+      {
+        sessionID: input.sessionID,
+        limit: input.limit,
+        cursor: input.cursor,
+        // 有 cursor 时不能传 order（服务端 400）；首页显式 desc，与官方客户端一致。
+        ...(input.cursor ? {} : { order: input.order ?? 'desc' }),
+      },
+      { ...(input.headers ? { headers: input.headers } : {}), signal: controller.signal },
+    )
+    // 分块适配：一页几千条时避免长时间占用主线程
+    const page = await adaptMessagePageAsync(res)
+    // desc（最新在前）→ 升序（时间正序），与前端渲染顺序一致。
+    return { ...page, messages: [...page.messages].reverse() }
+  } finally {
+    clearTimeout(timeoutId)
+  }
 }

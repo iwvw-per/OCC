@@ -166,9 +166,12 @@ export interface InputBoxProps {
   selectedModelKey?: string | null
   onModelChange?: (modelKey: string, model: ModelInfo) => void
   modelsLoading?: boolean
+  modelsError?: string | null
+  allModelsHidden?: boolean
+  onShowAllModels?: () => void
   modelSelectorRef?: React.RefObject<ModelSelectorHandle | null>
   /** 模型列表为空时，打开模型菜单会调用它补拉一次 */
-  onRefreshModels?: () => void
+  onRefreshModels?: () => void | Promise<unknown>
   rootPath?: string
   sessionId?: string | null
   /** 当前模型上下文窗口上限（用于输入框底栏上下文圆环） */
@@ -246,6 +249,9 @@ function InputBoxComponent({
   selectedModelKey = null,
   onModelChange,
   modelsLoading = false,
+  modelsError = null,
+  allModelsHidden = false,
+  onShowAllModels,
   modelSelectorRef,
   onRefreshModels,
   rootPath = '',
@@ -2129,8 +2135,8 @@ function InputBoxComponent({
                       isDragging || isInternalFileDragging
                         ? 'border border-accent-brand ring-2 ring-accent-brand/25'
                         : isStreaming
-                          ? 'border border-accent-brand/45 shadow-[inset_0_1px_0_hsl(var(--always-white)/0.05),0_0_0_2px_hsl(var(--accent-brand)/0.1)]'
-                          : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-edge-strong focus-within:shadow-[inset_0_1px_0_hsl(var(--always-white)/0.06),0_0_0_2px_hsl(var(--text-100)/0.05),0_2px_8px_hsl(var(--always-black)/0.08)]'
+                          ? 'border border-accent-brand/45 shadow-accent-inset'
+                          : 'border border-input-border/90 hover:border-input-border-hover focus-within:border-input-border-hover focus-within:shadow-raised'
                     }`}
                     style={{ maxHeight: isCollapsed ? undefined : inputContainerMaxHeight }}
                   >
@@ -2184,7 +2190,13 @@ function InputBoxComponent({
                           <div className="overflow-hidden">
                             <div
                               className={
-                                attachments.length > 0 ? 'px-3.5 pt-3 pb-2.5 border-b border-edge-muted/70' : 'px-3.5'
+                                attachments.length > 0
+                                  ? isCompact
+                                    ? 'px-3.5 pt-3 pb-2.5 border-b border-edge-muted/70'
+                                    : 'px-4 pt-3 pb-2.5 border-b border-edge-muted/70'
+                                  : isCompact
+                                    ? 'px-3.5'
+                                    : 'px-4'
                               }
                             >
                               <div className="relative">
@@ -2204,11 +2216,11 @@ function InputBoxComponent({
                                 </div>
 
                                 {attachmentsOverflowing && showAttachmentLeftFade && (
-                                  <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-bg-000/50 to-transparent" />
+                                  <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-input to-transparent" />
                                 )}
 
                                 {attachmentsOverflowing && showAttachmentRightFade && (
-                                  <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-bg-000/50 to-transparent" />
+                                  <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-input to-transparent" />
                                 )}
                               </div>
                             </div>
@@ -2216,7 +2228,11 @@ function InputBoxComponent({
                         </div>
 
                         {quoteSources.length > 0 && (
-                          <div ref={quoteSectionRef} className="px-3.5 pt-3" data-quote-sources="">
+                          <div
+                            ref={quoteSectionRef}
+                            className={`${isCompact ? 'px-3.5' : 'px-4'} pt-3`}
+                            data-quote-sources=""
+                          >
                             <div className="flex max-h-28 flex-col gap-1 overflow-y-auto custom-scrollbar">
                               {quoteSources.map(item => (
                                 <div
@@ -2311,6 +2327,9 @@ function InputBoxComponent({
                             selectedModelKey={selectedModelKey}
                             onModelChange={onModelChange}
                             modelsLoading={modelsLoading}
+                            modelsError={modelsError}
+                            allModelsHidden={allModelsHidden}
+                            onShowAllModels={onShowAllModels}
                             onModelMenuOpenChange={setModelMenuOpen}
                             onRequestModels={onRefreshModels}
                             inputContainerRef={inputContainerRef}

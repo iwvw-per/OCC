@@ -61,7 +61,7 @@ pub struct WindowsBackdropResult {
 /// 窗口关闭时是否最小化到系统托盘（默认 false，不改变原有退出习惯）
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(false);
 /// 全局快捷键是否启用
-static GLOBAL_HOTKEY_ENABLED: AtomicBool = AtomicBool::new(false);
+static GLOBAL_HOTKEY_ENABLED: AtomicBool = AtomicBool::new(true);
 
 pub fn is_close_to_tray_enabled() -> bool {
     CLOSE_TO_TRAY.load(Ordering::Relaxed)
@@ -76,6 +76,107 @@ pub fn is_global_hotkey_enabled() -> bool {
 }
 
 pub const DEFAULT_HOTKEY_LABEL: &str = "Alt+Shift+C";
+
+pub const MOD_FLAG_ALT: u32 = 1;
+pub const MOD_FLAG_CTRL: u32 = 2;
+pub const MOD_FLAG_SHIFT: u32 = 4;
+pub const MOD_FLAG_META: u32 = 8;
+
+pub fn parse_global_hotkey(raw: &str) -> Result<Option<(u32, u32)>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let mut mods = 0u32;
+    let mut key = "";
+    for part in trimmed.split('+') {
+        let p = part.trim();
+        if p.is_empty() {
+            continue;
+        }
+        match p.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => mods |= MOD_FLAG_CTRL,
+            "alt" | "option" => mods |= MOD_FLAG_ALT,
+            "shift" => mods |= MOD_FLAG_SHIFT,
+            "meta" | "cmd" | "command" | "win" | "super" => mods |= MOD_FLAG_META,
+            _ => key = p,
+        }
+    }
+    if mods == 0 {
+        return Err("global_hotkey_requires_modifier".to_string());
+    }
+    let lower = key.to_ascii_lowercase();
+    let vk = match lower.as_str() {
+        "" => return Err("global_hotkey_missing_key".to_string()),
+        "backspace" => 0x08,
+        "tab" => 0x09,
+        "enter" | "return" => 0x0D,
+        "escape" | "esc" => 0x1B,
+        "space" | " " => 0x20,
+        "pageup" => 0x21,
+        "pagedown" => 0x22,
+        "end" => 0x23,
+        "home" => 0x24,
+        "arrowleft" | "left" => 0x25,
+        "arrowup" | "up" => 0x26,
+        "arrowright" | "right" => 0x27,
+        "arrowdown" | "down" => 0x28,
+        "insert" => 0x2D,
+        "delete" => 0x2E,
+        ";" => 0xBA,
+        "=" => 0xBB,
+        "," => 0xBC,
+        "-" => 0xBD,
+        "." => 0xBE,
+        "/" => 0xBF,
+        "`" => 0xC0,
+        "[" => 0xDB,
+        "\\" => 0xDC,
+        "]" => 0xDD,
+        "'" => 0xDE,
+        _ if lower.starts_with('f') => {
+            if let Ok(n) = lower[1..].parse::<u32>() {
+                if (1..=24).contains(&n) {
+                    0x6F + n
+                } else {
+                    return Err(format!("global_hotkey_unsupported_key:{key}"));
+                }
+            } else {
+                return Err(format!("global_hotkey_unsupported_key:{key}"));
+            }
+        }
+        _ => {
+            let mut chars = key.chars();
+            let ch = chars.next().unwrap_or('\0');
+            if chars.next().is_none() && ch.is_ascii_alphanumeric() {
+                ch.to_ascii_uppercase() as u32
+            } else {
+                return Err(format!("global_hotkey_unsupported_key:{key}"));
+            }
+        }
+    };
+    Ok(Some((mods, vk)))
+}
+
+static GLOBAL_HOTKEY_SPEC: std::sync::OnceLock<std::sync::RwLock<Option<(u32, u32)>>> =
+    std::sync::OnceLock::new();
+
+fn global_hotkey_spec_cell() -> &'static std::sync::RwLock<Option<(u32, u32)>> {
+    GLOBAL_HOTKEY_SPEC.get_or_init(|| std::sync::RwLock::new(parse_global_hotkey(DEFAULT_HOTKEY_LABEL).unwrap_or(Some((MOD_FLAG_ALT | MOD_FLAG_SHIFT, 0x43)))))
+}
+
+static GLOBAL_HOTKEY_LABEL: std::sync::OnceLock<std::sync::Mutex<String>> = std::sync::OnceLock::new();
+
+fn global_hotkey_label_cell() -> &'static std::sync::Mutex<String> {
+    GLOBAL_HOTKEY_LABEL.get_or_init(|| std::sync::Mutex::new(DEFAULT_HOTKEY_LABEL.to_string()))
+}
+
+pub fn current_global_hotkey_label() -> String {
+    global_hotkey_label_cell()
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| DEFAULT_HOTKEY_LABEL.to_string())
+}
 
 /// RGB (0..255) 转换为 OCC 主题使用的 HSL token 字符串：`H S% L%`
 pub fn rgb_to_hsl_token(r: u8, g: u8, b: u8) -> String {
@@ -148,8 +249,10 @@ mod imp {
         RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_NOREPEAT, MOD_SHIFT,
+        RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_WIN,
+        MOD_NOREPEAT, MOD_SHIFT,
     };
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
     use windows::Win32::UI::Shell::{
@@ -157,14 +260,42 @@ mod imp {
         ShellLink,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetMessageW, PostThreadMessageW, SetForegroundWindow, ShowWindow, MSG, SW_RESTORE,
-        WM_HOTKEY, WM_USER,
+        BringWindowToTop, GetForegroundWindow, GetMessageW, PostThreadMessageW,
+        SetForegroundWindow, ShowWindow, MSG, SW_RESTORE, WM_HOTKEY, WM_USER,
     };
 
-    const WM_APP_TOGGLE_HOTKEY: u32 = WM_USER + 42;
-    const HOTKEY_ID: i32 = 1;
-    /// 'C' 键虚拟键码
-    const VK_C: u32 = 0x43;
+    const WM_APP_SET_HOTKEY: u32 = WM_USER + 42;
+    const INITIAL_HOTKEY_ID: i32 = 100;
+
+    struct HotkeyRequest {
+        spec: Option<(u32, u32)>,
+        label: String,
+        reply: std::sync::mpsc::Sender<Result<(), String>>,
+    }
+
+    static PENDING_HOTKEY_REQUEST: OnceLock<std::sync::Mutex<Option<HotkeyRequest>>> =
+        OnceLock::new();
+
+    fn pending_request_cell() -> &'static std::sync::Mutex<Option<HotkeyRequest>> {
+        PENDING_HOTKEY_REQUEST.get_or_init(|| std::sync::Mutex::new(None))
+    }
+
+    fn to_win32_mods(flags: u32) -> HOT_KEY_MODIFIERS {
+        let mut mods = MOD_NOREPEAT;
+        if flags & MOD_FLAG_ALT != 0 {
+            mods |= MOD_ALT;
+        }
+        if flags & MOD_FLAG_CTRL != 0 {
+            mods |= MOD_CONTROL;
+        }
+        if flags & MOD_FLAG_SHIFT != 0 {
+            mods |= MOD_SHIFT;
+        }
+        if flags & MOD_FLAG_META != 0 {
+            mods |= MOD_WIN;
+        }
+        mods
+    }
     /// System.Title 属性键：{F29F85E0-4FF9-1068-AB91-08002B27B3D9}, pid=2
     const PKEY_TITLE: PROPERTYKEY = PROPERTYKEY {
         fmtid: GUID::from_u128(0xF29F85E0_4FF9_1068_AB91_08002B27B3D9),
@@ -262,7 +393,7 @@ mod imp {
             accent_hsl,
             close_to_tray: is_close_to_tray_enabled(),
             global_hotkey_enabled: is_global_hotkey_enabled(),
-            global_hotkey_label: DEFAULT_HOTKEY_LABEL.to_string(),
+            global_hotkey_label: current_global_hotkey_label(),
         }
     }
 
@@ -503,7 +634,21 @@ mod imp {
             if let Some(hwnd) = window_hwnd(&win) {
                 unsafe {
                     let _ = ShowWindow(hwnd, SW_RESTORE);
+                    let fg = GetForegroundWindow();
+                    let fg_tid = if !fg.0.is_null() {
+                        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(fg, None)
+                    } else {
+                        0
+                    };
+                    let cur_tid = GetCurrentThreadId();
+                    let attached = fg_tid != 0
+                        && fg_tid != cur_tid
+                        && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
+                    let _ = BringWindowToTop(hwnd);
                     let _ = SetForegroundWindow(hwnd);
+                    if attached {
+                        let _ = AttachThreadInput(cur_tid, fg_tid, false);
+                    }
                 }
             }
             let _ = win.set_focus();
@@ -585,7 +730,63 @@ mod imp {
         }
     }
 
-    /// 启动后台 Win32 热键消息循环线程，用于接收 Alt+Shift+C 全局唤起事件
+    fn apply_hotkey_change(
+        registered: &mut Option<(i32, u32, u32)>,
+        next_id: &mut i32,
+        next_spec: Option<(u32, u32)>,
+        next_label: &str,
+    ) -> Result<(), String> {
+        let existing = *registered;
+        if existing.map(|(_, m, vk)| (m, vk)) == next_spec {
+            GLOBAL_HOTKEY_ENABLED.store(next_spec.is_some(), Ordering::Relaxed);
+            if let Ok(mut s) = global_hotkey_label_cell().lock() {
+                *s = next_label.to_string();
+            }
+            if let Ok(mut w) = global_hotkey_spec_cell().write() {
+                *w = next_spec;
+            }
+            return Ok(());
+        }
+
+        unsafe {
+            if let Some(spec) = next_spec {
+                let id = *next_id;
+                let mods = to_win32_mods(spec.0);
+                match RegisterHotKey(None, id, mods, spec.1) {
+                    Ok(()) => {
+                        if let Some((old_id, _, _)) = existing {
+                            let _ = UnregisterHotKey(None, old_id);
+                        }
+                        *next_id += 1;
+                        *registered = Some((id, spec.0, spec.1));
+                        GLOBAL_HOTKEY_ENABLED.store(true, Ordering::Relaxed);
+                        if let Ok(mut w) = global_hotkey_spec_cell().write() {
+                            *w = Some(spec);
+                        }
+                    }
+                    Err(err) => {
+                        log::warn!(
+                            "Failed to register global hotkey {next_label}: {err}; keeping previous"
+                        );
+                        GLOBAL_HOTKEY_ENABLED.store(existing.is_some(), Ordering::Relaxed);
+                        return Err(format!("global_hotkey_register_failed:{next_label}"));
+                    }
+                }
+            } else if let Some((old_id, _, _)) = existing {
+                let _ = UnregisterHotKey(None, old_id);
+                *registered = None;
+                GLOBAL_HOTKEY_ENABLED.store(false, Ordering::Relaxed);
+                if let Ok(mut w) = global_hotkey_spec_cell().write() {
+                    *w = None;
+                }
+            }
+        }
+        if let Ok(mut s) = global_hotkey_label_cell().lock() {
+            *s = next_label.to_string();
+        }
+        Ok(())
+    }
+
     pub fn start_global_hotkey_listener(app: AppHandle) {
         if HOTKEY_THREAD_ID.load(Ordering::Relaxed) != 0 {
             return;
@@ -593,11 +794,7 @@ mod imp {
         std::thread::Builder::new()
             .name("occ-win-hotkey".to_string())
             .spawn(move || unsafe {
-                let mut registered = false;
                 let mut msg = MSG::default();
-
-                // 先强制创建线程消息队列，再公布线程 ID，避免启用命令在队列建立前
-                // 调 PostThreadMessageW 被丢弃，导致热键一直未注册。
                 let _ = windows::Win32::UI::WindowsAndMessaging::PeekMessageW(
                     &mut msg,
                     None,
@@ -605,60 +802,92 @@ mod imp {
                     0,
                     windows::Win32::UI::WindowsAndMessaging::PM_NOREMOVE,
                 );
-                HOTKEY_THREAD_ID.store(
-                    windows::Win32::System::Threading::GetCurrentThreadId(),
-                    Ordering::SeqCst,
-                );
+                HOTKEY_THREAD_ID.store(GetCurrentThreadId(), Ordering::SeqCst);
 
-                if is_global_hotkey_enabled() {
-                    let mods: HOT_KEY_MODIFIERS = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
-                    match RegisterHotKey(None, HOTKEY_ID, mods, VK_C) {
-                        Ok(()) => registered = true,
-                        Err(err) => log::warn!("Failed to register global hotkey Alt+Shift+C: {err}"),
-                    }
+                let initial_spec = global_hotkey_spec_cell()
+                    .read()
+                    .ok()
+                    .and_then(|s| *s);
+                let mut next_id = INITIAL_HOTKEY_ID;
+                let mut registered: Option<(i32, u32, u32)> = None;
+                if let Some(spec) = initial_spec {
+                    let _ = apply_hotkey_change(
+                        &mut registered,
+                        &mut next_id,
+                        Some(spec),
+                        &current_global_hotkey_label(),
+                    );
                 }
 
                 while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                    if msg.message == WM_HOTKEY && msg.wParam.0 as i32 == HOTKEY_ID {
-                        show_or_focus_window(&app);
-                    } else if msg.message == WM_APP_TOGGLE_HOTKEY {
-                        let enable = msg.wParam.0 != 0;
-                        if enable && !registered {
-                            let mods: HOT_KEY_MODIFIERS = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
-                            match RegisterHotKey(None, HOTKEY_ID, mods, VK_C) {
-                                Ok(()) => registered = true,
-                                Err(err) => log::warn!(
-                                    "Failed to register global hotkey Alt+Shift+C: {err}"
-                                ),
-                            }
-                        } else if !enable && registered {
-                            let _ = UnregisterHotKey(None, HOTKEY_ID);
-                            registered = false;
+                    if msg.message == WM_HOTKEY {
+                        if registered.map(|r| r.0) == Some(msg.wParam.0 as i32) {
+                            show_or_focus_window(&app);
+                        }
+                    } else if msg.message == WM_APP_SET_HOTKEY {
+                        let req = pending_request_cell().lock().ok().and_then(|mut slot| slot.take());
+                        if let Some(req) = req {
+                            let res = apply_hotkey_change(
+                                &mut registered,
+                                &mut next_id,
+                                req.spec,
+                                &req.label,
+                            );
+                            let _ = req.reply.send(res);
                         }
                     }
                 }
 
-                if registered {
-                    let _ = UnregisterHotKey(None, HOTKEY_ID);
+                if let Some((id, _, _)) = registered {
+                    let _ = UnregisterHotKey(None, id);
                 }
             })
             .ok();
     }
 
-    /// 动态启用或禁用全局唤起快捷键（Alt+Shift+C）
-    pub fn set_global_hotkey_enabled(enabled: bool) {
-        GLOBAL_HOTKEY_ENABLED.store(enabled, Ordering::Relaxed);
+    pub fn configure_global_hotkey(shortcut: &str) -> Result<(), String> {
+        let spec = parse_global_hotkey(shortcut)?;
+        let normalized_label = if shortcut.trim().is_empty() {
+            String::new()
+        } else {
+            shortcut.trim().to_string()
+        };
         let tid = HOTKEY_THREAD_ID.load(Ordering::SeqCst);
-        if tid != 0 {
-            unsafe {
-                if let Err(err) = PostThreadMessageW(
-                    tid,
-                    WM_APP_TOGGLE_HOTKEY,
-                    WPARAM(usize::from(enabled)),
-                    LPARAM(0),
-                ) {
-                    log::warn!("Failed to post global hotkey toggle message: {err}");
+        if tid == 0 {
+            if let Ok(mut w) = global_hotkey_spec_cell().write() {
+                *w = spec;
+            }
+            GLOBAL_HOTKEY_ENABLED.store(spec.is_some(), Ordering::Relaxed);
+            if let Ok(mut s) = global_hotkey_label_cell().lock() {
+                *s = normalized_label;
+            }
+            return Ok(());
+        }
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let mut slot = pending_request_cell()
+                .lock()
+                .map_err(|_| "global_hotkey_internal_error".to_string())?;
+            *slot = Some(HotkeyRequest {
+                spec,
+                label: normalized_label,
+                reply: tx,
+            });
+        }
+
+        unsafe {
+            PostThreadMessageW(tid, WM_APP_SET_HOTKEY, WPARAM(0), LPARAM(0))
+                .map_err(|e| format!("Failed to post global hotkey message: {e}"))?;
+        }
+
+        match rx.recv_timeout(std::time::Duration::from_secs(3)) {
+            Ok(res) => res,
+            Err(_) => {
+                if let Ok(mut slot) = pending_request_cell().lock() {
+                    *slot = None;
                 }
+                Err("global_hotkey_timeout".to_string())
             }
         }
     }
@@ -666,9 +895,8 @@ mod imp {
 
 #[cfg(target_os = "windows")]
 pub use imp::{
-    apply_window_backdrop, apply_window_frame_and_corners, get_capabilities, init_system_tray,
-    set_global_hotkey_enabled, set_taskbar_progress, start_global_hotkey_listener,
-    update_jump_list,
+    apply_window_backdrop, apply_window_frame_and_corners, configure_global_hotkey, get_capabilities,
+    init_system_tray, set_taskbar_progress, start_global_hotkey_listener, update_jump_list,
 };
 
 // ============================================================================
@@ -688,7 +916,7 @@ pub fn get_capabilities() -> WindowsCapabilities {
         accent_hsl: None,
         close_to_tray: false,
         global_hotkey_enabled: false,
-        global_hotkey_label: DEFAULT_HOTKEY_LABEL.to_string(),
+        global_hotkey_label: current_global_hotkey_label(),
     }
 }
 
@@ -720,6 +948,51 @@ pub fn update_jump_list(_directories: &[String]) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn set_global_hotkey_enabled(enabled: bool) {
-    GLOBAL_HOTKEY_ENABLED.store(enabled, Ordering::Relaxed);
+pub fn configure_global_hotkey(shortcut: &str) -> Result<(), String> {
+    let spec = parse_global_hotkey(shortcut)?;
+    GLOBAL_HOTKEY_ENABLED.store(spec.is_some(), Ordering::Relaxed);
+    if let Ok(mut s) = global_hotkey_label_cell().lock() {
+        *s = shortcut.trim().to_string();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::*;
+
+    #[test]
+    fn parses_default_alt_shift_c() {
+        assert_eq!(
+            parse_global_hotkey("Alt+Shift+C").unwrap(),
+            Some((MOD_FLAG_ALT | MOD_FLAG_SHIFT, 0x43))
+        );
+    }
+
+    #[test]
+    fn empty_string_disables_hotkey() {
+        assert_eq!(parse_global_hotkey("   ").unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_modifierless_shortcuts() {
+        assert!(parse_global_hotkey("C").is_err());
+        assert!(parse_global_hotkey("F5").is_err());
+    }
+
+    #[test]
+    fn parses_ctrl_and_function_keys() {
+        assert_eq!(
+            parse_global_hotkey("Ctrl+Space").unwrap(),
+            Some((MOD_FLAG_CTRL, 0x20))
+        );
+        assert_eq!(
+            parse_global_hotkey("Ctrl+Alt+F9").unwrap(),
+            Some((MOD_FLAG_CTRL | MOD_FLAG_ALT, 0x78))
+        );
+        assert_eq!(
+            parse_global_hotkey("Alt+`").unwrap(),
+            Some((MOD_FLAG_ALT, 0xC0))
+        );
+    }
 }

@@ -1421,7 +1421,7 @@ function MarkdownHtmlArtifact({
             <button
               type="button"
               onClick={() => setView('preview')}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md p-2 text-text-400 transition-colors hover:bg-hover hover:text-text-200"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover active:bg-selected"
               title={t('markdown.previewHtml')}
               aria-label={t('markdown.previewHtml')}
             >
@@ -1681,7 +1681,7 @@ function MarkdownHtmlIsland({ src, isReasoning, isLive }: { src: string; isReaso
             <button
               type="button"
               onClick={() => setShowSource(false)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md p-2 text-text-400 transition-colors hover:bg-hover hover:text-text-200"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover active:bg-selected"
               title={t('markdown.renderHtml')}
               aria-label={t('markdown.renderHtml')}
             >

@@ -253,11 +253,11 @@ function ProgressBar({
   const bar = (
     <div
       className={cn(
-        'relative flex min-w-0 overflow-hidden rounded-full border border-edge bg-fill-100 outline-none',
-        'focus-visible:ring-1 focus-visible:ring-accent-main-100',
+        'relative flex min-w-0 overflow-hidden rounded-full bg-track',
         compact ? 'h-1.5 w-full' : 'h-2 flex-1',
       )}
       role="progressbar"
+      data-focus-ring
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -389,7 +389,7 @@ function TaskRow({
         {depth > 0 && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -left-[12.75px] top-1/2 w-4 -translate-y-1/2 border-t-[1.5px] border-border-200/70"
+            className="pointer-events-none absolute -left-[12.75px] top-1/2 w-4 -translate-y-1/2 border-t border-edge-muted"
           />
         )}
         {/* 左侧标记:分组是折叠箭头,叶子是对勾/状态点(对齐 DSH 的
@@ -480,7 +480,7 @@ function TaskRow({
         >
           {/* 竖线用 ul 的 border 贯穿整段(对齐 DSH 的 `.timeline-tasks ul`):
               border 会随内容高度自然延伸,折叠过渡时不会露出游离的短线。 */}
-          <ul className="relative ml-[13.25px] min-h-0 overflow-hidden border-l-[1.5px] border-border-200/70 pl-3">
+          <ul className="relative ml-[13.25px] min-h-0 overflow-hidden border-l border-edge-muted pl-3">
             {children}
           </ul>
         </div>
@@ -824,7 +824,7 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
       {tabs}
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 pt-2 custom-scrollbar">
-        <section className="rounded-lg border border-border-200/60 bg-bg-200/40 px-3.5 py-3">
+        <section className="rounded-xl border border-card-border bg-card/60 px-3.5 py-3">
           {/* 树选择、整体状态、暂停合并进卡片标题行:
               之前它们各占独立一行,把真正要看的进度挤到更下面。 */}
           <div className="mb-3 flex h-6 items-center gap-1.5">
@@ -878,7 +878,7 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
               </span>
             )}
             <div className="flex shrink-0 items-center">
-              <StatusChip status={overall.status} className="h-6 px-2 text-ui-xs" />
+              <StatusChip status={overall.status} className="px-1.5" />
             </div>
           </div>
 
@@ -906,12 +906,9 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-ui-xs tabular-nums text-text-500">
-            <span>
-              <span data-timeline-leaves>
-                {counts.done}/{counts.total}
-              </span>{' '}
-              {t('workStatus.timeline.leafTasks')}
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-ui-xs tabular-nums text-text-500">
+            <span className="sr-only" data-timeline-leaves>
+              {counts.done}/{counts.total}
             </span>
             <span className="flex items-center gap-2">
               <span>

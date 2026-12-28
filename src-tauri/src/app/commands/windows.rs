@@ -45,6 +45,6 @@ pub fn windows_set_close_to_tray(enabled: bool) {
 
 /// 动态启用/禁用 Windows 全局唤起快捷键（Alt+Shift+C）
 #[tauri::command]
-pub fn windows_set_global_hotkey(enabled: bool) {
-    windows_native::set_global_hotkey_enabled(enabled);
+pub fn windows_configure_global_hotkey(shortcut: String) -> Result<(), String> {
+    windows_native::configure_global_hotkey(&shortcut)
 }

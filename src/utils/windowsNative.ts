@@ -44,7 +44,6 @@ export interface WindowsNativeSettings {
   backdrop: WindowsBackdropMaterial
   followAccentColor: boolean
   closeToTray: boolean
-  globalHotkey: boolean
   taskbarProgress: boolean
 }
 
@@ -55,7 +54,6 @@ export interface WindowsNativeSnapshot {
 }
 
 const STORAGE_KEY = 'occ:windows-native-settings'
-const HOTKEY_MIGRATION_KEY = 'occ:windows-native-settings:hotkey-v2'
 
 const VALID_BACKDROPS: readonly WindowsBackdropMaterial[] = ['none', 'mica', 'mica-alt', 'acrylic']
 
@@ -63,7 +61,6 @@ export const DEFAULT_WINDOWS_NATIVE_SETTINGS: WindowsNativeSettings = {
   backdrop: 'mica',
   followAccentColor: false,
   closeToTray: false,
-  globalHotkey: true,
   taskbarProgress: true,
 }
 
@@ -84,8 +81,6 @@ export function normalizeWindowsNativeSettings(raw: unknown): WindowsNativeSetti
         : DEFAULT_WINDOWS_NATIVE_SETTINGS.followAccentColor,
     closeToTray:
       typeof obj.closeToTray === 'boolean' ? obj.closeToTray : DEFAULT_WINDOWS_NATIVE_SETTINGS.closeToTray,
-    globalHotkey:
-      typeof obj.globalHotkey === 'boolean' ? obj.globalHotkey : DEFAULT_WINDOWS_NATIVE_SETTINGS.globalHotkey,
     taskbarProgress:
       typeof obj.taskbarProgress === 'boolean'
         ? obj.taskbarProgress
@@ -125,13 +120,7 @@ function loadSettings(): WindowsNativeSettings {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { ...DEFAULT_WINDOWS_NATIVE_SETTINGS }
     const parsed: unknown = JSON.parse(raw)
-    const settings = normalizeWindowsNativeSettings(parsed)
-    if (!localStorage.getItem(HOTKEY_MIGRATION_KEY)) {
-      settings.globalHotkey = true
-      localStorage.setItem(HOTKEY_MIGRATION_KEY, '1')
-      saveSettings(settings)
-    }
-    return settings
+    return normalizeWindowsNativeSettings(parsed)
   } catch {
     return { ...DEFAULT_WINDOWS_NATIVE_SETTINGS }
   }
@@ -274,12 +263,6 @@ class WindowsNativeStore {
     void invoke('windows_set_close_to_tray', { enabled }).catch(() => {})
   }
 
-  setGlobalHotkey(enabled: boolean): void {
-    this.updateSettings({ globalHotkey: enabled })
-    if (!isWindowsDesktop()) return
-    void invoke('windows_set_global_hotkey', { enabled }).catch(() => {})
-  }
-
   setTaskbarProgress(enabled: boolean): void {
     this.updateSettings({ taskbarProgress: enabled })
     if (!isWindowsDesktop()) return
@@ -323,7 +306,6 @@ class WindowsNativeStore {
       void this.applyBackdrop()
     })
     void invoke('windows_set_close_to_tray', { enabled: this.snapshot.settings.closeToTray }).catch(() => {})
-    void invoke('windows_set_global_hotkey', { enabled: this.snapshot.settings.globalHotkey }).catch(() => {})
 
     // 2. 监听主题变化：实时同步 DWM 深浅色材质与系统强调色
     let lastResolvedMode = themeStore.getResolvedMode()

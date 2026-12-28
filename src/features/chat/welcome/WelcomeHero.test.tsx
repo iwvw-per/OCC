@@ -56,7 +56,9 @@ describe('WelcomeProjectPill', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: /switch project/i })).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: /switch project/i })
+    expect(trigger).toBeInTheDocument()
+    expect(trigger.className).toContain('rounded-composer')
     expect(screen.getByText('OpenCodeUI')).toBeInTheDocument()
   })
 

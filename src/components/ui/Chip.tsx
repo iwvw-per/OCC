@@ -15,7 +15,7 @@ const toneStyles: Record<ChipTone, string> = {
 }
 
 const sizeStyles: Record<ChipSize, string> = {
-  xs: 'h-4 px-1 text-ui-xs rounded-xs',
+  xs: 'h-4 px-1 text-ui-xs rounded-micro',
   sm: 'h-5 px-1.5 text-ui-xs rounded-sm',
 }
 

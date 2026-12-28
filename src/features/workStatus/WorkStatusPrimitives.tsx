@@ -12,13 +12,6 @@ import { interactive } from '../../utils/interaction'
 import { ChevronDownIcon } from '../../components/Icons'
 import { workStatusStore } from '../../store/workStatusStore'
 
-/**
- * 板块是面板的直接兄弟节点,靠**间距**分组,不画分隔线。
- *
- * 此前每个板块(除第一个)顶部都有一条通栏伪元素细线。面板一共六七个板块,
- * 于是右侧一屏就有五六条同权重横线 —— 线本应表达「结构边界」,这里却在
- * 逐条切分条目关系,视觉上碎而不稳。间距已足够说明分组,线反而在抢注意力。
- */
 const SECTION_CLASS = 'flex flex-col px-2.5 py-2'
 
 const HEADING_CLASS = 'text-ui-sm font-normal tracking-[0.01em] text-text-200'
@@ -327,9 +320,8 @@ export function WorkStatusRowAction({
         onClick()
       }}
       className={cn(
-        'shrink-0 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 py-0.5 text-ui-xs font-medium leading-4',
-        'transition-colors hover:border-edge',
-        'focus-visible:outline-none',
+        'shrink-0 rounded-md bg-tint-strong px-2 py-0.5 text-ui-xs font-medium leading-4',
+        'transition-colors duration-150',
         toneText,
         toneHover,
         interactive.disabled,

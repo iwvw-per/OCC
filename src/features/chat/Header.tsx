@@ -287,7 +287,7 @@ export function Header({
                     type="button"
                     onClick={() => onNewSession({ serverId: targetServerId, directory: targetDirectory })}
                     className={cn(
-                      'min-w-0 truncate rounded-lg py-1 px-1.5 text-left transition-colors duration-150',
+                      'min-w-0 truncate rounded-md py-1 px-1.5 text-left transition-colors duration-150',
                       interactive.subtle,
                       interactive.focusRingCompact,
                     )}
@@ -473,7 +473,7 @@ export function Header({
               className={cn(
                 isPaneFullscreen
                   ? interactive.toggleActive
-                  : 'text-text-300 hover:text-text-100 border border-transparent',
+                  : 'text-text-300',
                 interactive.subtle,
               )}
             >
@@ -502,7 +502,7 @@ export function Header({
               className={cn(
                 bottomPanelOpen
                   ? interactive.toggleActive
-                  : 'text-text-300 hover:text-text-100 border border-transparent',
+                  : 'text-text-300',
                 interactive.subtle,
               )}
             >
@@ -548,7 +548,7 @@ export function Header({
               className={cn(
                 workStatus.enabled
                   ? interactive.toggleActive
-                  : 'text-text-300 hover:text-text-100 border border-transparent',
+                  : 'text-text-300',
                 interactive.subtle,
               )}
             >

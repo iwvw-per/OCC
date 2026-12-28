@@ -27,7 +27,7 @@ const STATUS_META = {
     fallback: '进行中',
     resultLabelKey: 'goal.resultLabel.active',
     resultFallback: '当前说明',
-    badge: 'border-accent-main-100/30 bg-accent-main-100/10 text-accent-main-100',
+    badge: 'bg-accent-main-100/10 text-accent-main-100',
     dot: 'bg-accent-main-100',
     pulse: true,
     Icon: TargetIcon,
@@ -37,7 +37,7 @@ const STATUS_META = {
     fallback: '已暂停',
     resultLabelKey: 'goal.resultLabel.paused',
     resultFallback: '暂停原因',
-    badge: 'border-warning-100/30 bg-warning-100/10 text-warning-100',
+    badge: 'bg-warning-100/10 text-warning-100',
     dot: 'bg-warning-100',
     pulse: false,
     Icon: PauseIcon,
@@ -47,7 +47,7 @@ const STATUS_META = {
     fallback: '已完成',
     resultLabelKey: 'goal.resultLabel.complete',
     resultFallback: '完成结果',
-    badge: 'border-success-100/30 bg-success-100/10 text-success-100',
+    badge: 'bg-success-100/10 text-success-100',
     dot: 'bg-success-100',
     pulse: false,
     Icon: CheckIcon,
@@ -96,8 +96,8 @@ export const GoalBar = memo(function GoalBar({ goal, onCommand }: GoalBarProps) 
   const statusBadge = (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-px',
-        'text-ui-xs font-medium leading-4',
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5',
+        'text-ui-xs font-medium leading-none',
         meta.badge,
       )}
     >

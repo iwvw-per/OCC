@@ -180,15 +180,15 @@ export const TimelineReportAxis = memo(function TimelineReportAxis({
                       style={{ top, height: cardHeight }}
                       className={cn(
                         'absolute inset-x-0 overflow-hidden rounded-md text-left transition-colors duration-150 hover:bg-hover',
-                        'border border-border-200/60 border-l-2 bg-bg-200/40',
-                        report.level <= 0 ? 'border-l-info-100/70' : 'border-l-border-200',
+                        'border border-edge-muted border-l-2 bg-bg-100',
+                        report.level <= 0 ? 'border-l-info-100/60' : 'border-l-edge-muted',
                       )}
                     >
                       {/* 内容区吸顶(对齐 DSH 的 .timeline-block-content):
                           卡片比视口还高时,滚到中段仍能看到时长与摘要。 */}
                       <span
                         className={cn(
-                          'sticky top-0 flex flex-col gap-1 bg-bg-200',
+                          'sticky top-0 flex flex-col gap-1 bg-bg-100',
                           density === 'bar' ? 'px-2 py-1' : 'px-2.5 py-1.5',
                         )}
                       >
@@ -232,7 +232,7 @@ export const TimelineReportAxis = memo(function TimelineReportAxis({
           onClick={backToNow}
           aria-label={t('workStatus.timeline.backToNow')}
           className={cn(
-            'absolute bottom-3 right-3 flex items-center gap-1 rounded-md border border-border-200/60 bg-bg-200 px-2.5 py-1 text-ui-xs text-text-300 shadow-sm',
+            'absolute bottom-3 right-3 flex items-center gap-1 rounded-md border border-edge-muted bg-menu px-2.5 py-1 text-ui-xs text-text-300 shadow-raised',
             interactive.subtle,
           )}
         >

@@ -807,6 +807,7 @@ export function SidePanel({
           <button
             type="button"
             data-compact
+            data-sidebar-primary-action
             onClick={() => onNewSession()}
             aria-label={t('sidebar.newChat')}
             className="h-10 w-full flex items-center justify-center gap-2 rounded-xl bg-bg-000 border border-edge-muted/90 text-text-100 text-ui-sm font-medium shadow-inset-raised hover:border-edge active:bg-selected active:shadow-none transition-[background-color,border-color,box-shadow] duration-150"
@@ -845,7 +846,10 @@ export function SidePanel({
           </div>
 
           {/* 移动端搜索框 */}
-          <div className="group relative h-9 w-full rounded-lg border border-edge-muted/80 bg-bg-000/55 hover:border-edge hover:bg-bg-000/85 focus-within:border-edge-strong focus-within:bg-bg-000 focus-within:hover:border-edge-strong focus-within:hover:bg-bg-000 transition-[background-color,border-color] duration-150">
+          <div
+            data-sidebar-search
+            className="group relative h-9 w-full rounded-lg border border-edge-muted/80 bg-bg-000/55 hover:border-edge hover:bg-bg-000/85 focus-within:border-edge-strong focus-within:bg-bg-000 focus-within:hover:border-edge-strong focus-within:hover:bg-bg-000 transition-[background-color,border-color] duration-150"
+          >
             <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-text-400 group-focus-within:text-text-200 transition-colors">
               <SearchIcon size={15} />
             </span>
@@ -866,6 +870,7 @@ export function SidePanel({
           <NativeTooltip>
             <button
               type="button"
+              data-sidebar-primary-action
               onClick={() => onNewSession()}
               aria-label={t('sidebar.newChat')}
               className={cn(
@@ -966,7 +971,10 @@ export function SidePanel({
 
           {/* Search — 与上方导航同列；展开/收起图标像素级零偏移对齐 */}
           {showLabels ? (
-            <div className="group relative h-8 w-full mb-1.5 rounded-lg border border-edge-muted/80 bg-bg-000/55 hover:border-edge hover:bg-bg-000/85 focus-within:border-edge-strong focus-within:bg-bg-000 focus-within:hover:border-edge-strong focus-within:hover:bg-bg-000 transition-[background-color,border-color] duration-150">
+            <div
+              data-sidebar-search
+              className="group relative h-8 w-full mb-1.5 rounded-lg border border-edge-muted/80 bg-bg-000/55 hover:border-edge hover:bg-bg-000/85 focus-within:border-edge-strong focus-within:bg-bg-000 focus-within:hover:border-edge-strong focus-within:hover:bg-bg-000 transition-[background-color,border-color] duration-150"
+            >
               <span className="pointer-events-none absolute left-[5px] top-1/2 -translate-y-1/2 size-5 flex items-center justify-center text-text-400 group-focus-within:text-text-200 transition-colors">
                 <SearchIcon size={15} />
               </span>
@@ -1006,11 +1014,11 @@ export function SidePanel({
         </div>
       )}
 
-      {/* 顶部导航与下方主机/项目列表之间的全宽细分割线 */}
+      {/* 顶部导航与下方主机/项目列表之间靠留白分组，不画全宽硬线 */}
 
       {/* ===== Main Content ===== */}
       <div
-        className="flex-1 flex flex-col min-h-0 overflow-hidden border-t border-edge-muted/45 transition-opacity duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        className="flex-1 flex flex-col min-h-0 overflow-hidden transition-opacity duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{
           width: isMobile ? undefined : 'var(--sidebar-open-width, 100%)',
           contain: 'layout paint',
@@ -1040,7 +1048,7 @@ export function SidePanel({
                           : t('sidebar.selectedProjects', { count: selectedProjectIds.size })}
                   </span>
                 </span>
-                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-md bg-tint ring-1 ring-inset ring-edge-muted/45 p-0.5">
+                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-lg bg-tint p-0.5">
                   {selectedSessionIds.size > 0 && (
                     <NativeTooltip>
                       <button
@@ -1098,7 +1106,7 @@ export function SidePanel({
             ) : (
               <>
                 {/* 最左：主机图标 + 当前主机名 */}
-                <div className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-md bg-tint ring-1 ring-inset ring-edge-muted/45 px-2">
+                <div className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-lg bg-tint px-2">
                   {activeServer?.name && (
                     <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400" aria-hidden="true">
                       <ServerIcon size={13} />
@@ -1118,7 +1126,7 @@ export function SidePanel({
                     判定与作用必须用同一批项目：此前判定只看非派生项目，展开却
                     用 folderProjects（含派生项目），于是「全部收起」后仍有一个
                     派生项目是展开的，按钮图标与实际状态对不上。 */}
-                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-md bg-tint ring-1 ring-inset ring-edge-muted/45 p-0.5">
+                <div className="shrink-0 flex h-full items-center gap-0.5 rounded-lg bg-tint p-0.5">
                   <SyncStatusIcon />
                   <IconButton
                     size="sm"

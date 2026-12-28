@@ -28,14 +28,12 @@ describe('normalizeWindowsNativeSettings', () => {
         backdrop: 'acrylic',
         followAccentColor: true,
         closeToTray: true,
-        globalHotkey: true,
         taskbarProgress: false,
       }),
     ).toEqual({
       backdrop: 'acrylic',
       followAccentColor: true,
       closeToTray: true,
-      globalHotkey: true,
       taskbarProgress: false,
     })
 

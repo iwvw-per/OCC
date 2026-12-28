@@ -737,7 +737,7 @@
   },
   "windowsNative": {
     "sectionTitle": "Windows Native Features",
-    "sectionDescription": "Native window materials, system accent color, taskbar indicators, system tray, and global hotkey for Windows 11/10.",
+    "sectionDescription": "Native window materials, system accent color, taskbar indicators, and system tray for Windows 11/10.",
     "backdrop": "Window Material (DWM Backdrop)",
     "backdropNone": "None",
     "backdropMica": "Mica",
@@ -752,9 +752,7 @@
     "taskbarProgress": "Taskbar progress and status indicators",
     "taskbarProgressDesc": "Shows a progress pulse on the taskbar icon while a session is running, turns yellow when waiting for approval or a question, and red on retry errors.",
     "closeToTray": "Minimize to system tray on close",
-    "closeToTrayDesc": "Hides the window to the system tray when clicking the close button so it keeps running; click the tray icon to restore it.",
-    "globalHotkey": "Global hotkey ({{hotkey}})",
-    "globalHotkeyDesc": "Press the hotkey in any application to show and focus the OCC window."
+    "closeToTrayDesc": "Hides the window to the system tray when clicking the close button so it keeps running; click the tray icon to restore it."
   },
   "keybindings": {
     "title": "Keyboard Shortcuts",
@@ -765,6 +763,11 @@
     "replaceConflict": "Replace",
     "resetToDefault": "Reset to default",
     "clickToRebind": "Click a shortcut to rebind (Enter to save, Esc to cancel)",
+    "disabled": "Disabled",
+    "hotkeyOccupied": "This shortcut is in use by another app and did not take effect",
+    "hotkeyNeedsModifier": "Global shortcuts must include Ctrl, Alt, Shift, or Win",
+    "hotkeyUnsupportedKey": "This key cannot be used as a global shortcut",
+    "hotkeyUnknownError": "Failed to register global shortcut",
     "categories": {
       "general": "General",
       "session": "Session",

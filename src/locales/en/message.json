@@ -154,6 +154,8 @@
     "stop": "Stop",
     "openSession": "Open session",
     "waitingForResponse": "Waiting for response...",
+    "loadFailed": "Failed to load sub-session",
+    "retry": "Retry",
     "backgroundRunning": "Running in background"
   },
   "agent": {

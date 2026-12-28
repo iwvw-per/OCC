@@ -36,9 +36,8 @@ export function MenuItem({
       onClick={onClick}
       {...selectionProps}
       className={cn(
-        'group w-full px-2.5 py-1.5 rounded-lg flex items-start gap-2 text-left bg-transparent border-none select-none',
-        'transition-[background-color,color,box-shadow] duration-150',
-        // 禁用态优先于交互态：用 disabled: 前缀而非三元，避免顺序依赖
+        'group flex w-full items-start gap-2 rounded-md border-none bg-transparent px-2 py-1.5 text-left select-none',
+        'transition-[background-color,box-shadow] duration-150',
         interactive.disabled,
         disabled
           ? 'text-text-500'
@@ -51,8 +50,8 @@ export function MenuItem({
       {icon && (
         <span
           className={cn(
-            'w-4 h-4 flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors',
-            selected && !disabled ? 'text-accent-brand' : 'text-text-400 group-hover:text-text-200',
+            'mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center transition-colors',
+            selected && !disabled ? 'text-accent-main-100' : 'text-text-400',
           )}
         >
           {icon}
@@ -73,7 +72,7 @@ export function MenuItem({
         )}
       </div>
       {selected && !disabled && (
-        <span className="text-accent-brand flex-shrink-0 mt-0.5">
+        <span className="mt-0.5 flex-shrink-0 text-accent-main-100">
           <CheckIcon />
         </span>
       )}

@@ -167,6 +167,35 @@ describe('ModelSelector', () => {
     expect(onVariantChange).toHaveBeenCalledWith('high')
   })
 
+  it('shows tick labels and localized level names even when there are 6 levels', () => {
+    const onVariantChange = vi.fn()
+
+    render(
+      <ModelSelector
+        models={MODELS}
+        selectedModelKey={'openai:gpt-4.1'}
+        onSelect={vi.fn()}
+        variants={['minimal', 'low', 'medium', 'high', 'xhigh']}
+        selectedVariant="high"
+        onVariantChange={onVariantChange}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^GPT-4\.1/ }))
+
+    for (const label of ['Default', 'Minimal', 'Low', 'Medium', 'High', 'XHigh']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+    }
+    expect(screen.getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('slider', { name: 'Thinking level' })).toHaveAttribute('aria-valuetext', 'High')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minimal' }))
+    expect(onVariantChange).toHaveBeenCalledWith('minimal')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Default' }))
+    expect(onVariantChange).toHaveBeenCalledWith(undefined)
+  })
+
   it('opens the endpoint submenu to the right and switches endpoints', () => {
     const anthropicModel: ModelInfo = {
       ...MODELS[0],
@@ -197,12 +226,52 @@ describe('ModelSelector', () => {
     expect(screen.queryByText('GPT-4o Mini')).not.toBeInTheDocument()
   })
 
-  it('shows a loading indicator instead of the chevron and disables the trigger while models load', () => {
+  it('shows a loading indicator while models load and keeps the trigger clickable so empty state is reachable', () => {
     render(<ModelSelector models={[]} selectedModelKey={null} onSelect={vi.fn()} isLoading />)
 
     const trigger = screen.getByRole('button')
-    expect(trigger).toBeDisabled()
+    expect(trigger).not.toBeDisabled()
     expect(trigger.querySelector('[data-loading-indicator="true"]')).not.toBeNull()
+
+    fireEvent.click(trigger)
+    expect(screen.getByText('Loading models...')).toBeInTheDocument()
+  })
+
+  it('shows fetch failure details and retries when fetching models fails', () => {
+    const onRequestModels = vi.fn()
+    render(
+      <ModelSelector
+        models={[]}
+        selectedModelKey={null}
+        onSelect={vi.fn()}
+        error="401 Unauthorized"
+        onRequestModels={onRequestModels}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByText('Failed to fetch models')).toBeInTheDocument()
+    expect(screen.getByText('401 Unauthorized')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch again' }))
+    expect(onRequestModels).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers a one-click action to show all models when visibility filters hide everything', () => {
+    const onShowAllModels = vi.fn()
+    render(
+      <ModelSelector
+        models={[]}
+        selectedModelKey={null}
+        onSelect={vi.fn()}
+        allModelsHidden
+        onShowAllModels={onShowAllModels}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByRole('button', { name: 'Show all models' }))
+    expect(onShowAllModels).toHaveBeenCalledTimes(1)
   })
 
   it('swaps the loading indicator back to the chevron once models are available', () => {

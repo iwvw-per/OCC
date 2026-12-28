@@ -1206,6 +1206,7 @@ export const Terminal = memo(function Terminal({ ptyId, directory, serverId, isA
       >
         <div
           ref={containerRef}
+          data-terminal-surface
           className={`${preferTouchUi ? 'flex-1 min-h-0' : 'h-full'} w-full bg-bg-100 ${preferTouchUi ? 'no-scrollbar' : ''} ${preferTouchUi ? (isTouchScrolling ? 'scrollbar-active' : 'scrollbar-idle') : ''}`}
           style={{
             padding: preferTouchUi ? '0' : '8px 4px 4px 10px',

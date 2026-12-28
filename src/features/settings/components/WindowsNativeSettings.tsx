@@ -52,9 +52,6 @@ export function WindowsNativeSettings() {
       : t('windowsNative.backdropHint', { applied: appliedLabel, build: buildLabel })
 
   const followAccentLabel = t('windowsNative.followAccentColor')
-  const globalHotkeyLabel = t('windowsNative.globalHotkey', {
-    hotkey: capabilities?.globalHotkeyLabel ?? 'Alt+Shift+C',
-  })
 
   return (
     <SettingsSection title={t('windowsNative.sectionTitle')} description={t('windowsNative.sectionDescription')}>
@@ -102,13 +99,6 @@ export function WindowsNativeSettings() {
         <Toggle
           enabled={settings.closeToTray}
           onChange={() => windowsNativeStore.setCloseToTray(!settings.closeToTray)}
-        />
-      </SettingRow>
-
-      <SettingRow label={globalHotkeyLabel} description={t('windowsNative.globalHotkeyDesc')}>
-        <Toggle
-          enabled={settings.globalHotkey}
-          onChange={() => windowsNativeStore.setGlobalHotkey(!settings.globalHotkey)}
         />
       </SettingRow>
     </SettingsSection>

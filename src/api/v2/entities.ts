@@ -114,6 +114,7 @@ export function adaptModelToProviderEntry(raw: unknown): Record<string, unknown>
     providerID: str(m.providerID) ?? '',
     name: str(m.name) ?? str(m.modelID) ?? '',
     status: str(m.status) ?? 'active',
+    ...(typeof m.enabled === 'boolean' ? { enabled: m.enabled } : {}),
     limit: {
       context: num(rec(m.limit).context) ?? 0,
       // 服务端压缩判据用 `limit.input || limit.context`：必须一起透传，
@@ -153,7 +154,7 @@ export function adaptProviders(providersRaw: unknown, modelsRaw: unknown): Array
     list.push(adaptModelToProviderEntry(raw))
     modelsByProvider.set(providerID, list)
   }
-  return providers.map(p => {
+  const result = providers.map(p => {
     const provider = rec(p)
     const pid = str(provider.id) ?? ''
     const modelsMap: Record<string, unknown> = {}
@@ -161,12 +162,22 @@ export function adaptProviders(providersRaw: unknown, modelsRaw: unknown): Array
       const key = String(entry.id ?? '')
       if (key) modelsMap[key] = entry
     }
+    modelsByProvider.delete(pid)
     return {
-      id: str(provider.id) ?? '',
-      name: str(provider.name) ?? str(provider.id) ?? '',
+      id: pid,
+      name: str(provider.name) ?? pid,
       models: modelsMap,
     }
   })
+  for (const [pid, entries] of modelsByProvider) {
+    const modelsMap: Record<string, unknown> = {}
+    for (const entry of entries) {
+      const key = String(entry.id ?? '')
+      if (key) modelsMap[key] = entry
+    }
+    result.push({ id: pid, name: pid, models: modelsMap })
+  }
+  return result
 }
 
 /**

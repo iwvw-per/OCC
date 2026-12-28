@@ -11,9 +11,8 @@
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react'
-import { getSessions, type ApiSession } from '../api'
+import { getSessions } from '../api'
 import { subscribeToServerEvents } from '../api/events'
-import { sessionListIndexStore } from '../store/sessionListIndexStore'
 import { normalizeToForwardSlash } from '../utils'
 
 const CACHE_TTL_MS = 60_000
@@ -82,30 +81,13 @@ async function fetchAllDirectoryLastUsed(
       // 不需要全量历史。
       const sessions = await getSessions({ roots: true, limit: 200 }, serverId)
       byDirectory = new Map()
-      const grouped = new Map<string, ApiSession[]>()
       for (const session of sessions) {
         const dir = normalizeToForwardSlash(session.directory ?? '')
         if (!dir) continue
-        if (!session.time?.archived && !session.parentID) {
-          let bucketList = grouped.get(dir)
-          if (!bucketList) {
-            bucketList = []
-            grouped.set(dir, bucketList)
-          }
-          bucketList.push(session)
-        }
+        if (session.time?.archived || session.parentID) continue
         const time = sessionLastActivity(session)
         if (!time) continue
         if (time > (byDirectory.get(dir) ?? 0)) byDirectory.set(dir, time)
-      }
-      // 顺手把这 200 条完整会话按目录预填进侧栏索引：展开/点击任意项目时 0ms 直接出标题，
-      // 避免把已拉回的标题丢弃后又让每个项目再发一条按目录请求。
-      for (const [dir, list] of grouped) {
-        sessionListIndexStore.seed(
-          { serverId, directory: dir, view: 'active', scope: 'sidebar' },
-          list,
-          { limit: 5, hasMore: list.length > 5, fresh: false },
-        )
       }
       allSessionsCache.set(cacheKey, { at: Date.now(), sessions: byDirectory })
     } catch {
@@ -150,16 +132,6 @@ async function fetchDirectoryLastUsed(serverId: string, worktree: string): Promi
 
   try {
     const sessions = await getSessions({ directory: worktree, limit: 50 }, serverId)
-    const activeRoots = sessions.filter(s => !s.time?.archived && !s.parentID)
-    // 注意：此处查询未带 roots:true，子代理/已归档会话会占掉 limit=50 额度，结果可能不完整。
-    // 仅在非空时作为陈旧种子（fresh:false）写入供首帧预览，展开后由 useSessions 后台拉取权威 roots 列表。
-    if (activeRoots.length > 0) {
-      sessionListIndexStore.seed(
-        { serverId, directory: worktree, view: 'active', scope: 'sidebar' },
-        activeRoots,
-        { limit: 5, hasMore: activeRoots.length > 5, fresh: false },
-      )
-    }
     let max = 0
     for (const session of sessions) {
       const time = sessionLastActivity(session)

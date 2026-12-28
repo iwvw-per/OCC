@@ -21,6 +21,8 @@ import { useTranslation } from 'react-i18next'
 
 import { ChatArea, Header, PermissionDialog, QuestionDialog, type ChatAreaHandle } from '.'
 import { type ModelSelectorHandle } from './ModelSelector'
+import type { ModelInfo } from '../../api'
+import { modelVisibilityStore } from '../../store/modelVisibilityStore'
 import { OutlineIndex } from '../../components/OutlineIndex'
 import { ChevronUpIcon, PermissionListIcon, QuestionIcon } from '../../components/Icons'
 import { LoadingState } from '../../components/ui'
@@ -243,7 +245,7 @@ export const ChatPane = memo(function ChatPane({
   // ============================================
   // Models（per-server：模型列表跟随当前 pane 绑定的服务器）
   // ============================================
-  const { models, isLoading: modelsLoading, refetch: refetchModels } = useModels(paneServerId)
+  const { models, isLoading: modelsLoading, error: modelsError, refetch: refetchModels } = useModels(paneServerId)
   const { servers, activeServer, getHealth } = useServerStore()
   const activeServerHealth = activeServer ? getHealth(activeServer.id) : null
   // 切换主机时主聊天区同样按方位平移，与侧栏项目列表方向一致。
@@ -263,7 +265,7 @@ export const ChatPane = memo(function ChatPane({
     selectedModelKey,
     selectedVariant,
     currentModel,
-    handleModelChange,
+    handleModelChange: applyModelChange,
     handleVariantChange,
     restoreFromMessage,
   } = useModelSelection({ models: selectableModels, sessionId })
@@ -451,6 +453,7 @@ export const ChatPane = memo(function ChatPane({
     selectedAgent,
     setSelectedAgent,
     routeSessionId,
+    sessionModel,
     loadState,
     loadError,
     hasMoreHistory,
@@ -510,8 +513,8 @@ export const ChatPane = memo(function ChatPane({
   const visibleQueuedInbox = useVisibleQueuedInbox(routeSessionId, queuedInbox)
 
   useEffect(() => {
-    void ensureModelsLoaded(paneServerId)
-  }, [paneServerId, routeSessionId, loadState])
+    void ensureModelsLoaded(paneServerId, effectiveDirectory || undefined)
+  }, [paneServerId, routeSessionId, loadState, effectiveDirectory])
 
   /**
    * 统一的「这一轮是否还在跑」。
@@ -765,6 +768,15 @@ export const ChatPane = memo(function ChatPane({
   // ============================================
   // Agent Change with Model Sync
   // ============================================
+  const manualModelChangeScopeRef = useRef<string | null>(null)
+  const handleModelChange = useCallback(
+    (modelKey: string, model: ModelInfo) => {
+      manualModelChangeScopeRef.current = `${paneServerId}::${routeSessionId ?? 'home'}`
+      applyModelChange(modelKey, model)
+    },
+    [applyModelChange, paneServerId, routeSessionId],
+  )
+
   const syncModelForAgent = useCallback(
     (agentName: string) => {
       const agent = agents.find(a => a.name === agentName)
@@ -828,41 +840,51 @@ export const ChatPane = memo(function ChatPane({
   // （v1 形状或未来版本可能回填）。
   const restoredSessionRef = useRef<string | null>(null)
   useEffect(() => {
-    // 没有 session、或者这个 session 已经恢复过了 → 跳过
-    if (!routeSessionId || restoredSessionRef.current === routeSessionId) return
-    // messages 还没加载完 → 等下次
-    if (messages.length === 0) return
-
-    restoredSessionRef.current = routeSessionId
+    if (!routeSessionId) return
+    const scopeKey = `${paneServerId}::${routeSessionId}`
+    if (restoredSessionRef.current === scopeKey) return
+    if (manualModelChangeScopeRef.current === scopeKey) {
+      restoredSessionRef.current = scopeKey
+      return
+    }
 
     type ModelCarrier = { model?: { providerID: string; modelID: string; variant?: string }; variant?: string }
+    const candidates: Array<{ model: { providerID: string; modelID: string }; variant: string | null }> = []
 
-    // 1) 最近的 assistant 消息（v2 唯一可靠的模型来源）
+    if (sessionModel?.providerID && sessionModel?.modelID) {
+      candidates.push({ model: sessionModel, variant: sessionModel.variant ?? null })
+    }
+
     for (let i = messages.length - 1; i >= 0; i--) {
       const message = messages[i]
       if (message.info.role !== 'assistant') continue
       const info = message.info as ModelCarrier & { modelID?: string; providerID?: string }
-      // v2 适配层把 model 摊平到 modelID/providerID；也兼容仍有 model 对象的形状
       const model =
         info.model ??
         (info.modelID && info.providerID ? { providerID: info.providerID, modelID: info.modelID } : undefined)
       if (model?.providerID && model?.modelID) {
-        restoreFromMessage(model, info.variant ?? model.variant ?? null)
-        return
+        candidates.push({ model, variant: info.variant ?? model.variant ?? null })
+        break
       }
     }
 
-    // 2) 兜底：user 消息（v1 形状 / 未来版本可能回填）
-    const lastUserMsg = [...messages].reverse().find(m => m.info.role === 'user')
-    if (lastUserMsg && 'model' in lastUserMsg.info) {
-      const userInfo = lastUserMsg.info as ModelCarrier
-      if (userInfo.model?.providerID && userInfo.model?.modelID) {
-        restoreFromMessage(userInfo.model, userInfo.variant ?? userInfo.model.variant)
+    if (candidates.length === 0) {
+      const lastUserMsg = [...messages].reverse().find(m => m.info.role === 'user')
+      if (lastUserMsg && 'model' in lastUserMsg.info) {
+        const userInfo = lastUserMsg.info as ModelCarrier
+        if (userInfo.model?.providerID && userInfo.model?.modelID) {
+          candidates.push({ model: userInfo.model, variant: userInfo.variant ?? userInfo.model.variant ?? null })
+        }
       }
     }
-    // 依赖 routeSessionId 和 messages.length（等加载完），不依赖 messages 引用
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSessionId, messages.length, selectableModels, restoreFromMessage])
+
+    for (const candidate of candidates) {
+      if (restoreFromMessage(candidate.model, candidate.variant)) {
+        restoredSessionRef.current = scopeKey
+        return
+      }
+    }
+  }, [paneServerId, routeSessionId, messages, sessionModel, selectableModels, restoreFromMessage])
 
   // ============================================
   // Agent Restoration Effect
@@ -1603,7 +1625,13 @@ export const ChatPane = memo(function ChatPane({
             selectedModelKey,
             onModelChange: handleModelChange,
             modelsLoading,
-            onRefreshModels: refetchModels,
+            modelsError: modelsError ? modelsError.message : null,
+            allModelsHidden: models.length > 0 && selectableModels.length === 0,
+            onShowAllModels: () => {
+              for (const name of hiddenProviderNames) modelVisibilityStore.setProviderVisible(name, true, paneServerId)
+              modelVisibilityStore.setManyVisible(models, true, paneServerId)
+            },
+            onRefreshModels: () => ensureModelsLoaded(paneServerId, effectiveDirectory || undefined),
             modelSelectorRef,
             rootPath: effectiveDirectory,
             sessionId: routeSessionId,

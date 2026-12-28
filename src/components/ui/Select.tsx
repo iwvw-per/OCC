@@ -25,7 +25,7 @@ export const SelectTrigger = forwardRef<
       'inline-flex h-8 min-w-0 cursor-default-ui items-center justify-between gap-2 rounded-lg border border-edge-muted/90 bg-tint px-3',
       'text-ui-caption text-text-100 shadow-inset-highlight transition-[background-color,border-color,box-shadow] duration-150',
       'hover:border-edge hover:bg-hover active:bg-selected',
-      'focus-visible:border-edge-strong focus-visible:outline-none',
+      'focus-visible:border-edge-strong',
       'disabled:opacity-40 disabled:cursor-not-allowed',
       '[&>span]:truncate',
       className,
@@ -53,7 +53,6 @@ export const SelectContent = forwardRef<
       className={cn(
         'relative max-h-72 min-w-[8rem] overflow-hidden rounded-xl border border-popover-border bg-menu p-1.5 shadow-floating',
         'overlay-surface',
-        position === 'popper' && 'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
         className,
       )}
       {...props}

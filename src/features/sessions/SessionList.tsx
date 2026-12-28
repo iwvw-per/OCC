@@ -425,7 +425,7 @@ function SessionListItemComponent({
             // 紧凑行高（h-9 md:h-7）；普通态仅作外层排版，高亮卡片只包住右侧对话本体
             'group relative flex h-9 md:h-7 items-center gap-0.5 pl-1 select-none',
             isEditMode && [
-              'rounded-lg',
+              'rounded-md',
               interactive.rowPress,
               isChecked ? interactive.rowSelected : 'text-text-300',
             ],
@@ -444,7 +444,6 @@ function SessionListItemComponent({
                   size="sm"
                   tone="accent"
                   variant="spark"
-                  className="brightness-125 drop-shadow-[0_0_4px_hsl(var(--accent-main-100)/0.55)]"
                 />
               ) : activeStatus?.kind === 'question' ? (
                 <QuestionIcon size={14} className="text-info-100 shrink-0" />
@@ -501,7 +500,7 @@ function SessionListItemComponent({
             className={cn(
               'relative flex h-full min-w-0 flex-1 items-center pl-1.5 pr-2',
               !isEditMode && [
-                'rounded-lg',
+                'rounded-md',
                 interactive.rowPress,
                 isSelected
                   ? interactive.rowSelected
@@ -527,8 +526,8 @@ function SessionListItemComponent({
               className={`peer flex h-full min-w-0 flex-1 items-center gap-1.5 bg-transparent border-none p-0 text-left select-none ${
                 !isEditMode && onArchive
                   ? isArchiving || actionsVisible
-                    ? 'pr-8 md:pr-7'
-                    : 'group-hover:pr-8 md:group-hover:pr-7 group-focus-within:pr-8 md:group-focus-within:pr-7'
+                    ? 'pr-10 md:pr-9'
+                    : 'group-hover:pr-10 md:group-hover:pr-9 group-focus-within:pr-10 md:group-focus-within:pr-9'
                   : ''
               }`}
             >
@@ -574,7 +573,7 @@ function SessionListItemComponent({
                   data-compact
                   onClick={handleArchive}
                   className={cn(
-                    'absolute right-1 top-1/2 -translate-y-1/2 z-10 flex size-7 md:size-6 items-center justify-center rounded-md transition-[opacity,background-color,color] duration-150',
+                    'absolute right-1 md:right-0.5 top-1/2 -translate-y-1/2 z-10 flex size-7 md:size-6 items-center justify-center rounded-sm transition-[opacity,background-color,color] duration-150',
                     actionsVisible || isArchiving
                       ? 'opacity-100 pointer-events-auto'
                       : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto',

@@ -241,7 +241,7 @@ export const McpPanel = memo(function McpPanel({ isResizing: _isResizing, onClos
             </IconButton>
           )}
         </div>
-        <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
       </div>
 
       {/* Content */}
@@ -600,7 +600,7 @@ const ServerItem = memo(function ServerItem({ server, isLoading, onConnect, onDi
               {statusInfo.label}
             </Chip>
             {server.resources.length > 0 && (
-              <span className="shrink-0 text-ui-xs tabular-nums text-text-500">
+              <span className="shrink-0 text-ui-xs tabular-nums text-text-400">
                 {t('mcpPanel.resourceCount', { count: server.resources.length })}
               </span>
             )}
@@ -645,7 +645,7 @@ const ServerItem = memo(function ServerItem({ server, isLoading, onConnect, onDi
                 {resource.description && (
                   <div className="mt-0.5 line-clamp-2 text-ui-sm text-text-400">{resource.description}</div>
                 )}
-                <div className="mt-0.5 truncate font-mono text-ui-xs text-text-500">{resource.uri}</div>
+                <div className="mt-0.5 truncate font-mono text-ui-xs text-text-400">{resource.uri}</div>
               </div>
             ))}
           </div>

@@ -963,6 +963,30 @@ describe('useSessionManager', () => {
     }
   })
 
+  it('does not retry a timeout error', async () => {
+    vi.useFakeTimers()
+    try {
+      messageStoreMock.getSessionState.mockReturnValue(null)
+      const timeout = new Error('v2 message request timed out')
+      timeout.name = 'TimeoutError'
+      getSessionTurnPageMock.mockRejectedValue(timeout)
+
+      const { result } = renderHook(() =>
+        useSessionManager({ sessionId: null, directory: '/workspace/demo' }),
+      )
+
+      const loadPromise = result.current.loadSession('session-1')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+        await loadPromise
+      })
+
+      expect(getSessionTurnPageMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('requestUndo issues the network call but does not commit state', async () => {
     messageStoreMock.getSessionState.mockReturnValue({
       messages: [
@@ -1203,6 +1227,10 @@ describe('骨架未定稿轮次补拉（正在进行的回复不能消失）', (
     vi.clearAllMocks()
     getSessionMock.mockResolvedValue({ id: 'session-1', directory: '/w' })
     peekLightweightSupportMock.mockReturnValue(true)
+    probeTurnSupportMock.mockReset()
+    probeTurnSupportMock.mockResolvedValue(false)
+    getSessionTurnMessagesMock.mockReset()
+    getSessionTurnMessagesMock.mockResolvedValue(null)
     getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
   })
 
@@ -1280,6 +1308,47 @@ describe('超长轮次：单页挤掉 user 时必须向前翻页', () => {
     probeLightweightSupportMock.mockReset()
     lightweightMessagesMock.mockReset()
     getSessionTurnPageMock.mockReset()
+    probeTurnSupportMock.mockReset()
+    probeTurnSupportMock.mockResolvedValue(false)
+    getSessionTurnMessagesMock.mockReset()
+    getSessionTurnMessagesMock.mockResolvedValue(null)
+  })
+
+  it('服务端支持 turn 投影时优先按轮拉取，不再发完整分页', async () => {
+    probeTurnSupportMock.mockResolvedValue(true)
+    lightweightMessagesMock.mockResolvedValue({
+      messages: [
+        { info: { id: 'hist_user', role: 'user', time: { created: 100 } }, parts: [] },
+        { info: { id: 'hist_reply', role: 'assistant', time: { created: 200, completed: 210 } }, parts: [] },
+      ],
+      nextCursor: undefined,
+      hasMore: false,
+      config: {},
+      unsettledTurns: [UNSETTLED],
+    })
+    getSessionTurnMessagesMock.mockResolvedValue({
+      messages: [
+        { info: { id: 'older_user', role: 'user', time: { created: 500 } }, parts: [] },
+        { info: { id: UNSETTLED, role: 'user', time: { created: 1000 } }, parts: [] },
+        { info: { id: 'live_reply', role: 'assistant', time: { created: 1010 } }, parts: [] },
+      ],
+      nextCursor: undefined,
+    })
+
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-long', directory: '/w' }))
+    await act(async () => {
+      await result.current.loadSession('session-long')
+    })
+
+    expect(getSessionTurnMessagesMock).toHaveBeenCalled()
+    expect(getSessionTurnMessagesMock.mock.calls.at(-1)?.[0]).toBe('session-long')
+    expect(getSessionTurnMessagesMock.mock.calls.at(-1)?.[1]).toBe(UNSETTLED)
+    expect(getSessionTurnPageMock).not.toHaveBeenCalled()
+    const applied = messageStoreMock.setMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }>
+    const ids = applied.map(m => m.info.id)
+    expect(ids).toContain(UNSETTLED)
+    expect(ids).toContain('live_reply')
+    expect(ids).not.toContain('older_user')
   })
 
   it('第 1 页没有 user 时用 nextCursor 翻页，拿到该轮 user 后从它开始截取', async () => {
@@ -1375,6 +1444,10 @@ describe('运行中会话但骨架未标 unsettled：末轮也要补拉', () => 
     lightweightMessagesMock.mockReset()
     getSessionTurnPageMock.mockReset()
     getSessionStatusMock.mockReset()
+    probeTurnSupportMock.mockReset()
+    probeTurnSupportMock.mockResolvedValue(false)
+    getSessionTurnMessagesMock.mockReset()
+    getSessionTurnMessagesMock.mockResolvedValue(null)
     // 这些 mock 的实现不会随 clearAllMocks 复位，必须显式给回默认值，
     // 否则会继承上一个 describe 里留下的 getSessionState 返回值。
     messageStoreMock.getSessionState.mockReset()

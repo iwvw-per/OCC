@@ -536,7 +536,7 @@ pub fn run() {
             commands::windows::windows_set_taskbar_progress,
             commands::windows::windows_update_jump_list,
             commands::windows::windows_set_close_to_tray,
-            commands::windows::windows_set_global_hotkey,
+            commands::windows::windows_configure_global_hotkey,
         ]);
 
     // Android: 注册 bridge commands

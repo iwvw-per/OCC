@@ -116,13 +116,13 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
 
   return (
     <div className="flex h-full flex-col items-center justify-center px-6">
-      <div className="flex w-full max-w-xs flex-col gap-0.5 rounded-xl border border-edge-muted bg-card/40 p-1.5">
+      <div className="flex w-full max-w-xs flex-col gap-0.5 rounded-xl border border-edge-muted/90 bg-card/80 p-1.5 shadow-inset-highlight">
         {actions.map(action => (
           <button
             key={action.key}
             type="button"
             onClick={action.onClick}
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-ui-caption text-text-200 transition-colors hover:bg-hover active:bg-selected"
+            className="flex h-8 w-full cursor-default-ui select-none items-center gap-2 rounded-md px-2.5 text-left text-ui-caption text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected"
           >
             <span className="shrink-0 text-text-400">{action.icon}</span>
             <span className="min-w-0 flex-1 truncate">{action.label}</span>
@@ -322,7 +322,10 @@ export const RightPanel = memo(function RightPanel({
 
   if (inline) {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden bg-input [contain:layout_paint]">
+      <div
+        data-panel-shell
+        className="flex h-full w-full flex-col overflow-hidden bg-input [contain:layout_paint]"
+      >
         {renderPanelContent ? (
           <PanelContainer
             position="right"

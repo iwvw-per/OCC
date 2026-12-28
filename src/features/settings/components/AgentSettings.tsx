@@ -14,7 +14,7 @@ import type { ReasoningTranslationProvider } from '../../../utils/reasoningTrans
 import { ExpandableSection } from '../../../components/ui'
 import { ChevronDownIcon } from '../../../components/Icons'
 import { cn } from '../../../utils/cn'
-import { Toggle, SegmentedControl, SettingRow, SettingsSection } from './SettingsUI'
+import { Toggle, SegmentedControl, SettingRow, SettingsSection, settingsFieldClass } from './SettingsUI'
 import { StepDetailControl } from './StepDetailControl'
 
 export function AgentSettings() {
@@ -231,10 +231,9 @@ export function AgentSettings() {
                   }
                 }}
                 className={cn(
-                  'w-28 rounded-md border bg-bg-100 px-2.5 py-1 text-ui-caption text-text-100 outline-none transition-colors',
-                  targetLanguageInvalid
-                    ? 'border-danger-100 focus:border-danger-100'
-                    : 'border-border-200 focus:border-accent-main-100',
+                  settingsFieldClass,
+                  'w-28',
+                  targetLanguageInvalid && 'border-danger-100 focus-visible:border-danger-100',
                 )}
               />
             </SettingRow>

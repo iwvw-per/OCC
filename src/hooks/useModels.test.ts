@@ -421,4 +421,25 @@ describe('useModels 拉取与重试', () => {
     before = getActiveModelsMock.mock.calls.length
     expect(before).toBeGreaterThanOrEqual(2)
   })
+
+  it('ensureModelsLoaded 传入会话目录时并行补拉项目目录模型并合并去重', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+
+    const { ensureModelsLoaded } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    getActiveModelsMock.mockClear()
+
+    const projectModel = { id: 'proj-m', name: 'Proj M', providerId: 'proj-p', providerName: 'ProjP' }
+    getActiveModelsMock.mockImplementation(async (dir: string | undefined) => (dir === '/work/proj' ? [projectModel, MODEL] : [MODEL]))
+
+    await ensureModelsLoaded('local', '/work/proj')
+
+    expect(getActiveModelsMock).toHaveBeenCalledWith('/work/proj', 'local')
+    const { useModels } = await import('./useModels')
+    const { renderHook } = await import('@testing-library/react')
+    const { result } = renderHook(() => useModels('local'))
+    const keys = result.current.models.map(m => `${m.providerId}:${m.id}`)
+    expect(keys).toEqual(expect.arrayContaining(['proj-p:proj-m', 'p1:m1']))
+    expect(keys.filter(k => k === 'p1:m1')).toHaveLength(1)
+  })
 })

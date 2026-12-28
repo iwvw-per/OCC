@@ -13,7 +13,7 @@ import { sanitizeMessageWithParts } from './sanitize'
 import { resolveSessionTarget } from '../utils/sessionKey'
 import { peekSessionCache } from './session'
 import { directoryCacheKey } from '../utils/directoryUtils'
-import { sharedInflightRequest } from '../utils/singleFlight'
+import { resetSingleFlight, sharedInflightRequest } from '../utils/singleFlight'
 import { serverStorage } from '../utils/perServerStorage'
 import { serverStore } from '../store/serverStore'
 import { TURN_FETCH_MAX_PAGES, TURN_FETCH_MESSAGE_LIMIT, FIRST_SCREEN_PAGE_LIMIT, HISTORY_PAGE_LIMIT_MAX } from '../constants/pagination'
@@ -124,7 +124,7 @@ export async function getSessionMessagePage(
   before?: string,
   directory?: string,
   serverId?: string,
-  options?: { project?: boolean; signal?: AbortSignal },
+  options?: { project?: boolean; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<SessionMessagePage> {
   const target = resolveSessionTarget(sessionId, serverId)
   const project = options?.project ?? true
@@ -139,6 +139,7 @@ export async function getSessionMessagePage(
           sessionID: target.sessionId,
           limit: limit ? Math.min(limit, 200) : undefined,
           cursor: before,
+          ...(options?.timeoutMs != null ? { timeoutMs: options.timeoutMs } : {}),
         })
         // nativeListMessages 已把 v2 的 desc 结果反转为时间升序。
         const messages = project ? projectPageMessages(page.messages) : page.messages
@@ -270,6 +271,12 @@ function v2MessageUrl(serverId: string, sessionId: string, params: Record<string
  */
 const RAW_FETCH_TIMEOUT_MS = 12_000
 
+function createTimeoutError(message: string): Error {
+  const error = new Error(message)
+  error.name = 'TimeoutError'
+  return error
+}
+
 async function fetchV2MessageRaw(
   serverId: string,
   url: string,
@@ -284,7 +291,7 @@ async function fetchV2MessageRaw(
   const abortFromExternal = () => controller.abort(signal?.reason)
   if (signal?.aborted) abortFromExternal()
   else signal?.addEventListener('abort', abortFromExternal, { once: true })
-  const timeoutId = setTimeout(() => controller.abort(new Error('v2 message request timed out')), timeoutMs)
+  const timeoutId = setTimeout(() => controller.abort(createTimeoutError('v2 message request timed out')), timeoutMs)
 
   try {
     return await fetchImpl(url, {
@@ -299,6 +306,70 @@ async function fetchV2MessageRaw(
     clearTimeout(timeoutId)
     signal?.removeEventListener('abort', abortFromExternal)
   }
+}
+
+/**
+ * 走裸 fetch 并**在超时窗口内读完响应体**，返回响应头与解析后的 JSON。
+ *
+ * `fetchV2MessageRaw` 的超时只覆盖响应头：body 传输可占数秒甚至更久，
+ * 一旦超过时限后响应体挂起，仅靠 fetch 返回无法中断，首屏会一直停在加载态。
+ * 这里把 `res.text()` 也放进同一个 AbortController 的超时内。
+ */
+async function fetchV2MessageJson(
+  serverId: string,
+  url: string,
+  lightweight: string,
+  timeoutMs: number,
+): Promise<{ ok: boolean; status: number; headers: Headers; body?: unknown }> {
+  const { getUnifiedFetch } = await import('../store/serverStore')
+  const fetchImpl = await getUnifiedFetch()
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(createTimeoutError('v2 message request timed out')), timeoutMs)
+
+  try {
+    const res = await fetchImpl(url, {
+      headers: {
+        ...buildHeaders(serverId),
+        Accept: 'application/json',
+        [LIGHTWEIGHT_HEADER]: lightweight,
+      },
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {})
+      return { ok: false, status: res.status, headers: res.headers }
+    }
+    const text = await readResponseText(res, controller.signal)
+    return { ok: true, status: res.status, headers: res.headers, body: JSON.parse(text) as unknown }
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
+function readResponseText(res: Response, signal: AbortSignal): Promise<string> {
+  const fallback = () => createTimeoutError('v2 message request timed out')
+  if (signal.aborted) {
+    void res.body?.cancel().catch(() => {})
+    return Promise.reject(signal.reason ?? fallback())
+  }
+  return new Promise<string>((resolve, reject) => {
+    const onAbort = () => {
+      void res.body?.cancel().catch(() => {})
+      reject(signal.reason ?? fallback())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    res.text().then(
+      text => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(text)
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
 }
 
 /**
@@ -364,27 +435,25 @@ async function probeV2LightweightSupport(serverId: string, sessionId: string): P
 async function fetchV2SkeletonMessages(
   serverId: string,
   sessionId: string,
-  signal?: AbortSignal,
   cursor?: string,
   pages?: number,
 ): Promise<LightweightMessages> {
-  const res = await fetchV2MessageRaw(
+  const { ok, status, headers, body } = await fetchV2MessageJson(
     serverId,
     v2MessageUrl(serverId, sessionId, {
       limit: String(LIGHTWEIGHT_MESSAGE_LIMIT),
       ...(cursor ? { cursor } : {}),
       ...(pages != null ? { pages: String(pages) } : {}),
     }),
-    signal,
     LIGHTWEIGHT_SKELETON,
+    RAW_FETCH_TIMEOUT_MS,
   )
-  if (!res.ok) throw new Error(`v2 skeleton fetch failed: HTTP ${res.status}`)
-  const body: unknown = await res.json()
+  if (!ok) throw new Error(`v2 skeleton fetch failed: HTTP ${status}`)
 
   // 响应头是权威信号：新版 Agent 回 "skeleton"，旧版（只认识 "1"）会把它当成
   // 普通轻量请求、回 "1"。不能只看响应体形状 —— 旧档投影出来的消息也带
   // lightweight，与骨架混在一起难以区分。
-  const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  const projection = headers.get(LIGHTWEIGHT_HEADER) ?? ''
   const root = body && typeof body === 'object' ? (body as { data?: unknown }).data : undefined
   const data = Array.isArray(root) ? root : []
 
@@ -677,6 +746,7 @@ const lightweightInflight = new Map<string, Promise<LightweightMessages>>()
 /** 测试用：清空轻量请求的在途登记 */
 export function resetLightweightInflight(): void {
   lightweightInflight.clear()
+  resetSingleFlight()
 }
 
 /**
@@ -707,13 +777,7 @@ export async function getSessionLightweightMessages(
     async () => {
       // 走原生的 /api/session/{id}/message + X-Lightweight: skeleton，由主机 Agent
       // 在主机侧翻页并投影成骨架；v2 SDK 不便于读响应头，这里用裸 fetch。
-      return fetchV2SkeletonMessages(
-        target.serverId,
-        target.sessionId,
-        options?.signal,
-        options?.cursor,
-        options?.pages,
-      )
+      return fetchV2SkeletonMessages(target.serverId, target.sessionId, options?.cursor, options?.pages)
     },
     options?.signal,
   )
@@ -734,29 +798,20 @@ async function fetchV2TurnMessages(
   sessionId: string,
   turnUserMessageId: string,
   beforeCursor?: string,
-  signal?: AbortSignal,
 ): Promise<TurnMessagesPage | null> {
-  const res = await fetchV2MessageRaw(
+  const { ok, headers, body } = await fetchV2MessageJson(
     serverId,
     v2MessageUrl(serverId, sessionId, {
       limit: String(LIGHTWEIGHT_MESSAGE_LIMIT),
       turn: turnUserMessageId,
       ...(beforeCursor ? { cursor: beforeCursor } : {}),
     }),
-    signal,
     LIGHTWEIGHT_TURN,
     TURN_FETCH_TIMEOUT_MS,
   )
-  if (!res.ok) {
-    void res.body?.cancel().catch(() => {})
-    return null
-  }
-  const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
-  if (projection !== LIGHTWEIGHT_TURN) {
-    void res.body?.cancel().catch(() => {})
-    return null
-  }
-  const body: unknown = await res.json()
+  if (!ok) return null
+  const projection = headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  if (projection !== LIGHTWEIGHT_TURN) return null
   const page = adaptMessagePage(body)
   return {
     messages: page.messages,
@@ -777,31 +832,22 @@ export interface OutlineEntriesPage {
 async function fetchV2OutlineEntries(
   serverId: string,
   sessionId: string,
-  signal?: AbortSignal,
   cursor?: string,
   pages?: number,
 ): Promise<OutlineEntriesPage | null> {
-  const res = await fetchV2MessageRaw(
+  const { ok, headers, body } = await fetchV2MessageJson(
     serverId,
     v2MessageUrl(serverId, sessionId, {
       limit: String(LIGHTWEIGHT_MESSAGE_LIMIT),
       ...(cursor ? { cursor } : {}),
       ...(pages != null ? { pages: String(pages) } : {}),
     }),
-    signal,
     LIGHTWEIGHT_OUTLINE,
     OUTLINE_FETCH_TIMEOUT_MS,
   )
-  if (!res.ok) {
-    void res.body?.cancel().catch(() => {})
-    return null
-  }
-  const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
-  if (projection !== LIGHTWEIGHT_OUTLINE) {
-    void res.body?.cancel().catch(() => {})
-    return null
-  }
-  const body: unknown = await res.json()
+  if (!ok) return null
+  const projection = headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  if (projection !== LIGHTWEIGHT_OUTLINE) return null
   const root = body && typeof body === 'object' ? (body as { data?: unknown; cursor?: { next?: unknown } }) : undefined
   const data = Array.isArray(root?.data) ? root.data : []
   const entries: TurnOutlineEntry[] = []
@@ -832,14 +878,7 @@ export async function getSessionOutlineEntries(
   const key = `outline:${target.serverId}:${target.sessionId}:${directoryCacheKey(directory)}:${options?.cursor ?? ''}:${options?.pages ?? ''}`
   return sharedInflightRequest(
     key,
-    () =>
-      fetchV2OutlineEntries(
-        target.serverId,
-        target.sessionId,
-        options?.signal,
-        options?.cursor,
-        options?.pages,
-      ),
+    () => fetchV2OutlineEntries(target.serverId, target.sessionId, options?.cursor, options?.pages),
     options?.signal,
   )
 }
@@ -856,14 +895,7 @@ export async function getSessionTurnMessages(
   const key = `turn:${target.serverId}:${target.sessionId}:${directoryCacheKey(directory)}:${turnUserMessageId}:${beforeCursor ?? ''}`
   return sharedInflightRequest(
     key,
-    () =>
-      fetchV2TurnMessages(
-        target.serverId,
-        target.sessionId,
-        turnUserMessageId,
-        beforeCursor,
-        options?.signal,
-      ),
+    () => fetchV2TurnMessages(target.serverId, target.sessionId, turnUserMessageId, beforeCursor),
     options?.signal,
   )
 }
@@ -876,7 +908,7 @@ export async function getSessionMessages(
   limit?: number,
   directory?: string,
   serverId?: string,
-  options?: { project?: boolean },
+  options?: { project?: boolean; timeoutMs?: number },
 ): Promise<ApiMessageWithParts[]> {
   const page = await getSessionMessagePage(sessionId, limit, undefined, directory, serverId, options)
   return page.messages
@@ -986,7 +1018,13 @@ export async function getSessionTurnPage(
   before?: string,
   directory?: string,
   serverId?: string,
-  options?: { project?: boolean; signal?: AbortSignal; pageLimit?: number; maxPages?: number },
+  options?: {
+    project?: boolean
+    signal?: AbortSignal
+    timeoutMs?: number
+    pageLimit?: number
+    maxPages?: number
+  },
 ): Promise<SessionTurnPage> {
   const pageLimit = options?.pageLimit ?? TURN_FETCH_MESSAGE_LIMIT
   const maxPages = options?.maxPages ?? TURN_FETCH_MAX_PAGES
@@ -1088,7 +1126,7 @@ export async function getSessionFirstScreen(
   targetTurnCount: number,
   directory?: string,
   serverId?: string,
-  options?: { project?: boolean; signal?: AbortSignal },
+  options?: { project?: boolean; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<FirstScreenPage> {
   // 第一段：极小页。只要「能立刻看到最近内容」，不强求凑满轮数。
   const first = await getSessionTurnPage(sessionId, targetTurnCount, undefined, directory, serverId, {

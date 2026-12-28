@@ -206,9 +206,9 @@ export const CodeBlock = memo(function CodeBlock({
     [requireTapToRevealCopy],
   )
 
-  const fontSize = isReasoning ? 'text-ui-caption' : 'text-ui-base'
-  const lineHeight = isReasoning ? 'leading-5' : 'leading-6'
-  const textColor = isReasoning ? 'text-text-300' : 'text-text-200'
+  const fontSize = isReasoning ? 'text-ui-caption' : 'text-[length:var(--fs-code)]'
+  const lineHeight = isReasoning ? 'leading-5' : 'leading-[var(--fs-code-line-height)]'
+  const textColor = isReasoning ? 'text-text-300' : 'text-text-100'
 
   const content = displayedHighlight ? (
     <pre

@@ -9,8 +9,13 @@ import {
   type CodeBlockThemeInfo,
 } from '../../../lib/codeBlockThemes'
 import { highlightHtmlInWorker } from '../../../lib/shikiWorkerClient'
-import { fieldClass } from './configEditorControls'
-import { SegmentedControl, SettingRow, SettingsSection, SettingsCardRow } from './SettingsUI'
+import {
+  SegmentedControl,
+  SettingRow,
+  SettingsSection,
+  SettingsCardRow,
+  settingsFieldClass,
+} from './SettingsUI'
 import { LAYER_POPUP } from '../../../constants/layers'
 
 const PREVIEW_CODE = `// greet user by name
@@ -123,8 +128,8 @@ function CodeBlockThemeSelect({
             role="option"
             aria-selected={theme.id === value}
             onClick={() => selectTheme(theme.id)}
-            className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors border ${
-              theme.id === value ? 'bg-bg-200 text-text-100 border-edge' : 'text-text-100 hover:bg-hover border-transparent'
+            className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors ${
+              theme.id === value ? 'bg-selected font-medium text-text-100' : 'text-text-200 hover:bg-hover active:bg-selected'
             }`}
           >
             <span className="min-w-0">
@@ -164,7 +169,7 @@ function CodeBlockThemeSelect({
               else setOpen(false)
             }
           }}
-          className={`${fieldClass} pr-9`}
+          className={`${settingsFieldClass} pr-9`}
         />
       ) : (
         <button
@@ -184,7 +189,7 @@ function CodeBlockThemeSelect({
               setOpen(false)
             }
           }}
-          className={`${fieldClass} flex items-center justify-between gap-2 text-left`}
+          className={`${settingsFieldClass} flex items-center justify-between gap-2 text-left`}
         >
           <span className="truncate">{display}</span>
           <ChevronRightIcon size={14} className="shrink-0 text-text-300" />

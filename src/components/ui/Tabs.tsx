@@ -189,7 +189,7 @@ export const TabsTrigger = forwardRef<React.ElementRef<typeof TabsPrimitive.Trig
         className={cn(
           triggerBase,
           triggerVariant[resolvedVariant].base,
-          triggerRadius[resolvedSize],
+          resolvedVariant === 'underline' ? undefined : triggerRadius[resolvedSize],
           triggerSize[resolvedSize],
           triggerVariant[resolvedVariant].inactive,
           // Radix 用 data-state 标记激活态，无需在调用方重复传递状态。

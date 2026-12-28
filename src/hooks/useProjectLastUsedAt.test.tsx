@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProjectLastUsedAt } from './useProjectLastUsedAt'
+import { sessionListIndexStore } from '../store/sessionListIndexStore'
 
 const getSessionsMock = vi.fn()
 const subscribeToServerEventsMock = vi.fn()
@@ -31,6 +32,7 @@ describe('useProjectLastUsedAt', () => {
       return vi.fn()
     })
     getSessionsMock.mockResolvedValue([])
+    sessionListIndexStore.reset()
   })
 
   it('seeds the map from an initial fetch', async () => {
@@ -158,5 +160,31 @@ describe('useProjectLastUsedAt', () => {
     // A 来自全量，B 虽不在全量窗口内，但被精确补查到了真实时间
     await waitFor(() => expect(result.current['C:/a']).toBe(100))
     await waitFor(() => expect(result.current['C:/b']).toBe(900))
+  })
+
+  it('全量预热只用于项目时间，不写入侧栏会话索引', async () => {
+    getSessionsMock.mockResolvedValue([makeSession('C:/repo', 100)])
+
+    const { result } = renderHook(() => useProjectLastUsedAt('srv-no-seed', ['C:/repo']))
+    await waitFor(() => expect(result.current['C:/repo']).toBe(100))
+
+    const bucket = { serverId: 'srv-no-seed', directory: 'C:/repo', view: 'active' as const, scope: 'sidebar' }
+    expect(sessionListIndexStore.has(bucket)).toBe(false)
+    expect(sessionListIndexStore.get(bucket)).toBeUndefined()
+  })
+
+  it('缺目录补查也不写入侧栏会话索引', async () => {
+    getSessionsMock.mockImplementation((params: { directory?: string }) => {
+      if (!params?.directory) return Promise.resolve([makeSession('C:/a', 100)])
+      if (params.directory === 'C:/b') return Promise.resolve([makeSession('C:/b', 900)])
+      return Promise.resolve([])
+    })
+
+    const { result } = renderHook(() => useProjectLastUsedAt('srv-no-seed-dir', ['C:/a', 'C:/b']))
+    await waitFor(() => expect(result.current['C:/b']).toBe(900))
+
+    const bucket = { serverId: 'srv-no-seed-dir', directory: 'C:/b', view: 'active' as const, scope: 'sidebar' }
+    expect(sessionListIndexStore.has(bucket)).toBe(false)
+    expect(sessionListIndexStore.get(bucket)).toBeUndefined()
   })
 })

@@ -74,13 +74,13 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
       onMouseLeave={handleMouseLeave}
       style={{
         transition: show
-          ? 'opacity 200ms var(--motion-popup-easing), transform 200ms var(--motion-popup-easing)'
-          : 'opacity 140ms cubic-bezier(0.4, 0, 1, 1), transform 140ms cubic-bezier(0.4, 0, 1, 1)',
+          ? 'opacity var(--motion-popup-duration) var(--motion-popup-easing), transform var(--motion-popup-duration) var(--motion-popup-easing), background-color 150ms ease, border-color 150ms ease'
+          : 'opacity var(--motion-popup-exit-duration) var(--motion-popup-exit-easing), transform var(--motion-popup-exit-duration) var(--motion-popup-exit-easing)',
         opacity: show ? 1 : 0,
         transform: show ? 'translateY(0) translateX(0) scale(1)' : 'translateY(-4px) translateX(12px) scale(0.98)',
         pointerEvents: show ? 'auto' : 'none',
       }}
-      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-toast border border-popover-border rounded-xl shadow-floating cursor-default-ui hover:border-edge-strong transition-colors duration-150 pointer-events-auto"
+      className="group relative flex items-center gap-2.5 px-3 py-2.5 bg-toast border border-popover-border rounded-xl shadow-floating cursor-default-ui hover:border-edge-strong pointer-events-auto"
       onClick={onClick}
       role="alert"
       data-haptic="light"
@@ -104,6 +104,7 @@ function Toast({ item, onDismiss, onClick }: { item: ToastItem; onDismiss: () =>
 
       {/* Close — always visible */}
       <button
+        type="button"
         className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400 hover:text-text-200 hover:bg-hover active:bg-selected transition-colors duration-150"
         onClick={e => {
           e.stopPropagation()
@@ -152,6 +153,7 @@ function UpdateToast({ onOpenAbout }: { onOpenAbout: () => void }) {
       </div>
 
       <button
+        type="button"
         className="shrink-0 flex items-center justify-center w-6 h-6 rounded-md text-text-400 hover:text-text-200 hover:bg-hover active:bg-selected transition-colors duration-150"
         onClick={e => {
           e.stopPropagation()

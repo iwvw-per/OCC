@@ -57,7 +57,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
   return (
     <section
       aria-label={t('autoResume.panelLabel')}
-      className="fixed top-14 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-card/95 p-3 shadow-lg space-y-3"
+      className="fixed top-14 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-popover-border bg-popover p-3 shadow-floating"
     >
       {awaiting.length > 0 && (
         <div className="space-y-2">
@@ -72,7 +72,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
               type="button"
               onClick={() => sessionAutoResumeStore.dismiss()}
               aria-label={t('autoResume.dismiss')}
-              className="rounded p-1 text-text-400 hover:bg-hover hover:text-text-100 transition-colors"
+              className="rounded-md p-1 text-text-400 transition-colors hover:bg-hover"
             >
               <CloseIcon size={13} />
             </button>

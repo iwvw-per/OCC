@@ -876,10 +876,10 @@ function FolderRecentSection({
   /**
    * hover 操作按钮占用的总宽度（px），用于给项目名留出右内边距。
    *
-   * 按钮是绝对定位叠在行尾的，位置固定（每个 size-6 = 24px）：
-   *   移除   right-1.5  → 距右边 6px
-   *   新建   right-[34px]
-   *   打开目录 right-[62px]（仅桌面端且可打开时才有）
+   * 按钮是绝对定位叠在行尾的，位置固定（每个 size-6 = 24px，上下与右内距统一 4px，按钮间距 4px）：
+   *   移除   right-1     → 距右边 4px
+   *   新建   right-8     → 距右边 32px
+   *   打开目录 right-[60px] → 距右边 60px（仅桌面端且可打开时才有）
    *
    * 取「最左那个按钮的右偏移 + 24px 宽 + 一点间隙」。
    * 名字是 flex-1 占满整行，不预留就会被按钮压住（长项目名必现）。
@@ -893,9 +893,9 @@ function FolderRecentSection({
     const hasOpen = !!canOpenDirectory
 
     let leftmost = 0
-    if (hasOpen) leftmost = 62
-    else if (hasNew) leftmost = 34
-    else if (hasRemove) leftmost = 6
+    if (hasOpen) leftmost = 60
+    else if (hasNew) leftmost = 32
+    else if (hasRemove) leftmost = 4
     else return 0
 
     // 按钮宽 24 + 与文字之间留 8px 呼吸
@@ -974,7 +974,7 @@ function FolderRecentSection({
 
   const statusCount = folderStatus?.count && folderStatus.count > 1 ? folderStatus.count : null
   const statusCountBadge = statusCount ? (
-    <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md bg-current/12 px-1 font-mono text-ui-xs font-semibold leading-none tabular-nums">
+    <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm bg-current/12 px-1 font-mono text-ui-xs font-semibold leading-none tabular-nums">
       {statusCount}
     </span>
   ) : null
@@ -1046,7 +1046,7 @@ function FolderRecentSection({
               }}
               className={cn(
                 // 统一紧凑行高：移动端 36px（h-9）兼顾易点与密度，桌面端 32px（h-8）
-                'flex h-9 md:h-8 flex-1 min-w-0 items-center gap-2 pl-2 pr-1.5 text-left cursor-default select-none rounded-lg',
+                'flex h-9 md:h-8 flex-1 min-w-0 items-center gap-2 rounded-md pl-2 pr-2 text-left cursor-default select-none',
                 'transition-colors duration-150',
               )}
             >
@@ -1112,7 +1112,7 @@ function FolderRecentSection({
                   onNewSessionInDirectory(project.worktree)
                 }}
                 className={cn(
-                  'hidden md:flex absolute right-[34px] z-10 items-center justify-center size-6 rounded-md overflow-hidden text-text-300 hover:text-text-100',
+                  'hidden md:flex absolute right-8 z-10 size-6 items-center justify-center overflow-hidden rounded-sm text-text-400 hover:text-text-100',
                   'opacity-0 transition-opacity duration-150 group-hover/folder:opacity-100 pointer-events-none group-hover/folder:pointer-events-auto',
                   interactive.subtle,
                 )}
@@ -1135,7 +1135,7 @@ function FolderRecentSection({
                   void handleOpenDirectory()
                 }}
                 className={cn(
-                  'hidden md:flex absolute right-[62px] z-10 items-center justify-center size-6 rounded-md overflow-hidden text-text-400 hover:text-text-100',
+                  'hidden md:flex absolute right-[60px] z-10 size-6 items-center justify-center overflow-hidden rounded-sm text-text-400 hover:text-text-100',
                   'opacity-0 transition-opacity duration-150 group-hover/folder:opacity-100 pointer-events-none group-hover/folder:pointer-events-auto',
                   interactive.subtle,
                 )}
@@ -1159,7 +1159,7 @@ function FolderRecentSection({
                 }}
                 onMouseLeave={disarmRemove}
                 className={cn(
-                  'hidden md:flex absolute right-1.5 z-10 items-center justify-center size-6 rounded-md overflow-hidden',
+                  'hidden md:flex absolute right-1 z-10 size-6 items-center justify-center overflow-hidden rounded-sm',
                   removeArmed
                     ? 'bg-danger-100/15 text-danger-100 opacity-100 pointer-events-auto'
                     : 'text-text-400 opacity-0 transition-opacity duration-150 group-hover/folder:opacity-100 pointer-events-none group-hover/folder:pointer-events-auto hover:text-danger-100',
@@ -1176,7 +1176,7 @@ function FolderRecentSection({
                     : t('sidebar.removeProject')
                 }
               >
-                {removeArmed ? <CheckIcon size={12} /> : <TrashIcon size={12} />}
+                {removeArmed ? <CheckIcon size={13} /> : <TrashIcon size={13} />}
               </button>
             </NativeTooltip>
           )}
@@ -1241,7 +1241,6 @@ function FolderRecentSection({
                       size="sm"
                       tone="accent"
                       variant="spark"
-                      className="brightness-125 drop-shadow-[0_0_4px_hsl(var(--accent-main-100)/0.55)]"
                     />
                   </>
                 ) : folderStatus.kind === 'question' ? (
@@ -1265,7 +1264,7 @@ function FolderRecentSection({
           ) : lastUsedAt ? (
             <NativeTooltip>
               <span
-                className="shrink-0 pl-1 pr-1 text-ui-xs text-text-400 tabular-nums md:group-hover/folder:hidden"
+                className="shrink-0 pl-1.5 text-ui-xs text-text-400 tabular-nums md:group-hover/folder:hidden"
                 title={new Date(lastUsedAt).toLocaleString()}
               >
                 {formatRelativeDay(lastUsedAt)}

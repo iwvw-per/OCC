@@ -430,7 +430,7 @@ export const FileExplorer = memo(function FileExplorer({
           >
             <RetryIcon size={12} className={isLoading ? 'animate-spin' : ''} />
           </IconButton>
-          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
         </div>
 
         {/* Tree Content */}
@@ -607,7 +607,7 @@ const TextSearchResults = memo(function TextSearchResults({
                   />
                   <span className="truncate text-ui-caption text-text-200">{name}</span>
                 </div>
-                <div className="mt-0.5 truncate pl-6 text-ui-xs text-text-500">{path}</div>
+                <div className="mt-0.5 truncate pl-6 text-ui-xs text-text-400">{path}</div>
               </button>
             )
           })}
@@ -656,10 +656,10 @@ const TextSearchResults = memo(function TextSearchResults({
                     }}
                   />
                   <span className="truncate text-ui-caption text-text-200">{name}</span>
-                  <span className="shrink-0 text-ui-xs text-text-500">:{match.line_number}</span>
+                  <span className="shrink-0 text-ui-xs tabular-nums text-text-400">:{match.line_number}</span>
                 </div>
                 <div className="mt-0.5 truncate pl-6 font-mono text-ui-xs text-text-400">{line}</div>
-                <div className="mt-0.5 truncate pl-6 text-ui-xs text-text-500">{path}</div>
+                <div className="mt-0.5 truncate pl-6 text-ui-xs text-text-400">{path}</div>
               </button>
             )
           })}
@@ -1147,10 +1147,10 @@ function FilePreview({
     <div className="flex flex-col h-full relative">
       {/* 路径面包屑 + 全屏/下载操作（合并为单行顶栏，避免与面板 Tab 栏叠出双层标签） */}
       {path && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-edge-muted px-3 py-1">
+        <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-edge-muted px-3">
           <div className="min-w-0 flex-1 overflow-hidden">
             <Breadcrumb>
-              <BreadcrumbList maxItems={4} overflowLabel={t('fileExplorer.showHiddenPaths')}>
+              <BreadcrumbList maxItems={4} overflowLabel={t('fileExplorer.showHiddenPaths')} className="flex-nowrap gap-x-0">
                 {path
                   .split(/[/\\]/)
                   .filter(Boolean)
@@ -1160,9 +1160,9 @@ function FilePreview({
                       <BreadcrumbItem key={`${index}:${segment}`}>
                         {index > 0 && <BreadcrumbSeparator />}
                         {isLast ? (
-                          <BreadcrumbPage>{segment}</BreadcrumbPage>
+                          <BreadcrumbPage className="min-h-7 truncate px-1.5 text-ui-caption">{segment}</BreadcrumbPage>
                         ) : (
-                          <span className="inline-flex min-h-7 min-w-0 items-center px-1.5 font-medium text-text-400">
+                          <span className="inline-flex min-h-7 min-w-0 items-center rounded-md px-1.5 font-medium text-text-400">
                             {segment}
                           </span>
                         )}
@@ -1752,7 +1752,7 @@ function BinaryPlaceholder({ mimeType, fileName, onDownload }: BinaryPlaceholder
       />
       <span className="font-medium text-text-300">{fileName}</span>
       <span>{formatMimeType(mimeType)}</span>
-      <span className="text-text-500 text-ui-xs">{t('components:fileExplorer.binaryFile')}</span>
+      <span className="text-ui-xs text-text-400">{t('components:fileExplorer.binaryFile')}</span>
       {onDownload && (
         <button
           onClick={onDownload}

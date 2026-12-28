@@ -112,6 +112,47 @@ function _clearRetryTimer(serverId: string) {
   }
 }
 
+function _mergeModels(primary: ModelInfo[], extra: ModelInfo[]): ModelInfo[] {
+  const seen = new Set<string>()
+  const merged: ModelInfo[] = []
+  for (const model of [...primary, ...extra]) {
+    const key = `${model.providerId}:${model.id}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(model)
+  }
+  return merged
+}
+
+const _sessionDirFetched = new Map<string, string>()
+const _sessionDirPromises = new Map<string, Promise<void>>()
+
+async function _fetchSessionDirectoryModels(serverId: string, directory?: string): Promise<void> {
+  if (!directory || _sessionDirFetched.get(serverId) === directory) return
+  const pendingKey = `${serverId}::${directory}`
+  const inflight = _sessionDirPromises.get(pendingKey)
+  if (inflight) return inflight
+
+  const task = (async () => {
+    try {
+      const extra = await getActiveModels(directory, serverId)
+      if (extra.length === 0) return
+      _sessionDirFetched.set(serverId, directory)
+      const current = _getState(serverId).models
+      const merged = _mergeModels(extra, current)
+      if (merged.length !== current.length) {
+        _setState(serverId, { models: merged, isLoading: false, error: null })
+      }
+    } catch {
+      // 目录级模型补拉失败时保留默认目录已拉到的模型列表，不阻塞主流程
+    }
+  })().finally(() => {
+    _sessionDirPromises.delete(pendingKey)
+  })
+  _sessionDirPromises.set(pendingKey, task)
+  return task
+}
+
 async function _fetchModels(serverId: string, force = false) {
   const existing = _fetchPromises.get(serverId)
   if (existing && !force) return existing
@@ -297,10 +338,12 @@ export function refreshModels(serverId?: string) {
   return _fetchModels(sid, true)
 }
 
-export function ensureModelsLoaded(serverId?: string) {
+export function ensureModelsLoaded(serverId?: string, directory?: string) {
   const sid = serverId ?? serverStore.getActiveServerId()
   const state = _getState(sid)
-  if (state.models.length > 0 && !state.error) return Promise.resolve()
+  if (state.models.length > 0 && !state.error) {
+    return _fetchSessionDirectoryModels(sid, directory)
+  }
   const startedAt = _fetchStartedAt.get(sid) ?? 0
   const inflight = _fetchPromises.get(sid)
   if (
@@ -315,7 +358,7 @@ export function ensureModelsLoaded(serverId?: string) {
   _failureCount.delete(sid)
   _clearRetryTimer(sid)
   _clearIdleWatchdog(sid)
-  return _fetchModels(sid, true)
+  return _fetchModels(sid, true).then(() => _fetchSessionDirectoryModels(sid, directory))
 }
 
 // 预取活动服务器的模型 — 组件挂载前模型就已就绪

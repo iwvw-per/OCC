@@ -160,7 +160,7 @@ export function SettingsSearch<T extends SearchMenuItem>({
                 }}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => select(item)}
-                className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left cursor-default-ui transition-colors ${
+                className={`flex w-full min-w-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left cursor-default-ui transition-colors ${
                   index === safeActiveIndex
                     ? 'bg-selected text-text-100 shadow-selected-inset'
                     : 'hover:bg-hover'

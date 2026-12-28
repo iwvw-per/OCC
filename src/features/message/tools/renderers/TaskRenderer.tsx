@@ -320,21 +320,13 @@ const SubSessionView = memo(function SubSessionView({ sessionId, serverId }: Sub
   const messages = sessionState?.messages ?? EMPTY_MESSAGES
   const isStreaming = sessionState?.isStreaming || false
   const isLoading = sessionState?.loadState === 'loading'
+  const isLoadError = sessionState?.loadState === 'error'
 
-  // 挂载即加载（SubSessionView 只在 task 展开时才渲染，loadedRef 防止重复请求）
-  useEffect(() => {
-    if (loadedRef.current) return
-
+  const loadSubSession = useCallback(() => {
     const state = messageStore.getSessionState(sessionKey)
-    if (state && (state.messages.length > 0 || state.isStreaming)) {
-      loadedRef.current = true
-      return
-    }
-
-    loadedRef.current = true
+    if (state && (state.messages.length > 0 || state.isStreaming)) return
     messageStore.setLoadState(sessionKey, 'loading')
-
-    getSessionMessages(sessionId, 20, undefined, serverId)
+    getSessionMessages(sessionId, 20, undefined, serverId, { timeoutMs: 15_000 })
       .then(apiMessages => {
         const currentState = messageStore.getSessionState(sessionKey)
         if (currentState && currentState.messages.length > apiMessages.length) {
@@ -351,6 +343,20 @@ const SubSessionView = memo(function SubSessionView({ sessionId, serverId }: Sub
         messageStore.setLoadState(sessionKey, 'error')
       })
   }, [sessionKey, sessionId, serverId])
+
+  // 挂载即加载（SubSessionView 只在 task 展开时才渲染，loadedRef 防止重复请求）
+  useEffect(() => {
+    if (loadedRef.current) return
+
+    const state = messageStore.getSessionState(sessionKey)
+    if (state && (state.messages.length > 0 || state.isStreaming)) {
+      loadedRef.current = true
+      return
+    }
+
+    loadedRef.current = true
+    loadSubSession()
+  }, [sessionKey, loadSubSession])
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current
@@ -378,6 +384,21 @@ const SubSessionView = memo(function SubSessionView({ sessionId, serverId }: Sub
 
   if (isLoading && messages.length === 0) {
     return <MessageSkeleton />
+  }
+
+  if (isLoadError && messages.length === 0) {
+    return (
+      <div className="flex items-center gap-2 py-2 text-ui-sm text-text-400">
+        <span>{t('task.loadFailed')}</span>
+        <button
+          type="button"
+          className="underline underline-offset-2 hover:text-text-200"
+          onClick={loadSubSession}
+        >
+          {t('task.retry')}
+        </button>
+      </div>
+    )
   }
 
   if (visibleMessages.length === 0) {

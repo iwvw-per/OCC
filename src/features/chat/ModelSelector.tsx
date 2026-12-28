@@ -25,7 +25,6 @@ import { DropdownMenu } from '../../components/ui'
 import type { ModelInfo } from '../../api'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { getModelKey, groupModelsByProvider, recordModelUsage } from '../../utils/modelUtils'
-import { getRecentModelKeys, rememberRecentModel } from '../../utils/recentModels'
 import { ModelBrandIcon } from './ModelBrandIcon'
 
 function formatContextLimit(value: number): string {
@@ -67,7 +66,13 @@ interface ModelSelectorProps {
   /** 菜单开合变化:供外部在菜单打开期间抑制输入框滚动收起 */
   onMenuOpenChange?: (open: boolean) => void
   /** 菜单打开且当前没有任何模型时触发一次补拉（断网 / 后台回来等场景） */
-  onRequestModels?: () => void
+  onRequestModels?: () => void | Promise<unknown>
+  /** 最近一次拉取失败的错误信息（用于区分拉取失败与真空列表） */
+  error?: string | null
+  /** 服务端有模型，但全部被可见性设置过滤掉了 */
+  allModelsHidden?: boolean
+  /** 一键取消隐藏全部模型 */
+  onShowAllModels?: () => void
 }
 
 // ============================================
@@ -90,6 +95,9 @@ export const ModelSelector = memo(
       onVariantChange,
       onMenuOpenChange,
       onRequestModels,
+      error = null,
+      allModelsHidden = false,
+      onShowAllModels,
     },
     ref,
   ) {
@@ -101,7 +109,6 @@ export const ModelSelector = memo(
     const [browseProviderId, setBrowseProviderId] = useState<string | null>(null)
     /** 端点子菜单是否展开 */
     const [endpointsOpen, setEndpointsOpen] = useState(false)
-    const [recentKeys, setRecentKeys] = useState<string[]>(() => getRecentModelKeys())
     const [hoveredModelKey, setHoveredModelKey] = useState<string | null>(null)
 
     const containerRef = useRef<HTMLDivElement>(null)
@@ -144,14 +151,6 @@ export const ModelSelector = memo(
       [activeProviderId, models],
     )
 
-    const recentModels = useMemo(() => {
-      if (recentKeys.length === 0) return []
-      const byKey = new Map(models.map(model => [getModelKey(model), model]))
-      return recentKeys
-        .map(key => byKey.get(key))
-        .filter((model): model is ModelInfo => !!model && model.providerId === activeProviderId)
-    }, [activeProviderId, models, recentKeys])
-
     const hoveredModel = useMemo(() => {
       if (!hoveredModelKey) return null
       return models.find(model => getModelKey(model) === hoveredModelKey) ?? null
@@ -161,12 +160,25 @@ export const ModelSelector = memo(
 
     const thoughtLevels = useMemo(() => {
       if (variants.length === 0) return []
+      const levelLabels: Record<string, string> = {
+        minimal: t('modelSelector.effortLevels.minimal'),
+        low: t('modelSelector.effortLevels.low'),
+        medium: t('modelSelector.effortLevels.medium'),
+        high: t('modelSelector.effortLevels.high'),
+        xhigh: t('modelSelector.effortLevels.xhigh'),
+        max: t('modelSelector.effortLevels.max'),
+        none: t('modelSelector.effortLevels.none'),
+      }
       return [
-        { value: undefined as string | undefined, label: t('inputToolbar.default') },
-        ...variants.map(variant => ({
-          value: variant as string | undefined,
-          label: variant.charAt(0).toUpperCase() + variant.slice(1),
-        })),
+        { value: undefined as string | undefined, label: t('modelSelector.effortLevels.default') },
+        ...variants.map(variant => {
+          const normalized = variant.trim().toLowerCase().replace(/[-_]/g, '')
+          const key = normalized === 'extrahigh' ? 'xhigh' : normalized
+          return {
+            value: variant as string | undefined,
+            label: levelLabels[key] ?? variant.charAt(0).toUpperCase() + variant.slice(1),
+          }
+        }),
       ]
     }, [t, variants])
 
@@ -220,11 +232,8 @@ export const ModelSelector = memo(
 
     const openMenu = useCallback(
       (preferredIndex?: number) => {
-        if (disabled || isLoading) return
-        // 打开时列表为空就顺手补拉一次：很多「未找到模型」只是上一次拉取
-        // 失败后放弃了重试（断网、后台回来），用户重开菜单即可自愈。
+        if (disabled) return
         if (models.length === 0) onRequestModels?.()
-        setRecentKeys(getRecentModelKeys())
         let targetIndex = 0
         if (typeof preferredIndex === 'number') {
           targetIndex = Math.max(0, Math.min(preferredIndex, visibleModels.length - 1))
@@ -236,7 +245,7 @@ export const ModelSelector = memo(
         setHighlightedIndex(targetIndex)
         setIsOpen(true)
       },
-      [disabled, isLoading, models.length, onRequestModels, selectedModelKey, visibleModels],
+      [disabled, models.length, onRequestModels, selectedModelKey, visibleModels],
     )
 
     const cancelEndpointHoverClose = useCallback(() => {
@@ -287,7 +296,6 @@ export const ModelSelector = memo(
       (model: ModelInfo) => {
         const key = getModelKey(model)
         recordModelUsage(model)
-        setRecentKeys(rememberRecentModel(key))
         onSelect(key, model)
         closeMenu({ focusTrigger: trigger !== 'toolbar' })
         // 触摸端选完模型不抢焦点:聚焦输入框会直接唤起软键盘。
@@ -455,7 +463,7 @@ export const ModelSelector = memo(
               openMenu(visibleModels.length - 1)
             }
           }}
-          disabled={disabled || isLoading}
+          disabled={disabled}
           aria-expanded={isOpen}
           className={`group flex h-7 items-center gap-1 rounded-lg pl-2 pr-1.5 text-ui-base text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected cursor-default-ui ${triggerDisabledClasses}`}
         >
@@ -481,14 +489,14 @@ export const ModelSelector = memo(
               openMenu(visibleModels.length - 1)
             }
           }}
-          disabled={disabled || isLoading}
+          disabled={disabled}
           aria-expanded={isOpen}
           className={`flex items-center gap-1.5 border px-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-default-ui min-w-0 overflow-hidden w-full ${
             preferTouchUi ? 'h-9 rounded-composer-control-touch' : 'h-7 rounded-composer-control'
           } ${
             isOpen
               ? 'border-edge-muted/80 bg-selected'
-              : 'border-transparent hover:border-edge-muted/65 hover:bg-hover active:bg-selected'
+              : 'border-transparent hover:bg-hover active:bg-selected'
           } ${triggerDisabledClasses}`}
         >
           <ModelBrandIcon
@@ -523,14 +531,14 @@ export const ModelSelector = memo(
           role="option"
           aria-selected={isActive}
           onClick={() => handleSelectEndpoint(group.providerId)}
-          className={`flex min-h-10 md:min-h-0 md:h-8 items-center gap-2 rounded-md px-2 text-left text-ui-caption transition-colors duration-100 hover:bg-hover active:bg-selected ${
+          className={`flex min-h-10 md:min-h-0 md:h-8 w-full items-center gap-2 rounded-md px-2 text-left text-ui-caption transition-colors duration-150 hover:bg-hover active:bg-selected ${
             isActive ? 'bg-selected/70 font-medium text-text-100' : 'text-text-200'
           }`}
         >
           <PackageIcon size={14} className={isActive ? 'shrink-0 text-text-200' : 'shrink-0 text-text-400'} />
           <span className="min-w-0 flex-1 truncate">{group.providerName}</span>
           <span className="shrink-0 text-ui-xs tabular-nums text-text-400">{group.models.length}</span>
-          {isActive && <CheckIcon size={14} className="shrink-0 text-accent-main-000" />}
+          {isActive && <CheckIcon size={14} className="shrink-0 text-accent-main-100" />}
         </button>
       )
     }
@@ -572,18 +580,49 @@ export const ModelSelector = memo(
       >
         {visibleModels.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-8 text-center" role="status" aria-live="polite">
-            {isLoading ? (
+            {allModelsHidden ? (
+              <>
+                <div className="text-ui-caption text-text-200">{t('modelSelector.allModelsHidden')}</div>
+                {onShowAllModels && (
+                  <button
+                    type="button"
+                    onClick={() => onShowAllModels()}
+                    className="rounded-md px-2.5 py-1 text-ui-caption text-text-100 bg-tint transition-colors duration-100 hover:bg-hover active:bg-selected"
+                  >
+                    {t('modelSelector.showAllModels')}
+                  </button>
+                )}
+              </>
+            ) : isLoading ? (
               <div className="flex items-center justify-center gap-2 text-ui-caption text-text-400">
                 <SpinnerIcon size={13} className="animate-spin" />
                 {t('modelSelector.loadingModels')}
               </div>
-            ) : (
+            ) : error ? (
               <>
-                <div className="text-ui-caption text-text-400">{t('modelSelector.noModelsFound')}</div>
+                <div className="max-w-full text-ui-caption text-text-300">{t('modelSelector.fetchModelsError')}</div>
+                <div className="max-w-[240px] break-words text-ui-xs text-text-500">{error}</div>
+                <div className="text-ui-xs text-text-500">{t('modelSelector.retryingModels')}</div>
                 {onRequestModels && (
                   <button
                     type="button"
-                    onClick={() => onRequestModels()}
+                    onClick={() => void onRequestModels()}
+                    className="rounded-md px-2.5 py-1 text-ui-caption text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
+                  >
+                    {t('modelSelector.retryFetch')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 text-ui-caption text-text-400">
+                  <SpinnerIcon size={13} className="animate-spin" />
+                  {t('modelSelector.retryingModels')}
+                </div>
+                {onRequestModels && (
+                  <button
+                    type="button"
+                    onClick={() => void onRequestModels()}
                     className="rounded-md px-2.5 py-1 text-ui-caption text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
                   >
                     {t('modelSelector.retryFetch')}
@@ -644,7 +683,7 @@ export const ModelSelector = memo(
                   )}
                 </span>
                 <span className="ml-auto flex w-4 shrink-0 items-center justify-center">
-                  {isSelected && <CheckIcon size={14} className="text-accent-main-000" />}
+                  {isSelected && <CheckIcon size={14} className="text-accent-main-100" />}
                 </span>
               </button>
             )
@@ -655,37 +694,43 @@ export const ModelSelector = memo(
 
     const thoughtSection =
       variants.length > 0 ? (
-        <div className="px-3 pb-2.5 pt-2">
-          <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="px-3 pb-2.5 pt-1.5" data-thought-section>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-ui-xs text-text-400">{t('modelSelector.effort')}</span>
-            <span className="min-w-0 truncate text-ui-xs font-medium text-text-100">
+            <span className="min-w-0 max-w-[60%] truncate rounded-md bg-tint-strong px-1.5 py-0.5 text-ui-xs font-medium leading-4 text-text-200">
               {thoughtLevels[thoughtIndex]?.label ?? '—'}
             </span>
           </div>
-          <div className={`thought-slider relative h-5 w-full ${thoughtLevels.length < 2 ? 'opacity-50' : ''}`}>
+          <div className="thought-slider relative h-7 w-full rounded-full">
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-track" />
-              <div
-                className="thought-slider-fill absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-accent-main-100 transition-[width] duration-150"
-                style={{
-                  width: thoughtFilled ? `calc(6px + (100% - 12px) * ${thoughtProgress / 100})` : 0,
-                }}
-              />
-              <div className="absolute inset-x-[6px] top-1/2 flex -translate-y-1/2 items-center justify-between">
-                {thoughtLevels.map((level, index) => (
+              <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-track" />
+              {thoughtFilled && (
+                <div
+                  className="thought-slider-fill absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent-main-100"
+                  style={{
+                    width: `calc(7px + (100% - 14px) * ${thoughtProgress / 100})`,
+                  }}
+                />
+              )}
+              {thoughtLevels.map((level, index) => {
+                const isLastSingle = thoughtLevels.length < 2
+                const ratio = isLastSingle ? 0 : index / (thoughtLevels.length - 1)
+                const isPassed = thoughtFilled && index <= thoughtIndex
+                return (
                   <span
                     key={level.value ?? '__default'}
-                    className={`size-1 shrink-0 rounded-full transition-colors duration-150 ${
-                      thoughtFilled && index <= thoughtIndex ? 'bg-oncolor-100/80' : 'bg-text-400/50'
+                    className={`absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors duration-150 ${
+                      isPassed ? 'bg-oncolor-100' : 'bg-text-400/60'
                     }`}
+                    style={{ left: `calc(7px + (100% - 14px) * ${ratio})` }}
                   />
-                ))}
-              </div>
+                )
+              })}
               <div
-                className={`thought-slider-thumb absolute top-1/2 size-3 -translate-y-1/2 rounded-full shadow-sm transition-[left,background-color] duration-150 ${
-                  thoughtFilled ? 'bg-bg-000 ring-2 ring-accent-main-100' : 'bg-bg-000 ring-1 ring-text-300'
+                className={`thought-slider-thumb absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 shadow-sm ${
+                  thoughtFilled ? 'bg-bg-000 ring-accent-main-100' : 'bg-bg-000 ring-text-300/80'
                 }`}
-                style={{ left: `calc((100% - 12px) * ${thoughtProgress / 100})` }}
+                style={{ left: `calc(7px + (100% - 14px) * ${thoughtProgress / 100})` }}
               />
             </div>
             <input
@@ -694,32 +739,36 @@ export const ModelSelector = memo(
               max={Math.max(0, thoughtLevels.length - 1)}
               step={1}
               value={thoughtIndex}
-              disabled={thoughtLevels.length < 2}
               aria-label={t('modelSelector.effort')}
               aria-valuetext={thoughtLevels[thoughtIndex]?.label ?? ''}
               onChange={event => {
                 handleVariantSliderChange(thoughtLevels[Number(event.target.value)]?.value)
               }}
-              onPointerUp={event => {
-                handleVariantSliderChange(thoughtLevels[Number(event.currentTarget.value)]?.value)
+              onKeyDown={event => {
+                if (event.key !== 'Escape') event.stopPropagation()
               }}
-              className="thought-slider-range absolute inset-0 m-0 h-5 w-full cursor-default-ui appearance-none bg-transparent outline-none disabled:cursor-default"
+              className="thought-slider-range absolute inset-0 m-0 h-7 w-full cursor-default-ui appearance-none bg-transparent outline-none"
             />
           </div>
-          {thoughtLevels.length >= 2 && thoughtLevels.length <= 5 && (
-            <div className="mt-1 flex items-center justify-between gap-1">
-              {thoughtLevels.map((level, index) => (
-                <button
-                  key={level.value ?? '__default'}
-                  type="button"
-                  onClick={() => handleVariantSliderChange(level.value)}
-                  className={`-mx-1 rounded-sm px-1 text-ui-xs leading-none transition-colors duration-100 hover:bg-hover active:bg-selected ${
-                    index === thoughtIndex ? 'font-medium text-text-100' : 'text-text-400'
-                  }`}
-                >
-                  {level.label}
-                </button>
-              ))}
+          {thoughtLevels.length >= 2 && (
+            <div className="relative mt-0.5 h-5 w-full">
+              {thoughtLevels.map((level, index) => {
+                const ratio = index / (thoughtLevels.length - 1)
+                return (
+                  <button
+                    key={level.value ?? '__default'}
+                    type="button"
+                    aria-pressed={index === thoughtIndex}
+                    onClick={() => handleVariantSliderChange(level.value)}
+                    style={{ left: `calc(7px + (100% - 14px) * ${ratio})` }}
+                    className={`-translate-x-1/2 absolute top-0 max-w-[calc((100%_-_14px)_/_${thoughtLevels.length}_-_4px)] truncate rounded-md px-1.5 py-0.5 text-ui-xs leading-4 whitespace-nowrap transition-colors duration-100 hover:bg-hover active:bg-selected ${
+                      index === thoughtIndex ? 'bg-tint-strong font-medium text-text-200' : 'text-text-400'
+                    }`}
+                  >
+                    {level.label}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>
@@ -768,37 +817,12 @@ export const ModelSelector = memo(
               </div>
             ) : (
               <>
-                <div className="p-1.5 pb-1">{endpointRow}</div>
-                <div className="h-px bg-edge-muted" />
-                {recentModels.length > 0 && (
-                  <>
-                    <div className="px-1.5 pb-1.5 pt-1.5" data-recent-models>
-                      <div className="px-1 pb-1 text-ui-xs text-text-400">{t('modelSelector.recent')}</div>
-                      <div className="flex flex-wrap gap-1">
-                        {recentModels.map(model => {
-                          const key = getModelKey(model)
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              data-recent-model={key}
-                              onClick={() => handleSelect(model)}
-                              className="inline-flex max-w-full items-center gap-1 rounded-md bg-bg-100 px-1.5 py-0.5 text-ui-xs text-text-200 transition-colors duration-100 hover:bg-hover active:bg-selected"
-                            >
-                              <ModelBrandIcon model={model.id || model.name} providerId={model.providerId} size={12} />
-                              <span className="min-w-0 truncate">{`${model.providerName} · ${model.name}`}</span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                    <div className="h-px bg-edge-muted" />
-                  </>
-                )}
+                <div className="p-1.5">{endpointRow}</div>
+                <div className="mx-1.5 h-px bg-edge-muted/60" />
                 {modelList}
                 {thoughtSection && (
                   <>
-                    <div className="h-px bg-edge-muted" />
+                    <div className="mx-1.5 h-px bg-edge-muted/60" />
                     {thoughtSection}
                   </>
                 )}

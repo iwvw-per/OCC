@@ -3,7 +3,7 @@
  * 简洁平铺列表，无 emoji，搜索即过滤
  */
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeybindingStore } from '../../hooks/useKeybindings'
 import { keyEventToString, formatKeybinding, parseKeybinding } from '../../store/keybindingStore'
@@ -13,6 +13,11 @@ import type { KeybindingConfig, KeybindingAction } from '../../store/keybindingS
 import { SettingsSection } from './components/SettingsUI'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
+import {
+  getGlobalHotkeyErrorSnapshot,
+  retryGlobalHotkeySync,
+  subscribeGlobalHotkeyError,
+} from '../../utils/globalHotkey'
 
 const ACTION_TRANSLATION_KEYS: Record<KeybindingAction, { label: string; description: string }> = {
   openSettings: { label: 'openSettings', description: 'openSettingsDesc' },
@@ -22,6 +27,7 @@ const ACTION_TRANSLATION_KEYS: Record<KeybindingAction, { label: string; descrip
   toggleRightPanel: { label: 'toggleRightPanel', description: 'toggleRightPanelDesc' },
   toggleCodeWordWrap: { label: 'toggleCodeWordWrap', description: 'toggleCodeWordWrapDesc' },
   focusInput: { label: 'focusInput', description: 'focusInputDesc' },
+  globalSummon: { label: 'globalSummon', description: 'globalSummonDesc' },
   newSession: { label: 'newSession', description: 'newSessionDesc' },
   archiveSession: { label: 'archiveSession', description: 'archiveSessionDesc' },
   previousSession: { label: 'previousSession', description: 'previousSessionDesc' },
@@ -52,10 +58,8 @@ const ACTION_TRANSLATION_KEYS: Record<KeybindingAction, { label: string; descrip
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd
-      className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5
-                    text-ui-sm font-mono font-medium leading-none
-                    bg-bg-100 text-text-300 border border-edge rounded
-                    shadow-[0_1px_0_0_var(--border-200)]"
+      className="inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-edge bg-bg-100 px-1.5
+                    font-mono text-ui-xs font-medium leading-none text-text-300 shadow-inset-raised"
     >
       {children}
     </kbd>
@@ -63,6 +67,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
 }
 
 function ShortcutDisplay({ shortcut, className }: { shortcut: string; className?: string }) {
+  if (!shortcut) return null
   const parsed = parseKeybinding(shortcut)
   const formatted = formatKeybinding(parsed)
   const parts = formatted.split(' + ')
@@ -95,8 +100,14 @@ interface KeybindingRowProps {
 function KeybindingRow({ config, onEdit, onReplace, onReset, getConflicts, t }: KeybindingRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [tempKey, setTempKey] = useState('')
+  const [cleared, setCleared] = useState(false)
   const captureRef = useRef<HTMLDivElement>(null)
   const isModified = config.currentKey !== config.defaultKey
+  const hotkeyError = useSyncExternalStore(
+    subscribeGlobalHotkeyError,
+    getGlobalHotkeyErrorSnapshot,
+    getGlobalHotkeyErrorSnapshot,
+  )
 
   const conflicts = useMemo(
     () => (tempKey ? getConflicts(tempKey, config.action, config.scope) : []),
@@ -111,18 +122,30 @@ function KeybindingRow({ config, onEdit, onReplace, onReset, getConflicts, t }: 
     e.preventDefault()
     e.stopPropagation()
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      setTempKey('')
+      setCleared(true)
+      return
+    }
+    setCleared(false)
     setTempKey(keyEventToString(e))
   }, [])
 
   const confirm = useCallback(() => {
-    if (tempKey && conflicts.length === 0) onEdit(config.action, tempKey)
+    if (cleared) {
+      onEdit(config.action, '')
+    } else if (tempKey && conflicts.length === 0) {
+      onEdit(config.action, tempKey)
+    }
     setIsEditing(false)
     setTempKey('')
-  }, [tempKey, conflicts.length, onEdit, config.action])
+    setCleared(false)
+  }, [cleared, tempKey, conflicts.length, onEdit, config.action])
 
   const cancel = useCallback(() => {
     setIsEditing(false)
     setTempKey('')
+    setCleared(false)
   }, [])
 
   useEffect(() => {
@@ -133,7 +156,7 @@ function KeybindingRow({ config, onEdit, onReplace, onReset, getConflicts, t }: 
         cancel()
         return
       }
-      if (e.key === 'Enter' && tempKey && conflicts.length === 0) {
+      if (e.key === 'Enter' && (cleared || tempKey) && conflicts.length === 0) {
         e.preventDefault()
         confirm()
         return
@@ -142,101 +165,127 @@ function KeybindingRow({ config, onEdit, onReplace, onReset, getConflicts, t }: 
     }
     document.addEventListener('keydown', handler, { capture: true })
     return () => document.removeEventListener('keydown', handler, { capture: true })
-  }, [isEditing, tempKey, conflicts.length, handleKeyDown, confirm, cancel])
+  }, [isEditing, tempKey, cleared, conflicts.length, handleKeyDown, confirm, cancel])
 
   const conflictLabels = conflicts
     .map(c => t(`commands:${ACTION_TRANSLATION_KEYS[c.action].label}`))
     .join(' / ')
 
-  return (
-    <div
-      data-setting-label={config.label}
-      className={cn(
-        'flex min-w-0 items-center h-9 px-3 rounded-md transition-colors group',
-        // 编辑态（捕获按键）是选中态，非编辑态悬停回落到通用列表行词汇
-        isEditing ? 'bg-accent-main-100/5 ring-1 ring-accent-main-100/20' : interactive.row,
-      )}
-    >
-      {/* Label */}
-      <span className="min-w-0 flex-1 truncate pr-2 text-ui-base text-text-200">{config.label}</span>
+  const hotkeyErrorMessage =
+    config.action === 'globalSummon' && hotkeyError
+      ? hotkeyError.code === 'occupied'
+        ? t('keybindings.hotkeyOccupied')
+        : hotkeyError.code === 'requires_modifier'
+          ? t('keybindings.hotkeyNeedsModifier')
+          : hotkeyError.code === 'unsupported_key'
+            ? t('keybindings.hotkeyUnsupportedKey')
+            : t('keybindings.hotkeyUnknownError')
+      : null
 
-      {/* Reset */}
-      {isModified && !isEditing && (
-        <NativeTooltip>
+  return (
+    <div data-setting-label={config.label}>
+      <div
+        className={cn(
+          'flex min-w-0 items-center h-9 px-3 rounded-md transition-colors group',
+          // 编辑态（捕获按键）是选中态，非编辑态悬停回落到通用列表行词汇
+          isEditing ? 'bg-accent-main-100/5 ring-1 ring-accent-main-100/20' : interactive.row,
+        )}
+      >
+        {/* Label */}
+        <span className="min-w-0 flex-1 truncate pr-2 text-ui-base text-text-200">{config.label}</span>
+
+        {/* Reset */}
+        {isModified && !isEditing && (
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={() => onReset(config.action)}
+              className={cn(
+                'p-1 mr-1 rounded text-text-400 hover:text-text-100',
+                interactive.subtle,
+                interactive.focusRingCompact,
+                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity',
+              )}
+              title={t('keybindings.resetToDefault')}
+            >
+              <UndoIcon size={12} />
+            </button>
+          </NativeTooltip>
+        )}
+
+        {/* Key */}
+        {isEditing ? (
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <div
+              ref={captureRef}
+              tabIndex={0}
+              className={`
+                min-w-[120px] h-7 flex items-center justify-center px-3
+                text-ui-caption font-mono rounded border-2 outline-none
+                ${
+                  conflicts.length > 0
+                    ? 'border-danger-100/60 bg-danger-100/5 text-danger-100'
+                    : 'border-accent-main-100/60 bg-accent-main-100/5 text-accent-main-100'
+                }
+              `}
+            >
+              {cleared ? (
+                t('keybindings.disabled')
+              ) : tempKey ? (
+                tempKey
+              ) : (
+                <span className="text-text-400">...</span>
+              )}
+            </div>
+            {conflicts.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-ui-sm text-danger-100">
+                  {t('keybindings.conflictWith', { action: conflictLabels })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onReplace(config.action, tempKey)
+                    cancel()
+                  }}
+                  className={cn(
+                    'h-7 shrink-0 rounded-md px-2 text-ui-sm font-medium text-accent-brand',
+                    interactive.subtle,
+                    interactive.focusRingCompact,
+                  )}
+                >
+                  {t('keybindings.replaceConflict')}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
           <button
             type="button"
-            onClick={() => onReset(config.action)}
+            onClick={() => {
+              setIsEditing(true)
+              setTempKey('')
+              setCleared(false)
+            }}
             className={cn(
-              'p-1 mr-1 rounded text-text-400 hover:text-text-100',
-              interactive.subtle,
-              interactive.focusRingCompact,
-              'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity',
+              'h-7 shrink-0 flex items-center gap-0.5 px-1 rounded transition-colors',
+              // 已改键的项用 accent 浅底标记，未改的用中性行悬停
+              isModified ? 'hover:bg-accent-main-100/15' : interactive.subtle,
             )}
-            title={t('keybindings.resetToDefault')}
           >
-            <UndoIcon size={12} />
+            {config.currentKey ? (
+              <ShortcutDisplay
+                shortcut={config.currentKey}
+                className={isModified ? '[&_kbd]:border-accent-main-100/40 [&_kbd]:text-accent-main-100' : ''}
+              />
+            ) : (
+              <span className="px-1.5 text-ui-xs text-text-400">{t('keybindings.disabled')}</span>
+            )}
           </button>
-        </NativeTooltip>
-      )}
-
-      {/* Key */}
-      {isEditing ? (
-        <div className="flex min-w-0 shrink-0 items-center gap-2">
-          <div
-            ref={captureRef}
-            tabIndex={0}
-            className={`
-              min-w-[120px] h-7 flex items-center justify-center px-3
-              text-ui-caption font-mono rounded border-2 outline-none
-              ${
-                conflicts.length > 0
-                  ? 'border-danger-100/60 bg-danger-100/5 text-danger-100'
-                  : 'border-accent-main-100/60 bg-accent-main-100/5 text-accent-main-100'
-              }
-            `}
-          >
-            {tempKey || <span className="text-text-400">...</span>}
-          </div>
-          {conflicts.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-ui-sm text-danger-100">
-                {t('keybindings.conflictWith', { action: conflictLabels })}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onReplace(config.action, tempKey)
-                  cancel()
-                }}
-                className={cn(
-                  'h-7 shrink-0 rounded-md px-2 text-ui-sm font-medium text-accent-brand',
-                  interactive.subtle,
-                  interactive.focusRingCompact,
-                )}
-              >
-                {t('keybindings.replaceConflict')}
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setIsEditing(true)
-            setTempKey('')
-          }}
-          className={cn(
-            'h-7 shrink-0 flex items-center gap-0.5 px-1 rounded transition-colors',
-            // 已改键的项用 accent 浅底标记，未改的用中性行悬停
-            isModified ? 'hover:bg-accent-main-100/15' : interactive.subtle,
-          )}
-        >
-          <ShortcutDisplay
-            shortcut={config.currentKey}
-            className={isModified ? '[&_kbd]:border-accent-main-100/40 [&_kbd]:text-accent-main-100' : ''}
-          />
-        </button>
+        )}
+      </div>
+      {hotkeyErrorMessage && (
+        <div className="-mt-0.5 px-3 pb-1.5 text-ui-xs text-danger-100">{hotkeyErrorMessage}</div>
       )}
     </div>
   )
@@ -308,6 +357,7 @@ export function KeybindingsSection() {
   // 自动聚焦搜索
   useEffect(() => {
     searchRef.current?.focus()
+    retryGlobalHotkeySync()
   }, [])
 
   return (

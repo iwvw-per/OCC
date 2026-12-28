@@ -374,7 +374,7 @@ export const ToolPartView = memo(function ToolPartView({
           onClick={handleStopTask}
           aria-label={t('task.stop')}
           title={t('task.stop')}
-          className="w-[18px] h-[18px] p-0 flex items-center justify-center text-text-400 hover:text-danger-100 hover:bg-danger-100/10 active:bg-danger-100/20 rounded-sm transition-colors bg-transparent border-none"
+          className="flex size-5 items-center justify-center rounded-sm border-none bg-transparent p-0 text-text-400 transition-colors hover:text-danger-100 hover:bg-danger-100/10 active:bg-danger-100/20"
         >
           <StopIcon size={10} />
         </button>

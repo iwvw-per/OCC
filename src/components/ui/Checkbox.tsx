@@ -13,7 +13,7 @@ export const Checkbox = forwardRef<React.ElementRef<typeof CheckboxPrimitive.Roo
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        'inline-flex size-4 shrink-0 cursor-default-ui items-center justify-center rounded border border-edge bg-tint-subtle transition-[background-color,border-color,box-shadow] duration-150',
+        'inline-flex size-4 shrink-0 cursor-default-ui items-center justify-center rounded-sm border border-edge bg-tint-subtle transition-[background-color,border-color,box-shadow] duration-150',
         'hover:border-edge-strong hover:bg-hover',
         // 键盘焦点环由 index.css 的全局 :focus-visible 规则统一绘制（accent 内描边，
         // 不占盒模型、不覆盖 box-shadow），此处不再自带 ring，避免出现双重描边。

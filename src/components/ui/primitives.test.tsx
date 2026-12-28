@@ -111,6 +111,17 @@ describe('Tabs', () => {
     expect(screen.getByRole('tab').className).toContain('rounded-tabs-sm-inner')
     unmount()
 
+    const { unmount: unmountUnderline } = render(
+      <Tabs defaultValue="a" variant="underline">
+        <TabsList>
+          <TabsTrigger value="a">A</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    )
+    expect(screen.getByRole('tab').className).toContain('rounded-none')
+    expect(screen.getByRole('tab').className).not.toContain('rounded-tabs-')
+    unmountUnderline()
+
     render(
       <Tabs defaultValue="a">
         <TabsList size="md">

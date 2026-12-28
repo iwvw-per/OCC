@@ -791,7 +791,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
               {initializingGit ? t('sessionChanges.initializingGit') : t('sessionChanges.initGit')}
             </Button>
           </div>
-          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
         </div>
 
         <div className="flex-1 overflow-auto panel-scrollbar-y">
@@ -899,8 +899,8 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                 aria-controls={changeMenuOpen ? changeMenuId : undefined}
                 title={activeChangeModeMeta.label}
                 className={`
-                inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors
-                ${changeMenuOpen ? interactive.toggleActiveNeutral : 'text-text-400 hover:text-text-100 hover:bg-hover'}
+                inline-flex h-6 w-6 items-center justify-center rounded-sm transition-colors
+                ${changeMenuOpen ? interactive.toggleActiveNeutral : 'text-text-400 hover:bg-hover'}
               `}
               >
                 <span className="shrink-0">{activeChangeModeMeta.icon}</span>
@@ -957,8 +957,8 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                         changeMenuTriggerRef.current?.focus()
                       }}
                       className={`
-                        group flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors
-                        ${isSelected ? 'bg-bg-200/70 text-text-100' : 'text-text-200 hover:bg-hover'}
+                        group flex w-full items-center rounded-md px-2 py-1.5 text-left text-ui-caption transition-colors
+                        ${isSelected ? 'bg-selected text-text-100' : 'text-text-200 hover:bg-hover'}
                       `}
                     >
                       <span className="min-w-0 flex-1 truncate">{meta.label}</span>
@@ -1009,7 +1009,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
               </Button>
             )}
           </div>
-          <div className="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-border-200/30" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
         </div>
 
         {/* File List */}
@@ -1066,7 +1066,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                         <span className={`flex-1 min-w-0 font-mono truncate ${FILE_STATUS_COLOR[fileStatus]}`}>
                           {diff.file}
                         </span>
-                        <div className="flex items-center gap-2 text-ui-xs font-mono shrink-0">
+                        <div className="flex items-center gap-2 text-ui-xs font-mono tabular-nums shrink-0">
                           {diff.additions > 0 && <span className="text-success-100">+{diff.additions}</span>}
                           {diff.deletions > 0 && <span className="text-danger-100">-{diff.deletions}</span>}
                         </div>
@@ -1088,7 +1088,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
             <button
               type="button"
               onClick={handleOpenInFiles}
-              className="w-full px-2.5 py-1.5 text-left text-ui-caption text-text-200 hover:bg-hover rounded-md transition-colors"
+              className="w-full rounded-md px-2 py-1.5 text-left text-ui-caption text-text-200 transition-colors hover:bg-hover active:bg-selected"
             >
               {t('sessionChanges.openInFiles')}
             </button>
@@ -1209,10 +1209,10 @@ const DiffPreviewPanel = memo(function DiffPreviewPanel({
           label: (
             <>
               <span className="block whitespace-nowrap text-ui-sm font-mono">{currentFileName}</span>
-              <span className="shrink-0 text-ui-xs font-mono text-success-100/90">
+              <span className="shrink-0 text-ui-xs font-mono tabular-nums text-success-100/90">
                 {previewDiff.additions > 0 ? `+${previewDiff.additions}` : ''}
               </span>
-              <span className="shrink-0 text-ui-xs font-mono text-danger-100/90">
+              <span className="shrink-0 text-ui-xs font-mono tabular-nums text-danger-100/90">
                 {previewDiff.deletions > 0 ? `-${previewDiff.deletions}` : ''}
               </span>
             </>
@@ -1441,7 +1441,7 @@ const ChangesTreeItem = memo(function ChangesTreeItem({
             }}
           />
           <span className={`flex-1 min-w-0 truncate text-left ${node.status ? statusColor : ''}`}>{node.name}</span>
-          <div className="flex items-center gap-1.5 text-ui-xs font-mono pr-3 shrink-0">
+          <div className="flex items-center gap-1.5 text-ui-xs font-mono tabular-nums pr-3 shrink-0">
             {node.additions > 0 && <span className="text-success-100">+{node.additions}</span>}
             {node.deletions > 0 && <span className="text-danger-100">-{node.deletions}</span>}
           </div>

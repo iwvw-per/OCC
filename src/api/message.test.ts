@@ -734,21 +734,25 @@ describe('getSessionLightweightMessages in-flight dedup (StrictMode)', () => {
 
   it('does not share the caller abort signal, so one abort cannot kill the other', async () => {
     let release!: (value: Response) => void
+    let fetchSignal: AbortSignal | undefined
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockReturnValue(
-        new Promise<Response>(resolve => {
+      vi.fn().mockImplementation((_url: unknown, init?: RequestInit) => {
+        fetchSignal = init?.signal ?? undefined
+        return new Promise<Response>(resolve => {
           release = resolve
-        }),
-      ),
+        })
+      }),
     )
 
     const controller = new AbortController()
     const aborted = getSessionLightweightMessages('ses-1', '/dir', 'srv', { signal: controller.signal })
     const survivor = getSessionLightweightMessages('ses-1', '/dir', 'srv')
 
+    await vi.waitFor(() => expect(fetchSignal).toBeDefined())
     controller.abort()
     await expect(aborted).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchSignal?.aborted).toBe(false)
 
     // 底层共享请求不受影响，另一个调用方仍能拿到数据
     release(new Response(JSON.stringify([v2User()]), { status: 200 }))
@@ -768,6 +772,29 @@ describe('getSessionLightweightMessages in-flight dedup (StrictMode)', () => {
     // 只合并在途，不做缓存：请求结束后应重新拉取
     expect(fetchMock).toHaveBeenCalledTimes(2)
     vi.unstubAllGlobals()
+  })
+
+  it('times out when the response body stalls after headers', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          new Response(new ReadableStream({ start() {} }), {
+            status: 200,
+            headers: { 'X-Lightweight': 'skeleton' },
+          }),
+        ),
+      )
+      const promise = getSessionLightweightMessages('ses-1', '/dir', 'srv-body-timeout')
+      const assertion = expect(promise).rejects.toThrow(/timed out/)
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(12_000)
+      await assertion
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('rejects immediately when the caller signal is already aborted', async () => {

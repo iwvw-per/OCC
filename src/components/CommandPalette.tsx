@@ -44,10 +44,8 @@ interface CommandPaletteProps {
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd
-      className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 
-                    text-ui-sm font-mono font-medium leading-none
-                    bg-bg-100 text-text-300 border border-edge rounded
-                    shadow-[0_1px_0_0_var(--border-200)]"
+      className="inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-edge bg-bg-100 px-1.5
+                    font-mono text-ui-xs font-medium leading-none text-text-300 shadow-inset-raised"
     >
       {children}
     </kbd>
@@ -246,8 +244,8 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
         zIndex: LAYER_DIALOG,
         backgroundColor: isVisible ? 'hsl(var(--always-black) / 0.22)' : 'hsl(var(--always-black) / 0)',
         transition: isVisible
-          ? 'background-color 180ms var(--motion-popup-easing)'
-          : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1)',
+          ? 'background-color var(--motion-popup-duration) var(--motion-popup-easing)'
+          : 'background-color var(--motion-popup-exit-duration) var(--motion-popup-exit-easing)',
       }}
       onPointerDown={(e: React.PointerEvent) => {
         // 触摸设备不走背景关闭
@@ -270,8 +268,8 @@ export function CommandPalette({ isOpen, onClose, commands }: CommandPaletteProp
           opacity: isVisible ? 1 : 0,
           transform: isVisible ? 'scale(1) translateY(0)' : 'scale(0.97) translateY(-6px)',
           transition: isVisible
-            ? 'opacity 180ms var(--motion-popup-easing), transform 180ms var(--motion-popup-easing)'
-            : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1)',
+            ? 'opacity var(--motion-popup-duration) var(--motion-popup-easing), transform var(--motion-popup-duration) var(--motion-popup-easing)'
+            : 'opacity var(--motion-popup-exit-duration) var(--motion-popup-exit-easing), transform var(--motion-popup-exit-duration) var(--motion-popup-exit-easing)',
         }}
         onClick={e => e.stopPropagation()}
       >

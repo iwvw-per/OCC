@@ -31,7 +31,7 @@ interface UseModelSelectionReturn {
   restoreFromMessage: (
     model: { providerID: string; modelID: string } | null | undefined,
     variant: string | null | undefined,
-  ) => void
+  ) => boolean
 }
 
 export function useModelSelection({ models, sessionId = null }: UseModelSelectionOptions): UseModelSelectionReturn {
@@ -59,6 +59,7 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
   })
   const hydratedSessionRef = useRef<string | null>(initialSessionSelection && !initialSessionModel ? null : sessionId)
   const skipPersistenceRef = useRef<string | null>(null)
+  const pendingRestoreRef = useRef<{ sessionId: string | null; modelKey: string; variant?: string | null } | null>(null)
 
   const persistedModel = selectedModelKey ? findModelByKey(models, selectedModelKey) : undefined
   const fallbackModel = useMemo(() => {
@@ -88,8 +89,10 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
 
     const restoredModel = findModelByKey(models, sessionSelection.modelKey)
     if (!restoredModel) {
-      if (models.length > 0) {
-        hydratedSessionRef.current = sessionId
+      pendingRestoreRef.current = {
+        sessionId,
+        modelKey: sessionSelection.modelKey,
+        variant: sessionSelection.variant,
       }
       return
     }
@@ -106,10 +109,29 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
     hydratedSessionRef.current = sessionId
   }, [models, sessionId, sessionSelection])
 
+  useEffect(() => {
+    pendingRestoreRef.current = null
+  }, [sessionId])
+
+  useEffect(() => {
+    const pending = pendingRestoreRef.current
+    if (!pending || pending.sessionId !== sessionId) return
+    const found = findModelByKey(models, pending.modelKey)
+    if (!found) return
+    pendingRestoreRef.current = null
+    setSelection({
+      selectedModelKey: pending.modelKey,
+      selectedVariant: pending.variant ?? getModelVariantPref(pending.modelKey),
+    })
+    if (sessionId) hydratedSessionRef.current = sessionId
+  }, [models, sessionId])
+
   useLayoutEffect(() => {
     // 模型列表尚未到达或暂时为空时，保留用户之前持久化的模型偏好，不要抹掉
     if (models.length === 0) return
     if (sessionId && sessionSelection && hydratedSessionRef.current !== sessionId) return
+    const pending = pendingRestoreRef.current
+    if (pending && pending.sessionId === sessionId && !persistedModel) return
     if (sessionId && skipPersistenceRef.current === sessionId) {
       skipPersistenceRef.current = null
       return
@@ -124,7 +146,7 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
     }
 
     serverStorage.remove(STORAGE_KEY_SELECTED_MODEL, serverStore.getActiveServerId())
-  }, [models.length, resolvedModelKey, resolvedSelectedVariant, sessionId, sessionSelection])
+  }, [models.length, resolvedModelKey, resolvedSelectedVariant, sessionId, sessionSelection, persistedModel])
 
   // 切换模型
   const handleModelChange = useCallback(
@@ -134,13 +156,16 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
         saveModelVariantPref(resolvedModelKey, resolvedSelectedVariant)
       }
 
+      pendingRestoreRef.current = null
+      if (sessionId) hydratedSessionRef.current = sessionId
+
       // 切换模型
       setSelection({
         selectedModelKey: modelKey,
         selectedVariant: getModelVariantPref(modelKey),
       })
     },
-    [resolvedModelKey, resolvedSelectedVariant],
+    [resolvedModelKey, resolvedSelectedVariant, sessionId],
   )
 
   // Variant 变化时保存偏好
@@ -154,22 +179,28 @@ export function useModelSelection({ models, sessionId = null }: UseModelSelectio
     [resolvedModelKey],
   )
 
-  // 从消息中恢复模型选择（仅更新内存状态，不写 storage）
+  // 从会话元数据/消息中恢复模型选择；目标模型尚未拉到时先记下，待 models 到达后自动补齐
   const restoreFromMessage = useCallback(
     (model: { providerID: string; modelID: string } | null | undefined, variant: string | null | undefined) => {
-      if (!model) return
+      if (!model || !model.providerID || !model.modelID) return false
 
       const modelKey = `${model.providerID}:${model.modelID}`
       const exists = findModelByKey(models, modelKey)
 
-      if (exists) {
-        setSelection({
-          selectedModelKey: modelKey,
-          selectedVariant: variant ?? getModelVariantPref(modelKey),
-        })
+      if (!exists) {
+        pendingRestoreRef.current = { sessionId, modelKey, variant }
+        return false
       }
+
+      pendingRestoreRef.current = null
+      if (sessionId) hydratedSessionRef.current = sessionId
+      setSelection({
+        selectedModelKey: modelKey,
+        selectedVariant: variant ?? getModelVariantPref(modelKey),
+      })
+      return true
     },
-    [models],
+    [models, sessionId],
   )
 
   return {

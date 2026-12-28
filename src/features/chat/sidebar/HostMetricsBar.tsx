@@ -143,8 +143,9 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
    * 里的 serverId 字段对上。
    */
   const [panelServerId, setPanelServerId] = useState<string | null>(null)
-  /** 实时推送的最新值；有它就优先于轮询结果 */
-  const [realtime, setRealtime] = useState<HostMetrics | null>(null)
+  /** 实时推送的最新值（绑定 instanceId，切换主机后自动失效，避免闪出上一台的数字）；有它就优先于轮询结果 */
+  const [realtimeState, setRealtime] = useState<{ forInstance: string; data: HostMetrics } | null>(null)
+  const realtime = realtimeState?.forInstance === instanceId ? realtimeState.data : null
   /**
    * 是否已经收到过实时推送（ref 而非 state）。
    *
@@ -216,6 +217,10 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
    * REST 仍保留作首屏兜底（见上方轮询 effect）。
    */
   useEffect(() => {
+    realtimeSeenRef.current = false
+  }, [instanceId])
+
+  useEffect(() => {
     if (!instanceId || !panelServerId || collapsed) return
     const account = readAccount()
     if (!account?.domain) return
@@ -226,7 +231,7 @@ export function HostMetricsBar({ embedded = false }: { embedded?: boolean } = {}
         // 广播面向所有主机，这里只认当前这台
         if (pushed.serverId !== panelServerId) return
         realtimeSeenRef.current = true
-        setRealtime(toHostMetrics(pushed))
+        setRealtime({ forInstance: instanceId, data: toHostMetrics(pushed) })
         setLoadedFor(instanceId)
         setFailed(false)
       },

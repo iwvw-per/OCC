@@ -504,10 +504,10 @@ function SettingsView({
                       aria-controls={`settings-panel-${vt.id}`}
                       onClick={() => switchTab(vt.id)}
                       tabIndex={active ? 0 : -1}
-                      className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-md text-ui-sm font-medium cursor-default-ui transition-[background-color,color,box-shadow] duration-150 ${
+                      className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-md text-ui-sm font-medium cursor-default-ui transition-colors duration-150 ${
                         active
-                          ? 'bg-bg-000 text-text-100 border border-edge-muted/80 shadow-raised'
-                          : 'border border-transparent text-text-300 hover:bg-hover active:bg-selected'
+                          ? 'bg-selected text-text-100 shadow-selected-inset'
+                          : 'text-text-300 hover:bg-hover active:bg-selected'
                       }`}
                     >
                       <span className={active ? 'text-accent-brand' : 'text-text-400'}>{vt.icon}</span>
@@ -589,11 +589,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab = 'servers' }: Sett
       title=""
       ariaLabel={t('title')}
       width={isMobile ? '100%' : 'min(92vw, 960px)'}
-      className={
-        isMobile
-          ? 'h-full'
-          : 'rounded-2xl border-edge/85 shadow-[0_24px_64px_-12px_hsl(var(--always-black)/0.38),inset_0_1px_0_hsl(var(--always-white)/0.06)]'
-      }
+      className={isMobile ? 'h-full' : undefined}
       showCloseButton={false}
       fullscreenOnMobile={isMobile}
       rawContent

@@ -116,7 +116,7 @@ export function InputDockCard({
             onClick={onToggle}
             aria-expanded={expanded}
             title={expanded ? collapseLabel : expandLabel}
-            className="inline-flex min-w-0 items-center gap-1 rounded-md text-left font-medium leading-none text-text-300 transition-colors hover:text-text-100 active:text-text-200"
+            className="inline-flex min-w-0 items-center gap-1 rounded-md py-1 text-left font-medium leading-none text-text-300 transition-colors hover:bg-hover active:bg-selected"
           >
             <span className="min-w-0 truncate">{label}</span>
             <ChevronDownIcon

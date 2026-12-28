@@ -205,8 +205,8 @@ export function HintTooltip({
             // 与 TooltipContent 的基础内边距保持一致（px-2.5 py-1.5），
             // 只在「带描述」时纵向加宽一档给两行文字留呼吸空间。
             hasDescription
-              ? 'max-w-[min(320px,80vw)] flex-col items-start gap-1.5 px-3 py-2 text-left'
-              : 'max-w-[min(28rem,80vw)] items-center gap-2 py-1.5 text-left',
+              ? 'flex-col items-start gap-1.5 px-3 py-2 text-left'
+              : 'flex items-center gap-2 px-2.5 py-1.5 text-left',
             className,
           )}
         >

@@ -337,6 +337,7 @@ export const PanelContainer = memo(function PanelContainer({
     <>
       {/* Header with Tabs：与外层圆角卡片同底色 bg-bg-100，p-1.5(6px) 与 rounded-xl(12px) + rounded-md(6px) 严格同心 */}
       <div
+        data-panel-header
         className={`${isMobile && position === 'right' ? 'mobile-safe-topbar-14 px-2' : 'p-1.5'} relative z-20 flex shrink-0 items-center justify-between gap-1.5 border-b border-edge-muted bg-bg-100`}
       >
         {/* Tabs Container - 水平滚动 */}

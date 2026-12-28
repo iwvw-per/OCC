@@ -19,4 +19,16 @@ describe('keybindingStore scoped keybindings', () => {
     expect(keybindingStore.isKeyUsed('Ctrl+C', undefined, 'terminal')).toBe(true)
     expect(keybindingStore.isKeyUsed('Ctrl+C', undefined, 'global')).toBe(false)
   })
+
+  it('exposes globalSummon with Alt+Shift+C default', () => {
+    expect(keybindingStore.getKey('globalSummon')).toBe('Alt+Shift+C')
+  })
+
+  it('treats empty shortcut as disabled without matching or conflicting', () => {
+    expect(keybindingStore.getConflicts('', 'globalSummon', 'global')).toEqual([])
+    expect(keybindingStore.findActionByKey('', 'global')).toBeNull()
+    expect(keybindingStore.findMatchingAction(keyboardEvent('c', { altKey: true, shiftKey: true }), 'global')).toBe(
+      'globalSummon',
+    )
+  })
 })

@@ -104,7 +104,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
   }, [])
 
   return (
-    <div className="relative flex items-center justify-between gap-1.5 shrink-0 border-t border-b border-edge-muted bg-bg-100 p-1.5">
+    <div className="relative flex items-center justify-between gap-1.5 shrink-0 border-b border-edge-muted bg-bg-100 p-1.5">
       <div
         ref={tabsScrollRef}
         onWheel={handleTabsWheel}
@@ -134,7 +134,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                   'relative flex h-7 shrink-0 select-none items-center gap-1 rounded-md text-ui-caption transition-colors duration-150',
                   tabWidthClassName,
                   isActive
-                    ? 'bg-selected text-text-100 font-medium'
+                    ? 'bg-selected text-text-100 font-medium shadow-selected-inset'
                     : cn(
                         'bg-transparent text-text-300',
                         // 拖拽落点用浅 accent 底提示，与 hover 底色可区分
@@ -177,7 +177,7 @@ export const PreviewTabsBar = memo(function PreviewTabsBar({
                     title={item.closeTitle}
                     aria-label={item.closeTitle}
                   >
-                    <CloseIcon size={10} />
+                    <CloseIcon size={12} />
                   </button>
                 </NativeTooltip>
               </div>

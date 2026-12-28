@@ -150,9 +150,9 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
         showChevron={false}
         icon={
           isActive ? (
-            <Spinner size="sm" tone="accent" variant="spark" />
+            <Spinner size="xs" tone="accent" variant="spark" />
           ) : (
-            <ProcessDoneIcon size={18} className="text-text-400 shrink-0" />
+            <ProcessDoneIcon size={14} className="text-text-400 shrink-0" />
           )
         }
         meta={
@@ -857,7 +857,7 @@ const CollapsibleUserText = memo(function CollapsibleUserText({
         <button
           type="button"
           onClick={() => withScrollLock(() => setExpanded(prev => !prev))}
-          className="mt-1 text-ui-caption text-text-400 hover:bg-hover hover:border-edge border border-transparent rounded px-1 transition-colors"
+          className="-ml-1.5 mt-1 rounded-md border border-transparent px-1.5 py-0.5 text-ui-caption text-text-400 transition-colors hover:bg-hover active:bg-selected"
           aria-expanded={expanded}
         >
           {expanded ? t('showLess') : t('showMore')}
@@ -955,7 +955,7 @@ const UserMessageView = memo(function UserMessageView({
               type="button"
               ref={systemContextHeaderRef}
               onClick={() => withSystemContextScrollLock(() => setShowSystemContext(!showSystemContext))}
-              className="flex items-center gap-1 text-ui-caption text-text-400 transition-colors py-1 px-2 rounded hover:bg-hover hover:border-edge border border-transparent"
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-ui-caption text-text-400 transition-colors hover:bg-hover active:bg-selected"
             >
               <span>
                 {showSystemContext ? t('hideSystemContext') : t('showSystemContext', { count: syntheticParts.length })}

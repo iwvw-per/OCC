@@ -7,6 +7,7 @@ import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useBackClose } from '../../hooks/useBackClose'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { LAYER_DIALOG } from '../../constants/layers'
+import { cn } from '../../utils/cn'
 import { acquireAppInert } from './appInert'
 import { SheetGrabHandle } from './BottomSheet'
 import { IOS_SHEET_EASE, useSheetDragDismiss } from './useSheetDragDismiss'
@@ -321,18 +322,15 @@ export function Dialog({
         <div
           ref={dialogRef}
           {...sheetDragHandlers}
-          className={`
-            relative bg-menu border border-popover-border shadow-floating
-            flex flex-col overflow-hidden
-            ${
-              isFullscreen
-                ? '!rounded-none border-0'
-                : isMobile
-                  ? '!w-full rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[85dvh] pb-[env(safe-area-inset-bottom)]'
-                  : 'rounded-xl'
-            }
-            ${className}
-          `}
+          className={cn(
+            'relative flex flex-col overflow-hidden border border-popover-border bg-menu shadow-floating',
+            isFullscreen
+              ? '!rounded-none border-0'
+              : isMobile
+                ? '!w-full rounded-t-2xl rounded-b-none border-x-0 border-b-0 max-h-[85dvh] pb-[env(safe-area-inset-bottom)]'
+                : 'rounded-xl',
+            className,
+          )}
           style={{
             width: isFullscreen || isMobile ? '100%' : typeof width === 'number' ? `${width}px` : width,
             maxWidth: '100%',

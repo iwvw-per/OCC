@@ -63,7 +63,7 @@ export const WorkStatusSectionsEditor = memo(function WorkStatusSectionsEditor({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-5 items-center gap-1 rounded-md border border-edge-muted/80 bg-bg-000/60 px-2 text-ui-xs font-medium text-text-200 transition-colors hover:border-edge hover:bg-hover active:bg-selected"
+          className="inline-flex h-5 items-center gap-1 rounded-md bg-tint-strong px-2 text-ui-xs font-medium text-text-200 transition-colors duration-150 hover:bg-hover active:bg-selected"
         >
           <CheckIcon size={11} />
           <span>{t('common:done', { defaultValue: '完成' })}</span>

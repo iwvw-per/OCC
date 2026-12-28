@@ -11,7 +11,6 @@ const state = vi.hoisted(() => ({
   setFollowAccentColor: vi.fn(),
   setTaskbarProgress: vi.fn(),
   setCloseToTray: vi.fn(),
-  setGlobalHotkey: vi.fn(),
 }))
 
 vi.mock('../../../utils/tauri', () => ({
@@ -26,7 +25,6 @@ vi.mock('../../../utils/windowsNative', () => ({
     setFollowAccentColor: (value: unknown) => state.setFollowAccentColor(value),
     setTaskbarProgress: (value: unknown) => state.setTaskbarProgress(value),
     setCloseToTray: (value: unknown) => state.setCloseToTray(value),
-    setGlobalHotkey: (value: unknown) => state.setGlobalHotkey(value),
   },
 }))
 
@@ -36,7 +34,6 @@ function makeSnapshot(overrides: Partial<WindowsNativeSnapshot> = {}): WindowsNa
       backdrop: 'mica',
       followAccentColor: false,
       closeToTray: false,
-      globalHotkey: false,
       taskbarProgress: true,
     },
     capabilities: {
@@ -65,7 +62,6 @@ describe('WindowsNativeSettings', () => {
     state.setFollowAccentColor.mockReset()
     state.setTaskbarProgress.mockReset()
     state.setCloseToTray.mockReset()
-    state.setGlobalHotkey.mockReset()
   })
 
   it('非 Windows 平台不渲染任何内容', () => {
@@ -120,7 +116,7 @@ describe('WindowsNativeSettings', () => {
     render(<WindowsNativeSettings />)
 
     const switches = screen.getAllByRole('switch')
-    expect(switches).toHaveLength(4)
+    expect(switches).toHaveLength(3)
 
     fireEvent.click(switches[0])
     expect(state.setFollowAccentColor).toHaveBeenCalledWith(true)
@@ -130,8 +126,5 @@ describe('WindowsNativeSettings', () => {
 
     fireEvent.click(switches[2])
     expect(state.setCloseToTray).toHaveBeenCalledWith(true)
-
-    fireEvent.click(switches[3])
-    expect(state.setGlobalHotkey).toHaveBeenCalledWith(true)
   })
 })

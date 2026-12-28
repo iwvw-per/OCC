@@ -55,7 +55,10 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
 
   return (
     <div className="shrink-0 px-2 py-1.5">
-      <div className="overflow-hidden rounded-capsule border border-edge/85 bg-bg-000/95 shadow-inset-raised">
+      <div
+        data-host-switcher-card
+        className="overflow-hidden rounded-capsule border border-edge/85 bg-bg-000/95 shadow-inset-raised"
+      >
         {topSlot}
         <div
           role="group"
@@ -100,6 +103,7 @@ function HostQuickHostRow({
       <button
         type="button"
         data-compact
+        data-active={isActive || undefined}
         onClick={() => onSelect(serverId)}
         // 当前主机的按钮兼作「资源监控」折叠开关，用 aria-expanded 把这一语义暴露出来
         {...(isActive ? { 'aria-expanded': metricsExpanded, 'aria-controls': 'host-metrics-panel' } : {})}

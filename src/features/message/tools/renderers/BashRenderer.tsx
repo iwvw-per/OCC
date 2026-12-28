@@ -237,7 +237,7 @@ function TerminalSurface({
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                className="ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-500 transition-colors hover:bg-hover hover:text-text-100"
+                className="ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-text-400 transition-colors hover:bg-hover hover:text-text-100"
                 title={fullscreenLabel}
                 aria-label={fullscreenLabel}
               >
@@ -299,10 +299,8 @@ function WorkingDirectoryPrompt({ cwd }: { cwd: string }) {
         <button
           type="button"
           onClick={handleClick}
-          className={`min-w-0 max-w-full truncate text-left font-mono transition-colors ${
-            copied
-              ? 'text-success-100'
-              : 'text-accent-main-100 hover:bg-hover hover:border-edge border border-transparent rounded px-1'
+          className={`min-w-0 max-w-full truncate rounded-sm border-none px-1 text-left font-mono transition-colors ${
+            copied ? 'text-success-100' : 'text-accent-main-100 hover:bg-hover'
           }`}
           title={copied ? t('copied') : t('clickToCopyPath', { path: cwd })}
           style={{ direction: 'rtl' }}

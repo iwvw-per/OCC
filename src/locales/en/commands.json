@@ -19,6 +19,8 @@
   "toggleCodeWordWrapDesc": "Toggle word wrap in file and code viewers",
   "focusInput": "Focus Input",
   "focusInputDesc": "Focus message input",
+  "globalSummon": "Summon Window",
+  "globalSummonDesc": "Show and focus the OCC window from any app (press Backspace to disable)",
   "newSession": "New Session",
   "newSessionDesc": "Create new chat session",
   "archiveSession": "Archive Session",

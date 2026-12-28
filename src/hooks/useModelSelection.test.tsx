@@ -234,4 +234,72 @@ describe('useModelSelection', () => {
     await waitFor(() => expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini'))
     expect(result.current.selectedVariant).toBe('balanced')
   })
+
+  it('does not overwrite saved session model with fallback while pending models load', () => {
+    sessionSelections.set('session-1', { modelKey: 'openai:gpt-4o-mini' })
+
+    const { rerender } = renderHook(({ models }) => useModelSelection({ models, sessionId: 'session-1' }), {
+      initialProps: { models: [MODELS[0]] as ModelInfo[] },
+    })
+
+    expect(sessionSelections.get('session-1')).toEqual({ modelKey: 'openai:gpt-4o-mini' })
+
+    rerender({ models: MODELS })
+    expect(sessionSelections.get('session-1')).toEqual({ modelKey: 'openai:gpt-4o-mini' })
+  })
+
+  it('restoreFromMessage returns false and recovers automatically once the target model arrives', () => {
+    const { result, rerender } = renderHook(({ models }) => useModelSelection({ models, sessionId: 'session-1' }), {
+      initialProps: { models: [] as ModelInfo[] },
+    })
+
+    let applied = true
+    act(() => {
+      applied = result.current.restoreFromMessage({ providerID: 'openai', modelID: 'gpt-4o-mini' }, 'balanced')
+    })
+    expect(applied).toBe(false)
+    expect(sessionSelections.get('session-1')).toBeUndefined()
+
+    rerender({ models: [MODELS[0]] })
+    expect(sessionSelections.get('session-1')).toBeUndefined()
+
+    rerender({ models: MODELS })
+    expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini')
+    expect(result.current.selectedVariant).toBe('balanced')
+  })
+
+  it('persists a model that finishes restoring asynchronously once its models arrive', () => {
+    const { result, rerender } = renderHook(({ models }) => useModelSelection({ models, sessionId: 'session-1' }), {
+      initialProps: { models: [] as ModelInfo[] },
+    })
+
+    act(() => {
+      expect(result.current.restoreFromMessage({ providerID: 'openai', modelID: 'gpt-4o-mini' }, 'balanced')).toBe(
+        false,
+      )
+    })
+
+    rerender({ models: MODELS })
+
+    expect(result.current.selectedModelKey).toBe('openai:gpt-4o-mini')
+    expect(result.current.selectedVariant).toBe('balanced')
+    expect(sessionSelections.get('session-1')).toEqual({ modelKey: 'openai:gpt-4o-mini', variant: 'balanced' })
+    expect(storage.get(STORAGE_KEY_SELECTED_MODEL)).toBe('openai:gpt-4o-mini')
+  })
+
+  it('manual selection cancels an unresolved pending message restore', () => {
+    const { result, rerender } = renderHook(({ models }) => useModelSelection({ models, sessionId: 'session-1' }), {
+      initialProps: { models: MODELS as ModelInfo[] },
+    })
+
+    act(() => {
+      expect(result.current.restoreFromMessage({ providerID: 'openai', modelID: 'late-model' }, null)).toBe(false)
+      result.current.handleModelChange('openai:gpt-4.1', MODELS[0])
+    })
+
+    rerender({
+      models: [...MODELS, { ...MODELS[1], id: 'late-model' }],
+    })
+    expect(result.current.selectedModelKey).toBe('openai:gpt-4.1')
+  })
 })

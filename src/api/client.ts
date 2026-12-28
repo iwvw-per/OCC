@@ -84,7 +84,7 @@ export async function getActiveModels(
     for (const [, rawModel] of Object.entries(providerModels)) {
       if (!isRecord(rawModel)) continue
       const model = rawModel
-      if (model.status === 'active') {
+      if (model.enabled !== false && model.status !== 'deprecated') {
         const limit = isRecord(model.limit) ? model.limit : {}
         const capabilities = isRecord(model.capabilities) ? model.capabilities : {}
         const inputCapabilities = isRecord(capabilities.input) ? capabilities.input : {}
@@ -95,9 +95,15 @@ export async function getActiveModels(
         models.push({
           id: modelId,
           name: typeof model.name === 'string' ? model.name : modelId,
-          providerId: typeof provider.id === 'string' ? provider.id : '',
+          providerId: typeof provider.id === 'string' && provider.id ? provider.id : typeof model.providerID === 'string' ? model.providerID : '',
           providerName:
-            typeof provider.name === 'string' ? provider.name : typeof provider.id === 'string' ? provider.id : '',
+            typeof provider.name === 'string'
+              ? provider.name
+              : typeof provider.id === 'string' && provider.id
+                ? provider.id
+                : typeof model.providerID === 'string'
+                  ? model.providerID
+                  : '',
           family: typeof model.family === 'string' ? model.family : '',
           contextLimit: typeof limit.context === 'number' ? limit.context : 0,
           inputLimit: typeof limit.input === 'number' ? limit.input : 0,

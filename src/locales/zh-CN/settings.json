@@ -737,7 +737,7 @@
   },
   "windowsNative": {
     "sectionTitle": "Windows 系统特性",
-    "sectionDescription": "适配 Windows 11/10 原生窗口材质、系统强调色、任务栏指示、系统托盘与全局唤起快捷键。",
+    "sectionDescription": "适配 Windows 11/10 原生窗口材质、系统强调色、任务栏指示与系统托盘。",
     "backdrop": "窗口材质（DWM Backdrop）",
     "backdropNone": "无",
     "backdropMica": "Mica",
@@ -752,9 +752,7 @@
     "taskbarProgress": "任务栏进度与状态指示",
     "taskbarProgressDesc": "会话运行中在任务栏图标显示进度脉冲；等待权限审批或提问时亮黄灯提醒；重试异常时亮红灯。",
     "closeToTray": "关闭窗口时最小化到系统托盘",
-    "closeToTrayDesc": "点击右上角关闭按钮时隐藏至右下角托盘继续运行，单击托盘图标可快速恢复窗口。",
-    "globalHotkey": "全局唤起快捷键（{{hotkey}}）",
-    "globalHotkeyDesc": "在任意应用中按下快捷键即可快速显示并聚焦 OCC 窗口。"
+    "closeToTrayDesc": "点击右上角关闭按钮时隐藏至右下角托盘继续运行，单击托盘图标可快速恢复窗口。"
   },
   "keybindings": {
     "title": "键盘快捷键",
@@ -765,6 +763,11 @@
     "replaceConflict": "替换",
     "resetToDefault": "恢复默认",
     "clickToRebind": "点击快捷键重新绑定（Enter 确认，Esc 取消）",
+    "disabled": "已禁用",
+    "hotkeyOccupied": "该快捷键已被其他应用占用，未能生效",
+    "hotkeyNeedsModifier": "全局快捷键必须包含 Ctrl、Alt、Shift 或 Win 修饰键",
+    "hotkeyUnsupportedKey": "不支持将该按键设为全局快捷键",
+    "hotkeyUnknownError": "全局快捷键注册失败",
     "categories": {
       "general": "通用",
       "session": "会话",

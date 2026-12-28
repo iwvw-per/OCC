@@ -407,7 +407,7 @@ export const TimelineSettings = memo(function TimelineSettings({ serverId }: Tim
                       data-report-level={index}
                       className="flex items-center gap-1.5 rounded-md border border-card-border bg-card px-2 py-1.5"
                     >
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fill-100 text-ui-xs tabular-nums text-text-300">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-tint-strong text-ui-xs tabular-nums text-text-300">
                         {index + 1}
                       </span>
                       <span className="w-12 shrink-0 text-ui-xs text-text-400">

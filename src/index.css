@@ -42,23 +42,7 @@
  * 落点"而非"操作目标"，给整块面板描边会把界面切成一格格。自定义控件若确实
  * 需要环，标注 `data-focus-ring` 显式加入。
  */
-:is(
-  button,
-  a,
-  input,
-  textarea,
-  select,
-  [contenteditable],
-  [role='button'],
-  [role='tab'],
-  [role='menuitem'],
-  [role='menuitemradio'],
-  [role='menuitemcheckbox'],
-  [role='option'],
-  [role='switch'],
-  [role='checkbox'],
-  [tabindex]
-):is(:focus, :focus-visible) {
+:is(input, textarea, select, [contenteditable]):focus {
   outline: none;
 }
 
@@ -116,7 +100,9 @@ html.tauri-app[data-win-backdrop] {
   /* 默认：浅色 + Mica / Mica Alt */
   --win-shell-alpha: 0%;
   --win-canvas-alpha: 60%;
-  --win-card-alpha: 76%;
+  --win-card-alpha: 72%;
+  --win-panel-card-alpha: 62%;
+  --win-floating-alpha: 82%;
   --win-tray-alpha: 40%;
   --win-input-alpha: 84%;
   --win-capsule-alpha: 82%;
@@ -128,7 +114,9 @@ html.tauri-app[data-win-backdrop] {
 html.tauri-app[data-win-backdrop='acrylic'] {
   --win-shell-alpha: 26%;
   --win-canvas-alpha: 66%;
-  --win-card-alpha: 78%;
+  --win-card-alpha: 76%;
+  --win-panel-card-alpha: 66%;
+  --win-floating-alpha: 84%;
   --win-tray-alpha: 46%;
   --win-input-alpha: 82%;
   --win-capsule-alpha: 80%;
@@ -140,7 +128,9 @@ html.tauri-app[data-win-backdrop='acrylic'] {
 html.tauri-app[data-win-backdrop][data-mode='dark'] {
   --win-shell-alpha: 0%;
   --win-canvas-alpha: 62%;
-  --win-card-alpha: 80%;
+  --win-card-alpha: 72%;
+  --win-panel-card-alpha: 66%;
+  --win-floating-alpha: 78%;
   --win-tray-alpha: 42%;
   --win-input-alpha: 88%;
   --win-capsule-alpha: 86%;
@@ -150,7 +140,9 @@ html.tauri-app[data-win-backdrop][data-mode='dark'] {
 html.tauri-app[data-win-backdrop='acrylic'][data-mode='dark'] {
   --win-shell-alpha: 32%;
   --win-canvas-alpha: 70%;
-  --win-card-alpha: 82%;
+  --win-card-alpha: 78%;
+  --win-panel-card-alpha: 70%;
+  --win-floating-alpha: 82%;
   --win-tray-alpha: 48%;
   --win-input-alpha: 86%;
   --win-capsule-alpha: 84%;
@@ -162,7 +154,9 @@ html.tauri-app[data-win-backdrop='acrylic'][data-mode='dark'] {
   html.tauri-app[data-win-backdrop]:not([data-mode='light']) {
     --win-shell-alpha: 0%;
     --win-canvas-alpha: 62%;
-    --win-card-alpha: 80%;
+    --win-card-alpha: 72%;
+    --win-panel-card-alpha: 66%;
+    --win-floating-alpha: 78%;
     --win-tray-alpha: 42%;
     --win-input-alpha: 88%;
     --win-capsule-alpha: 86%;
@@ -172,7 +166,9 @@ html.tauri-app[data-win-backdrop='acrylic'][data-mode='dark'] {
   html.tauri-app[data-win-backdrop='acrylic']:not([data-mode='light']) {
     --win-shell-alpha: 32%;
     --win-canvas-alpha: 70%;
-    --win-card-alpha: 82%;
+    --win-card-alpha: 78%;
+    --win-panel-card-alpha: 70%;
+    --win-floating-alpha: 82%;
     --win-tray-alpha: 48%;
     --win-input-alpha: 86%;
     --win-capsule-alpha: 84%;
@@ -188,8 +184,12 @@ html.tauri-app[data-win-backdrop] #root {
 
 /* 1. 壳层（顶栏、侧栏）：Mica 下直透原生材质，Acrylic 下叠加轻微可读性面纱 */
 html.tauri-app[data-win-backdrop] .desktop-titlebar,
+html.tauri-app[data-win-backdrop] .chat-topbar,
+html.tauri-app[data-win-backdrop] .bg-header,
 html.tauri-app[data-win-backdrop] .bg-sidebar {
   background-color: color-mix(in srgb, hsl(var(--surface-sidebar)) var(--win-shell-alpha), transparent) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* 外层圆角容器不重复叠色，由内层 .bg-background / [data-surface-page] 统一承担一层底色 */
@@ -197,10 +197,161 @@ html.tauri-app[data-win-backdrop] [data-desktop-inset-shell] {
   background-color: transparent !important;
 }
 
-/* 2. 主内容画布（主对话区、工作台承载页）：高可读性通透底板，兼顾长文/代码对比度与材质色相 */
+/* 2. 主内容画布与常驻面板（对话区、工作台页、右侧/底部面板外壳）：
+ * 共用同一档半透明底板，杜绝「画布 62%、面板外壳 100%」的左右断层。 */
 html.tauri-app[data-win-backdrop] .bg-background,
-html.tauri-app[data-win-backdrop] [data-surface-page] {
+html.tauri-app[data-win-backdrop] [data-surface-page],
+html.tauri-app[data-win-backdrop] [data-panel-shell],
+html.tauri-app[data-win-backdrop] [data-panel-header] {
   background-color: color-mix(in srgb, hsl(var(--surface-background)) var(--win-canvas-alpha), transparent) !important;
+}
+
+/* 面板与工作台内部卡片/工具块：比画布略实一档但不刷死色，去掉重投影改用细描边分层 */
+html.tauri-app[data-win-backdrop] :is([data-panel-shell], [data-surface-page]) :is(
+    .bg-card,
+    .bg-card\/75,
+    .bg-card\/80,
+    .bg-card\/85,
+    .bg-card\/90,
+    .bg-bg-100,
+    .bg-bg-100\/50,
+    .bg-bg-100\/70,
+    .bg-bg-100\/75,
+    .bg-bg-100\/80,
+    .bg-bg-200,
+    .bg-bg-200\/40,
+    .bg-bg-200\/60
+  ):not([data-terminal-surface]) {
+  background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-panel-card-alpha, 62%), transparent) !important;
+  box-shadow: none !important;
+}
+
+html.tauri-app[data-win-backdrop] :is([data-panel-shell], [data-surface-page]) [data-terminal-surface] {
+  background-color: hsl(var(--bg-100)) !important;
+}
+
+/* 对话流内的工具卡片与代码块外壳：不刷纯黑 bg-bg-100，改为半透明轻雾面融入画布 */
+html.tauri-app[data-win-backdrop] [data-chat-pane-root] :is(
+    .bg-bg-100,
+    .bg-bg-100\/50,
+    .bg-bg-100\/80
+  ):not([data-terminal-surface]) {
+  background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-panel-card-alpha, 62%), transparent) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-panel-shell] :is(.bg-input.h-full, > .bg-input) {
+  background-color: transparent !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-panel-shell] [data-panel-header].bg-bg-100 {
+  background-color: transparent !important;
+}
+
+/* 2.2 全局交互色：Mica 下所有 hover/selected/menu-hover 统一走半透叠色，避免面板/Tab/菜单铺实心灰饼 */
+html.tauri-app[data-win-backdrop] {
+  --color-hover: hsl(var(--text-100) / 0.065);
+  --color-selected: hsl(var(--text-100) / 0.11);
+  --color-menu-hover: hsl(var(--text-100) / 0.08);
+}
+
+html.tauri-app[data-win-backdrop] :is(.shadow-selected-inset, .shadow-toggle-inset) {
+  box-shadow: none;
+}
+
+/* 2.3 斜杠透明度卡片（代码块 bg-card/75、表格 bg-card/55、DiffChips、权限卡等）：
+ * 用 [class~='...'] 完整 token 匹配，不误伤 hover:bg-card/*；模态弹窗内部保持高不透明度。 */
+html.tauri-app[data-win-backdrop] :is(
+    [class~='bg-card/50'],
+    [class~='bg-card/55'],
+    [class~='bg-card/60'],
+    [class~='bg-card/75'],
+    [class~='bg-card/80'],
+    [class~='bg-card/85'],
+    [class~='bg-card/90']
+  ):not([role='dialog'] *) {
+  background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-card-alpha), transparent) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-chat-pane-root] [class~='bg-card/75']:not([role='dialog'] *) {
+  box-shadow: none !important;
+}
+
+/* 2.4 深色面板小内衬（深色下 --bg-200 比画布更黑，半透明叠上会显暗斑），统一为前景色微雾 */
+html.tauri-app[data-win-backdrop] [data-chat-pane-root] :is(
+    [class~='bg-bg-200/30'],
+    [class~='bg-bg-200/35'],
+    [class~='bg-bg-200/40'],
+    [class~='bg-bg-200/50'],
+    [class~='bg-bg-200/60']
+  ):not([role='dialog'] *) {
+  background-color: hsl(var(--text-100) / 0.04) !important;
+}
+
+/* 2.5 输入框上方的悬浮 Dock 条（目标/排队消息/权限/提问卡）：高不透明 + 磨砂，防止透出滚动正文 */
+html.tauri-app[data-win-backdrop] :is(
+    [data-input-dock-card],
+    [data-chat-pane-root] .rounded-composer-dock
+  ):not([data-input-tray]) {
+  background-color: color-mix(in srgb, hsl(var(--surface-input)) 90%, transparent) !important;
+  -webkit-backdrop-filter: blur(var(--win-input-blur)) saturate(1.25);
+  backdrop-filter: blur(var(--win-input-blur)) saturate(1.25);
+}
+
+/* 2.6 分屏顶栏与窄窗口顶栏统一归壳层，分割线减重避免在半透明面上发白 */
+html.tauri-app[data-win-backdrop] .pane-header {
+  background-color: color-mix(in srgb, hsl(var(--surface-sidebar)) var(--win-shell-alpha), transparent) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.tauri-app[data-win-backdrop] :is(.chat-topbar, .pane-header, [data-surface-header], [data-panel-header]) {
+  border-bottom-color: hsl(var(--text-100) / 0.07) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-surface-page] nav {
+  background-color: transparent !important;
+  border-right-color: hsl(var(--text-100) / 0.08) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-panel-shell] input.bg-input {
+  background-color: color-mix(in srgb, hsl(var(--surface-input)) 88%, transparent) !important;
+}
+
+/* 2.7 防透底护栏：模态弹窗/覆盖式抽屉内的面板与底板保持近实色，设置弹窗内左右分栏统一明度 */
+html.tauri-app[data-win-backdrop] [role='dialog'] [data-panel-shell],
+html.tauri-app[data-win-backdrop] [role='dialog'].bg-bg-100 {
+  background-color: hsl(var(--surface-menu)) !important;
+}
+
+html.tauri-app[data-win-backdrop] [role='dialog'] :is(
+    [class~='bg-bg-100/95'],
+    .bg-bg-100
+  ):not([data-terminal-surface]) {
+  background-color: hsl(var(--surface-menu)) !important;
+}
+
+html.tauri-app[data-win-backdrop] [role='dialog'] [class~='bg-sidebar/85'] {
+  background-color: hsl(var(--text-100) / 0.03) !important;
+  border-right-color: hsl(var(--text-100) / 0.08) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-surface-page] nav.bg-sidebar\/65 {
+  background-color: transparent !important;
+}
+
+/* 悬浮在工作对话上方的「工作状态面板」：独立磨砂浮层，保留可读性同时透出系统材质 */
+html.tauri-app[data-win-backdrop] [data-work-status-panel] {
+  background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-floating-alpha, 78%), transparent) !important;
+  border-color: hsl(var(--text-100) / 0.08) !important;
+  box-shadow:
+    0 1px 2px -0.5px hsl(var(--always-black) / 0.06),
+    0 4px 12px -4px hsl(var(--always-black) / 0.14) !important;
+  -webkit-backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--win-overlay-blur)) saturate(1.3);
+}
+
+html.tauri-app[data-win-backdrop] [data-work-status-panel] > button.bg-card {
+  background-color: transparent !important;
 }
 
 html.tauri-app[data-win-backdrop] [data-surface-header] {
@@ -212,6 +363,63 @@ html.tauri-app[data-win-backdrop] [data-surface-header] {
  * 留下一块比周围暗一截的半透明斑。这里把被覆盖时的画布底色与描边一并撤掉。 */
 html.tauri-app[data-win-backdrop] [data-chat-surface-stack][data-covered] .bg-background {
   background-color: transparent !important;
+}
+
+/* 2.1 侧栏内部交互与入口：壳层直透 Mica 后，内部选中/悬停不再铺实心灰块，
+ * 统一用随明暗自适应的轻雾叠色（与工具胶囊 bg-tint 同源），保留原生材质通透感。 */
+html.tauri-app[data-win-backdrop] :is([data-sidebar], [data-panel-shell], [data-surface-page]) {
+  --color-hover: hsl(var(--text-100) / 0.065);
+  --color-selected: hsl(var(--text-100) / 0.11);
+}
+
+html.tauri-app[data-win-backdrop] :is([data-sidebar], [data-panel-shell], [data-surface-page]) :is(
+    .shadow-selected-inset,
+    .shadow-toggle-inset
+  ) {
+  box-shadow: none;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-primary-action] {
+  background-color: hsl(var(--text-100) / 0.065) !important;
+  border-color: hsl(var(--text-100) / 0.09) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--always-white) / 0.05) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-primary-action]:hover {
+  background-color: hsl(var(--text-100) / 0.1) !important;
+  border-color: hsl(var(--text-100) / 0.14) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-primary-action]:active {
+  background-color: hsl(var(--text-100) / 0.12) !important;
+  box-shadow: none !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-search] {
+  background-color: hsl(var(--text-100) / 0.04) !important;
+  border-color: hsl(var(--text-100) / 0.08) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-search]:hover {
+  background-color: hsl(var(--text-100) / 0.06) !important;
+  border-color: hsl(var(--text-100) / 0.13) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-search]:focus-within {
+  background-color: hsl(var(--text-100) / 0.07) !important;
+  border-color: hsl(var(--text-100) / 0.24) !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-host-switcher-card] {
+  background-color: hsl(var(--text-100) / 0.045) !important;
+  border-color: hsl(var(--text-100) / 0.09) !important;
+  box-shadow: none !important;
+}
+
+html.tauri-app[data-win-backdrop] [data-sidebar] [data-host-switcher-card] [data-active] {
+  background-color: hsl(var(--text-100) / 0.11) !important;
+  box-shadow: inset 0 1px 0 hsl(var(--always-white) / 0.05) !important;
+  --tw-ring-color: hsl(var(--text-100) / 0.1) !important;
 }
 
 /* 3. 卡片面：保留 --surface-card 语义层次，略高于主画布不透明度 */
@@ -402,6 +610,8 @@ html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-po
     --win-shell-alpha: 100%;
     --win-canvas-alpha: 100%;
     --win-card-alpha: 100%;
+    --win-panel-card-alpha: 100%;
+    --win-floating-alpha: 100%;
     --win-tray-alpha: 100%;
     --win-input-alpha: 100%;
     --win-capsule-alpha: 100%;
@@ -410,9 +620,28 @@ html[data-chat-width-dragging].tauri-app[data-win-backdrop] :is(.bg-menu, .bg-po
     --win-input-blur: 0px;
   }
 
-  html.tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .bg-toast, .glass, [data-input-box]) {
+  html.tauri-app[data-win-backdrop] :is(.bg-menu, .bg-popover, .bg-toast, .glass, [data-input-box], [data-work-status-panel]) {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+
+  html.tauri-app[data-win-backdrop] {
+    --color-hover: hsl(var(--bg-300));
+    --color-selected: hsl(var(--bg-300));
+    --color-menu-hover: hsl(var(--bg-300));
+  }
+
+  html.tauri-app[data-win-backdrop] :is(.shadow-selected-inset, .shadow-toggle-inset) {
+    box-shadow: revert;
+  }
+
+  html.tauri-app[data-win-backdrop] [data-sidebar] :is(
+      [data-sidebar-primary-action],
+      [data-sidebar-search],
+      [data-host-switcher-card]
+    ),
+  html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-search]:is(:hover, :focus-within) {
+    background-color: hsl(var(--bg-200)) !important;
   }
 }
 
@@ -2562,8 +2791,9 @@ html[data-chat-width-dragging] .glass {
   margin-inline: auto;
   transform-origin: center bottom;
   transition:
-    border-color 360ms ease,
-    background-color 360ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
     opacity 180ms cubic-bezier(0.4, 0, 0.2, 1),
     transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2600,16 +2830,10 @@ html.tauri-app[data-win-backdrop][data-glass] :is(
     .chat-topbar,
     [data-bottom-sheet],
     [data-input-tray],
-    [data-input-box],
     [data-chat-scroll-root='true'],
     [data-chat-column],
     [data-chat-content-stack]
   ) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-html.tauri-app[data-win-backdrop][data-glass] :is(.bg-menu, .bg-popover, .bg-toast, .glass):has(.custom-scrollbar, .oc-hide-scrollbar) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -3077,7 +3301,7 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
    因此必须把原生轨道与滑块设为透明,并让它们的尺寸和可视滑块一致,
    否则首尾档位与拖动坐标会对不齐。 */
 .thought-slider-range::-webkit-slider-runnable-track {
-  height: 24px;
+  height: 28px;
   background: transparent;
 }
 
@@ -3086,14 +3310,14 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
   appearance: none;
   width: 14px;
   height: 14px;
-  margin-top: 5px;
+  margin-top: 7px;
   border: 0;
   border-radius: 50%;
   background: transparent;
 }
 
 .thought-slider-range::-moz-range-track {
-  height: 24px;
+  height: 28px;
   background: transparent;
 }
 
@@ -3107,6 +3331,15 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
 
 .thought-slider-range::-moz-range-progress {
   background: transparent;
+}
+
+input.thought-slider-range {
+  outline: none;
+}
+
+.thought-slider:has(input:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 1px;
 }
 
 /* 拖拽也是离散档位切换,保留与点击一致的短过渡,避免跳变。 */

@@ -468,10 +468,10 @@ export function Select({
                   onChange(option.value)
                   setOpen(false)
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors disabled:opacity-40 border ${
+                className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-caption transition-colors disabled:opacity-40 ${
                   option.value === current
-                    ? 'bg-bg-200 text-text-100 border-edge'
-                    : 'text-text-100 hover:bg-hover border-transparent'
+                    ? 'bg-selected font-medium text-text-100'
+                    : 'text-text-200 hover:bg-hover active:bg-selected'
                 }`}
               >
                 <span className="min-w-0">

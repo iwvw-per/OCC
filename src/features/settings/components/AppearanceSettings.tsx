@@ -117,7 +117,7 @@ function PresetCard({
 // ============================================
 
 const sliderCls = `flex-1 h-1.5 rounded-full appearance-none cursor-default-ui
-  bg-bg-200
+  bg-track
   [&::-webkit-slider-thumb]:appearance-none
   [&::-webkit-slider-thumb]:w-3.5
   [&::-webkit-slider-thumb]:h-3.5
@@ -134,7 +134,7 @@ const sliderCls = `flex-1 h-1.5 rounded-full appearance-none cursor-default-ui
   [&::-moz-range-thumb]:border-2
   [&::-moz-range-thumb]:border-bg-000
   [&::-moz-range-thumb]:cursor-default-ui
-  [&::-moz-range-track]:bg-bg-200
+  [&::-moz-range-track]:bg-track
   [&::-moz-range-track]:rounded-full
   [&::-moz-range-track]:h-1.5`
 
@@ -516,13 +516,13 @@ function SavedSnippetItem({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1">
-          <Button variant="ghost" size="sm" className="!h-8" onClick={onApply} disabled={isActive && !isDirty}>
+          <Button variant="ghost" size="lg" onClick={onApply} disabled={isActive && !isDirty}>
             {t('appearance.applyOverride')}
           </Button>
-          <Button variant="ghost" size="sm" className="!h-8" onClick={onExport}>
+          <Button variant="ghost" size="lg" onClick={onExport}>
             {t('common:download')}
           </Button>
-          <Button variant="ghost" size="sm" className="!h-8" onClick={onDelete}>
+          <Button variant="ghost" size="lg" onClick={onDelete}>
             {t('common:delete')}
           </Button>
         </div>
@@ -562,7 +562,7 @@ function LanguagePicker({
   return (
     <SettingRow label={t('appearance.language')} description={t('appearance.languageDesc')}>
       <Select value={current} onValueChange={onSelect}>
-        <SelectTrigger aria-label={t('appearance.language')} className="h-7 gap-1.5 text-ui-caption">
+        <SelectTrigger aria-label={t('appearance.language')} className="gap-1.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <GlobeIcon size={13} className="shrink-0 text-text-400" />
             <span className="truncate font-medium">{displayLabel}</span>
@@ -788,7 +788,11 @@ export function AppearanceSettings() {
           t={t}
         />
 
-        <SettingField label={t('appearance.savedOverrides')} description={t('appearance.savedOverridesDesc')}>
+        <SettingField
+          label={t('appearance.savedOverrides')}
+          description={t('appearance.savedOverridesDesc')}
+          className="border-t-0 px-0 py-0"
+        >
           <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input
@@ -801,8 +805,7 @@ export function AppearanceSettings() {
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                 <Button
                   variant="secondary"
-                  size="sm"
-                  className="!h-8"
+                  size="lg"
                   onClick={handleSaveNewSnippet}
                   disabled={!snippetName.trim() || !customCSS.trim()}
                 >
@@ -810,8 +813,7 @@ export function AppearanceSettings() {
                 </Button>
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="!h-8"
+                  size="lg"
                   onClick={handleRenameSnippet}
                   disabled={!activeSnippet || !snippetName.trim() || snippetName.trim() === activeSnippet.name}
                 >
@@ -819,8 +821,7 @@ export function AppearanceSettings() {
                 </Button>
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="!h-8"
+                  size="lg"
                   onClick={handleUpdateSnippet}
                   disabled={!activeSnippet || !hasUnsavedSnippetChanges}
                 >

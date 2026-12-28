@@ -91,4 +91,24 @@ describe('getActiveModels 缓存', () => {
       vi.useRealTimers()
     }
   })
+
+  it('收录 beta/enabled 的模型，仅排除显式 disabled 与 deprecated', async () => {
+    nativeGetProvidersMock.mockResolvedValue({
+      providers: [
+        {
+          id: 'p1',
+          name: 'P1',
+          models: {
+            activeM: { id: 'activeM', status: 'active', limit: {}, capabilities: {} },
+            betaM: { id: 'betaM', status: 'beta', limit: {}, capabilities: {} },
+            disabledM: { id: 'disabledM', status: 'active', enabled: false, limit: {}, capabilities: {} },
+            deprecatedM: { id: 'deprecatedM', status: 'deprecated', limit: {}, capabilities: {} },
+          },
+        },
+      ],
+    })
+
+    const models = await getActiveModels(undefined, 'local', { force: true })
+    expect(models.map(m => m.id)).toEqual(['activeM', 'betaM'])
+  })
 })
