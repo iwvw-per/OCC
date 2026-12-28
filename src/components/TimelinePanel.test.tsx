@@ -9,6 +9,10 @@ vi.mock('react-i18next', () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       const table: Record<string, string> = {
         'workStatus.timeline.unavailableTitle': '未检测到时间线插件',
+        'workStatus.timeline.installPromptLabel': '发给 Agent 的安装指令',
+        'workStatus.timeline.installPromptCopy': '复制安装指令',
+        'workStatus.timeline.installPromptCopied': '已复制',
+        'workStatus.timeline.installPrompt': '请安装 opencode.timeline 插件',
         'workStatus.timeline.emptyTitle': '本次会话还没有任务树',
         'workStatus.timeline.loading': '正在读取任务树…',
         'workStatus.timeline.progress': '进度',
@@ -25,6 +29,12 @@ vi.mock('react-i18next', () => ({
     },
   }),
 }))
+
+const CLIPBOARD = vi.hoisted(() => ({ copyTextToClipboard: vi.fn() }))
+vi.mock('../utils', async () => {
+  const actual = await vi.importActual<typeof import('../utils')>('../utils')
+  return { ...actual, copyTextToClipboard: CLIPBOARD.copyTextToClipboard }
+})
 
 const RPC = vi.hoisted(() => ({ getSessionTimeline: vi.fn() }))
 vi.mock('../api/timeline', async () => {
@@ -65,6 +75,7 @@ function tree(tasks: TimelineTask[]): TimelineTree {
 beforeEach(() => {
   timelineStore.reset()
   RPC.getSessionTimeline.mockReset()
+  CLIPBOARD.copyTextToClipboard.mockReset()
 })
 
 describe('TimelinePanel', () => {
@@ -73,6 +84,19 @@ describe('TimelinePanel', () => {
     RPC.getSessionTimeline.mockRejectedValue(new PluginRpcError('no rpc', 404, true))
     render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
     await waitFor(() => expect(screen.getByText('未检测到时间线插件')).toBeDefined())
+  })
+
+  it('插件不可用时提供可复制的 Agent 安装指令', async () => {
+    const { PluginRpcError } = await import('../api/pluginRpc')
+    RPC.getSessionTimeline.mockRejectedValue(new PluginRpcError('no rpc', 404, true))
+    CLIPBOARD.copyTextToClipboard.mockResolvedValue(undefined)
+    render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
+    await waitFor(() => expect(screen.getByText('请安装 opencode.timeline 插件')).toBeDefined())
+    fireEvent.click(screen.getByText('复制安装指令'))
+    await waitFor(() =>
+      expect(CLIPBOARD.copyTextToClipboard).toHaveBeenCalledWith('请安装 opencode.timeline 插件'),
+    )
+    await waitFor(() => expect(screen.getByText('已复制')).toBeDefined())
   })
 
   it('没有任务树时给出空态', async () => {

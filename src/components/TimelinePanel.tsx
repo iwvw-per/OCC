@@ -18,12 +18,13 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CircleQuestionMarkIcon,
+  Copy as CopyIcon,
   ListTree as ListTreeIcon,
   PauseIcon,
   PlayIcon,
   Settings as SettingsIcon,
 } from 'lucide-react'
-import { Chip, DropdownMenu, Popover, PopoverContent, PopoverTrigger, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
+import { Button, Chip, DropdownMenu, Popover, PopoverContent, PopoverTrigger, Tabs, TabsList, TabsTrigger, Tooltip } from './ui'
 import { TimelineDetail } from './TimelineDetail'
 import { TimelineSettings } from './TimelineSettings'
 import { TimelineReportAxis } from './TimelineReportAxis'
@@ -41,6 +42,7 @@ import { PluginRpcError } from '../api/pluginRpc'
 import { timelineStore, useTimeline } from '../store/timelineStore'
 import { makeSessionKey, sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import { cn } from '../utils/cn'
+import { clipboardErrorHandler, copyTextToClipboard } from '../utils'
 import { interactive } from '../utils/interaction'
 import {
   countTreeTasks,
@@ -101,6 +103,45 @@ function StatusChip({ status, className }: { status: TimelineTaskStatus; classNa
     <Chip tone={STATUS_TONE[status]} size="xs" className={className}>
       {t(`workStatus.timeline.status.${status}`)}
     </Chip>
+  )
+}
+
+function TimelineInstallGuide() {
+  const { t } = useTranslation('chat')
+  const prompt = t('workStatus.timeline.installPrompt')
+  const [copied, setCopied] = useState(false)
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current)
+    }
+  }, [])
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await copyTextToClipboard(prompt)
+      setCopied(true)
+      if (timeoutRef.current) clearTimeout(timeoutRef.current)
+      timeoutRef.current = setTimeout(() => setCopied(false), 2000)
+    } catch (error) {
+      clipboardErrorHandler('copy timeline install prompt', error)
+    }
+  }, [prompt])
+
+  return (
+    <div className="mt-2 w-full max-w-md rounded-xl border border-edge-muted/80 bg-card/50 p-2.5 text-left shadow-inset-highlight">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-ui-caption text-text-400">{t('workStatus.timeline.installPromptLabel')}</span>
+        <Button variant="secondary" size="sm" onClick={() => void handleCopy()}>
+          {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+          {copied ? t('workStatus.timeline.installPromptCopied') : t('workStatus.timeline.installPromptCopy')}
+        </Button>
+      </div>
+      <p className="mt-1.5 max-h-36 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-edge-muted/60 bg-bg-200/35 px-2 py-1.5 font-mono text-ui-xs leading-relaxed text-text-300">
+        {prompt}
+      </p>
+    </div>
   )
 }
 
@@ -658,10 +699,13 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
 
   if (!entry.available) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-        <p className="text-ui-sm text-text-300">{t('workStatus.timeline.unavailableTitle')}</p>
-        <p className="text-ui-caption text-text-500">{t('workStatus.timeline.unavailableHint')}</p>
-        {entry.error && <p className="break-all font-mono text-ui-xs text-text-500">{entry.error}</p>}
+      <div className="flex h-full flex-col items-center overflow-y-auto px-5 py-4 text-center">
+        <div className="my-auto flex w-full flex-col items-center gap-2">
+          <p className="text-ui-sm text-text-300">{t('workStatus.timeline.unavailableTitle')}</p>
+          <p className="text-ui-caption text-text-500">{t('workStatus.timeline.unavailableHint')}</p>
+          {entry.error && <p className="break-all font-mono text-ui-xs text-text-500">{entry.error}</p>}
+          <TimelineInstallGuide />
+        </div>
       </div>
     )
   }
