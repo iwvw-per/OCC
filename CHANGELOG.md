@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.24] - 2026-12-29
+
+- fix(sidebar): keep host switcher on a single row (403ba447)
+  - 多主机切换条改为单行不换行排列，主机按钮等宽收缩，避免多台主机时折成两行
+
 ## [v2.4.23] - 2026-12-29
 
 - fix(worktree): protect deletion and bind panel to scoped server (9dbc7871)
