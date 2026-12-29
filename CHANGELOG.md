@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.4.23] - 2026-12-29
+
+- fix(worktree): protect deletion and bind panel to scoped server (9dbc7871)
+  - 移除工作树默认不强删，删除前预检未提交改动，脏目录需勾选确认后才允许强删，主仓库目录禁止删除
+  - 非强删失败时不再提前关闭目录内终端；移除文案与行为不符的“重置工作树”按钮
+  - 工作树面板绑定焦点会话所属服务器，修复跨服务器查询/删除/打开目录串机问题，列表展示分支与未提交状态
+
 ## [v2.4.22] - 2026-12-29
 
 - fix: refine durable resume notifications and auto-resume candidates (25458134)
