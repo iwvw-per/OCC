@@ -11,7 +11,7 @@ import { CloseIcon, PlayIcon } from './Icons'
 import { cn } from '../utils/cn'
 
 export interface SessionAutoResumeCardProps {
-  onOpenSession: (sessionId: string, directory?: string) => void
+  onOpenSession: (sessionId: string, directory?: string, serverId?: string) => void
   onResumeSession: ResumeSessionExecutor
 }
 
@@ -94,7 +94,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
                   />
                   <button
                     type="button"
-                    onClick={() => onOpenSession(item.sessionId, item.directory)}
+                    onClick={() => onOpenSession(item.sessionId, item.directory, item.serverId)}
                     className="min-w-0 flex-1 truncate text-left text-ui-caption text-text-200"
                     title={label}
                   >
@@ -180,7 +180,7 @@ export const SessionAutoResumeCard = memo(function SessionAutoResumeCard({
                     />
                     <button
                       type="button"
-                      onClick={() => onOpenSession(item.sessionId, item.directory)}
+                      onClick={() => onOpenSession(item.sessionId, item.directory, item.serverId)}
                       className="min-w-0 flex-1 truncate text-left text-text-200 hover:bg-hover active:bg-selected"
                       title={label}
                     >

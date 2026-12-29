@@ -28,7 +28,7 @@ describe('SessionAutoResumeCard', () => {
 
     expect(screen.getByText('Refactor auth')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Refactor auth'))
-    expect(onOpenSession).toHaveBeenCalledWith('s-1', '/repo')
+    expect(onOpenSession).toHaveBeenCalledWith('s-1', '/repo', 'local')
 
     fireEvent.click(screen.getByRole('button', { name: /resume|继续/i }))
     await waitFor(() => {

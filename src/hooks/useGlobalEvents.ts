@@ -904,7 +904,12 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
        * 只有第一个到达者会看到 wasBusy=true 并弹提示，后到者因已是 idle 自动跳过，
        * 从而既保证数量下降、又不会重复提示。
        */
-      const settleSessionIdle = (scopedId: string, rawSessionId: string, completedAt?: number) => {
+      const settleSessionIdle = (
+        scopedId: string,
+        rawSessionId: string,
+        completedAt?: number,
+        options?: { suppressCompletion?: boolean },
+      ) => {
         const prevStatus = activeSessionStore.getSnapshot().statusMap[scopedId]
         const wasBusy = prevStatus && (prevStatus.type === 'busy' || prevStatus.type === 'retry')
         /**
@@ -920,6 +925,7 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
         // false（条目保留），此时会话并未完成，不弹完成提示。
         const cleared = activeSessionStore.updateStatus(scopedId, { type: 'idle' })
         if (!wasBusy || !cleared) return
+        if (options?.suppressCompletion) return
 
         /**
          * 子 agent 会话不播完成提示音。
@@ -1180,30 +1186,21 @@ onPartDelta: data => {
             )
           }
           childSessionStore.markIdle(scopedId)
-          // session.idle 是会话完成的权威信号。activeSessionStore 此前只由
-          // session.status 驱动，服务端不保证每次都补推 status——只收到 idle 时
-          // 会残留 busy 条目，导致 Working 列表与实况通知数量不下降。
-          settleSessionIdle(scopedId, data.sessionID, data.timestamp)
-          /**
-           * 服务端原因导致的中断要给用户一个说法。
-           *
-           * v2 的 `session.execution.interrupted` 带 reason：
-           *   - `user`       用户主动停止（自己按的，不需要提示）
-           *   - `inactivity` 服务端判定空闲/服务重启而中止
-           *   - `shutdown`   服务端关闭
-           *
-           * 实测 `inactivity` / 服务重启会把正在跑的一轮直接打断，界面上只是
-           * 悄悄回到 idle —— 用户什么都没做却发现「卡住了、没反应了」，只能靠
-           * 反复发「继续」来猜测发生了什么。这里明确告知原因。
-           */
           const reason = data.interruptReason
-          if (reason && reason !== 'user') {
+          /**
+           * 服务端原因导致的中断要给用户一个说法，但 `shutdown` 例外：
+           * durable 后端会在下次启动时自动续跑该轮，这里只落定状态，不弹
+           * 中断提示，也不把未完成的一轮误判成「已完成」去推送/响铃。
+           * `user` / `superseded` 是用户操作或新输入接管，同样不需要提示。
+           */
+          settleSessionIdle(scopedId, data.sessionID, data.timestamp, {
+            suppressCompletion: reason === 'shutdown',
+          })
+          if (reason === 'inactivity') {
             notificationStore.toast(
               'completed',
               i18n.t('chat:notification.turnInterrupted'),
-              reason === 'inactivity'
-                ? i18n.t('chat:notification.turnInterruptedInactivity')
-                : i18n.t('chat:notification.turnInterruptedShutdown'),
+              i18n.t('chat:notification.turnInterruptedInactivity'),
             )
           }
           /**

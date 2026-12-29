@@ -182,6 +182,19 @@ class SessionAutoResumeStore {
     savePersistedMarkers([...otherServers, ...current])
   }
 
+  /** 服务端重新进入运行态（例如 durable 自动续跑）时，移除对应的待确认候选 */
+  clearAwaitingForRunning(runningSessionIds: ReadonlySet<string>, serverId: string): void {
+    if (this.state.items.length === 0) return
+    const nextItems = this.state.items.filter(
+      item =>
+        item.status !== 'awaiting-decision' ||
+        item.serverId !== serverId ||
+        !runningSessionIds.has(item.sessionId),
+    )
+    if (nextItems.length === this.state.items.length) return
+    this.emit({ ...this.state, items: nextItems })
+  }
+
   /** 忽略指定或全部待确认会话 */
   dismiss(sessionIds?: readonly string[]): void {
     if (!sessionIds) {

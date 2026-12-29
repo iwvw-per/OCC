@@ -98,6 +98,7 @@ const {
     getSnapshot: vi.fn(() => ({ statusMap: {} })),
     getBusySessionEntry: vi.fn(() => undefined as { source?: string } | undefined),
     touchSession: vi.fn(),
+    setSessionIdleAt: vi.fn(),
   },
   autoApproveStoreMock: {
     fullAutoMode: 'off' as 'off' | 'session' | 'global',
@@ -1593,6 +1594,57 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
     expect(notificationPushMock).not.toHaveBeenCalled()
     // 状态仍要落定：子代理面板/Working 列表不会卡在运行中
     expect(activeSessionStoreMock.updateStatus).toHaveBeenCalledWith('local::child-session', { type: 'idle' })
+  })
+
+  it('silently settles a shutdown interruption so durable resume does not report completion', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    activeSessionStoreMock.getSnapshot.mockReturnValue({ statusMap: { 'local::ses_shutdown': { type: 'busy' } } })
+    activeSessionStoreMock.updateStatus.mockReturnValue(true)
+
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({
+      sessionID: 'ses_shutdown',
+      timestamp: 1_700_000_000_000,
+      outcome: 'interrupted',
+      interruptReason: 'shutdown',
+    })
+
+    expect(activeSessionStoreMock.updateStatus).toHaveBeenCalledWith('local::ses_shutdown', { type: 'idle' })
+    expect(notificationToastMock).not.toHaveBeenCalled()
+    expect(notificationPushMock).not.toHaveBeenCalled()
+    expect(playNotificationSoundDedupedMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the interruption toast for inactivity', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    activeSessionStoreMock.getSnapshot.mockReturnValue({ statusMap: { 'local::ses_idleout': { type: 'busy' } } })
+    activeSessionStoreMock.updateStatus.mockReturnValue(true)
+
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({
+      sessionID: 'ses_idleout',
+      timestamp: 1_700_000_000_000,
+      outcome: 'interrupted',
+      interruptReason: 'inactivity',
+    })
+
+    expect(notificationToastMock).toHaveBeenCalledWith(
+      'completed',
+      expect.any(String),
+      expect.any(String),
+    )
   })
 
   it('still plays the completion sound for a normal session that is open', async () => {

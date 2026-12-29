@@ -365,10 +365,9 @@ function App() {
       if (!activeSessionStore.getSnapshot().initialized) return
       const serverId = serverStore.getActiveServerId()
       const running = activeSessionStore.getBusySessions().filter(entry => entry.source === 'server')
-      sessionAutoResumeStore.reconcileOnStartup(
-        new Set(running.map(entry => entry.sessionId)),
-        serverId,
-      )
+      const runningIds = new Set(running.map(entry => entry.sessionId))
+      sessionAutoResumeStore.reconcileOnStartup(runningIds, serverId)
+      sessionAutoResumeStore.clearAwaitingForRunning(runningIds, serverId)
       sessionAutoResumeStore.recordRunningSessions(running, serverId)
     }
     syncAutoResume()
@@ -376,14 +375,22 @@ function App() {
   }, [])
 
   const handleOpenAutoResumeSession = useCallback(
-    (targetSessionId: string, targetDirectory?: string) => {
-      handleSelectSession({ id: targetSessionId, directory: targetDirectory })
+    (targetSessionId: string, targetDirectory?: string, targetServerId?: string) => {
+      const parsed = splitSessionKey(targetSessionId)
+      handleSelectSession({
+        id: parsed.sessionId,
+        serverId: targetServerId ?? parsed.serverId,
+        directory: targetDirectory,
+      })
     },
     [handleSelectSession],
   )
 
   const handleResumeInterruptedSession = useCallback(async (item: AutoResumeItem, continuationText: string) => {
-    const msgs = messageStore.getSessionState(item.sessionId)?.messages ?? []
+    const sessionKey = item.sessionId.includes('::')
+      ? item.sessionId
+      : makeSessionKey(item.serverId, item.sessionId)
+    const msgs = messageStore.getSessionState(sessionKey)?.messages ?? []
     let model = { providerID: '', modelID: '' }
     for (let i = msgs.length - 1; i >= 0; i--) {
       const info = msgs[i].info
