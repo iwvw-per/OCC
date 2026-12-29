@@ -63,7 +63,7 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
         <div
           role="group"
           aria-label="主机切换"
-          className="flex min-w-0 flex-wrap items-center gap-0.5 bg-tint p-1"
+          className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto bg-tint p-1"
         >
           {visibleServers.map(server => (
             <HostQuickHostRow
@@ -109,7 +109,7 @@ function HostQuickHostRow({
         {...(isActive ? { 'aria-expanded': metricsExpanded, 'aria-controls': 'host-metrics-panel' } : {})}
         title={isActive ? `${name} · ${metricsExpanded ? '点击收起资源监控' : '点击展开资源监控'}` : name}
         className={cn(
-          'flex h-7 md:h-6 min-w-[56px] flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-ui-xs leading-none transition-[background-color,color,box-shadow] duration-150',
+          'flex h-7 md:h-6 min-w-[46px] flex-1 basis-0 items-center justify-center gap-1 rounded-md px-1.5 text-ui-xs leading-none transition-[background-color,color,box-shadow] duration-150',
           isActive
             ? 'bg-bg-000 text-text-100 font-medium shadow-inset-raised ring-1 ring-inset ring-edge/80'
             : 'text-text-300 hover:bg-hover active:bg-selected',
