@@ -7,12 +7,35 @@
 
 import { getV2Client } from './sdkV2'
 import { nativeGetLocation } from './v2NativeProject'
+import { adaptDataList } from './v2/session'
 import { rec, str } from './v2/adapt'
 
 async function resolveProjectID(serverId: string | undefined, input: { directory?: string }): Promise<string> {
   const info = await nativeGetLocation(serverId, input.directory)
   const project = rec(info.project)
   return str(project.id) ?? str(project.directory) ?? ''
+}
+
+export interface NativeWorktreeEntry {
+  directory: string
+  strategy?: string
+}
+
+export async function nativeListWorktreeEntries(
+  serverId: string | undefined,
+  input: { directory?: string },
+): Promise<NativeWorktreeEntry[]> {
+  const projectID = await resolveProjectID(serverId, input)
+  if (!projectID) return []
+  const client = getV2Client(serverId)
+  const res = await client.worktree.list({ projectID })
+  const list = adaptDataList(res)
+  return list.flatMap(item => {
+    const w = rec(item)
+    const directory = str(w.directory) ?? ''
+    if (!directory) return []
+    return [{ directory, strategy: str(w.strategy) }]
+  })
 }
 
 /**
@@ -22,19 +45,12 @@ export async function nativeListWorktrees(
   serverId: string | undefined,
   input: { directory?: string },
 ): Promise<string[]> {
-  const projectID = await resolveProjectID(serverId, input)
-  if (!projectID) return []
-  const client = getV2Client(serverId)
-  const res = await client.worktree.list({ projectID })
-  const list = Array.isArray(res) ? res : []
-  return list.map(item => {
-    const w = rec(item)
-    return str(w.directory) ?? str(w.name) ?? ''
-  })
+  const entries = await nativeListWorktreeEntries(serverId, input)
+  return entries.map(entry => entry.directory)
 }
 
 /**
- * 原生删除 worktree（v2 worktree.remove，按目录名 + 强制）。
+ * 原生删除 worktree（v2 worktree.remove，按目录名删除，默认不强制，交由 git 拦截脏目录）。
  */
 export async function nativeRemoveWorktree(
   serverId: string | undefined,
@@ -46,7 +62,7 @@ export async function nativeRemoveWorktree(
   await client.worktree.remove({
     projectID,
     directory: input.worktreeDirectory as never,
-    force: input.force ?? true,
+    force: input.force ?? false,
   })
   return true
 }

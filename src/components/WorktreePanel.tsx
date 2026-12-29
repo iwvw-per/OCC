@@ -3,7 +3,7 @@
 // 显示 VCS 分支信息 + Worktree 管理
 // ============================================
 
-import { memo, useState, useEffect, useCallback, useRef } from 'react'
+import { memo, useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, ConfirmDialog, NativeTooltip, Spinner } from './ui'
 import {
@@ -20,53 +20,84 @@ import {
 import { getCurrentProject } from '../api/client'
 import { disposeInstance } from '../api/global'
 import { listPtySessions, removePtySession } from '../api/pty'
-import { listWorktrees, createWorktree, removeWorktree, resetWorktree } from '../api/worktree'
-import { subscribeToEvents } from '../api/events'
+import {
+  listWorktreeEntries,
+  listWorktreeDetails,
+  inspectWorktreeState,
+  createWorktree,
+  removeWorktree,
+  refreshWorktrees,
+} from '../api/worktree'
+import type { WorktreeDetails } from '../api/worktree'
+import { subscribeToServerEvents } from '../api/events'
 import { useDirectory, useRouter, useVcsInfo, requestGitWorkspaceCatalogRefresh } from '../hooks'
+import { serverStore } from '../store/serverStore'
+import { multiServerStore } from '../store/multiServerStore'
+import { hostWorkspaceStore } from '../store/hostWorkspaceStore'
 import { getDirectoryName, isSameDirectory, normalizeToForwardSlash } from '../utils'
+import { evaluateWorktreeRemoval } from '../utils/worktreeSafety'
 import { cn } from '../utils/cn'
 import { interactive } from '../utils/interaction'
 
-// ============================================
-// WorktreePanel Component
-// ============================================
+interface DeleteDialogState {
+  isOpen: boolean
+  directory: string | null
+  checking: boolean
+  changedCount: number | null
+  forceConfirmed: boolean
+}
+
+const CLOSED_DELETE_DIALOG: DeleteDialogState = {
+  isOpen: false,
+  directory: null,
+  checking: false,
+  changedCount: null,
+  forceConfirmed: false,
+}
 
 interface WorktreePanelProps {
   isResizing?: boolean
+  directory?: string
+  serverId?: string
 }
 
-export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizing }: WorktreePanelProps) {
+export const WorktreePanel = memo(function WorktreePanel({
+  isResizing: _isResizing,
+  directory: propDirectory,
+  serverId: propServerId,
+}: WorktreePanelProps) {
   const { t } = useTranslation(['components', 'common'])
   const { currentDirectory, addDirectory, setCurrentDirectory } = useDirectory()
-  const { vcsInfo, refresh: refreshVcs } = useVcsInfo(currentDirectory)
-  const [worktrees, setWorktrees] = useState<string[]>([])
+  const activeServerId = serverStore.getActiveServerId()
+  const directory = propDirectory || currentDirectory
+  const serverId = propServerId || activeServerId || undefined
+  const { vcsInfo, refresh: refreshVcs } = useVcsInfo(directory, serverId)
+  const [worktrees, setWorktrees] = useState<WorktreeDetails[]>([])
   const [rootDirectory, setRootDirectory] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const loadRequestIdRef = useRef(0)
-  const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; directory: string | null }>({
-    isOpen: false,
-    directory: null,
-  })
-  const [resetConfirm, setResetConfirm] = useState<{ isOpen: boolean; directory: string | null }>({
-    isOpen: false,
-    directory: null,
-  })
+  const selectionRef = useRef({ directory, serverId })
+  selectionRef.current = { directory, serverId }
+  const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState>(CLOSED_DELETE_DIALOG)
 
-  const resolveRootDirectory = useCallback(async (directory?: string) => {
-    if (!directory) return null
-    const project = await getCurrentProject(directory)
+  const isSelectionCurrent = useCallback((dir: string | undefined, sid: string | undefined) => {
+    return selectionRef.current.directory === dir && selectionRef.current.serverId === sid
+  }, [])
+
+  const resolveRootDirectory = useCallback(async (dir?: string, sid?: string) => {
+    if (!dir) return null
+    const project = await getCurrentProject(dir, sid)
     if (project.vcs !== 'git' || !project.worktree) return null
     return normalizeToForwardSlash(project.worktree)
   }, [])
 
-  // 加载 worktree 列表
   const loadWorktrees = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current
 
-    if (!currentDirectory) {
+    if (!directory) {
       setError(null)
       setWorktrees([])
       setRootDirectory(null)
@@ -77,7 +108,7 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
     try {
       setLoading(true)
       setError(null)
-      const baseDirectory = await resolveRootDirectory(currentDirectory)
+      const baseDirectory = await resolveRootDirectory(directory, serverId)
       if (requestId !== loadRequestIdRef.current) return
 
       setRootDirectory(baseDirectory)
@@ -86,10 +117,13 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         return
       }
 
-      const list = await listWorktrees(baseDirectory)
+      const entries = await listWorktreeEntries(baseDirectory, serverId)
       if (requestId !== loadRequestIdRef.current) return
+      setWorktrees(entries.map(entry => ({ ...entry, name: getDirectoryName(entry.directory), branch: '', changedCount: 0 })))
 
-      setWorktrees(list)
+      const details = await listWorktreeDetails(entries, serverId)
+      if (requestId !== loadRequestIdRef.current) return
+      setWorktrees(details)
     } catch (e) {
       if (requestId !== loadRequestIdRef.current) return
       setError(e instanceof Error ? e.message : t('worktreePanel.failedToLoad'))
@@ -98,15 +132,19 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         setLoading(false)
       }
     }
-  }, [currentDirectory, resolveRootDirectory, t])
+  }, [directory, serverId, resolveRootDirectory, t])
 
   useEffect(() => {
     loadWorktrees()
   }, [loadWorktrees])
 
-  // 订阅 SSE 事件：worktree ready/failed + vcs branch 变更
   useEffect(() => {
-    return subscribeToEvents({
+    setDeleteDialog(CLOSED_DELETE_DIALOG)
+  }, [directory, serverId])
+
+  useEffect(() => {
+    if (!serverId) return undefined
+    return subscribeToServerEvents(serverId, {
       onWorktreeReady: () => {
         loadWorktrees()
       },
@@ -118,22 +156,25 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         refreshVcs()
       },
     })
-  }, [loadWorktrees, refreshVcs, t])
+  }, [serverId, loadWorktrees, refreshVcs, t])
 
-  const releaseWorktreeResources = useCallback(async (directory: string) => {
-    try {
-      const ptySessions = await listPtySessions(directory)
-      await Promise.allSettled(ptySessions.map(pty => removePtySession(pty.id, directory)))
-    } catch {
-      // ignore cleanup failure here, let remove/reset report the real error
-    }
+  const releaseWorktreeResources = useCallback(
+    async (dir: string) => {
+      try {
+        const ptySessions = await listPtySessions(dir, serverId)
+        await Promise.allSettled(ptySessions.map(pty => removePtySession(pty.id, dir, serverId)))
+      } catch {
+        // ignore cleanup failure here, let remove report the real error
+      }
 
-    try {
-      await disposeInstance(directory)
-    } catch {
-      // ignore cleanup failure here, let remove/reset report the real error
-    }
-  }, [])
+      try {
+        await disposeInstance(dir)
+      } catch {
+        // ignore cleanup failure
+      }
+    },
+    [serverId],
+  )
 
   const requireRootDirectory = useCallback(() => {
     if (!rootDirectory) {
@@ -144,99 +185,163 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
 
   const canManageWorktrees = !!rootDirectory && !loading
 
-  const { setDirectory: navigateToDirectory } = useRouter()
+  const { setDirectory: navigateToDirectory, restoreWorkspace } = useRouter()
 
-  // 在 worktree 目录下开启新 session
+  const activateServerWorkspace = useCallback(
+    (targetServerId: string | undefined, targetDirectory: string) => {
+      if (!targetServerId || serverStore.getActiveServerId() === targetServerId) {
+        return false
+      }
+      hostWorkspaceStore.set(targetServerId, { sessionKey: null, directory: targetDirectory })
+      multiServerStore.setFocusedServerId(targetServerId)
+      serverStore.setActiveServer(targetServerId)
+      return true
+    },
+    [],
+  )
+
   const handleOpenSession = useCallback(
     (worktreeDir: string) => {
       const normalized = normalizeToForwardSlash(worktreeDir)
-      // 把 worktree 目录加入项目列表（同时切换过去）
+      const targetServerId = serverId
+      const switched = activateServerWorkspace(targetServerId, normalized)
       addDirectory(normalized)
-      // 通过 router 切换目录，移动端走 replaceState 避免破坏返回栈
-      navigateToDirectory(normalized)
+      if (switched && targetServerId) {
+        restoreWorkspace(targetServerId, null, normalized)
+      } else {
+        navigateToDirectory(normalized)
+      }
     },
-    [addDirectory, navigateToDirectory],
+    [activateServerWorkspace, addDirectory, navigateToDirectory, restoreWorkspace, serverId],
   )
 
-  // 创建 worktree
   const handleCreate = useCallback(
     async (name: string, autoOpen: boolean) => {
-      if (!currentDirectory || !name.trim()) return
+      if (!directory || !name.trim()) return
+      const startDir = directory
+      const startServerId = serverId
 
       setActionLoading('create')
       try {
         const baseDirectory = requireRootDirectory()
-        const wt = await createWorktree({ name: name.trim() }, baseDirectory)
-        setShowCreateForm(false)
-        await loadWorktrees()
+        const wt = await createWorktree({ name: name.trim() }, baseDirectory, startServerId)
         requestGitWorkspaceCatalogRefresh()
-        if (autoOpen && wt.directory) {
+        if (autoOpen && wt?.directory) {
+          if (!isSelectionCurrent(startDir, startServerId)) return
+          setShowCreateForm(false)
           handleOpenSession(wt.directory)
+          return
+        }
+        if (autoOpen && wt && !wt.directory) {
+          await refreshWorktrees(baseDirectory, startServerId)
+        }
+        if (isSelectionCurrent(startDir, startServerId)) {
+          setShowCreateForm(false)
+          await loadWorktrees()
+          if (autoOpen && !wt?.directory) {
+            setError(t('worktreePanel.openCreatedFailed'))
+          }
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('worktreePanel.failedToCreate'))
+        if (isSelectionCurrent(startDir, startServerId)) {
+          setError(e instanceof Error ? e.message : t('worktreePanel.failedToCreate'))
+        }
       } finally {
         setActionLoading(null)
       }
     },
-    [currentDirectory, handleOpenSession, loadWorktrees, requireRootDirectory, t],
+    [directory, handleOpenSession, isSelectionCurrent, loadWorktrees, requireRootDirectory, serverId, t],
   )
 
-  // 删除 worktree
+  const openDeleteDialog = useCallback(
+    async (targetDirectory: string) => {
+      if (!rootDirectory || isSameDirectory(targetDirectory, rootDirectory)) return
+      const startServerId = serverId
+      setDeleteDialog({
+        isOpen: true,
+        directory: targetDirectory,
+        checking: true,
+        changedCount: null,
+        forceConfirmed: false,
+      })
+      const state = await inspectWorktreeState(targetDirectory, startServerId)
+      setDeleteDialog(prev => {
+        if (!prev.isOpen || prev.directory !== targetDirectory) return prev
+        if (selectionRef.current.serverId !== startServerId) return prev
+        return {
+          ...prev,
+          checking: false,
+          changedCount: state.changedCount >= 0 ? state.changedCount : null,
+        }
+      })
+    },
+    [rootDirectory, serverId],
+  )
+
   const handleDelete = useCallback(
-    async (directory: string) => {
-      if (!currentDirectory) return
+    async (targetDirectory: string, force: boolean) => {
+      if (!directory) return
+      const startDir = directory
+      const startServerId = serverId
+      const plan = evaluateWorktreeRemoval({
+        directory: targetDirectory,
+        rootDirectory,
+        currentDirectory: startDir,
+        changedCount: force ? -1 : 0,
+        forceConfirmed: force,
+      })
+      if (!plan.canRemove) return
 
-      setActionLoading(`delete-${directory}`)
+      setActionLoading(`delete-${targetDirectory}`)
       try {
         const baseDirectory = requireRootDirectory()
-        const isCurrentDirectory = isSameDirectory(currentDirectory, directory)
 
-        if (isCurrentDirectory && !isSameDirectory(currentDirectory, baseDirectory)) {
-          setCurrentDirectory(baseDirectory)
+        if (force) {
+          await releaseWorktreeResources(targetDirectory)
+        }
+        await removeWorktree(targetDirectory, baseDirectory, startServerId, { force })
+
+        if (plan.navigateBackToRoot) {
+          const targetDir = normalizeToForwardSlash(baseDirectory)
+          if (startServerId) {
+            activateServerWorkspace(startServerId, targetDir)
+            hostWorkspaceStore.set(startServerId, { sessionKey: null, directory: targetDir })
+            restoreWorkspace(startServerId, null, targetDir)
+          } else {
+            setCurrentDirectory(targetDir)
+          }
         }
 
-        await releaseWorktreeResources(directory)
-        await removeWorktree(directory, baseDirectory)
-        await loadWorktrees()
         requestGitWorkspaceCatalogRefresh()
+        if (isSelectionCurrent(startDir, startServerId)) {
+          await loadWorktrees()
+        }
+        setDeleteDialog(CLOSED_DELETE_DIALOG)
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('worktreePanel.failedToRemove'))
+        if (isSelectionCurrent(startDir, startServerId)) {
+          setError(e instanceof Error ? e.message : t('worktreePanel.failedToRemove'))
+        }
+        setDeleteDialog(CLOSED_DELETE_DIALOG)
       } finally {
         setActionLoading(null)
-        setDeleteConfirm({ isOpen: false, directory: null })
       }
     },
-    [currentDirectory, loadWorktrees, releaseWorktreeResources, requireRootDirectory, setCurrentDirectory, t],
+    [
+      activateServerWorkspace,
+      directory,
+      isSelectionCurrent,
+      loadWorktrees,
+      releaseWorktreeResources,
+      requireRootDirectory,
+      restoreWorkspace,
+      rootDirectory,
+      serverId,
+      setCurrentDirectory,
+      t,
+    ],
   )
 
-  // 重置 worktree
-  const handleReset = useCallback(
-    async (directory: string) => {
-      if (!currentDirectory) return
-
-      setActionLoading(`reset-${directory}`)
-      try {
-        const baseDirectory = requireRootDirectory()
-        await releaseWorktreeResources(directory)
-        await resetWorktree(directory, baseDirectory)
-        await loadWorktrees()
-        requestGitWorkspaceCatalogRefresh()
-      } catch (e) {
-        setError(e instanceof Error ? e.message : t('worktreePanel.failedToReset'))
-      } finally {
-        setActionLoading(null)
-        setResetConfirm({ isOpen: false, directory: null })
-      }
-    },
-    [currentDirectory, loadWorktrees, releaseWorktreeResources, requireRootDirectory, t],
-  )
-
-  // ==========================================
-  // Render
-  // ==========================================
-
-  if (!currentDirectory) {
+  if (!directory) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-text-400 text-ui-caption gap-2 p-4">
         <GitWorktreeIcon size={24} className="opacity-30" />
@@ -245,9 +350,18 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
     )
   }
 
+  const deletePlan = deleteDialog.directory
+    ? evaluateWorktreeRemoval({
+        directory: deleteDialog.directory,
+        rootDirectory,
+        currentDirectory: directory,
+        changedCount: deleteDialog.changedCount === null ? -1 : deleteDialog.changedCount,
+        forceConfirmed: deleteDialog.forceConfirmed,
+      })
+    : null
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* Header */}
       <div className="relative flex h-10 items-center justify-between px-3">
         <div className="flex h-6 min-w-0 items-center gap-1.5 text-ui-sm text-text-100">
           <span className="font-medium">{t('worktreePanel.git')}</span>
@@ -275,7 +389,6 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
       </div>
 
-      {/* VCS Branch */}
       {vcsInfo?.branch && (
         <div className="relative px-3 py-2">
           <div className="flex items-center gap-2">
@@ -290,7 +403,6 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         </div>
       )}
 
-      {/* Worktrees Section Header */}
       <div className="relative flex items-center justify-between px-3 py-1.5">
         <div className="flex h-6 items-center gap-1.5 text-ui-sm text-text-300">
           <span className="font-medium">{t('worktreePanel.worktrees')}</span>
@@ -311,7 +423,6 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
       </div>
 
-      {/* Error */}
       {error && (
         <div className="mx-3 mt-2 px-2.5 py-2 rounded-md bg-danger-bg/60 border border-danger-100/25 flex items-start gap-2">
           <AlertCircleIcon size={12} className="text-danger-100 shrink-0 mt-0.5" />
@@ -329,7 +440,6 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         </div>
       )}
 
-      {/* Create Form */}
       {showCreateForm && canManageWorktrees && (
         <CreateWorktreeForm
           onSubmit={handleCreate}
@@ -338,9 +448,8 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
         />
       )}
 
-      {/* List */}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
-        {loading ? (
+        {loading && worktrees.length === 0 ? (
           <div className="flex items-center justify-center h-32 text-text-400 text-ui-caption gap-2">
             <Spinner size="md" tone="muted" />
             <span>{t('worktreePanel.loadingWorktrees')}</span>
@@ -362,59 +471,94 @@ export const WorktreePanel = memo(function WorktreePanel({ isResizing: _isResizi
           <div className="flex flex-col gap-0.5 p-1">
             {worktrees.map(wt => (
               <WorktreeItem
-                key={wt}
-                directory={wt}
-                name={getDirectoryName(wt)}
-                isLoading={actionLoading === `delete-${wt}` || actionLoading === `reset-${wt}`}
-                onOpenSession={() => handleOpenSession(wt)}
-                onDelete={() => setDeleteConfirm({ isOpen: true, directory: wt })}
-                onReset={() => setResetConfirm({ isOpen: true, directory: wt })}
+                key={wt.directory}
+                directory={wt.directory}
+                name={wt.name}
+                branch={wt.branch}
+                changedCount={wt.changedCount}
+                isRoot={!!rootDirectory && isSameDirectory(wt.directory, rootDirectory)}
+                isLoading={actionLoading === `delete-${wt.directory}`}
+                onOpenSession={() => handleOpenSession(wt.directory)}
+                onDelete={() => openDeleteDialog(wt.directory)}
               />
             ))}
           </div>
         )}
       </div>
 
-      {/* Delete Confirm */}
       <ConfirmDialog
-        isOpen={deleteConfirm.isOpen}
-        onClose={() => setDeleteConfirm({ isOpen: false, directory: null })}
+        isOpen={deleteDialog.isOpen}
+        onClose={() => {
+          if (!actionLoading) setDeleteDialog(CLOSED_DELETE_DIALOG)
+        }}
         onConfirm={() => {
-          if (deleteConfirm.directory) {
-            handleDelete(deleteConfirm.directory)
+          if (deleteDialog.directory && !deleteDialog.checking && deletePlan?.canRemove) {
+            handleDelete(deleteDialog.directory, deletePlan.needsForceConfirm && deleteDialog.forceConfirmed)
           }
         }}
         title={t('worktreePanel.removeWorktree')}
-        description={t('worktreePanel.removeWorktreeConfirm', {
-          name: deleteConfirm.directory ? getDirectoryName(deleteConfirm.directory) : '',
+        isLoading={deleteDialog.checking || (!!deleteDialog.directory && actionLoading === `delete-${deleteDialog.directory}`)}
+        description={renderDeleteDescription({
+          t,
+          deleteDialog,
+          needsForceConfirm: !!deletePlan?.needsForceConfirm,
+          onToggleForce: checked => setDeleteDialog(prev => ({ ...prev, forceConfirmed: checked })),
         })}
-        confirmText={t('common:remove')}
-        variant="danger"
-      />
-
-      {/* Reset Confirm */}
-      <ConfirmDialog
-        isOpen={resetConfirm.isOpen}
-        onClose={() => setResetConfirm({ isOpen: false, directory: null })}
-        onConfirm={() => {
-          if (resetConfirm.directory) {
-            handleReset(resetConfirm.directory)
-          }
-        }}
-        title={t('worktreePanel.resetWorktree')}
-        description={t('worktreePanel.resetWorktreeConfirm', {
-          name: resetConfirm.directory ? getDirectoryName(resetConfirm.directory) : '',
-        })}
-        confirmText={t('common:reset')}
+        confirmText={
+          !deleteDialog.checking && deletePlan?.needsForceConfirm
+            ? t('worktreePanel.forceRemoveAction')
+            : t('common:remove')
+        }
         variant="danger"
       />
     </div>
   )
 })
 
-// ============================================
-// CreateWorktreeForm Component
-// ============================================
+function renderDeleteDescription(input: {
+  t: (key: string, opts?: Record<string, unknown>) => string
+  deleteDialog: DeleteDialogState
+  needsForceConfirm: boolean
+  onToggleForce: (checked: boolean) => void
+}): ReactNode {
+  const { t, deleteDialog, needsForceConfirm, onToggleForce } = input
+  return (
+    <div className="flex flex-col gap-3">
+      <p>
+        {t('worktreePanel.removeWorktreeConfirm', {
+          name: deleteDialog.directory ? getDirectoryName(deleteDialog.directory) : '',
+        })}
+      </p>
+      {deleteDialog.checking && (
+        <div className="flex items-center gap-2 text-ui-sm text-text-400">
+          <Spinner size="sm" tone="muted" />
+          <span>{t('worktreePanel.checkingChanges')}</span>
+        </div>
+      )}
+      {!deleteDialog.checking && deleteDialog.changedCount !== null && deleteDialog.changedCount > 0 && (
+        <div className="rounded-lg border border-warning-100/30 bg-warning-bg/50 px-2.5 py-2 text-ui-sm text-warning-100">
+          {t('worktreePanel.dirtyWarning', { count: deleteDialog.changedCount })}
+        </div>
+      )}
+      {!deleteDialog.checking && deleteDialog.changedCount === null && (
+        <div className="rounded-lg border border-warning-100/30 bg-warning-bg/50 px-2.5 py-2 text-ui-sm text-warning-100">
+          {t('worktreePanel.unknownChangesWarning')}
+        </div>
+      )}
+      {!deleteDialog.checking && needsForceConfirm && (
+        <label className="flex items-start gap-2 cursor-default-ui select-none text-ui-sm text-text-200">
+          <input
+            type="checkbox"
+            checked={deleteDialog.forceConfirmed}
+            onChange={e => onToggleForce(e.target.checked)}
+            className="mt-0.5 rounded border-edge text-accent-main-100 focus:ring-accent-main-100/30 w-3.5 h-3.5"
+          />
+          <span>{t('worktreePanel.forceRemoveConfirmLabel')}</span>
+        </label>
+      )}
+    </div>
+  )
+}
 
 interface CreateWorktreeFormProps {
   onSubmit: (name: string, autoOpen: boolean) => void
@@ -483,39 +627,57 @@ function CreateWorktreeForm({ onSubmit, onCancel, isLoading }: CreateWorktreeFor
   )
 }
 
-// ============================================
-// WorktreeItem Component
-// ============================================
-
 interface WorktreeItemProps {
   directory: string
   name: string
+  branch: string
+  changedCount: number
+  isRoot: boolean
   isLoading: boolean
   onOpenSession: () => void
   onDelete: () => void
-  onReset: () => void
 }
 
 const WorktreeItem = memo(function WorktreeItem({
   directory,
   name,
+  branch,
+  changedCount,
+  isRoot,
   isLoading,
   onOpenSession,
   onDelete,
-  onReset,
 }: WorktreeItemProps) {
   const { t } = useTranslation(['components', 'common'])
 
   return (
     <div className={cn('group flex items-center gap-2.5 px-2 py-2 rounded-md', interactive.subtle)}>
-      {/* Icon */}
       <div className="w-7 h-7 rounded-md bg-tint-strong flex items-center justify-center shrink-0">
         <FolderIcon size={14} className="text-text-400" />
       </div>
 
-      {/* Info */}
       <div className="flex-1 min-w-0">
-        <div className="text-ui-caption text-text-100 font-medium truncate">{name}</div>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-ui-caption text-text-100 font-medium truncate">{name}</span>
+          {isRoot && (
+            <span className="shrink-0 rounded px-1 py-0.5 text-ui-xs text-text-400 bg-tint-subtle">
+              {t('worktreePanel.rootCheckout')}
+            </span>
+          )}
+          {changedCount > 0 && (
+            <NativeTooltip>
+              <span className="shrink-0 rounded px-1 py-0.5 text-ui-xs text-warning-100 bg-warning-bg/60">
+                {t('worktreePanel.uncommittedCount', { count: changedCount })}
+              </span>
+            </NativeTooltip>
+          )}
+        </div>
+        {branch && (
+          <div className="flex items-center gap-1 text-ui-xs text-text-300 font-mono truncate" title={branch}>
+            <GitBranchIcon size={10} className="shrink-0 text-text-400" />
+            <span className="truncate">{branch}</span>
+          </div>
+        )}
         <NativeTooltip>
           <div className="text-ui-xs text-text-400/70 font-mono truncate" title={directory}>
             {directory}
@@ -523,7 +685,6 @@ const WorktreeItem = memo(function WorktreeItem({
         </NativeTooltip>
       </div>
 
-      {/* Actions */}
       {isLoading ? (
         <Spinner size="sm" tone="muted" />
       ) : (
@@ -542,34 +703,22 @@ const WorktreeItem = memo(function WorktreeItem({
               <ExternalLinkIcon size={12} />
             </button>
           </NativeTooltip>
-          <NativeTooltip>
-            <button
-              onClick={onReset}
-              className={cn(
-                'p-1 rounded-md text-text-400 hover:text-warning-100',
-                interactive.warning,
-                interactive.focusRingCompact,
-              )}
-              title={t('worktreePanel.resetWorktreeAction')}
-              aria-label={t('worktreePanel.resetWorktreeAction')}
-            >
-              <RetryIcon size={12} />
-            </button>
-          </NativeTooltip>
-          <NativeTooltip>
-            <button
-              onClick={onDelete}
-              className={cn(
-                'p-1 rounded-md text-text-400 hover:text-danger-100',
-                interactive.danger,
-                interactive.focusRingCompact,
-              )}
-              title={t('worktreePanel.removeWorktreeAction')}
-              aria-label={t('worktreePanel.removeWorktreeAction')}
-            >
-              <TrashIcon size={12} />
-            </button>
-          </NativeTooltip>
+          {!isRoot && (
+            <NativeTooltip>
+              <button
+                onClick={onDelete}
+                className={cn(
+                  'p-1 rounded-md text-text-400 hover:text-danger-100',
+                  interactive.danger,
+                  interactive.focusRingCompact,
+                )}
+                title={t('worktreePanel.removeWorktreeAction')}
+                aria-label={t('worktreePanel.removeWorktreeAction')}
+              >
+                <TrashIcon size={12} />
+              </button>
+            </NativeTooltip>
+          )}
         </div>
       )}
     </div>

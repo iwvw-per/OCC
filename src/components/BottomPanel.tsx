@@ -236,7 +236,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
 
           {activeTab.type === 'worktree' ? (
             <Suspense fallback={<PanelFallback />}>
-              <WorktreePanel isResizing={isPanelResizing} />
+              <WorktreePanel isResizing={isPanelResizing} directory={normalizedDirectory} serverId={serverId} />
             </Suspense>
           ) : null}
 
@@ -262,7 +262,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
         </>
       )
     },
-    [isRestoring, handleNewTerminal, directory, sessionId, isPanelResizing, t, serverId],
+    [isRestoring, handleNewTerminal, directory, normalizedDirectory, sessionId, isPanelResizing, t, serverId],
   )
 
   return (

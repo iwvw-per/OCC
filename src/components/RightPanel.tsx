@@ -283,7 +283,7 @@ export const RightPanel = memo(function RightPanel({
 
             {activeTab.type === 'worktree' ? (
               <Suspense fallback={<PanelFallback />}>
-                <WorktreePanel isResizing={isPanelResizing} />
+                <WorktreePanel isResizing={isPanelResizing} directory={normalizedDirectory} serverId={serverId} />
               </Suspense>
             ) : null}
 
