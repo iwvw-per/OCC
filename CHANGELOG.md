@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.22] - 2026-12-29
+
+- fix: refine durable resume notifications and auto-resume candidates (25458134)
+
 ## [v2.4.21] - 2026-12-28
 
 - feat(timeline): add copyable plugin install guide for agents (4df89023)
