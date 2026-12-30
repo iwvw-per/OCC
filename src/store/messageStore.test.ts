@@ -1908,4 +1908,38 @@ describe('打断运行中会话时的消息时序保证', () => {
       'a1_err_only',
     ])
   })
+
+  it('drops a failed assistant message when a retried assistant response arrives in the same turn', () => {
+    messageStore.upsertRemoteUserMessage(KEY, { messageId: 'u1', text: 'first', createdAt: 1000 })
+    messageStore.handleMessageUpdated({
+      ...makeApiAssistant('a1_failed', 1005),
+      error: { name: 'APIError', data: { message: 'ECONNRESET', isRetryable: true } },
+    } as ApiMessage)
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual(['u1', 'a1_failed'])
+
+    messageStore.handleMessageUpdated(makeApiAssistant('a2_retry', 2005))
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual(['u1', 'a2_retry'])
+  })
+
+  it('drops historical failed retry attempts when loading a snapshot', () => {
+    const userApi = {
+      id: 'u1',
+      sessionID: 'ses_order',
+      role: 'user',
+      time: { created: 1000 },
+      agent: 'build',
+      model: { providerID: '', modelID: '' },
+    } as ApiMessage
+    const failed = {
+      info: {
+        ...makeApiAssistant('a1_failed', 1005),
+        error: { name: 'APIError', data: { message: 'ECONNRESET', isRetryable: true } },
+      } as ApiMessage,
+      parts: [],
+    }
+    const retry = { info: makeApiAssistant('a2_retry', 2005), parts: [] }
+    messageStore.setMessages(KEY, [{ info: userApi, parts: [] }, failed, retry])
+
+    expect(messageStore.getSessionState(KEY)!.messages.map(m => m.info.id)).toEqual(['u1', 'a2_retry'])
+  })
 })

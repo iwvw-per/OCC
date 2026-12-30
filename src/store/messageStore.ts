@@ -33,6 +33,7 @@ import {
   finalizeStreamingMessages,
   computeTrimCount,
 } from './messageToolSettle'
+import { dropSupersededFailedAssistants } from './supersededAssistantErrors'
 import type { RevertState, RevertHistoryItem, QueuedInboxItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
 import type { CompactionRow } from '../types/api/message'
 import { finishCompactionRow, mergeCompactionRows, upsertCompactionRow } from './compactionRows'
@@ -1576,17 +1577,19 @@ class MessageStore {
     const previousMessages = state.messages
     const previousById = new Map(previousMessages.map(message => [message.info.id, message]))
 
-    state.messages = apiMessages.map(apiMessage => {
-      const next = toUIMessage(apiMessage, this.originOfKey(sessionId))
-      const previous = previousById.get(next.info.id)
-      // 定稿（completed）强制采用服务端；仅流式/未完成时不回退更长 live
-      if (!previous || !shouldPreserveLiveParts(previous, next)) return next
-      return {
-        ...next,
-        content: mergePartsPreferLiveText(previous.content, next.content),
-        isStreaming: previous.isStreaming || next.isStreaming,
-      }
-    })
+    state.messages = dropSupersededFailedAssistants(
+      apiMessages.map(apiMessage => {
+        const next = toUIMessage(apiMessage, this.originOfKey(sessionId))
+        const previous = previousById.get(next.info.id)
+        // 定稿（completed）强制采用服务端；仅流式/未完成时不回退更长 live
+        if (!previous || !shouldPreserveLiveParts(previous, next)) return next
+        return {
+          ...next,
+          content: mergePartsPreferLiveText(previous.content, next.content),
+          isStreaming: previous.isStreaming || next.isStreaming,
+        }
+      }),
+    )
     // 收敛:出现在服务端消息列表里的入队项已经投递完成,从「排队中」摘掉。
     // (delivered 事件丢失时靠这一条保证最终一致,「排队中」不会挂死。)
     if (state.queuedInbox?.length) {
@@ -1766,7 +1769,7 @@ class MessageStore {
     const unique = newMessages.filter(m => !existingIds.has(m.info.id))
 
     if (unique.length > 0) {
-      state.messages = [...unique, ...state.messages]
+      state.messages = dropSupersededFailedAssistants([...unique, ...state.messages])
     }
     // 内存缺口被补上多少就扣减多少：本次真正新增的条数即补回的条数。
     // 空拉（unique 为 0）时缺口不变，但也不会因此把 hasMoreHistory 置真而
@@ -1866,7 +1869,7 @@ class MessageStore {
     }
 
     if (changed) {
-      state.messages = nextMessages
+      state.messages = dropSupersededFailedAssistants(nextMessages)
       this.notify([sessionId])
     }
     return changed
@@ -1911,7 +1914,11 @@ class MessageStore {
       isStreaming: previousById.get(message.info.id)?.isStreaming ?? false,
     }))
 
-    state.messages = [...messages.slice(0, startIndex), ...replacement, ...messages.slice(endIndex)]
+    state.messages = dropSupersededFailedAssistants([
+      ...messages.slice(0, startIndex),
+      ...replacement,
+      ...messages.slice(endIndex),
+    ])
     this.notify([sessionId])
     return true
   }
@@ -2028,7 +2035,9 @@ class MessageStore {
           ...(mergedTime ? { time: mergedTime } : {}),
         } as Message['info'],
       }
-      state.messages = placeMessageInOrder(state.messages, newMessage, existingIndex, this.optimisticMessageIds)
+      state.messages = dropSupersededFailedAssistants(
+        placeMessageInOrder(state.messages, newMessage, existingIndex, this.optimisticMessageIds),
+      )
     } else {
       if (apiMsg.role === 'user') this.optimisticMessageIds.delete(apiMsg.id)
       const newMsg: Message = {
@@ -2036,7 +2045,9 @@ class MessageStore {
         content: [],
         isStreaming: apiMsg.role === 'assistant',
       }
-      state.messages = placeMessageInOrder(state.messages, newMsg, -1, this.optimisticMessageIds)
+      state.messages = dropSupersededFailedAssistants(
+        placeMessageInOrder(state.messages, newMsg, -1, this.optimisticMessageIds),
+      )
       this.capSessionMessages(state)
       if (apiMsg.role === 'assistant') {
         state.isStreaming = true
