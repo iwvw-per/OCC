@@ -49,6 +49,7 @@ import { useHostSlideState } from './sidebar/hostSwitchDirection'
 import { useCancelHint } from '../../hooks/useCancelHint'
 import { makeSessionKey, sessionKeyToServerId, sessionKeyToSessionId } from '../../utils/sessionKey'
 import { summarizeHeavyContent, formatHeavyBytes } from './heavyContent'
+import { heavyContextDismissedStore } from '../../store/heavyContextDismissedStore'
 import { serverStore } from '../../store/serverStore'
 import {
   InlineToolRequestContext,
@@ -634,8 +635,17 @@ export const ChatPane = memo(function ChatPane({
    * 前端无法减小它，但提前说明能让用户理解并主动脱困。
    */
   const heavyContent = useMemo(() => summarizeHeavyContent(renderedMessages), [renderedMessages])
+  const dismissedHeavySessions = useSyncExternalStore(
+    heavyContextDismissedStore.subscribe,
+    heavyContextDismissedStore.getSnapshot,
+    heavyContextDismissedStore.getSnapshot,
+  )
+  const dismissHeavyWarning = useCallback(() => {
+    if (routeSessionId) heavyContextDismissedStore.dismiss(routeSessionId)
+  }, [routeSessionId])
   const heavyWarning = useMemo(() => {
     if (!heavyContent.shouldWarn) return undefined
+    if (routeSessionId && dismissedHeavySessions.includes(routeSessionId)) return undefined
     /**
      * 用字符串拼接而不是 i18next 插值。
      *
@@ -647,8 +657,9 @@ export const ChatPane = memo(function ChatPane({
     const sizeLabel = formatHeavyBytes(heavyContent.totalBytes)
     return {
       label: t('chat:inputBox.heavyContextLabel', { defaultValue: 'heavy' }).replace('{{size}}', sizeLabel),
+      onDismiss: dismissHeavyWarning,
     }
-  }, [heavyContent, t])
+  }, [heavyContent, routeSessionId, dismissedHeavySessions, dismissHeavyWarning, t])
 
   const outlineSourceEntries = useMemo(() => {
     /**

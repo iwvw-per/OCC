@@ -253,6 +253,7 @@
   },
   "inputActions": {
     "scrollToBottom": "滚动到底部",
+    "dismissHeavyContext": "隐藏提示",
     "reply": "回复"
   },
   "undoStatus": {

@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownIcon, PermissionListIcon, QuestionIcon } from '../../../components/Icons'
+import { ArrowDownIcon, CloseIcon, PermissionListIcon, QuestionIcon } from '../../../components/Icons'
 import { NativeTooltip } from '../../../components/ui'
 import { UndoStatus } from './UndoStatus'
 import { usePresence } from '../../../hooks'
@@ -48,7 +48,7 @@ interface FloatingActionsProps {
    * 转发给模型时超过上游上限。前端无法减小它，但必须提前说明，
    * 否则用户完全无法理解这个错误。
    */
-  heavyContent?: { label: string }
+  heavyContent?: { label: string; onDismiss?: () => void }
 }
 
 export const FloatingActions = memo(function FloatingActions({
@@ -124,9 +124,20 @@ export const FloatingActions = memo(function FloatingActions({
       <PresenceItem show={!!heavyContent}>
         {heavyContent && (
           <span
-            className="flex items-center gap-1.5 px-3 h-8 rounded-lg bg-bg-100/95 border border-warning-100/40 text-ui-caption leading-none text-warning-100 shadow-raised"
+            className={`flex items-center gap-1.5 h-8 rounded-lg bg-bg-100/95 border border-warning-100/40 text-ui-caption leading-none text-warning-100 shadow-raised ${heavyContent.onDismiss ? 'pl-3 pr-1.5' : 'px-3'}`}
           >
             <span className="whitespace-nowrap">{heavyContent.label}</span>
+            {heavyContent.onDismiss && (
+              <button
+                type="button"
+                onClick={heavyContent.onDismiss}
+                title={t('inputActions.dismissHeavyContext')}
+                aria-label={t('inputActions.dismissHeavyContext')}
+                className="inline-flex size-5 items-center justify-center rounded-md text-warning-100/80 transition-colors hover:bg-warning-100/15 hover:text-warning-100"
+              >
+                <CloseIcon size={11} />
+              </button>
+            )}
           </span>
         )}
       </PresenceItem>

@@ -736,6 +736,26 @@ describe('InputBox 回前台补拉状态', () => {
   })
 })
 
+describe('InputBox 上下文过重提示', () => {
+  it('允许点击隐藏按钮收起提示', () => {
+    const onDismiss = vi.fn()
+    render(
+      <InputBox
+        paneId="pane-test"
+        onSend={vi.fn()}
+        heavyContent={{ label: '上下文已含 10.3 MB 图片', onDismiss }}
+      />,
+    )
+
+    const dismissButton = screen.getByRole('button', {
+      name: i18n.t('chat:inputActions.dismissHeavyContext') as string,
+    })
+    fireEvent.click(dismissButton)
+
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('InputBox 触摸端发送键', () => {
   it('触摸端：裸 Enter 不发送（用于换行），点发送按钮才发送', () => {
     inputCaps.preferTouchUi = true
