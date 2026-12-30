@@ -25,6 +25,48 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({
   const [expanded, setExpanded] = useState(false)
   if (items.length === 0) return null
 
+  const renderItemActions = (item: QueuedInboxItem) => (
+    <>
+      {onEdit && item.text ? (
+        <NativeTooltip>
+          <button
+            type="button"
+            onClick={() => onEdit(item)}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+            title={t('queuedInbox.edit')}
+            aria-label={t('queuedInbox.edit')}
+          >
+            <PencilIcon size={13} />
+          </button>
+        </NativeTooltip>
+      ) : null}
+      {onPromote && item.text ? (
+        <NativeTooltip>
+          <button
+            type="button"
+            onClick={() => onPromote(item.id)}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+            title={t('queuedInbox.sendNow')}
+            aria-label={t('queuedInbox.sendNow')}
+          >
+            <ArrowUpIcon size={14} />
+          </button>
+        </NativeTooltip>
+      ) : null}
+      <NativeTooltip>
+        <button
+          type="button"
+          onClick={() => onCancel(item.id)}
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+          title={t('queuedInbox.cancel')}
+          aria-label={t('queuedInbox.cancel')}
+        >
+          <CloseIcon size={14} />
+        </button>
+      </NativeTooltip>
+    </>
+  )
+
   return (
     <InputDockCard
       rootAttrs={{ 'data-queued-inbox': '' }}
@@ -43,6 +85,7 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({
           )}
         </span>
       }
+      headerActions={!expanded && items[0] ? renderItemActions(items[0]) : undefined}
     >
       <ul className="max-h-32 overflow-y-auto custom-scrollbar">
         {items.map(item => (
@@ -81,43 +124,7 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({
             <span className="min-w-0 flex-1 truncate text-ui-base text-text-200">
               {item.text || t('queuedInbox.attachmentOnly')}
             </span>
-            {onEdit && item.text ? (
-              <NativeTooltip>
-                <button
-                  type="button"
-                  onClick={() => onEdit(item)}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
-                  title={t('queuedInbox.edit')}
-                  aria-label={t('queuedInbox.edit')}
-                >
-                  <PencilIcon size={13} />
-                </button>
-              </NativeTooltip>
-            ) : null}
-            {onPromote && item.text ? (
-              <NativeTooltip>
-                <button
-                  type="button"
-                  onClick={() => onPromote(item.id)}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
-                  title={t('queuedInbox.sendNow')}
-                  aria-label={t('queuedInbox.sendNow')}
-                >
-                  <ArrowUpIcon size={14} />
-                </button>
-              </NativeTooltip>
-            ) : null}
-            <NativeTooltip>
-              <button
-                type="button"
-                onClick={() => onCancel(item.id)}
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
-                title={t('queuedInbox.cancel')}
-                aria-label={t('queuedInbox.cancel')}
-              >
-                <CloseIcon size={14} />
-              </button>
-            </NativeTooltip>
+            {renderItemActions(item)}
           </li>
         ))}
       </ul>

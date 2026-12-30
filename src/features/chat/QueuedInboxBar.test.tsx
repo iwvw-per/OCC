@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { QueuedInboxBar } from './QueuedInboxBar'
 import type { QueuedInboxItem } from '../../store/messageStoreTypes'
@@ -42,6 +42,30 @@ describe('QueuedInboxBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /排队中|Queued/ }))
     fireEvent.click(screen.getAllByRole('button', { name: /立即发送|Send now/ })[0])
     expect(onPromote).toHaveBeenCalledWith('a')
+  })
+
+  it('折叠状态直接提供队头消息的编辑、立即发送和取消按钮', () => {
+    const onCancel = vi.fn()
+    const onPromote = vi.fn()
+    const onEdit = vi.fn()
+    const first = item({ id: 'a', text: '第一条' })
+    const { container } = render(
+      <QueuedInboxBar
+        items={[first, item({ id: 'b', text: '第二条' })]}
+        onCancel={onCancel}
+        onPromote={onPromote}
+        onEdit={onEdit}
+      />,
+    )
+
+    const header = container.querySelector('[data-input-dock-card]')?.lastElementChild as HTMLElement
+    fireEvent.click(within(header).getByRole('button', { name: /编辑|Edit/ }))
+    fireEvent.click(within(header).getByRole('button', { name: /立即发送|Send now/ }))
+    fireEvent.click(within(header).getByRole('button', { name: /取消|Cancel/ }))
+
+    expect(onEdit).toHaveBeenCalledWith(first)
+    expect(onPromote).toHaveBeenCalledWith('a')
+    expect(onCancel).toHaveBeenCalledWith('a')
   })
 
   it('纯附件项只显示取消，不显示立即发送按钮', () => {
