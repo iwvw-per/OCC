@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.26] - 2026-12-30
+
+- perf(chat): prefetch older skeleton history silently (d7eec6a7)
+
 ## [v2.4.25] - 2026-12-30
 
 - fix(timeline): keep system prompt cacheable across task updates (167cc8d1)
