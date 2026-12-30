@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.27] - 2026-12-30
+
+- fix(chat): 重试成功后收起被取代的失败错误提示 (73c2251d)
+
 ## [v2.4.26] - 2026-12-30
 
 - perf(chat): prefetch older skeleton history silently (d7eec6a7)
