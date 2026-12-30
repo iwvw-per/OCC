@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.4.25] - 2026-12-30
+
+- fix(timeline): keep system prompt cacheable across task updates (167cc8d1)
+  - 任务树摘要不再拼入系统提示词，改为在变化时追加到对话尾部，避免任务树更新后整段 prompt 缓存失效导致长会话首 token 延迟骤增
+- fix(chat): show live compaction threshold while dragging (f9878527)
+  - 上下文用量弹层拖动压缩阈值滑块时实时刷新预留比例、触发线、距触发线和进度标记，松手后才保存
+
 ## [v2.4.24] - 2026-12-29
 
 - fix(sidebar): keep host switcher on a single row (403ba447)
