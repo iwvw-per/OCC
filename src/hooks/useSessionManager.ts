@@ -18,12 +18,9 @@ import {
   getSessionFirstScreen,
   getSessionMessagePage,
   getSessionLightweightMessages,
-  getSessionOutlineEntries,
   getSessionTurnMessages,
   peekLightweightSupport,
-  peekOutlineSupport,
   probeLightweightSupport,
-  probeOutlineSupport,
   probeTurnSupport,
   encodeBeforeCursor,
   getSession,
@@ -36,14 +33,13 @@ import {
   type ApiSession,
 } from '../api'
 import { sessionErrorHandler } from '../utils'
-import { scheduleBackfillSessionUsage, scheduleOutlineBackfill } from '../api/contextBackfill'
+import { scheduleBackfillSessionUsage, scheduleHistoryBackfill } from '../api/contextBackfill'
+import { clearHistoryPrefetch, pushHistoryPrefetch, takeHistoryPrefetch } from '../api/historyPrefetch'
 import { isSessionNotFoundError } from '../utils/sessionErrors'
 import {
   INITIAL_TURN_LIMIT,
   HISTORY_TURN_BATCH_SIZE,
   RECENT_FULL_TURNS,
-  OUTLINE_BACKFILL_CHUNK_PAGES,
-  OUTLINE_BACKFILL_MAX_CHUNKS,
 } from '../constants'
 import { extractTurnOutlineEntries } from '../components/outlineIndexModel'
 import { turnOutlineStore } from '../store/turnOutlineStore'
@@ -291,6 +287,7 @@ export function mergeWithLocalStreamingMessages(
 
 export function useSessionManager({ sessionId, directory, onLoadComplete, onError, onSessionMissing }: UseSessionManagerOptions) {
   const loadSequenceRef = useRef<Map<string, number>>(new Map())
+  const historyPrefetchGenRef = useRef<Map<string, number>>(new Map())
   /** 每个 session 是否正在加载更早的历史，防止并发 loadMore 造成分页错位 */
   const isLoadingMoreRef = useRef<Map<string, boolean>>(new Map())
   const loadSessionRef = useRef<
@@ -455,6 +452,11 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
         }
         return
       }
+
+      const prefetchGen = (historyPrefetchGenRef.current.get(sid) ?? 0) + 1
+      historyPrefetchGenRef.current.set(sid, prefetchGen)
+      const isPrefetchStale = () => historyPrefetchGenRef.current.get(sid) !== prefetchGen
+      clearHistoryPrefetch(sid)
 
       // 已有可显示内容时，刷新走「后台替换」而不打回 loading。
       //
@@ -786,62 +788,33 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
           }
           onLoadComplete?.()
 
-          /**
-           * 后台把剩余骨架页补全，**只用来补侧边轴大纲**。
-           *
-           * 为什么值得做：骨架全量实测只有 451KB / 186 轮（8.7s），而侧边轴的
-           * 轮次大纲原先要另发一条 18MB 的请求。补全之后轴上就有**全部**轮次，
-           * 点哪轮都能跳，而且不必再发大纲请求（`loadedFromSkeleton` 已跳过它）。
-           *
-           * ⚠️ 刻意**不**把结果 prepend 进消息列表：那会让正在阅读的用户视图
-           * 突然被插入几百条消息，视口跳动。用户点轴跳到某轮时，`loadUntilMessage`
-           * 会按同一游标正常续取，锚点逻辑在那条路径上是完整的。
-           *
-           * ⚠️ 必须**延后**发起。这个请求一次翻 60 页（串行，每页约 0.2~0.6s），
-           * 实测大会话上要十几秒。虽然不 await，但它会占满隧道带宽：实测首屏
-           * 骨架第 2 页因此等到 +2.5s 才发出，`/context` 排到 +4s。侧边轴大纲
-           * 属于「可有可无的导航辅助」，绝不该和首屏内容抢队列。
-           */
           const tailCursor = skeleton.nextCursor
           if (tailCursor) {
-            scheduleOutlineBackfill(() => {
+            const signal = abortController.signal
+            scheduleHistoryBackfill(() => {
               void (async () => {
-                try {
-                  let outlineSupported = peekOutlineSupport(serverId)
-                  if (outlineSupported === undefined) {
-                    outlineSupported = await probeOutlineSupport(sid, serverId).catch(() => false)
-                  }
-                  if (outlineSupported) {
-                    let cursor: string | undefined = tailCursor
-                    let chunks = 0
-                    let outlineAvailable = true
-                    while (cursor && chunks < OUTLINE_BACKFILL_MAX_CHUNKS) {
-                      const outline = await getSessionOutlineEntries(sid, dir, serverId, {
-                        cursor,
-                        pages: OUTLINE_BACKFILL_CHUNK_PAGES,
-                      })
-                      if (isStale()) return
-                      if (!outline) {
-                        outlineAvailable = chunks > 0
-                        break
-                      }
-                      chunks += 1
-                      if (outline.entries.length > 0) turnOutlineStore.merge(serverId, sid, outline.entries)
-                      cursor = outline.nextCursor
-                    }
-                    if (outlineAvailable || chunks > 0) return
-                  }
-                  const older = await getSessionLightweightMessages(sid, dir, serverId, {
-                    cursor: tailCursor,
-                    pages: 60,
+                let cursor: string | undefined = tailCursor
+                while (cursor) {
+                  if (isPrefetchStale() || signal.aborted) return
+                  const older: Awaited<ReturnType<typeof getSessionLightweightMessages>> | null =
+                    await getSessionLightweightMessages(sid, dir, serverId, { cursor }).catch(() => null)
+                  if (!older || isPrefetchStale() || signal.aborted) return
+                  const nextCursor: string | undefined = older.nextCursor
+                  if (older.messages.length === 0 && !nextCursor) return
+                  pushHistoryPrefetch(sid, {
+                    fromCursor: cursor,
+                    messages: older.messages,
+                    turns: older.turns,
+                    nextCursor,
                   })
-                  if (isStale() || older.messages.length === 0) return
-                  const entries = extractTurnOutlineEntries(
-                    older.messages.map(message => toUIMessage(message, { serverId, sessionId: sid })),
-                  )
-                  if (entries.length > 0) turnOutlineStore.merge(serverId, sid, entries)
-                } catch {
-                  // 静默：大纲只是导航辅助，点轴时仍会按需续取
+                  if (older.messages.length > 0) {
+                    const entries = extractTurnOutlineEntries(
+                      older.messages.map(message => toUIMessage(message, { serverId, sessionId: sid })),
+                    )
+                    if (entries.length > 0) turnOutlineStore.merge(serverId, sid, entries)
+                  }
+                  if (!nextCursor || nextCursor === cursor) return
+                  cursor = nextCursor
                 }
               })()
             })
@@ -1154,6 +1127,20 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
          * 数百 KB），而用户当前只想看到更早的「用户提问 + 回复」。
          */
         if (state.loadedFromSkeleton && before) {
+          const prefetched = takeHistoryPrefetch(sid, before)
+          if (prefetched) {
+            const latest = messageStore.getSessionState(sid)
+            if (!latest) return
+            const existing = new Set(latest.messages.map(m => m.info.id))
+            const prepend = prefetched.messages
+              .filter(m => !existing.has(m.info.id))
+              .sort((a, b) => (a.info.time?.created ?? 0) - (b.info.time?.created ?? 0))
+            messageStore.prependMessages(sid, prepend, prefetched.nextCursor != null, prefetched.nextCursor)
+            if (prefetched.turns && prefetched.turns.size > 0) {
+              messageStore.mergeTurnSkeleton(sid, prefetched.turns)
+            }
+            return
+          }
           const older = await getSessionLightweightMessages(sid, dir, serverId, {
             cursor: before,
           })

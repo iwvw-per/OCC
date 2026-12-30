@@ -147,6 +147,10 @@ export function scheduleOutlineBackfill(run: () => void): void {
   enqueueLowPriority(run)
 }
 
+export function scheduleHistoryBackfill(run: () => void): void {
+  enqueueLowPriority(run)
+}
+
 /**
  * 用量回填：首屏骨架上屏后**立即**进入池子发起。
  *
