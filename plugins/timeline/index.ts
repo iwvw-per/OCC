@@ -272,13 +272,45 @@ export default {
       const { Schema } = await import('effect')
       console.log('[timeline] effect loaded')
 
+      let configCache: TimelineConfig | null = null
+      const loadConfig = async (): Promise<TimelineConfig> => {
+        if (configCache !== null) return configCache
+        configCache = await readConfig(ctx.storage)
+        return configCache
+      }
+      const invalidateConfig = () => {
+        configCache = null
+      }
+      const resolvePrompt = (config: TimelineConfig): string =>
+        config.taskPrompt.trim() || PLANNING_PROMPT
+
+      const contextCache = new Map<string, { prompt: string; summary: string }>()
+      const injectedSummary = new Map<string, string>()
+      const stepCounters = new Map<string, number>()
+      const refreshCache = async (sessionID: string) => {
+        try {
+          const [timeline, config] = await Promise.all([readTimeline(ctx.storage, sessionID), loadConfig()])
+          contextCache.set(sessionID, {
+            prompt: resolvePrompt(config),
+            summary: renderContextSummary(timeline.trees),
+          })
+        } catch (error) {
+          console.warn('[timeline] cache refresh failed:', String(error))
+        }
+      }
+
       const emitRef: { current: ((sessionID: string, timeline: SessionTimeline) => Promise<void>) | null } = {
         current: null,
       }
-      const configRef: ConfigRef = { current: null }
+      const configRef: ConfigRef = { current: invalidateConfig }
       const repository: TimelineRepository = {
         storage: ctx.storage,
         notify: async (sessionID, timeline) => {
+          const cached = contextCache.get(sessionID)
+          contextCache.set(sessionID, {
+            prompt: cached?.prompt ?? resolvePrompt(configCache ?? DEFAULT_CONFIG),
+            summary: renderContextSummary(timeline.trees),
+          })
           await emitRef.current?.(sessionID, timeline)
         },
         config: () => loadConfig(),
@@ -431,38 +463,8 @@ export default {
         console.error('[timeline] tool registration failed:', String(error))
       }
 
-      const contextCache = new Map<string, { prompt: string; summary: string }>()
-      const stepCounters = new Map<string, number>()
-      /** 配置缓存:每步都读 storage 太贵,变更时由 RPC 主动失效。 */
-      let configCache: TimelineConfig | null = null
-      const loadConfig = async (): Promise<TimelineConfig> => {
-        if (configCache !== null) return configCache
-        configCache = await readConfig(ctx.storage)
-        return configCache
-      }
-      const invalidateConfig = () => {
-        configCache = null
-      }
-      // RPC 改动配置后由这里失效缓存,钩子下一拍就会读到新值。
-      configRef.current = invalidateConfig
-
-      const resolvePrompt = (config: TimelineConfig): string =>
-        config.taskPrompt.trim() || PLANNING_PROMPT
-
-      const refreshCache = async (sessionID: string) => {
-        try {
-          const [timeline, config] = await Promise.all([readTimeline(ctx.storage, sessionID), loadConfig()])
-          contextCache.set(sessionID, {
-            prompt: resolvePrompt(config),
-            summary: renderContextSummary(timeline.trees),
-          })
-        } catch (error) {
-          console.warn('[timeline] cache refresh failed:', String(error))
-        }
-      }
-
       try {
-        await ctx.session.hook('context', ((event: unknown) => {
+        await ctx.session.hook('context', (async (event: unknown) => {
           try {
             const candidate = event as { sessionID?: string; system?: Array<{ type: 'text'; text: string }> }
             const sessionID = candidate.sessionID
@@ -471,17 +473,15 @@ export default {
             if (parts.some(part => typeof part?.text === 'string' && part.text.startsWith('## Task planning with Timeline'))) {
               return
             }
-            const cached = contextCache.get(sessionID)
-            parts.push({ type: 'text', text: cached?.prompt ?? PLANNING_PROMPT })
-            if (cached?.summary) parts.push({ type: 'text', text: cached.summary })
-            void refreshCache(sessionID)
+            const config = await loadConfig()
+            parts.push({ type: 'text', text: resolvePrompt(config) })
           } catch (error) {
             console.warn('[timeline] context hook failed:', String(error))
           }
         }) as never)
         console.log('[timeline] context hook installed')
 
-        await ctx.session.hook('experimental.step', ((event: unknown) => {
+        await ctx.session.hook('experimental.step', (async (event: unknown) => {
           try {
             const candidate = event as {
               sessionID?: string
@@ -490,7 +490,19 @@ export default {
             const sessionID = candidate.sessionID
             const messages = candidate.messages
             if (!sessionID || !Array.isArray(messages)) return
-            const interval = (configCache ?? DEFAULT_CONFIG).reminderIterations
+
+            if (!contextCache.has(sessionID)) await refreshCache(sessionID)
+            const summary = contextCache.get(sessionID)?.summary ?? ''
+            if (summary && injectedSummary.get(sessionID) !== summary && !messages.some(item => item.text === summary)) {
+              injectedSummary.set(sessionID, summary)
+              messages.push({
+                text: summary,
+                metadata: { source: 'opencode.timeline', summary: true },
+              })
+            }
+
+            const config = await loadConfig()
+            const interval = config.reminderIterations
             // 0 表示关闭提醒:计数器仍要推进,否则重新开启后节奏会错乱。
             const steps = (stepCounters.get(sessionID) ?? 0) + 1
             stepCounters.set(sessionID, steps)
@@ -529,6 +541,7 @@ export default {
               if (!sessionID) continue
               if (event.type === 'session.deleted') {
                 contextCache.delete(sessionID)
+                injectedSummary.delete(sessionID)
                 stepCounters.delete(sessionID)
                 await withSessionLock(sessionID, () => removeTimeline(ctx.storage, sessionID))
                 console.log('[timeline] cleaned up session', sessionID)
