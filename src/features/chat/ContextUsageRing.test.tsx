@@ -61,8 +61,8 @@ async function openRing() {
   await screen.findByLabelText(zh('contextThreshold.sliderLabel'))
 }
 
-function zh(key: string) {
-  return i18n.getFixedT('zh-CN', 'chat')(key)
+function zh(key: string, params?: Record<string, unknown>) {
+  return i18n.getFixedT('zh-CN', 'chat')(key, params)
 }
 
 describe('ContextUsageRing 压缩阈值调节', () => {
@@ -123,6 +123,20 @@ describe('ContextUsageRing 压缩阈值调节', () => {
     fireEvent.change(slider, { target: { value: '80' } })
     fireEvent.pointerUp(slider)
     await waitFor(() => expect(saveCompactionBuffer).toHaveBeenCalledWith('20%', 'local'))
+  })
+
+  it('拖动滑块过程中实时显示触发线与预留值，松手才保存', async () => {
+    renderRing()
+    await openRing()
+    const slider = screen.getByLabelText(zh('contextThreshold.sliderLabel')) as HTMLInputElement
+    fireEvent.change(slider, { target: { value: '53' } })
+    expect(saveCompactionBuffer).not.toHaveBeenCalled()
+    expect(screen.getByText(zh('contextThreshold.badgeReserve', { value: '47%' }))).toBeInTheDocument()
+    expect(screen.getByText('530.0k (53%)')).toBeInTheDocument()
+    expect(screen.getByText(zh('contextThreshold.scaleMarker', { value: '53%' }))).toBeInTheDocument()
+    expect(screen.getByText(zh('contextThreshold.fillHint', { value: '53.0' }))).toBeInTheDocument()
+    fireEvent.pointerUp(slider)
+    await waitFor(() => expect(saveCompactionBuffer).toHaveBeenCalledWith('47%', 'local'))
   })
 
   it('越向左触发线越低，写入预留越大', async () => {

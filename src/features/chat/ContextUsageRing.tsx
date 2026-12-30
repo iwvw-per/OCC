@@ -46,8 +46,12 @@ export function ContextUsageRing({
   const known = stats.contextPercent !== null
   const percent = known ? Math.min(Math.max(stats.contextPercent ?? 0, 0), 100) : 0
   const threshold = resolveCompactionThreshold(stats.contextLimit, buffer)
-  const thresholdPercent = compactionThresholdPercent(threshold)
-  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, buffer)
+  const effectiveBuffer =
+    fillDraft === null ? buffer : (compactionBufferForFill(stats.contextLimit, fillDraft) ?? buffer)
+  const effectiveThreshold =
+    fillDraft === null ? threshold : resolveCompactionThreshold(stats.contextLimit, effectiveBuffer)
+  const thresholdPercent = compactionThresholdPercent(effectiveThreshold)
+  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, effectiveBuffer)
   const progressColor =
     percent === 0
       ? 'text-text-400'
@@ -72,7 +76,7 @@ export function ContextUsageRing({
         : ratio >= 0.85
           ? 'bg-warning-100'
           : 'bg-text-200'
-  const ceiling = threshold?.ceiling ?? 0
+  const effectiveCeiling = effectiveThreshold?.ceiling ?? 0
 
   const usedLabel = stats.contextUsed === null ? '—' : formatTokens(stats.contextUsed)
   const limitLabel = windowKnown ? formatTokens(stats.contextLimit) : t('sidebar.contextLimitUnknown')
@@ -120,13 +124,16 @@ export function ContextUsageRing({
   const fillText = `${Number.isInteger(sliderValue) ? sliderValue : sliderValue.toFixed(1)}%`
   const presets = COMPACTION_THRESHOLD_PRESETS.filter(preset => preset < stats.contextLimit)
   const bufferLabel =
-    buffer === undefined
+    effectiveBuffer === undefined
       ? t('contextThreshold.badgeDefault')
-      : typeof buffer === 'string'
-        ? t('contextThreshold.badgeReserve', { value: buffer })
-        : formatTokens(buffer)
-  const activePreset = threshold !== null && !threshold.custom ? undefined : presets.find(preset => ceiling === preset)
-  const remaining = Math.max(0, ceiling - (stats.contextUsed ?? 0))
+      : typeof effectiveBuffer === 'string'
+        ? t('contextThreshold.badgeReserve', { value: effectiveBuffer })
+        : formatTokens(effectiveBuffer)
+  const activePreset =
+    effectiveThreshold !== null && !effectiveThreshold.custom
+      ? undefined
+      : presets.find(preset => effectiveCeiling === preset)
+  const remaining = Math.max(0, effectiveCeiling - (stats.contextUsed ?? 0))
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -209,15 +216,15 @@ export function ContextUsageRing({
               {usedLabel} / {limitLabel}
             </span>
           </div>
-          {windowKnown && ceiling > 0 && (
+          {windowKnown && effectiveCeiling > 0 && (
             <div className="flex items-center justify-between gap-2">
               <span className="text-text-400">{t('contextThreshold.triggerLine')}</span>
               <span className="font-mono text-text-300">
-                {formatTokens(ceiling)} ({thresholdPercent}%)
+                {formatTokens(effectiveCeiling)} ({thresholdPercent}%)
               </span>
             </div>
           )}
-          {windowKnown && ceiling > 0 && known && (
+          {windowKnown && effectiveCeiling > 0 && known && (
             <div className="flex items-center justify-between gap-2">
               <span className="text-text-400">{t('contextThreshold.remainingBeforeTrigger')}</span>
               <span className={cn('font-mono', remaining === 0 ? 'text-danger-100' : 'text-text-300')}>
