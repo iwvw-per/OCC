@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSessionManager } from './useSessionManager'
+import { resetTurnHydrationCache, useSessionManager } from './useSessionManager'
 import { HISTORY_TURN_BATCH_SIZE } from '../constants'
 import { turnOutlineStore } from '../store/turnOutlineStore'
 import { resetHistoryPrefetch } from '../api/historyPrefetch'
@@ -14,7 +14,7 @@ const {
   getSessionTurnMessagesMock,
   probeLightweightSupportMock,
   probeOutlineSupportMock,
-  probeTurnSupportMock,
+  peekTurnSupportMock,
   peekLightweightSupportMock,
   peekOutlineSupportMock,
   getSessionStatusMock,
@@ -33,7 +33,7 @@ const {
   getSessionTurnMessagesMock: vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown> | null> => null),
   probeLightweightSupportMock: vi.fn(async () => false),
   probeOutlineSupportMock: vi.fn(async () => false),
-  probeTurnSupportMock: vi.fn(async () => false),
+  peekTurnSupportMock: vi.fn(),
   peekLightweightSupportMock: vi.fn(),
   peekOutlineSupportMock: vi.fn(),
   getSessionStatusMock: vi.fn(async () => ({})),
@@ -80,7 +80,7 @@ vi.mock('../api', () => ({
   getSessionTurnMessages: (...args: unknown[]) => getSessionTurnMessagesMock(...(args as [])),
   probeLightweightSupport: (...args: unknown[]) => probeLightweightSupportMock(...(args as [])),
   probeOutlineSupport: (...args: unknown[]) => probeOutlineSupportMock(...(args as [])),
-  probeTurnSupport: (...args: unknown[]) => probeTurnSupportMock(...(args as [])),
+  peekTurnSupport: (...args: unknown[]) => peekTurnSupportMock(...(args as [])),
   peekLightweightSupport: (...args: unknown[]) => peekLightweightSupportMock(...(args as [])),
   peekOutlineSupport: (...args: unknown[]) => peekOutlineSupportMock(...(args as [])),
   getSessionStatus: (...args: unknown[]) => getSessionStatusMock(...(args as [])),
@@ -133,8 +133,8 @@ describe('useSessionManager', () => {
     probeLightweightSupportMock.mockResolvedValue(false)
     probeOutlineSupportMock.mockReset()
     probeOutlineSupportMock.mockResolvedValue(false)
-    probeTurnSupportMock.mockReset()
-    probeTurnSupportMock.mockResolvedValue(false)
+    peekTurnSupportMock.mockReset()
+    peekTurnSupportMock.mockReturnValue(false)
     getSessionTurnMessagesMock.mockReset()
     getSessionTurnMessagesMock.mockResolvedValue(null)
     peekLightweightSupportMock.mockReset()
@@ -164,6 +164,7 @@ describe('useSessionManager', () => {
     messageStoreMock.getRevertGeneration.mockReturnValue(0)
     messageStoreMock.mergeTurnSkeleton.mockReset()
     resetHistoryPrefetch()
+    resetTurnHydrationCache()
     sessionErrorHandlerMock.mockReset()
     revertMessageMock.mockReset()
     extractUserMessageContentMock.mockReset()
@@ -1109,11 +1110,12 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
     getSessionMock.mockResolvedValue({ id: 'session-1', directory: '/w' })
     // 只清返回值，不清调用记录（hydrateTurn 的断言依赖它）
     getSessionTurnPageMock.mockClear()
-    probeTurnSupportMock.mockReset()
-    probeTurnSupportMock.mockResolvedValue(false)
+    peekTurnSupportMock.mockReset()
+    peekTurnSupportMock.mockReturnValue(false)
     getSessionTurnMessagesMock.mockReset()
     getSessionTurnMessagesMock.mockResolvedValue(null)
     getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
+    resetTurnHydrationCache()
     messageStoreMock.getSessionState.mockReturnValue({
       messages: [
         // 骨架态：本轮只有 user + 最终回复两条
@@ -1193,7 +1195,7 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
   })
 
   it('新 Agent 支持 turn 档时走按轮过程投影并替换整轮', async () => {
-    probeTurnSupportMock.mockResolvedValue(true)
+    peekTurnSupportMock.mockReturnValue(true)
     getSessionTurnMessagesMock.mockResolvedValue({
       messages: [
         { info: { id: TURN_USER, role: 'user', time: { created: 1000 } }, content: [] },
@@ -1282,10 +1284,11 @@ describe('骨架未定稿轮次补拉（正在进行的回复不能消失）', (
     vi.clearAllMocks()
     getSessionMock.mockResolvedValue({ id: 'session-1', directory: '/w' })
     peekLightweightSupportMock.mockReturnValue(true)
-    probeTurnSupportMock.mockReset()
-    probeTurnSupportMock.mockResolvedValue(false)
+    peekTurnSupportMock.mockReset()
+    peekTurnSupportMock.mockReturnValue(false)
     getSessionTurnMessagesMock.mockReset()
     getSessionTurnMessagesMock.mockResolvedValue(null)
+    resetTurnHydrationCache()
     getSessionTurnPageMock.mockResolvedValue({ messages: [], nextCursor: undefined, hasMore: false })
   })
 
@@ -1363,14 +1366,15 @@ describe('超长轮次：单页挤掉 user 时必须向前翻页', () => {
     probeLightweightSupportMock.mockReset()
     lightweightMessagesMock.mockReset()
     getSessionTurnPageMock.mockReset()
-    probeTurnSupportMock.mockReset()
-    probeTurnSupportMock.mockResolvedValue(false)
+    peekTurnSupportMock.mockReset()
+    peekTurnSupportMock.mockReturnValue(false)
     getSessionTurnMessagesMock.mockReset()
     getSessionTurnMessagesMock.mockResolvedValue(null)
+    resetTurnHydrationCache()
   })
 
   it('服务端支持 turn 投影时优先按轮拉取，不再发完整分页', async () => {
-    probeTurnSupportMock.mockResolvedValue(true)
+    peekTurnSupportMock.mockReturnValue(true)
     lightweightMessagesMock.mockResolvedValue({
       messages: [
         { info: { id: 'hist_user', role: 'user', time: { created: 100 } }, parts: [] },
@@ -1499,8 +1503,8 @@ describe('运行中会话但骨架未标 unsettled：末轮也要补拉', () => 
     lightweightMessagesMock.mockReset()
     getSessionTurnPageMock.mockReset()
     getSessionStatusMock.mockReset()
-    probeTurnSupportMock.mockReset()
-    probeTurnSupportMock.mockResolvedValue(false)
+    peekTurnSupportMock.mockReset()
+    peekTurnSupportMock.mockReturnValue(false)
     getSessionTurnMessagesMock.mockReset()
     getSessionTurnMessagesMock.mockResolvedValue(null)
     // 这些 mock 的实现不会随 clearAllMocks 复位，必须显式给回默认值，

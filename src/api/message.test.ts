@@ -601,6 +601,8 @@ describe('probeTurnSupport and getSessionTurnMessages', () => {
     expect(url).toContain('cursor=cursor_next')
     const init = fetchMock.mock.calls[0]?.[1] as { headers?: Record<string, string> } | undefined
     expect(init?.headers?.['X-Lightweight']).toBe('turn')
+    // 成功拿到 turn 数据即可确认能力，后续展开不再单独 probe。
+    expect(peekTurnSupport('srv-turn')).toBe(true)
     vi.unstubAllGlobals()
   })
 
@@ -610,6 +612,17 @@ describe('probeTurnSupport and getSessionTurnMessages', () => {
       vi.fn().mockResolvedValue(new Response('{"data":[]}', { status: 200, headers: { 'X-Lightweight': '1' } })),
     )
     expect(await getSessionTurnMessages('ses-1', 'msg_u1', undefined, '/dir', 'srv-legacy-turn')).toBeNull()
+    // 失败不能记成明确的「不支持」，留待下次请求重新确认。
+    expect(peekTurnSupport('srv-legacy-turn')).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('does not cache a failed turn fetch as unsupported', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(
+      getSessionTurnMessages('ses-1', 'msg_u1', undefined, '/dir', 'srv-turn-error'),
+    ).rejects.toThrow('Failed to fetch')
+    expect(peekTurnSupport('srv-turn-error')).toBeUndefined()
     vi.unstubAllGlobals()
   })
 })

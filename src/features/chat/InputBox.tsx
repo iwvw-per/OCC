@@ -428,6 +428,8 @@ function InputBoxComponent({
     latestDraftRef.current = { text, attachments }
   }, [text, attachments])
 
+  // 撤销目标切换：记录「该目标是否已经完成过回填」。撤销态重建（快照重拉、
+  // redo 切换）时若目标未变，不能覆盖用户正在编辑的输入。
   useEffect(() => {
     let frameId: number | null = null
     // 用「目标消息 id + 文本」作为撤销目标标识。只有目标真的换了才回填:

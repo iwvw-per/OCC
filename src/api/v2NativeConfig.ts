@@ -9,6 +9,7 @@ import { adaptDataList } from './v2/session'
 import { adaptProviders } from './v2/entities'
 import { rec } from './v2/adapt'
 import { deepMergeConfig } from '../utils/deepMerge'
+import { sharedInflightRequest } from '../utils/singleFlight'
 import type { ProvidersResponse } from '../types/api/model'
 
 /**
@@ -134,9 +135,15 @@ export async function nativeGetProviders(
 ): Promise<ProvidersResponse> {
   const client = getV2Client(serverId)
   const loc = input.directory ? { directory: input.directory } : undefined
-  const [providersRes, modelsRes] = await Promise.all([
-    client.provider.list({ location: loc }),
-    client.model.list({ location: loc }),
-  ])
-  return { providers: adaptProviders(adaptDataList(providersRes), adaptDataList(modelsRes)) } as ProvidersResponse
+  // 同一服务器的全局 provider/model 列表与目录无关：无目录与带目录的调用并行时
+  // 合并成一次（分屏 / 切项目 / 多个组件挂载会同时触发）。按 serverId + 目录键合并，
+  // 仍保留目录级自定义 provider 的语义。
+  const key = `v2-providers:${serverId ?? ''}:${input.directory ?? ''}`
+  return sharedInflightRequest(key, async () => {
+    const [providersRes, modelsRes] = await Promise.all([
+      client.provider.list({ location: loc }),
+      client.model.list({ location: loc }),
+    ])
+    return { providers: adaptProviders(adaptDataList(providersRes), adaptDataList(modelsRes)) } as ProvidersResponse
+  })
 }

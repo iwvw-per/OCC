@@ -10,7 +10,7 @@
 // 就地抬高该目录的 lastUsed，无需等待缓存过期或刷新页面。
 // ============================================
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getSessions } from '../api'
 import { subscribeToServerEvents } from '../api/events'
 import { normalizeToForwardSlash } from '../utils'
@@ -29,12 +29,9 @@ const cache = new Map<string, { at: number; updated?: number }>()
  * 时才退回按目录查。这条路径在项目多时能省掉绝大部分往返。
  */
 const MAX_CONCURRENT_FETCHES = 2
+const EMPTY_LAST_USED: Record<string, number> = {}
 
-async function runWithConcurrency<T>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
+async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
   let cursor = 0
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (cursor < items.length) {
@@ -150,24 +147,35 @@ async function fetchDirectoryLastUsed(serverId: string, worktree: string): Promi
 /**
  * 请求给定目录列表各自会话的最大更新时间，返回 worktree → 时间戳 映射。
  */
-export function useProjectLastUsedAt(
-  serverId: string,
-  worktrees: string[],
-  enabled = true,
-): Record<string, number> {
+export function useProjectLastUsedAt(serverId: string, worktrees: string[], enabled = true): Record<string, number> {
   // 依赖 string 化的稳定 key，避免每次渲染的数组新引用触发重拉
   const key = useMemo(
     () => [...new Set(worktrees.map(worktree => normalizeToForwardSlash(worktree)))].sort().join('\x00'),
     [worktrees],
   )
-  const [lastUsedMap, setLastUsedMap] = useState<Record<string, number>>({})
+  const [state, setState] = useState<{ serverId: string; map: Record<string, number> }>({
+    serverId,
+    map: {},
+  })
+  // 主机切换后旧主机的目录时间戳立刻作废（路径不可跨主机复用）。
+  const lastUsedMap = state.serverId === serverId ? state.map : EMPTY_LAST_USED
+  const setLastUsedMap = useCallback(
+    (updater: (prev: Record<string, number>) => Record<string, number>) => {
+      setState(prev => {
+        const base = prev.serverId === serverId ? prev.map : EMPTY_LAST_USED
+        const next = updater(base)
+        return next === base ? prev : { serverId, map: next }
+      })
+    },
+    [serverId],
+  )
   // 重连补拉触发器：onReconnected 时递增，作为加载 effect 的依赖。
   const [reconnectNonce, setReconnectNonce] = useState(0)
 
   useEffect(() => {
     if (!enabled || key === '') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 禁用或空 key 时清空缓存
-      setLastUsedMap({})
+      setLastUsedMap(() => ({}))
       return
     }
     let cancelled = false
@@ -250,7 +258,7 @@ export function useProjectLastUsedAt(
       cancelled = true
       if (retryTimer !== null) window.clearTimeout(retryTimer)
     }
-  }, [serverId, key, enabled, reconnectNonce])
+  }, [serverId, key, enabled, reconnectNonce, setLastUsedMap])
 
   // 会话活动 → 就地抬高对应目录的最后使用时间，无需刷新页面。
   // 归档会话不计入（列表不显示，也不该影响项目排序）。
@@ -293,7 +301,7 @@ export function useProjectLastUsedAt(
         if (reason !== 'server-switch') setReconnectNonce(n => n + 1)
       },
     })
-  }, [serverId, key, enabled])
+  }, [serverId, key, enabled, setLastUsedMap])
 
   return lastUsedMap
 }

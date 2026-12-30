@@ -34,7 +34,13 @@ import {
   computeTrimCount,
 } from './messageToolSettle'
 import { dropSupersededFailedAssistants } from './supersededAssistantErrors'
-import type { RevertState, RevertHistoryItem, QueuedInboxItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
+import type {
+  RevertState,
+  RevertHistoryItem,
+  QueuedInboxItem,
+  SessionState,
+  SendRollbackSnapshot,
+} from './messageStoreTypes'
 import type { CompactionRow } from '../types/api/message'
 import { finishCompactionRow, mergeCompactionRows, upsertCompactionRow } from './compactionRows'
 import {
@@ -110,10 +116,16 @@ function tokenUsageTotal(tokens: TokenUsage | undefined): number {
  *   偶发落在同一毫秒），同角色保持到达顺序。
  */
 function compareTimedMessages(a: Message, b: Message, optimisticIds: ReadonlySet<string>): number {
-  if (optimisticIds.has(a.info.id) || optimisticIds.has(b.info.id)) return 0
+  const aOpt = optimisticIds.has(a.info.id)
+  const bOpt = optimisticIds.has(b.info.id)
+  if (aOpt && bOpt) return 0
   const aCreated = a.info.time?.created ?? 0
   const bCreated = b.info.time?.created ?? 0
   if (!(aCreated > 0) || !(bCreated > 0)) return 0
+  // 非乐观（服务端真实）消息按时间排：比乐观占位更早的真实消息必须排在占位之前，
+  // 否则「先插乐观消息、再并行 abort 旧轮次」时旧轮次晚到的 step/part 会落到新消息后面。
+  if (aOpt) return bCreated <= aCreated ? 1 : -1
+  if (bOpt) return aCreated <= bCreated ? -1 : 1
   if (aCreated !== bCreated) return aCreated - bCreated
   if (a.info.role !== b.info.role) {
     if (a.info.role === 'user') return -1
@@ -125,7 +137,8 @@ function compareTimedMessages(a: Message, b: Message, optimisticIds: ReadonlySet
 /** 从末尾向前找第一个不晚于 `next` 的位置插入（顺序到达时 O(1) 尾插）。 */
 function insertMessageInOrder(messages: Message[], next: Message, optimisticIds: ReadonlySet<string>): Message[] {
   const nextCreated = next.info.time?.created ?? 0
-  if (!(nextCreated > 0) || optimisticIds.has(next.info.id)) {
+  const nextOptimistic = optimisticIds.has(next.info.id)
+  if (!(nextCreated > 0) || nextOptimistic) {
     return [...messages, next]
   }
   let insertAt = messages.length
@@ -1005,7 +1018,8 @@ class MessageStore {
     this.notify([sessionKey])
   }
 
-  removeMessage(sessionId: string, messageId: string) {    sessionId = this.resolveKey(sessionId)
+  removeMessage(sessionId: string, messageId: string) {
+    sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state) return
     const nextMessages = state.messages.filter(message => message.info.id !== messageId)
@@ -1397,9 +1411,7 @@ class MessageStore {
        * lightweight 标记，经过 store 往返可能丢失，而时间关系是数据本身的特征。
        */
       const isSyntheticTime =
-        typeof time.created === 'number' &&
-        typeof time.completed === 'number' &&
-        time.completed <= time.created
+        typeof time.created === 'number' && typeof time.completed === 'number' && time.completed <= time.created
       const nextTime = isSyntheticTime
         ? {
             created: snapshot.created ?? time.created,
@@ -1724,7 +1736,14 @@ class MessageStore {
    */
   upsertCompactionRow(
     sessionId: string,
-    row: { id: string; at: number; status: 'running' | 'completed' | 'failed'; reason?: 'auto' | 'manual'; error?: string; summaryChars?: number },
+    row: {
+      id: string
+      at: number
+      status: 'running' | 'completed' | 'failed'
+      reason?: 'auto' | 'manual'
+      error?: string
+      summaryChars?: number
+    },
   ) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
@@ -1886,11 +1905,7 @@ class MessageStore {
    * 定位方式：用该轮首条 user 消息 id 找到数组中的区间 [start, end)，
    * 其中 end 是下一条 user 消息（或数组末尾），替换区间内全部消息。
    */
-  replaceTurnMessages(
-    sessionId: string,
-    turnUserMessageId: string,
-    turnMessages: ApiMessageWithParts[],
-  ): boolean {
+  replaceTurnMessages(sessionId: string, turnUserMessageId: string, turnMessages: ApiMessageWithParts[]): boolean {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state || turnMessages.length === 0) return false
@@ -1976,7 +1991,6 @@ class MessageStore {
     }
   }
 
-
   // ============================================
   // SSE Event Handlers
   // ============================================
@@ -2024,9 +2038,7 @@ class MessageStore {
       // 于是速度统计拿不到起点、分母退化成 0。
       const incomingInfo = toUIMessageInfo(apiMsg)
       const mergedTime =
-        oldMessage.info.time || incomingInfo.time
-          ? { ...oldMessage.info.time, ...incomingInfo.time }
-          : undefined
+        oldMessage.info.time || incomingInfo.time ? { ...oldMessage.info.time, ...incomingInfo.time } : undefined
       const newMessage: Message = {
         ...oldMessage,
         info: {
@@ -2423,7 +2435,7 @@ class MessageStore {
       }
       if (hitIndex === -1) continue
 
-      const hitPart = message.content[hitIndex] as Extract<typeof message.content[number], { type: 'tool' }>
+      const hitPart = message.content[hitIndex] as Extract<(typeof message.content)[number], { type: 'tool' }>
       const prevState = hitPart.state as unknown as Record<string, unknown>
       const nextContent = message.content.slice()
       nextContent[hitIndex] = {
@@ -2643,10 +2655,7 @@ class MessageStore {
     if (changed) state.messages = messages
     const lastIndex = state.messages.length - 1
     const lastMessage = state.messages[lastIndex]
-    if (
-      lastMessage?.info.role === 'assistant' &&
-      messageCompletedAt(lastMessage) == null
-    ) {
+    if (lastMessage?.info.role === 'assistant' && messageCompletedAt(lastMessage) == null) {
       state.messages = [
         ...state.messages.slice(0, lastIndex),
         {

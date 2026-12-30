@@ -21,12 +21,13 @@ import {
   getSessionTurnMessages,
   peekLightweightSupport,
   probeLightweightSupport,
-  probeTurnSupport,
+  peekTurnSupport,
   encodeBeforeCursor,
   getSession,
   getSessionStatus,
   revertMessage,
   unrevertSession,
+  abortSession,
   extractUserMessageContent,
   LIGHTWEIGHT_MESSAGE_LIMIT,
   type ApiMessageWithParts,
@@ -36,11 +37,7 @@ import { sessionErrorHandler } from '../utils'
 import { scheduleBackfillSessionUsage, scheduleHistoryBackfill } from '../api/contextBackfill'
 import { clearHistoryPrefetch, pushHistoryPrefetch, takeHistoryPrefetch } from '../api/historyPrefetch'
 import { isSessionNotFoundError } from '../utils/sessionErrors'
-import {
-  INITIAL_TURN_LIMIT,
-  HISTORY_TURN_BATCH_SIZE,
-  RECENT_FULL_TURNS,
-} from '../constants'
+import { INITIAL_TURN_LIMIT, HISTORY_TURN_BATCH_SIZE, RECENT_FULL_TURNS } from '../constants'
 import { extractTurnOutlineEntries } from '../components/outlineIndexModel'
 import { turnOutlineStore } from '../store/turnOutlineStore'
 import { backgroundJobStore } from '../store/backgroundJobStore'
@@ -184,7 +181,9 @@ function messageTimeIncomplete(time?: { completed?: number } | { created: number
  * 缺 providerID 或 modelID 时返回 undefined —— 宁可不恢复，也不要用半条信息
  * 去覆盖用户的正确选择。
  */
-function toSessionModelRef(session: ApiSession | null | undefined): { providerID: string; modelID: string } | undefined {
+function toSessionModelRef(
+  session: ApiSession | null | undefined,
+): { providerID: string; modelID: string } | undefined {
   if (!session) return undefined
   const raw = (session as { model?: { id?: string; modelID?: string; providerID?: string; variant?: string } }).model
   const providerID = raw?.providerID
@@ -272,9 +271,7 @@ export function mergeWithLocalStreamingMessages(
   //
   // 服务端快照仍是权威：**在快照里**的消息一律用服务端版本（见上面的 mergedApi），
   // 这里只在「本地有、快照没有」时保留本地副本，属于补集而非覆盖。
-  const localOnly = localState.messages
-    .filter(m => !apiIds.has(m.info.id))
-    .map(toApiMessageWithParts)
+  const localOnly = localState.messages.filter(m => !apiIds.has(m.info.id)).map(toApiMessageWithParts)
 
   if (localOnly.length === 0) return mergedApi
 
@@ -285,14 +282,27 @@ export function mergeWithLocalStreamingMessages(
   })
 }
 
-export function useSessionManager({ sessionId, directory, onLoadComplete, onError, onSessionMissing }: UseSessionManagerOptions) {
+/** 同一轮次的在途回拉合并，避免展开 + 悬停预取 + 首屏补拉重复请求。 */
+const inflightTurnHydrations = new Map<string, Promise<void>>()
+
+export function resetTurnHydrationCache(): void {
+  inflightTurnHydrations.clear()
+}
+
+export function useSessionManager({
+  sessionId,
+  directory,
+  onLoadComplete,
+  onError,
+  onSessionMissing,
+}: UseSessionManagerOptions) {
   const loadSequenceRef = useRef<Map<string, number>>(new Map())
   const historyPrefetchGenRef = useRef<Map<string, number>>(new Map())
   /** 每个 session 是否正在加载更早的历史，防止并发 loadMore 造成分页错位 */
   const isLoadingMoreRef = useRef<Map<string, boolean>>(new Map())
-  const loadSessionRef = useRef<
-    (sid: string, options?: { force?: boolean; metaOnly?: boolean }) => Promise<void>
-  >(async () => {})
+  const loadSessionRef = useRef<(sid: string, options?: { force?: boolean; metaOnly?: boolean }) => Promise<void>>(
+    async () => {},
+  )
   const hydrateTurnRef = useRef<(turnUserMessageId: string) => Promise<void>>(async () => {})
   /**
    * 补回「因内存预算被裁掉的最旧一段」的入口。
@@ -565,8 +575,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
                * 判定语义与旧实现完全一致。
                */
               const localStatus = activeSessionStore.getSessionStatus(sid)
-              sessionIsRunning =
-                localStatus != null && (localStatus.type === 'busy' || localStatus.type === 'retry')
+              sessionIsRunning = localStatus != null && (localStatus.type === 'busy' || localStatus.type === 'retry')
               if (localStatus == null) {
                 const statusMap = sessionStatusPromise
                   ? await sessionStatusPromise
@@ -620,12 +629,15 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
               return messages
             }
 
-            const turnSupported = await probeTurnSupport(sid, serverId).catch(() => false)
-            if (turnSupported) {
+            // 按轮拉取本身就是能力判定：支持时直接拿数据，不支持时回 null 再走分页。
+            // 不再单独 probe（隧道下每次探测都是白白多等一个往返）。
+            const turnKnown = peekTurnSupport(serverId)
+            if (turnKnown !== false) {
               for (const turnId of unsettledTurns) {
                 if (isStale() || abortController.signal.aborted) return
                 const turnPage = await withLoadRetry(
-                  () => getSessionTurnMessages(sid, turnId, undefined, dir, serverId, { signal: abortController.signal }),
+                  () =>
+                    getSessionTurnMessages(sid, turnId, undefined, dir, serverId, { signal: abortController.signal }),
                   isStale,
                 ).catch(() => null)
                 if (turnPage && turnPage.messages.length > 0) {
@@ -656,9 +668,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
                 collected = [...page.messages, ...collected]
 
                 // 本轮起点有两种判定：命中 unsettled 的 user id，或页内出现任何 user
-                const hasTurnUser = page.messages.some(
-                  m => m.info.role === 'user' && unsettledSet.has(m.info.id),
-                )
+                const hasTurnUser = page.messages.some(m => m.info.role === 'user' && unsettledSet.has(m.info.id))
                 const hasAnyUser = page.messages.some(m => m.info.role === 'user')
                 if (hasTurnUser || hasAnyUser) {
                   foundTurnStart = true
@@ -794,7 +804,18 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
             scheduleHistoryBackfill(() => {
               void (async () => {
                 let cursor: string | undefined = tailCursor
-                while (cursor) {
+                /**
+                 * 预取页数上限。
+                 *
+                 * 原来会一直循环到最早：大会话 132 轮 / 3400 条消息会连续发出 8+ 个
+                 * 骨架请求（每个 50 条原始页 + 投影），全部走低优先级池占着隧道，
+                 * 用户此时发送/切换会话的请求都被挤在它们后面 —— 表现为远程连接
+                 * 比本地慢很多。只预取最近几页（覆盖继续上滑的前两次），更早的由
+                 * loadMoreHistory 按需拉取。
+                 */
+                const MAX_PREFETCH_PAGES = 3
+                let prefetchedPages = 0
+                while (cursor && prefetchedPages < MAX_PREFETCH_PAGES) {
                   if (isPrefetchStale() || signal.aborted) return
                   const older: Awaited<ReturnType<typeof getSessionLightweightMessages>> | null =
                     await getSessionLightweightMessages(sid, dir, serverId, { cursor }).catch(() => null)
@@ -807,6 +828,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
                     turns: older.turns,
                     nextCursor,
                   })
+                  prefetchedPages += 1
                   if (older.messages.length > 0) {
                     const entries = extractTurnOutlineEntries(
                       older.messages.map(message => toUIMessage(message, { serverId, sessionId: sid })),
@@ -832,13 +854,14 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
            */
           scheduleBackfillSessionUsage(sid)
 
-          // 后台静默回拉最新已定稿一轮的完整 tool part：
-          // 骨架路径剥掉了工具 part，若主机 Agent 未返回 changedFiles（或仅返回无
-          // hunks/editCount 的精简清单），刷新页面后结尾的文件变更卡片会消失或无法
-          // 预览 diff。只回拉最新一轮，不阻塞首屏渲染，同时保证结尾变更条刷新不丢。
+          // 后台静默回拉最新已定稿一轮的完整 tool part：仅当主机 Agent 没给出
+          // changedFiles 时才有必要 —— 给了清单就已经能渲染 DiffChips；此前无条件
+          // 回拉，大会话里最新一轮可达数百条/数 MB，首屏刚出来就立刻再拉一遍，
+          // 在隧道上会把后续交互（发消息、切会话）挤到队列后面。
           if (tailTurnId && !unsettledTurns.includes(tailTurnId)) {
             const tailTurn = turnsMap?.get(tailTurnId)
-            if (tailTurn && tailTurn.stepCount > 0) {
+            const missingChangedFiles = !tailTurn?.changedFiles || tailTurn.changedFiles.length === 0
+            if (tailTurn && tailTurn.stepCount > 0 && missingChangedFiles) {
               queueMicrotask(() => {
                 if (isStale()) return
                 void hydrateTurnRef.current(tailTurnId)
@@ -1220,21 +1243,21 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
           .filter(m => !existingIds.has(m.info.id))
           .sort((a, b) => (a.info.time?.created ?? 0) - (b.info.time?.created ?? 0))
 
-      // 补拉结果必须与「本次是否真的补到了更早的连续内容」一致。
-      //
-      // 重拉路径（无游标）或 v2 边界返回的重叠页（有游标但内容全是已加载的），去重后
-      // 可能一条不剩。此时若照抄 page.hasMore，就会把「其实没有更早内容」写成「还有
-      // 历史」，ChatArea 随即在顶部反复自动加载 —— 空拉循环。因此只有「确实补进了更早
-      // 内容」且服务端仍报 hasMore 时才认定还有历史。
-      //
-      // 游标：补到内容就前进到新游标；本来没游标（裁剪缺口补拉）也保留新游标，让下一次
-      // 能继续向更早翻；只有在「带着游标却没补到任何内容」时清空游标——该游标已耗尽，
-      // 留着只会让下一轮拿它再拉一次重叠页，循环不止。
-      const madeProgress = prependCandidates.length > 0
-      const hasMoreAfter = madeProgress && page.hasMore
-      const nextHistoryCursor = madeProgress || !before ? page.nextCursor : undefined
+        // 补拉结果必须与「本次是否真的补到了更早的连续内容」一致。
+        //
+        // 重拉路径（无游标）或 v2 边界返回的重叠页（有游标但内容全是已加载的），去重后
+        // 可能一条不剩。此时若照抄 page.hasMore，就会把「其实没有更早内容」写成「还有
+        // 历史」，ChatArea 随即在顶部反复自动加载 —— 空拉循环。因此只有「确实补进了更早
+        // 内容」且服务端仍报 hasMore 时才认定还有历史。
+        //
+        // 游标：补到内容就前进到新游标；本来没游标（裁剪缺口补拉）也保留新游标，让下一次
+        // 能继续向更早翻；只有在「带着游标却没补到任何内容」时清空游标——该游标已耗尽，
+        // 留着只会让下一轮拿它再拉一次重叠页，循环不止。
+        const madeProgress = prependCandidates.length > 0
+        const hasMoreAfter = madeProgress && page.hasMore
+        const nextHistoryCursor = madeProgress || !before ? page.nextCursor : undefined
 
-      messageStore.prependMessages(sid, prependCandidates, hasMoreAfter, nextHistoryCursor)
+        messageStore.prependMessages(sid, prependCandidates, hasMoreAfter, nextHistoryCursor)
         // 缺口补拉却没拿到任何更早内容 → 最旧一条其实就是会话第一条，缺口是误记。
         // 清掉它，否则 hasTrimmedHistory 恒真会让 ChatArea 在顶部反复空拉。
         if (trimmed > 0 && !madeProgress) messageStore.clearTrimmedGap(sid)
@@ -1254,7 +1277,7 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
    *
    * 有界循环：最多补拉 MAX_PAGES 批，避免目标不可达时无限翻页；每批仍走
    * loadMoreHistory 的完整轮次分页，命中即停。返回是否已加载到目标。
-   */  const loadUntilMessage = useCallback(
+   */ const loadUntilMessage = useCallback(
     async (messageId: string): Promise<boolean> => {
       if (!sessionId) return false
       const MAX_PAGES = 20
@@ -1266,7 +1289,8 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
         await loadMoreHistory()
         // loadMoreHistory 未产生新历史时提前结束，避免空转
         const after = messageStore.getSessionState(sessionId)
-        if (!after || after.messages.length === state.messages.length) return after?.messages.some(m => m.info.id === messageId) ?? false
+        if (!after || after.messages.length === state.messages.length)
+          return after?.messages.some(m => m.info.id === messageId) ?? false
       }
       const finalState = messageStore.getSessionState(sessionId)
       return finalState?.messages.some(m => m.info.id === messageId) ?? false
@@ -1304,120 +1328,149 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
     async (turnUserMessageId: string) => {
       if (!sessionId) return
 
-      const state = messageStore.getSessionState(sessionId)
-      if (!state) return
+      const hydrationKey = `${sessionId}::${turnUserMessageId}`
+      const inflightHydration = inflightTurnHydrations.get(hydrationKey)
+      if (inflightHydration) return inflightHydration
 
-      const messages = state.messages
-      const startIndex = messages.findIndex(m => m.info.id === turnUserMessageId)
-      if (startIndex === -1) return
+      const runHydration = (async () => {
+        const state = messageStore.getSessionState(sessionId)
+        if (!state) return
 
-      // 找到下一轮首条 user 消息，作为本轮结束边界
-      let endIndex = messages.length
-      for (let i = startIndex + 1; i < messages.length; i++) {
-        if (messages[i].info.role === 'user') {
-          endIndex = i
-          break
+        const messages = state.messages
+        const startIndex = messages.findIndex(m => m.info.id === turnUserMessageId)
+        if (startIndex === -1) return
+
+        // 找到下一轮首条 user 消息，作为本轮结束边界
+        let endIndex = messages.length
+        for (let i = startIndex + 1; i < messages.length; i++) {
+          if (messages[i].info.role === 'user') {
+            endIndex = i
+            break
+          }
         }
-      }
-      const turnMessages = messages.slice(startIndex, endIndex)
-      if (turnMessages.length === 0) return
+        const turnMessages = messages.slice(startIndex, endIndex)
+        if (turnMessages.length === 0) return
 
-      // 本轮已被压缩的消息才需要回拉
-      const hasCompressed = turnMessages.some(m => m.isCompressed)
-      if (!hasCompressed) return
+        // 本轮已被压缩的消息才需要回拉
+        const hasCompressed = turnMessages.some(m => m.isCompressed)
+        if (!hasCompressed) return
 
-      const dir = state.directory || directoryRef.current
-      const serverId = sessionKeyToServerId(sessionId)
-      const nextTurnUser = endIndex < messages.length ? messages[endIndex] : undefined
-      const before = nextTurnUser
-        ? encodeBeforeCursor({ info: nextTurnUser.info, parts: [] } as ApiMessageWithParts, serverId)
-        : undefined
+        const dir = state.directory || directoryRef.current
+        const serverId = sessionKeyToServerId(sessionId)
+        const nextTurnUser = endIndex < messages.length ? messages[endIndex] : undefined
+        const before = nextTurnUser
+          ? encodeBeforeCursor({ info: nextTurnUser.info, parts: [] } as ApiMessageWithParts, serverId)
+          : undefined
 
-      /**
-       * 请求条数。
-       *
-       * 骨架态下 turnMessages 只有 2 条，但真实轮次可能有几十条 —— 用它当 limit
-       * 只会拉回两条，展开后依旧缺内容。骨架轮次无法据此推断规模，因此直接按
-       * 单页上限取（游标本身限定了区间，服务端不会跨轮返回）。
-       *
-       * 骨架轮的判定：该轮助手消息带 `isCompressed` 且**没有 tool part**。
-       * 压缩态（老轮次）剥掉了工具大输出但 tool part 壳还在，两者可以区分。
-       * 纯工具轮（骨架里 reply 为 null）同样符合「没有 tool part」+ 压缩标记。
-       */
-      const assistantOfTurn = turnMessages.filter(m => m.info.role === 'assistant')
-      const isSkeletonTurn =
-        assistantOfTurn.length > 0 &&
-        assistantOfTurn.every(m => m.isCompressed) &&
-        assistantOfTurn.every(m => !m.content.some(part => part.type === 'tool'))
-      const requestLimit = LIGHTWEIGHT_MESSAGE_LIMIT
-      const anchorId = turnMessages[0].info.id
+        /**
+         * 请求条数。
+         *
+         * 骨架态下 turnMessages 只有 2 条，但真实轮次可能有几十条 —— 用它当 limit
+         * 只会拉回两条，展开后依旧缺内容。骨架轮次无法据此推断规模，因此直接按
+         * 单页上限取（游标本身限定了区间，服务端不会跨轮返回）。
+         *
+         * 骨架轮的判定：该轮助手消息带 `isCompressed` 且**没有 tool part**。
+         * 压缩态（老轮次）剥掉了工具大输出但 tool part 壳还在，两者可以区分。
+         * 纯工具轮（骨架里 reply 为 null）同样符合「没有 tool part」+ 压缩标记。
+         */
+        const assistantOfTurn = turnMessages.filter(m => m.info.role === 'assistant')
+        const isSkeletonTurn =
+          assistantOfTurn.length > 0 &&
+          assistantOfTurn.every(m => m.isCompressed) &&
+          assistantOfTurn.every(m => !m.content.some(part => part.type === 'tool'))
+        const requestLimit = LIGHTWEIGHT_MESSAGE_LIMIT
+        const anchorId = turnMessages[0].info.id
 
-      let usable: ApiMessageWithParts[] = []
-      let usedProjectedTurn = false
+        let usable: ApiMessageWithParts[] = []
+        let usedProjectedTurn = false
 
-      const turnSupported = await probeTurnSupport(sessionId, serverId).catch(() => false)
-      if (turnSupported) {
-        try {
-          const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
-          if (turnPage && turnPage.messages.length > 0) {
-            const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
-            if (anchorIndex >= 0) {
-              usable = turnPage.messages.slice(anchorIndex)
-              usedProjectedTurn = true
+        // 按轮拉取本身就是 Capability 判定，无需再单独 probe 一次。
+        const turnSupported = peekTurnSupport(serverId)
+        if (turnSupported === true) {
+          try {
+            const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
+            if (turnPage && turnPage.messages.length > 0) {
+              const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
+              if (anchorIndex >= 0) {
+                usable = turnPage.messages.slice(anchorIndex)
+                usedProjectedTurn = true
+              }
             }
+          } catch {
+            // 新档位失败时回退到普通分页，避免展开入口直接报错
           }
-        } catch {
-          // 新档位失败时回退到普通分页，避免展开入口直接报错
+        } else if (turnSupported === undefined) {
+          // 未探测过（极端情况）：直接尝试按轮请求，结果会写回能力缓存（成功/不支持）。
+          try {
+            const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
+            if (turnPage && turnPage.messages.length > 0) {
+              const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
+              if (anchorIndex >= 0) {
+                usable = turnPage.messages.slice(anchorIndex)
+                usedProjectedTurn = true
+              }
+            }
+          } catch {
+            // 同上：失败回退普通分页
+          }
         }
-      }
 
-      if (!usedProjectedTurn) {
-        try {
-          const MAX_HYDRATE_PAGES = 10
-          let collected: ApiMessageWithParts[] = []
-          let pageCursor = before
-          for (let pageIndex = 0; pageIndex < MAX_HYDRATE_PAGES; pageIndex++) {
-            const page = await getSessionMessagePage(sessionId, requestLimit, pageCursor, dir, serverId, {
-              timeoutMs: 15_000,
-            })
-            collected = [...page.messages, ...collected]
-            if (page.messages.some(m => m.info.id === anchorId)) break
-            if (!page.nextCursor) break
-            pageCursor = page.nextCursor
+        if (!usedProjectedTurn) {
+          try {
+            const MAX_HYDRATE_PAGES = 10
+            let collected: ApiMessageWithParts[] = []
+            let pageCursor = before
+            for (let pageIndex = 0; pageIndex < MAX_HYDRATE_PAGES; pageIndex++) {
+              const page = await getSessionMessagePage(sessionId, requestLimit, pageCursor, dir, serverId, {
+                timeoutMs: 15_000,
+              })
+              collected = [...page.messages, ...collected]
+              if (page.messages.some(m => m.info.id === anchorId)) break
+              if (!page.nextCursor) break
+              pageCursor = page.nextCursor
+            }
+
+            const nextTurnId = nextTurnUser?.info.id
+            const anchorIndex = collected.findIndex(m => m.info.id === anchorId)
+            if (anchorIndex >= 0) {
+              const nextIndex = nextTurnId ? collected.findIndex(m => m.info.id === nextTurnId) : -1
+              usable = nextIndex > anchorIndex ? collected.slice(anchorIndex, nextIndex) : collected.slice(anchorIndex)
+            } else {
+              const turnStart = turnMessages[0].info.time?.created ?? 0
+              const turnEnd = nextTurnUser?.info.time?.created ?? Number.POSITIVE_INFINITY
+              usable = collected.filter(m => {
+                const created = m.info.time?.created ?? 0
+                return created >= turnStart && created < turnEnd
+              })
+            }
+            if (usable.length === 0) usable = collected
+            if (usable.length === 0) return
+          } catch (error) {
+            sessionErrorHandler('hydrate turn', error)
+            throw error
           }
+        }
 
-          const nextTurnId = nextTurnUser?.info.id
-          const anchorIndex = collected.findIndex(m => m.info.id === anchorId)
-          if (anchorIndex >= 0) {
-            const nextIndex = nextTurnId ? collected.findIndex(m => m.info.id === nextTurnId) : -1
-            usable = nextIndex > anchorIndex ? collected.slice(anchorIndex, nextIndex) : collected.slice(anchorIndex)
+        if (usable.length === 0) return
+
+        if (isSkeletonTurn || usedProjectedTurn) {
+          const containsAnchor = usable.some(m => m.info.id === turnUserMessageId)
+          if (containsAnchor) {
+            messageStore.replaceTurnMessages(sessionId, turnUserMessageId, usable)
           } else {
-            const turnStart = turnMessages[0].info.time?.created ?? 0
-            const turnEnd = nextTurnUser?.info.time?.created ?? Number.POSITIVE_INFINITY
-            usable = collected.filter(m => {
-              const created = m.info.time?.created ?? 0
-              return created >= turnStart && created < turnEnd
-            })
+            messageStore.hydrateMessages(sessionId, usable)
           }
-          if (usable.length === 0) usable = collected
-          if (usable.length === 0) return
-        } catch (error) {
-          sessionErrorHandler('hydrate turn', error)
-          throw error
-        }
-      }
-
-      if (usable.length === 0) return
-
-      if (isSkeletonTurn || usedProjectedTurn) {
-        const containsAnchor = usable.some(m => m.info.id === turnUserMessageId)
-        if (containsAnchor) {
-          messageStore.replaceTurnMessages(sessionId, turnUserMessageId, usable)
         } else {
           messageStore.hydrateMessages(sessionId, usable)
         }
-      } else {
-        messageStore.hydrateMessages(sessionId, usable)
+      })()
+      inflightTurnHydrations.set(hydrationKey, runHydration)
+      try {
+        await runHydration
+      } finally {
+        if (inflightTurnHydrations.get(hydrationKey) === runHydration) {
+          inflightTurnHydrations.delete(hydrationKey)
+        }
       }
     },
     [sessionId],
@@ -1434,6 +1487,10 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
    * 调用方可先发起本请求，同时播放淡出动画，动画结束后再 commitUndo，
    * 从而把网络往返从串行路径上移出（原来先等动画再发请求，两段耗时叠加）。
    */
+  // 回退状态（v2 session.revert.stage）：仅 stage 即撤销态本身。
+  // 若会话正在运行，服务端返回 409 SessionBusyError —— 调用方应先 abort，
+  // 这里在撤销入口做兜底重试，避免把「忙」误判成「撤销失败」后 clearRevert，
+  // 导致消息立刻弹回对话、无法编辑。
   const requestUndo = useCallback(
     async (userMessageId: string): Promise<RevertState | null> => {
       if (!sessionId) return null
@@ -1442,10 +1499,21 @@ export function useSessionManager({ sessionId, directory, onLoadComplete, onErro
       if (!state) return null
 
       const dir = state.directory || directoryRef.current
+      const serverId = sessionKeyToServerId(sessionId)
 
       try {
         // 调用 API 设置 revert 点（传递 directory）
-        await revertMessage(sessionId, userMessageId, undefined, dir, sessionKeyToServerId(sessionId))
+        try {
+          await revertMessage(sessionId, userMessageId, undefined, dir, serverId)
+        } catch (error) {
+          const name = (error as { name?: string } | null)?.name
+          if (name === 'SessionBusyError') {
+            await abortSession(sessionId, dir, serverId).catch(() => {})
+            await revertMessage(sessionId, userMessageId, undefined, dir, serverId)
+          } else {
+            throw error
+          }
+        }
 
         // 找到 revert 点的索引
         const revertIndex = state.messages.findIndex(m => m.info.id === userMessageId)

@@ -651,6 +651,13 @@ export function peekTurnSupport(serverId?: string): boolean | undefined {
   return persisted
 }
 
+/** 记录一次按轮请求的探测结果：成功即写持久化正结果，失败只记内存负结果。 */
+export function rememberTurnSupport(serverId: string | undefined, supported: boolean): void {
+  const cacheKey = serverId ?? serverStore.getActiveServerId()
+  turnSupportCache.set(cacheKey, supported)
+  if (supported) writePersistedTurnSupport(cacheKey)
+}
+
 export async function probeTurnSupport(sessionId: string, serverId?: string): Promise<boolean> {
   const target = resolveSessionTarget(sessionId, serverId)
   const cacheKey = target.serverId
@@ -893,11 +900,24 @@ export async function getSessionTurnMessages(
 ): Promise<TurnMessagesPage | null> {
   const target = resolveSessionTarget(sessionId, serverId)
   const key = `turn:${target.serverId}:${target.sessionId}:${directoryCacheKey(directory)}:${turnUserMessageId}:${beforeCursor ?? ''}`
-  return sharedInflightRequest(
+  const page = await sharedInflightRequest(
     key,
-    () => fetchV2TurnMessages(target.serverId, target.sessionId, turnUserMessageId, beforeCursor),
+    async () => {
+      const result = await fetchV2TurnMessages(
+        target.serverId,
+        target.sessionId,
+        turnUserMessageId,
+        beforeCursor,
+      )
+      // 按轮请求本身就是能力判定：主机 Agent 认出 turn 档时会回 `X-Lightweight: turn`
+      // 与数据；只在拿到数据时记正结果。失败/超时不能写成「不支持」，否则本次会话
+      // 后续所有展开都会跳过按轮投影、退回更慢的分页路径。
+      if (result != null) rememberTurnSupport(target.serverId, true)
+      return result
+    },
     options?.signal,
   )
+  return page
 }
 
 /**

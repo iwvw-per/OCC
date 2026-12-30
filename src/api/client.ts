@@ -69,11 +69,7 @@ export async function getActiveModels(
      * provider.list + model.list,经隧道各约 1.1s)。这里只读该对象、另建
      * models 数组,所以共享缓存引用是安全的。
      */
-    await microCache(
-      cacheKey,
-      () => nativeGetProviders(sid, { directory }),
-      { ttlMs: 1500 },
-    ),
+    await microCache(cacheKey, () => nativeGetProviders(sid, { directory }), { ttlMs: 1500 }),
     'Invalid OpenCode providers response',
   )
   const providers = requireArray<Record<string, unknown>>(data.providers, 'Invalid OpenCode providers response')
@@ -95,7 +91,12 @@ export async function getActiveModels(
         models.push({
           id: modelId,
           name: typeof model.name === 'string' ? model.name : modelId,
-          providerId: typeof provider.id === 'string' && provider.id ? provider.id : typeof model.providerID === 'string' ? model.providerID : '',
+          providerId:
+            typeof provider.id === 'string' && provider.id
+              ? provider.id
+              : typeof model.providerID === 'string'
+                ? model.providerID
+                : '',
           providerName:
             typeof provider.name === 'string'
               ? provider.name
@@ -181,17 +182,21 @@ export async function getPath(serverId?: string): Promise<ApiPath> {
   const cached = ttlCacheGet<ApiPath>(cacheKey, PATH_CACHE_TTL_MS)
   if (cached) return cached
 
-  const sid = serverId ?? serverStore.getActiveServerId()
-  const info = await getV2Client(sid).location.get()
-  const project = info.project as { directory?: string; canonical?: string } | undefined
-  const directory = project?.canonical ?? project?.directory ?? ''
-  const path = {
-    home: '',
-    state: '',
-    config: '',
-    worktree: directory,
-    directory,
-  } satisfies ApiPath
-  ttlCacheSet(cacheKey, path, PATH_CACHE_TTL_MS)
-  return path
+  const sid = cacheServerId
+  // 合并并发调用：DirectoryContext 两个 effect + ProjectDialog 会在同一帧各调一次
+  // location.get，经隧道每次约 1s；不合并就会重复 3 次。
+  return singleFlight(cacheKey, async () => {
+    const info = await getV2Client(sid).location.get()
+    const project = info.project as { directory?: string; canonical?: string } | undefined
+    const directory = project?.canonical ?? project?.directory ?? ''
+    const path = {
+      home: '',
+      state: '',
+      config: '',
+      worktree: directory,
+      directory,
+    } satisfies ApiPath
+    ttlCacheSet(cacheKey, path, PATH_CACHE_TTL_MS)
+    return path
+  })
 }

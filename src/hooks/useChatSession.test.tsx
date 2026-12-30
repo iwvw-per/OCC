@@ -819,7 +819,7 @@ describe('useChatSession 工作目录登记', () => {
     expect(limitCall?.[4]).toBe('/workspace/demo')
   })
 
-  it('aborts the running turn BEFORE inserting the optimistic user message and sending the new prompt', async () => {
+  it('shows the optimistic user message immediately, then aborts before sending the prompt', async () => {
     const order: string[] = []
     activeSessionStatusMap['session-1'] = { type: 'busy' }
     abortSessionMock.mockImplementation(async () => {
@@ -846,10 +846,12 @@ describe('useChatSession 工作目录登记', () => {
         await result.current.handleSend('打断发新消息', [])
       })
 
-      expect(order.indexOf('handleSessionIdle')).toBeLessThan(order.indexOf('abortSession'))
-      expect(order.indexOf('abortSession')).toBeLessThan(order.indexOf('upsertLocalMessage'))
+      expect(order.indexOf('handleSessionIdle')).toBeLessThan(order.indexOf('upsertLocalMessage'))
       expect(order.indexOf('upsertLocalMessage')).toBeLessThan(order.indexOf('applyOptimisticBusy'))
       expect(order.indexOf('applyOptimisticBusy')).toBeLessThan(order.indexOf('sendMessageAsync'))
+      // 乐观消息不等 abort 往返；prompt 仍必须在 abort 之后
+      expect(order.indexOf('upsertLocalMessage')).toBeLessThan(order.indexOf('abortSession'))
+      expect(order.indexOf('abortSession')).toBeLessThan(order.indexOf('sendMessageAsync'))
     } finally {
       delete activeSessionStatusMap['session-1']
     }
@@ -859,7 +861,9 @@ describe('useChatSession 工作目录登记', () => {
 describe('useChatSession 跟进消息投递与队列提升', () => {
   beforeEach(async () => {
     const { messageStore } = await import('../store')
-    vi.mocked(messageStore.getSessionState).mockReset().mockReturnValue({ messages: [] } as never)
+    vi.mocked(messageStore.getSessionState)
+      .mockReset()
+      .mockReturnValue({ messages: [] } as never)
     vi.mocked(messageStore.removeQueuedInbox).mockReset()
     sendMessageAsyncMock.mockReset().mockResolvedValue(undefined)
     cancelInboxItemMock.mockReset().mockResolvedValue(true)
@@ -910,7 +914,10 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
     })
 
     expect(abortSessionMock).toHaveBeenCalled()
-    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '新消息', delivery: 'steer' }), 'local')
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '新消息', delivery: 'steer' }),
+      'local',
+    )
   })
 
   it('开启排队偏好后，会话忙碌时 handleSend 不中断并以 queue 投递', async () => {
@@ -923,7 +930,10 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
     })
 
     expect(abortSessionMock).not.toHaveBeenCalled()
-    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '排队消息', delivery: 'queue' }), 'local')
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '排队消息', delivery: 'queue' }),
+      'local',
+    )
   })
 
   it('显式 deliveryMode 可覆盖偏好设置', async () => {
@@ -935,7 +945,10 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
     })
 
     expect(abortSessionMock).not.toHaveBeenCalled()
-    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '临时排队', delivery: 'queue' }), 'local')
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '临时排队', delivery: 'queue' }),
+      'local',
+    )
   })
 
   it('会话空闲时即使开启排队偏好也以 steer 发送且不中断', async () => {
@@ -947,7 +960,10 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
     })
 
     expect(abortSessionMock).not.toHaveBeenCalled()
-    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '空闲发送', delivery: 'steer' }), 'local')
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '空闲发送', delivery: 'steer' }),
+      'local',
+    )
   })
 
   it('handlePromoteQueued 默认取队头：取消失效队列项、中断当前轮次并立即重发', async () => {
@@ -971,7 +987,10 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
     expect(messageStore.removeQueuedInbox).toHaveBeenCalledWith('session-1', 'q1')
     expect(cancelInboxItemMock).toHaveBeenCalledWith('session-1', 'q1', '/workspace/demo', 'local')
     expect(abortSessionMock).toHaveBeenCalled()
-    expect(sendMessageAsyncMock).toHaveBeenCalledWith(expect.objectContaining({ text: '队头消息', delivery: 'steer' }), 'local')
+    expect(sendMessageAsyncMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '队头消息', delivery: 'steer' }),
+      'local',
+    )
   })
 
   it('handlePromoteQueued 指定 id 时提升对应条目', async () => {
@@ -1035,7 +1054,9 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
 describe('useChatSession 归档当前会话', () => {
   beforeEach(async () => {
     const { messageStore } = await import('../store')
-    vi.mocked(messageStore.getSessionState).mockReset().mockReturnValue({ messages: [] } as never)
+    vi.mocked(messageStore.getSessionState)
+      .mockReset()
+      .mockReturnValue({ messages: [] } as never)
     updateSessionMock.mockReset().mockResolvedValue({})
     errorHandlerMock.mockReset()
     registerSessionConsumerMock.mockReset().mockReturnValue(vi.fn())
