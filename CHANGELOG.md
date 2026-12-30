@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.4.29] - 2026-12-30
+
+- perf(projection): speed up remote sessions and fix host switch isolation (9404eaf1)
+  - 轻量投影与远程会话：按轮投影只返回目标轮，移除展开/首屏多余能力探测与重复回拉，骨架历史预取限制为 3 页
+  - 大响应经主机 Agent 按 Accept-Encoding 返回 gzip；CORS 暴露 `X-Lightweight-Capabilities`，首次展开不再多一次探测
+  - 发送消息时乐观消息先上屏、后台并行 abort/转存；撤销遇会话忙碌自动 abort 重试
+  - 主机切换后目录、路径与最近使用时间按 serverId 隔离，修复项目串台
+
 ## [v2.4.28] - 2026-12-30
 
 - fix(chat): 排队栏折叠态补齐操作按钮 (51810d59)
