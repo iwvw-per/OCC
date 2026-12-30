@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.4.30] - 2026-12-30
+
+- fix(models): keep known models across transient partial refreshes (50773931)
+  - 模型列表后台刷新返回残缺结果时不再直接覆盖已有模型，宽限期内保留旧渠道并自动复验，连续缺失超过 8 秒才确认移除
+  - 首次拉取额外复验一次并保持全新安装基线稳定，避免启动瞬间的残缺列表导致渠道缺失或新增模型被误隐藏
+
 ## [v2.4.29] - 2026-12-30
 
 - perf(projection): speed up remote sessions and fix host switch isolation (9404eaf1)
