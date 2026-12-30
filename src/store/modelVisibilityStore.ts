@@ -84,6 +84,11 @@ class ModelVisibilityStore {
     serverStorage.setJSON(STORAGE_KEY_KNOWN_MODELS, Array.from(state.knownModelKeys).sort(), serverId)
   }
 
+  /** 当前服务器是否已经有历史已知模型基线（用于区分全新安装与老用户）。 */
+  hasKnownModels(serverId: string = serverStore.getActiveServerId()): boolean {
+    return this.getState(serverId).knownModelKeys.size > 0
+  }
+
   /**
    * 记录已见过的模型;上游新增的模型默认关闭,避免端点自动更新后
    * 选择器里突然冒出一堆没验证过的模型。

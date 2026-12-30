@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   getActiveModelsMock,
   syncKnownModelsMock,
+  hasKnownModelsMock,
   serverChangeListeners,
   serverSubscribeListeners,
   connectionListeners,
@@ -12,6 +13,7 @@ const {
 } = vi.hoisted(() => ({
   getActiveModelsMock: vi.fn(),
   syncKnownModelsMock: vi.fn(),
+  hasKnownModelsMock: vi.fn(() => true),
   serverChangeListeners: new Set<(serverId: string) => void>(),
   serverSubscribeListeners: new Set<() => void>(),
   connectionListeners: new Map<string, Set<(info: { state: string }) => void>>(),
@@ -52,7 +54,7 @@ vi.mock('../store/serverStore', () => ({
   },
 }))
 vi.mock('../store/modelVisibilityStore', () => ({
-  modelVisibilityStore: { syncKnownModels: syncKnownModelsMock },
+  modelVisibilityStore: { syncKnownModels: syncKnownModelsMock, hasKnownModels: hasKnownModelsMock },
 }))
 vi.mock('../i18n', () => ({ default: { t: (key: string) => key } }))
 
@@ -65,6 +67,8 @@ describe('useModels 拉取与重试', () => {
     localStorage.removeItem('occ:models-cache:v1')
     getActiveModelsMock.mockReset()
     syncKnownModelsMock.mockReset()
+    hasKnownModelsMock.mockReset()
+    hasKnownModelsMock.mockReturnValue(true)
     serverChangeListeners.clear()
     serverSubscribeListeners.clear()
     connectionListeners.clear()
@@ -441,5 +445,108 @@ describe('useModels 拉取与重试', () => {
     const keys = result.current.models.map(m => `${m.providerId}:${m.id}`)
     expect(keys).toEqual(expect.arrayContaining(['proj-p:proj-m', 'p1:m1']))
     expect(keys.filter(k => k === 'p1:m1')).toHaveLength(1)
+  })
+
+  it('后台刷新返回缺少渠道的残缺列表时保留已有模型并自动复验恢复', async () => {
+    const OTHER = { id: 'm2', name: 'M2', providerId: 'p2', providerName: 'P2' }
+    getActiveModelsMock.mockResolvedValueOnce([MODEL, OTHER])
+    const { useModels, refreshModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    const { result } = renderHook(() => useModels('local'))
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+
+    getActiveModelsMock.mockResolvedValueOnce([MODEL])
+    await act(async () => {
+      await refreshModels('local')
+    })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+
+    getActiveModelsMock.mockResolvedValueOnce([MODEL, OTHER])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(getActiveModelsMock).toHaveBeenLastCalledWith(undefined, 'local', { force: true })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+  })
+
+  it('渠道短暂缺失持续数秒时仍保留，恢复后自动补回而不需刷新界面', async () => {
+    const OTHER = { id: 'm2', name: 'M2', providerId: 'p2', providerName: 'P2' }
+    getActiveModelsMock.mockResolvedValueOnce([MODEL, OTHER])
+    const { useModels, refreshModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    const { result } = renderHook(() => useModels('local'))
+
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    await act(async () => {
+      await refreshModels('local')
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+
+    getActiveModelsMock.mockResolvedValue([MODEL, OTHER])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+  })
+
+  it('同一模型连续缺失超过宽限期后才确认移除，避免偶发残缺响应永久藏掉渠道', async () => {
+    const OTHER = { id: 'm2', name: 'M2', providerId: 'p2', providerName: 'P2' }
+    getActiveModelsMock.mockResolvedValueOnce([MODEL, OTHER])
+    const { useModels, refreshModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    const { result } = renderHook(() => useModels('local'))
+
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    await act(async () => {
+      await refreshModels('local')
+    })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000)
+    })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000)
+    })
+    expect(result.current.models.map(m => m.id)).toEqual(['m1'])
+  })
+
+  it('首次拉取只拿到部分渠道时会在复验中自动补齐，不需要刷新界面', async () => {
+    const OTHER = { id: 'm2', name: 'M2', providerId: 'p2', providerName: 'P2' }
+    getActiveModelsMock.mockResolvedValueOnce([MODEL]).mockResolvedValueOnce([MODEL, OTHER])
+    const { useModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    const { result } = renderHook(() => useModels('local'))
+    expect(result.current.models.map(m => m.id)).toEqual(['m1'])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(2)
+    expect(result.current.models.map(m => m.id)).toEqual(['m1', 'm2'])
+  })
+
+  it('全新安装残缺首拉不立即落已知基线，等连续两次列表一致后再同步', async () => {
+    hasKnownModelsMock.mockReturnValue(false)
+    const OTHER = { id: 'm2', name: 'M2', providerId: 'p2', providerName: 'P2' }
+    getActiveModelsMock
+      .mockResolvedValueOnce([MODEL])
+      .mockResolvedValueOnce([MODEL, OTHER])
+      .mockResolvedValueOnce([MODEL, OTHER])
+    await import('./useModels')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncKnownModelsMock).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(syncKnownModelsMock).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(syncKnownModelsMock).toHaveBeenCalledTimes(1)
+    expect(syncKnownModelsMock.mock.calls[0][0].map((m: typeof MODEL) => m.id)).toEqual(['m1', 'm2'])
   })
 })

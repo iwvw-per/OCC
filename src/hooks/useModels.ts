@@ -25,6 +25,14 @@ const STALE_INFLIGHT_MS = 5_000
 // 空列表且没有在途请求/定时器的「静默卡死」兜底：定时器被系统冻结丢弃后
 // 退避链会断，靠这个间隔重新拉起，避免选择器长期停在「未找到模型」。
 const IDLE_EMPTY_WATCHDOG_MS = 10_000
+// 上游偶发短暂返回残缺列表（少一个渠道/模型）时，先保留旧模型并在短暂延迟后复验，
+// 宽限期内持续缺失才确认是真的下线/移除。首次拉取也做一次复验，避免启动瞬间的残缺
+// 响应被当成完整列表并一直停在内存里，直到用户手动刷新界面。
+const INITIAL_REVALIDATE_DELAY_MS = 2_000
+const SHRINK_VERIFY_DELAY_MS = 1_000
+// 已显示过的模型至少要连续缺失这么久才确认已下线/移除，期间保留展示并自动复验，
+// 覆盖上游配置重载/渠道短暂不可用持续数秒的情况。
+const MODEL_REMOVAL_GRACE_MS = 8_000
 const MODELS_CACHE_STORAGE_KEY = 'occ:models-cache:v1'
 const MAX_CACHED_MODEL_SERVERS = 10
 
@@ -67,6 +75,15 @@ const _fetchStartedAt = new Map<string, number>()
 const _lastHealthStatus = new Map<string, string>()
 const _lastHealthCheckAt = new Map<string, number>()
 const _pendingOnlineWake = new Set<string>()
+// 本次会话里每个服务器是否已经完成过首拉后的复验
+const _initialFetchSeen = new Set<string>()
+const _initialVerifyDone = new Set<string>()
+// 全新安装（known 集合为空）时，等连续两次列表一致后再落基线，避免残缺首拉锁死基线
+const _freshBaselineSignatures = new Map<string, string>()
+// 上一次残缺响应里暂未确认移除的模型键；宽限期内持续缺失才真正从列表移除
+const _pendingMissingKeys = new Map<string, Set<string>>()
+const _missingSince = new Map<string, number>()
+const _verifyTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const _listeners = new Set<Listener>()
 
 function _getState(serverId: string): ModelsState {
@@ -112,6 +129,26 @@ function _clearRetryTimer(serverId: string) {
   }
 }
 
+function _clearVerifyTimer(serverId: string) {
+  const timer = _verifyTimers.get(serverId)
+  if (timer) {
+    clearTimeout(timer)
+    _verifyTimers.delete(serverId)
+  }
+}
+
+/** 短暂延迟后强制重拉一次，用于确认残缺列表或全新安装的首拉基线。 */
+function _scheduleVerify(serverId: string, delayMs: number) {
+  if (_verifyTimers.has(serverId)) return
+  const timer = setTimeout(() => {
+    _verifyTimers.delete(serverId)
+    // 后台不轮询；待确认标记保留，回前台时由 _refetchStaleServers 补拉
+    if (typeof document !== 'undefined' && document.hidden) return
+    void _fetchModels(serverId, true)
+  }, delayMs)
+  _verifyTimers.set(serverId, timer)
+}
+
 function _mergeModels(primary: ModelInfo[], extra: ModelInfo[]): ModelInfo[] {
   const seen = new Set<string>()
   const merged: ModelInfo[] = []
@@ -122,6 +159,65 @@ function _mergeModels(primary: ModelInfo[], extra: ModelInfo[]): ModelInfo[] {
     merged.push(model)
   }
   return merged
+}
+
+function _modelKey(model: ModelInfo): string {
+  return `${model.providerId}:${model.id}`
+}
+
+function _modelListSignature(models: ModelInfo[]): string {
+  return models.map(_modelKey).sort().join('\n')
+}
+
+/**
+ * 将新结果与当前列表合并，保护已有模型不被瞬时残缺响应删掉。
+ *
+ * - 新旧完全没有交集：视为用户改配置导致的整组替换，直接采用新列表。
+ * - 新结果缺少部分旧模型：未超过宽限期的缺失键继续保留旧模型并待复验；
+ *   只有确认移除的键才从列表去掉，同时保留原有顺序与新响应里的模型元数据。
+ */
+function _resolveFetchedModels(
+  current: ModelInfo[],
+  fresh: ModelInfo[],
+  confirmedRemovable: Set<string> | undefined,
+): { models: ModelInfo[]; preservedMissingKeys: string[] } {
+  if (current.length === 0) return { models: fresh, preservedMissingKeys: [] }
+  const freshKeys = new Set(fresh.map(_modelKey))
+  const hasOverlap = current.some(model => freshKeys.has(_modelKey(model)))
+  if (!hasOverlap) return { models: fresh, preservedMissingKeys: [] }
+
+  const preservedKeys = new Set<string>()
+  const preservedMissingKeys: string[] = []
+  for (const model of current) {
+    const key = _modelKey(model)
+    if (freshKeys.has(key)) continue
+    if (confirmedRemovable?.has(key)) continue
+    preservedKeys.add(key)
+    preservedMissingKeys.push(key)
+  }
+  if (preservedMissingKeys.length === 0) return { models: fresh, preservedMissingKeys: [] }
+
+  const freshByKey = new Map(fresh.map(model => [_modelKey(model), model]))
+  const result: ModelInfo[] = []
+  const used = new Set<string>()
+  for (const model of current) {
+    const key = _modelKey(model)
+    const updated = freshByKey.get(key)
+    if (updated) {
+      result.push(updated)
+      used.add(key)
+    } else if (preservedKeys.has(key)) {
+      result.push(model)
+      used.add(key)
+    }
+  }
+  for (const model of fresh) {
+    const key = _modelKey(model)
+    if (used.has(key)) continue
+    result.push(model)
+    used.add(key)
+  }
+  return { models: result, preservedMissingKeys }
 }
 
 const _sessionDirFetched = new Map<string, string>()
@@ -160,6 +256,7 @@ async function _fetchModels(serverId: string, force = false) {
   _fetchedServers.add(serverId)
   _clearRetryTimer(serverId)
   _clearIdleWatchdog(serverId)
+  _clearVerifyTimer(serverId)
 
   const generation = (_fetchGenerations.get(serverId) ?? 0) + 1
   _fetchGenerations.set(serverId, generation)
@@ -179,16 +276,68 @@ async function _fetchModels(serverId: string, force = false) {
       const data = await getActiveModels(undefined, serverId, { force })
       if (generation === _fetchGenerations.get(serverId)) {
         if (data.length > 0) {
-          _setState(serverId, { models: data, isLoading: false, error: null })
-          _writeCachedModels(serverId, data)
-          // 上游新出现的模型默认关闭。这条规则必须对每个服务器都生效：
-          // 只对活动服务器执行的话，切到另一个服务器时它从未记录过已知集合，
-          // 首次同步就会把所有模型都当成「新的」而整批隐藏（选择器显示空）。
-          modelVisibilityStore.syncKnownModels(data, serverId)
+          const current = _getState(serverId).models
+          const pendingMissing = _pendingMissingKeys.get(serverId)
+          const pendingSince = _missingSince.get(serverId)
+          const confirmedRemovable = new Set<string>()
+          if (pendingMissing && pendingMissing.size > 0 && pendingSince != null) {
+            if (Date.now() - pendingSince >= MODEL_REMOVAL_GRACE_MS) {
+              for (const key of pendingMissing) confirmedRemovable.add(key)
+            }
+          }
+          const resolved = _resolveFetchedModels(current, data, confirmedRemovable)
+          _setState(serverId, { models: resolved.models, isLoading: false, error: null })
+          _writeCachedModels(serverId, resolved.models)
+
+          if (resolved.preservedMissingKeys.length > 0) {
+            const stillSameMissing = pendingMissing
+              ? resolved.preservedMissingKeys.some(key => pendingMissing.has(key))
+              : false
+            _pendingMissingKeys.set(serverId, new Set(resolved.preservedMissingKeys))
+            if (!stillSameMissing || pendingSince == null) _missingSince.set(serverId, Date.now())
+          } else {
+            _pendingMissingKeys.delete(serverId)
+            _missingSince.delete(serverId)
+          }
+
+          const isFollowUpFetch = _initialFetchSeen.has(serverId)
+          if (isFollowUpFetch) _initialVerifyDone.add(serverId)
+          else _initialFetchSeen.add(serverId)
+
+          const knownEmpty = !modelVisibilityStore.hasKnownModels(serverId)
+          if (knownEmpty) {
+            // 全新安装已知基线为空：等连续两次列表一致再落基线，
+            // 避免启动瞬间拿到残缺列表后，后续完整列表被当成新增模型全部隐藏。
+            const signature = _modelListSignature(resolved.models)
+            if (_freshBaselineSignatures.get(serverId) === signature) {
+              modelVisibilityStore.syncKnownModels(resolved.models, serverId)
+              _freshBaselineSignatures.delete(serverId)
+            } else {
+              _freshBaselineSignatures.set(serverId, signature)
+            }
+          } else {
+            _freshBaselineSignatures.delete(serverId)
+            // 上游新出现的模型默认关闭。这条规则必须对每个服务器都生效：
+            // 只对活动服务器执行的话，切到另一个服务器时它从未记录过已知集合，
+            // 首次同步就会把所有模型都当成「新的」而整批隐藏（选择器显示空）。
+            modelVisibilityStore.syncKnownModels(resolved.models, serverId)
+          }
+
           _failureCount.delete(serverId)
           _lastFailedAt.delete(serverId)
           _pendingOnlineWake.delete(serverId)
           _clearRetryTimer(serverId)
+
+          const needsVerify =
+            resolved.preservedMissingKeys.length > 0 ||
+            !_initialVerifyDone.has(serverId) ||
+            _freshBaselineSignatures.has(serverId)
+          if (needsVerify) {
+            _scheduleVerify(
+              serverId,
+              resolved.preservedMissingKeys.length > 0 ? SHRINK_VERIFY_DELAY_MS : INITIAL_REVALIDATE_DELAY_MS,
+            )
+          }
         } else {
           // 空列表不覆盖已有可用模型；同时调度重试以应对服务端短暂未就绪
           const hasModels = _getState(serverId).models.length > 0
@@ -301,7 +450,13 @@ function _refetchStaleServers(forceHung = false) {
   serverIds.add(serverStore.getActiveServerId())
   for (const serverId of serverIds) {
     const state = _getState(serverId)
-    if (state.models.length > 0 && !state.error) continue
+    const hasPendingVerifyFlags =
+      _pendingMissingKeys.has(serverId) ||
+      _freshBaselineSignatures.has(serverId) ||
+      (_fetchedServers.has(serverId) && !_initialVerifyDone.has(serverId))
+    // 复验定时器仍在时交给定时器处理；只有定时器因后台冻结丢失后才在回前台时立即补拉。
+    const pendingVerify = hasPendingVerifyFlags && !_verifyTimers.has(serverId) && !_fetchPromises.get(serverId)
+    if (state.models.length > 0 && !state.error && !pendingVerify) continue
     if (state.isLoading && state.models.length === 0) {
       // 在途请求可能卡在半开 socket 上：超时就重新拉起（generation 机制会作废旧结果）。
       const startedAt = _fetchStartedAt.get(serverId) ?? 0
@@ -313,6 +468,7 @@ function _refetchStaleServers(forceHung = false) {
     _failureCount.delete(serverId)
     _clearRetryTimer(serverId)
     _clearIdleWatchdog(serverId)
+    _clearVerifyTimer(serverId)
     void _fetchModels(serverId, true)
   }
 }
