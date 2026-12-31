@@ -1,5 +1,13 @@
 # Changelog
 
+## [v2.4.35] - 2027-01-01
+
+- fix(background-jobs): reconcile missed completions and prevent stale running state (e2d0231b)
+  - 后台任务结束后的权威终态不再被迟到的 running 快照覆盖，存在运行中任务时每 15 秒对账一次，修复任务完成后仍显示「后台命令运行中」
+- fix(chat): stabilize last-turn fold state and refine mcode timeline prompt (945c71ad)
+  - mcode 会话打开或回前台时直接采信服务端运行态，折叠块同步展开态改为 layout effect，修复最后一条消息先折叠再展开的闪烁
+  - mcode Timeline 未安装/未配置时展示专用说明与一键复制的 Agent 安装提示词，覆盖环境确认、bridge 托管、重启安全与验收步骤
+
 ## [v2.4.34] - 2027-01-01
 
 - fix(mcode): show Windows sessions whose workspace_dir mixes slash styles
