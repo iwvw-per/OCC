@@ -175,14 +175,21 @@ pub async fn start_mcode_bridge(
     let url = format!("http://127.0.0.1:{port}");
     let existing_pid = {
         let mut guard = state.child.lock().map_err(|e| e.to_string())?;
-        match guard.as_mut() {
-            Some(child) if matches!(child.try_wait(), Ok(None)) => Some(child.id()),
-            Some(_) => {
-                *guard = None;
-                None
-            }
+        let mut stale = false;
+        let pid = match guard.as_mut() {
+            Some(child) => match child.try_wait() {
+                Ok(None) => Some(child.id()),
+                _ => {
+                    stale = true;
+                    None
+                }
+            },
             None => None,
+        };
+        if stale {
+            *guard = None;
         }
+        pid
     };
     if let Some(pid) = existing_pid {
         if bridge_healthy(&url).await {
