@@ -28,9 +28,9 @@ export async function nativeGetPtySession(
 
 export async function nativeUpdatePtySession(
   serverId: string | undefined,
-  input: { ptyID: string; title?: string; size?: unknown },
+  input: { ptyID: string; title?: string; size?: { rows: number; cols: number } },
 ): Promise<Pty> {
-  return getHarness(serverId).pty.update(serverId, input as never)
+  return getHarness(serverId).pty.update(serverId, input)
 }
 
 export async function nativeRemovePtySession(

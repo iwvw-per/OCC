@@ -11,6 +11,7 @@ import { keybindingStore, type KeybindingAction } from '../store/keybindingStore
 import { paneLayoutStore, usePaneLayout } from '../store'
 import type { CommandItem } from '../components/CommandPalette'
 import { getHarnessCapabilities } from '../api/harness/registry'
+import { useServerStore } from './useServerStore'
 
 export interface PaletteCommandActions {
   openSettings: () => void
@@ -54,9 +55,11 @@ export function usePaletteCommands(
 ): CommandItem[] {
   const { t } = useTranslation(['commands'])
   const paneLayout = usePaneLayout()
+  const { activeServer } = useServerStore()
+  const activeServerId = activeServer?.id
 
   return useMemo(() => {
-    const capabilities = getHarnessCapabilities()
+    const capabilities = getHarnessCapabilities(activeServerId)
     const getShortcut = (action: KeybindingAction) => keybindingStore.getKey(action)
     const focusedPaneId = () => paneLayout.focusedPaneId ?? paneLayoutStore.getFocusedPaneId()
     const withPane = (fn: (paneId: string) => void) => () => {
@@ -283,5 +286,5 @@ export function usePaletteCommands(
       if (item.id === 'openUsageStats') return capabilities.usageStats
       return true
     })
-  }, [t, actions, session, pane, paneLayout.focusedPaneId, paneLayout.isSplit])
+  }, [t, actions, session, pane, paneLayout.focusedPaneId, paneLayout.isSplit, activeServerId])
 }

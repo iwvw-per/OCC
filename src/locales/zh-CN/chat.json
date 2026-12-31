@@ -828,6 +828,7 @@
   "rewindConfirm": {
     "title": "回退到这条消息之前？",
     "description": "将回退 {{turns}} 轮对话{{files}}，并恢复对应轮次的文件改动。",
+    "files": "，涉及 {{count}} 个文件",
     "confirm": "回退"
   }
 }

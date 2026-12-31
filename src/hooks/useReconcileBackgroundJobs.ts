@@ -116,13 +116,17 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       // 服务端 Job registry 是权威快照：仍在本地表里 running、但不在快照里的条目
       // 说明已经结束（或从未是真实后台任务），必须收敛为完成，否则断线/漏事件
       // 后会永久残留「后台命令 N 条运行中」。
-      const candidates = [...live.entries()]
+      const snapshot = backgroundJobStore.getSnapshot(sessionId)
+      const candidates = [...snapshot.entries()]
         .filter(([, job]) => job.status === 'running')
         .map(([id]) => id)
       if (candidates.length > 0) {
         backgroundJobStore.reconcileRunning(sessionId, running, candidates, present)
       }
-      setVerifiedRunning(new Set(running.keys()))
+      setVerifiedRunning(prev => {
+        if (prev.size === running.size && [...running.keys()].every(id => prev.has(id))) return prev
+        return new Set(running.keys())
+      })
     }
 
     const sessionScope = `${serverId ?? ''}\0${sessionId}`
@@ -141,5 +145,5 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       cancelled = true
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [sessionId, serverId, live, unverifiedSignature, unverifiedRunningSignature])
+  }, [sessionId, serverId, unverifiedSignature, unverifiedRunningSignature])
 }

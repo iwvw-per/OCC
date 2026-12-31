@@ -387,7 +387,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
   useEffect(() => {
     const handleClickOutside = (e: PointerEvent) => {
       const target = e.target as Element | null
-      if (target?.closest('[data-slash-command-trigger]')) return
+      if (target instanceof Element && target.closest('[data-slash-command-trigger]')) return
       if (menuRef.current && !menuRef.current.contains(target)) {
         onClose()
       }
@@ -511,7 +511,11 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
                       title={cmd.description}
                       className={
                         touchUi
-                          ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors text-text-200 active:bg-selected`
+                          ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
+                              index === activeIndex
+                                ? 'bg-selected text-text-100'
+                                : 'text-text-200 active:bg-selected'
+                            }`
                           : `w-full shrink-0 px-3 py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors ${
                               // 选中态只用中性底 + 提亮文字，不再染强调色：
                               // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」

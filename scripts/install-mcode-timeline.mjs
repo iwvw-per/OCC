@@ -54,6 +54,7 @@ function log(...args) {
 }
 
 function writeAtomic(file, content, mode) {
+  mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
   writeFileSync(tmp, content, { encoding: 'utf8', mode })
   renameSync(tmp, file)
@@ -87,6 +88,10 @@ function installBridge() {
   writeAtomic(bridgeTarget, readFileSync(bridgeSource, 'utf8'), 0o755)
   const coreTarget = join(BRIDGE_DIR, 'plugins/timeline')
   mkdirSync(coreTarget, { recursive: true })
+  const packageJson = join(root, 'plugins/timeline/package.json')
+  if (existsSync(packageJson)) {
+    writeAtomic(join(coreTarget, 'package.json'), readFileSync(packageJson, 'utf8'), 0o644)
+  }
   for (const name of files) {
     cpSync(join(root, 'plugins/timeline', name), join(coreTarget, name))
   }

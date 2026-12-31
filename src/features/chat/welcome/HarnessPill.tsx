@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDownIcon, CheckIcon } from '../../../components/Icons'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui'
@@ -27,6 +27,9 @@ export function HarnessPill({ active, options, value, onChange }: HarnessPillPro
   const shouldRender = useDelayedRender(active, PILL_EXIT_MS)
   const [open, setOpen] = useState(false)
   const effectiveOpen = open && active
+  useEffect(() => {
+    if (!active) setOpen(false)
+  }, [active])
   const current = options.find(option => option.serverId === value) ?? options[0]
 
   if (!shouldRender || !current) return null

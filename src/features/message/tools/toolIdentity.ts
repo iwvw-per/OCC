@@ -23,6 +23,7 @@ const BACKGROUND_TASK_TOOL_NAMES = new Set([
 
 function toolNameTokens(name: string): string[] {
   return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)

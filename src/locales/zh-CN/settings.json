@@ -820,7 +820,9 @@
     "disabled": "已停用",
     "models": "{{count}} 个模型",
     "created": "已添加模型提供商",
-    "deleted": "已删除模型提供商"
+    "deleted": "已删除模型提供商",
+    "testOk": "连通性测试成功",
+    "testFailed": "连通性测试失败"
   },
   "mcodeAgents": {
     "title": "MiniMax Code Agent 管理",

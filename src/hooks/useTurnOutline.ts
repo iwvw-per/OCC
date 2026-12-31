@@ -91,6 +91,7 @@ export function useBackfillTurnOutline(
   enabled = true,
   options?: { allowLegacyFallback?: boolean },
 ): void {
+  const allowLegacyFallback = options?.allowLegacyFallback !== false
   useEffect(() => {
     if (!sessionId || !enabled) return
     const key = outlineKey(serverId, sessionId)
@@ -126,11 +127,14 @@ export function useBackfillTurnOutline(
           if (supported) {
             let cursor: string | undefined
             let pageNo = 0
+            let exhausted = false
             while (!cancelled && pageNo < 20) {
               const page = await messageApi.getSessionOutlineEntries(sessionId, undefined, serverId, {
                 cursor,
                 pages: 60,
+                signal: controller.signal,
               })
+              if (cancelled) return
               if (!page) throw new Error('outline projection unavailable')
               const entries = toEntries(
                 page.entries.map(entry => ({
@@ -141,13 +145,17 @@ export function useBackfillTurnOutline(
               )
               if (entries.length > 0) turnOutlineStore.merge(serverId, sessionId, entries)
               pageNo += 1
-              if (!page.nextCursor || page.nextCursor === cursor) break
+              if (!page.nextCursor || page.nextCursor === cursor) {
+                exhausted = true
+                break
+              }
               cursor = page.nextCursor
             }
+            if (!exhausted) outlineFetchAt.set(key, Date.now() - OUTLINE_RETRY_MS + 60_000)
             return
           }
 
-          if (options?.allowLegacyFallback === false) return
+          if (!allowLegacyFallback) return
           const { fetchSessionTurns } = await import('../api/turnOutline')
           const { complete } = await fetchSessionTurns(sessionId, {
             serverId,
@@ -188,5 +196,5 @@ export function useBackfillTurnOutline(
       if (typeof cancel === 'function' && typeof idle === 'function') cancel(handle as number)
       else globalThis.clearTimeout(handle)
     }
-  }, [serverId, sessionId, enabled])
+  }, [serverId, sessionId, enabled, allowLegacyFallback])
 }

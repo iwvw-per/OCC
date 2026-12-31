@@ -7,6 +7,7 @@
 // 入口，供设置页按活动服务器调用。
 
 import { getHarnessId } from './harness/registry'
+import { McodeHttpError } from './mcodeClient'
 import {
   nativeListModelProviders,
   nativeListUserModelProviders,
@@ -60,7 +61,12 @@ function normalizeProvider(raw: unknown): McodeModelProvider | null {
     kind: typeof rec.kind === 'string' ? rec.kind : undefined,
     enabled: typeof rec.enabled === 'boolean' ? rec.enabled : undefined,
     baseURL: typeof rec.base_url === 'string' ? rec.base_url : typeof rec.baseUrl === 'string' ? rec.baseUrl : undefined,
-    apiFormat: typeof rec.api_format === 'string' ? rec.api_format : undefined,
+    apiFormat:
+      typeof rec.api_format === 'string'
+        ? rec.api_format
+        : typeof rec.apiFormat === 'string'
+          ? rec.apiFormat
+          : undefined,
     hasApiKey: typeof rec.has_api_key === 'boolean' ? rec.has_api_key : undefined,
     maskedApiKey:
       typeof rec.masked_api_key === 'string'
@@ -76,7 +82,10 @@ export async function listMcodeModelProviders(serverId?: string): Promise<McodeM
   assertMcode(serverId)
   const [builtin, user] = await Promise.all([
     nativeListModelProviders(serverId),
-    nativeListUserModelProviders(serverId).catch(() => ({ providers: [] })),
+    nativeListUserModelProviders(serverId).catch((error: unknown) => {
+      if (error instanceof McodeHttpError && error.status === 404) return { providers: [] }
+      throw error
+    }),
   ])
   const seen = new Set<string>()
   const out: McodeModelProvider[] = []

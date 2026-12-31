@@ -46,7 +46,11 @@ interface PanelContainerProps {
   position: PanelPosition
   children: (activeTab: PanelTab | null) => React.ReactNode
   directory?: string
+  /** 当前面板所属服务器，用于按 harness 判断可添加的标签 */
+  serverId?: string
   onNewTerminal?: () => void // 仅 bottom 面板需要
+  /** 当前 harness 是否支持创建终端；false 时只隐藏终端菜单项，保留其他标签入口 */
+  canCreateTerminal?: boolean
   onCloseTerminal?: (ptyId: string) => void // Terminal 关闭回调
   forceOpen?: boolean
   /** 当前是否有活跃会话:决定「统计 / 时间线」这类会话相关标签能否新增 */
@@ -112,7 +116,9 @@ export const PanelContainer = memo(function PanelContainer({
   position,
   children,
   directory,
+  serverId,
   onNewTerminal,
+  canCreateTerminal = true,
   onCloseTerminal,
   forceOpen = false,
   hasSession = false,
@@ -453,15 +459,17 @@ export const PanelContainer = memo(function PanelContainer({
               right: addMenuPos.align === 'right' ? window.innerWidth - addMenuPos.x : undefined,
             }}
           >
-            <ContextMenuItem
-              icon={<TerminalIcon size={12} />}
-              onClick={() => {
-                onNewTerminal?.()
-                setAddMenuPos(null)
-              }}
-            >
-              {t('terminal.terminal')}
-            </ContextMenuItem>
+            {canCreateTerminal && (
+              <ContextMenuItem
+                icon={<TerminalIcon size={12} />}
+                onClick={() => {
+                  onNewTerminal?.()
+                  setAddMenuPos(null)
+                }}
+              >
+                {t('terminal.terminal')}
+              </ContextMenuItem>
+            )}
             <ContextMenuItem
               icon={<FolderIcon size={12} />}
               onClick={() => {
@@ -516,7 +524,7 @@ export const PanelContainer = memo(function PanelContainer({
             >
               {t('panelContainer.stats')}
             </ContextMenuItem>
-            {hasSession && getHarnessCapabilities().timeline && (
+            {hasSession && getHarnessCapabilities(serverId).timeline && (
               <ContextMenuItem
                 icon={<TimelineIcon size={12} />}
                 onClick={() => {

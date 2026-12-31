@@ -867,7 +867,10 @@ async function fetchBridgeSkeletonMessages(
     })
     if (!res.ok) {
       void res.body?.cancel().catch(() => {})
-      mcodeBridgeSummarySupport.set(serverId, false)
+      // 只有明确的「端点/参数不支持」才钉死能力；5xx/401/429 等可恢复错误下次仍可重试。
+      if (res.status === 400 || res.status === 404 || res.status === 501) {
+        mcodeBridgeSummarySupport.set(serverId, false)
+      }
       return null
     }
     const text = await readResponseText(res, controller.signal)
@@ -988,7 +991,7 @@ async function fetchClientSkeletonMessages(
     ...(built.tailMessages.length > 0
       ? {
           ...(built.tailTurnId ? { tailTurnId: built.tailTurnId } : {}),
-          tailMessages: built.tailMessages,
+          tailMessages: built.tailMessages.map(sanitizeMessageWithParts),
         }
       : {}),
   }

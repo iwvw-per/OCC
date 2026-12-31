@@ -170,7 +170,12 @@ export function finalizeStreamingMessages(
 ): { messages: Message[]; changed: boolean } {
   let changed = false
   const next = messages.map(m => {
-    if (!m.isStreaming) return m
+    const content = closeOpenTextParts(m.content, completedAt)
+    if (!m.isStreaming) {
+      if (content === m.content) return m
+      changed = true
+      return { ...m, content }
+    }
     changed = true
     return {
       ...m,
@@ -182,7 +187,7 @@ export function finalizeStreamingMessages(
           completed: messageCompletedAt(m) ?? completedAt,
         },
       },
-      content: closeOpenTextParts(m.content, completedAt),
+      content,
     }
   })
   return { messages: changed ? next : messages, changed }

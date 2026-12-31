@@ -17,6 +17,12 @@ interface AccessSummary {
   packages: number
 }
 
+interface DomainProbeState {
+  domain: string
+  available: boolean
+  reason?: string
+}
+
 function summarize(res: Record<string, unknown>): AccessSummary {
   if (typeof res.error === 'string' && res.error) {
     return { available: false, message: res.error, providers: 0, packages: 0 }
@@ -30,39 +36,41 @@ function summarize(res: Record<string, unknown>): AccessSummary {
 export function McodeModelAccessSection({ serverId }: McodeModelAccessSectionProps) {
   const { t } = useTranslation('settings')
   const [summary, setSummary] = useState<AccessSummary | null>(null)
-  const [domainProbes, setDomainProbes] = useState<Array<{ domain: string; label: string }>>([])
+  const [domainProbes, setDomainProbes] = useState<DomainProbeState[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     setLoading(true)
     setError(null)
-    try {
-      const res = await listMcodeModelAccess(serverId)
-      setSummary(summarize(res))
-      const probes = await Promise.all([
+    const [summaryResult, probeResult] = await Promise.allSettled([
+      listMcodeModelAccess(serverId),
+      Promise.all([
         probeMcodeDomain('channel', '', {}, serverId),
         probeMcodeDomain('drive', '/websites', { offset: 0, limit: 1 }, serverId),
         probeMcodeDomain('bunny', '/state', {}, serverId),
-      ])
-      setDomainProbes(
-        probes.map(probe => ({
-          domain: probe.domain,
-          label: probe.available
-            ? t('mcodeModelAccess.available')
-            : probe.reason === 'AUTH_REQUIRED'
-              ? t('mcodeModelAccess.authRequired')
-              : probe.reason === 'RUNTIME_UNSUPPORTED'
-                ? t('mcodeModelAccess.runtimeUnsupported')
-                : t('mcodeModelAccess.error'),
-        })),
-      )
-    } catch (err) {
+      ]),
+    ])
+    if (summaryResult.status === 'fulfilled') {
+      setSummary(summarize(summaryResult.value))
+    } else {
+      setSummary(null)
+      const err = summaryResult.reason
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(false)
     }
-  }, [serverId, t])
+    if (probeResult.status === 'fulfilled') {
+      setDomainProbes(
+        probeResult.value
+          .filter((probe): probe is NonNullable<typeof probe> => Boolean(probe))
+          .map(probe => ({
+            domain: probe.domain,
+            available: probe.available,
+            ...(probe.reason ? { reason: probe.reason } : {}),
+          })),
+      )
+    }
+    setLoading(false)
+  }, [serverId])
 
   useEffect(() => {
     void reload()
@@ -79,23 +87,33 @@ export function McodeModelAccessSection({ serverId }: McodeModelAccessSectionPro
       }
     >
       {error ? <SettingsCardRow className="text-ui-caption text-danger-100">{error}</SettingsCardRow> : null}
-      {loading && !summary ? (
+      {loading && !summary && domainProbes.length === 0 ? (
         <SettingsCardRow className="py-6 text-center text-ui-caption text-text-400">{t('mcodeModelAccess.loading')}</SettingsCardRow>
-      ) : summary ? (
+      ) : (
         <>
-          <SettingsCardRow data-testid="mcode-model-access-status" className="text-ui-caption text-text-300">
-            {summary.available
-              ? t('mcodeModelAccess.summary', { providers: summary.providers, packages: summary.packages })
-              : t('mcodeModelAccess.unavailable', { message: summary.message ?? '' })}
-          </SettingsCardRow>
+          {summary ? (
+            <SettingsCardRow data-testid="mcode-model-access-status" className="text-ui-caption text-text-300">
+              {summary.available
+                ? t('mcodeModelAccess.summary', { providers: summary.providers, packages: summary.packages })
+                : t('mcodeModelAccess.unavailable', { message: summary.message ?? '' })}
+            </SettingsCardRow>
+          ) : null}
           {domainProbes.map(probe => (
             <SettingsCardRow key={probe.domain} className="flex items-center justify-between text-ui-caption">
               <span className="font-mono text-text-300">{probe.domain}</span>
-              <span className="text-text-400">{probe.label}</span>
+              <span className="text-text-400">
+                {probe.available
+                  ? t('mcodeModelAccess.available')
+                  : probe.reason === 'AUTH_REQUIRED'
+                    ? t('mcodeModelAccess.authRequired')
+                    : probe.reason === 'RUNTIME_UNSUPPORTED'
+                      ? t('mcodeModelAccess.runtimeUnsupported')
+                      : t('mcodeModelAccess.error')}
+              </span>
             </SettingsCardRow>
           ))}
         </>
-      ) : null}
+      )}
     </McodeSectionShell>
   )
 }

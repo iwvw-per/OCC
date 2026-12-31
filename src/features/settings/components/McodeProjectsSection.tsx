@@ -14,6 +14,8 @@ interface ProjectRow {
   id: string
   name: string
   worktree: string
+  pinned: boolean
+  hidden: boolean
 }
 
 function normalizeProjects(res: Record<string, unknown>): { rows: ProjectRow[]; fallback: boolean } {
@@ -34,6 +36,8 @@ function normalizeProjects(res: Record<string, unknown>): { rows: ProjectRow[]; 
         id: id || worktree,
         name: String(project.display_name ?? project.displayName ?? project.name ?? worktree.split('/').pop() ?? id),
         worktree,
+        pinned: project.pinned === true,
+        hidden: project.hidden === true,
       },
     ]
   })
@@ -129,16 +133,24 @@ export function McodeProjectsSection({ serverId }: McodeProjectsSectionProps) {
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={fallback || busy === row.id}
-                  onClick={() => void run(`${row.id}:pin`, () => setMcodeProjectFlag({ project: refFor(row), flag: 'pin', value: true }, serverId))}
+                  disabled={fallback || busy === `${row.id}:pin`}
+                  onClick={() =>
+                    void run(`${row.id}:pin`, () =>
+                      setMcodeProjectFlag({ project: refFor(row), flag: 'pin', value: !row.pinned }, serverId),
+                    )
+                  }
                 >
                   {t('mcodeProjects.pin')}
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={fallback || busy === row.id}
-                  onClick={() => void run(`${row.id}:hide`, () => setMcodeProjectFlag({ project: refFor(row), flag: 'hide', value: true }, serverId))}
+                  disabled={fallback || busy === `${row.id}:hide`}
+                  onClick={() =>
+                    void run(`${row.id}:hide`, () =>
+                      setMcodeProjectFlag({ project: refFor(row), flag: 'hide', value: true }, serverId),
+                    )
+                  }
                 >
                   {t('mcodeProjects.hide')}
                 </Button>
@@ -147,7 +159,7 @@ export function McodeProjectsSection({ serverId }: McodeProjectsSectionProps) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={busy === row.id || !canMoveUp}
+                      disabled={busy === `${row.id}:up` || !canMoveUp}
                       onClick={() => {
                         if (!canMoveUp) return
                         void run(`${row.id}:up`, () =>
@@ -163,7 +175,7 @@ export function McodeProjectsSection({ serverId }: McodeProjectsSectionProps) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={busy === row.id || !canMoveDown}
+                      disabled={busy === `${row.id}:down` || !canMoveDown}
                       onClick={() => {
                         if (!canMoveDown) return
                         void run(`${row.id}:down`, () =>

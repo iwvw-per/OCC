@@ -1721,6 +1721,7 @@ onPartDelta: data => {
             goalStore.clear(id)
             // 服务端时间线同样随会话删除失效；mcode 还要清理磁盘数据
             timelineStore.clear(id)
+            promptSuggestionStore.clear(id)
           }
           const timelineCapability = getHarness(serverId).timeline
           if (timelineCapability?.cleanup) {

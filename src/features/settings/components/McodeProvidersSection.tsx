@@ -71,6 +71,31 @@ export function McodeProvidersSection({ serverId }: McodeProvidersSectionProps) 
     [reload],
   )
 
+  const handleTest = useCallback(
+    async (providerID: string) => {
+      setBusyId(providerID)
+      setError(null)
+      setMessage(null)
+      try {
+        const res = await testMcodeProvider(providerID, undefined, serverId)
+        if (res.ok === false || res.success === false) {
+          const reason =
+            (typeof res.error === 'string' && res.error) ||
+            (typeof res.message === 'string' && res.message) ||
+            t('mcodeProviders.testFailed')
+          setError(reason)
+        } else {
+          setMessage(t('mcodeProviders.testOk'))
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setBusyId(null)
+      }
+    },
+    [serverId, t],
+  )
+
   const handleCreate = useCallback(async () => {
     if (!form.baseURL.trim() || !form.apiKey.trim()) return
     setBusyId('__create__')
@@ -225,9 +250,7 @@ export function McodeProvidersSection({ serverId }: McodeProvidersSectionProps) 
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() =>
-                      void runAction(provider.providerID, () => testMcodeProvider(provider.providerID, undefined, serverId))
-                    }
+                    onClick={() => void handleTest(provider.providerID)}
                   >
                     {busy ? t('mcodeProviders.testing') : t('mcodeProviders.test')}
                   </Button>

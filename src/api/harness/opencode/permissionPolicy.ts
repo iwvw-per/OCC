@@ -70,11 +70,11 @@ async function readGlobalPermission(serverId: string | undefined): Promise<{
   path: string
   info: JsonRecord
   permission: JsonRecord
-}> {
+} | null> {
   const entries = await nativeGetConfigEntries(serverId, {})
   const documents = entries.filter(entry => entry.type === 'document' && entry.path)
   const target = documents.at(-1)
-  if (!target?.path) throw new Error('No writable config document found')
+  if (!target?.path) return null
   const info = { ...target.info }
   return {
     path: target.path,
@@ -98,10 +98,11 @@ async function writeGlobalPermission(
 export async function opencodeGetPermissionPolicy(
   serverId: string | undefined,
 ): Promise<HarnessPermissionPolicy> {
-  const { info } = await readGlobalPermission(serverId)
+  const doc = await readGlobalPermission(serverId)
+  if (!doc) return { modeEditable: false, rules: [] }
   return {
     modeEditable: false,
-    rules: adaptPermissionConfig(info.permission),
+    rules: adaptPermissionConfig(doc.info.permission),
   }
 }
 
@@ -111,7 +112,9 @@ export async function opencodeAddPermissionRule(
 ): Promise<void> {
   const tool = input.tool.trim()
   if (!tool) throw new Error('Permission rule requires a tool name')
-  const { path, info, permission } = await readGlobalPermission(serverId)
+  const doc = await readGlobalPermission(serverId)
+  if (!doc) throw new Error('No writable config document found')
+  const { path, info, permission } = doc
   const pattern = input.pattern?.trim() ?? ''
   if (!pattern) {
     const existing = permission[tool]
@@ -134,7 +137,9 @@ export async function opencodeRemovePermissionRule(
   serverId: string | undefined,
   rule: HarnessPermissionRule,
 ): Promise<void> {
-  const { path, info, permission } = await readGlobalPermission(serverId)
+  const doc = await readGlobalPermission(serverId)
+  if (!doc) throw new Error('No writable config document found')
+  const { path, info, permission } = doc
   const pattern = rule.pattern?.trim() ?? ''
   if (!pattern || rule.matcherKind === 'tool') {
     const existing = permission[rule.tool]

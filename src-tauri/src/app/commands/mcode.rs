@@ -17,10 +17,32 @@ use std::{
 };
 use tauri::State;
 
+use super::opencode::kill_process_by_pid;
+
 #[derive(Default)]
 pub struct McodeBridgeState {
     child: Mutex<Option<Child>>,
     port: Mutex<Option<u16>>,
+    /// 串行化 start/stop，避免并发启动时同时看到 None 而漏掉一个子进程。
+    lifecycle: tokio::sync::Mutex<()>,
+}
+
+impl Drop for McodeBridgeState {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(child) = guard.take() {
+                terminate_bridge_child(child);
+            }
+        }
+    }
+}
+
+fn terminate_bridge_child(mut child: Child) {
+    let pid = child.id();
+    // Windows 需要连同 node 派生的 mcode app-server 一起清理。
+    kill_process_by_pid(pid);
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -64,14 +86,18 @@ fn resolve_bridge_script(explicit: Option<&str>) -> Result<PathBuf, String> {
     if let Some(path) = explicit.filter(|v| !v.trim().is_empty()) {
         let p = PathBuf::from(path);
         if p.is_file() {
-            return Ok(p);
+            return p
+                .canonicalize()
+                .map_err(|e| format!("mcode bridge script not found: {} ({e})", p.display()));
         }
         return Err(format!("mcode bridge script not found: {}", p.display()));
     }
     if let Ok(path) = env::var("MCODE_BRIDGE_SCRIPT") {
         let p = PathBuf::from(&path);
         if p.is_file() {
-            return Ok(p);
+            return p
+                .canonicalize()
+                .map_err(|e| format!("mcode bridge script not found: {} ({e})", p.display()));
         }
     }
     let cwd = env::current_dir().map_err(|e| e.to_string())?;
@@ -81,7 +107,9 @@ fn resolve_bridge_script(explicit: Option<&str>) -> Result<PathBuf, String> {
     ];
     for candidate in candidates {
         if candidate.is_file() {
-            return Ok(candidate);
+            return candidate
+                .canonicalize()
+                .map_err(|e| format!("mcode bridge script not found: {} ({e})", candidate.display()));
         }
     }
     Err("mcode bridge script not found; set MCODE_BRIDGE_SCRIPT or pass bridgeScript".to_string())
@@ -141,7 +169,9 @@ pub async fn start_mcode_bridge(
     bridge_script: Option<String>,
     env_vars: Option<HashMap<String, String>>,
 ) -> Result<McodeBridgeStatus, String> {
-    let port = port.unwrap_or(4097);
+    let _lifecycle = state.lifecycle.lock().await;
+    let stored_port = *state.port.lock().map_err(|e| e.to_string())?;
+    let port = port.or(stored_port).unwrap_or(4097);
     let url = format!("http://127.0.0.1:{port}");
     let existing_pid = {
         let mut guard = state.child.lock().map_err(|e| e.to_string())?;
@@ -156,6 +186,7 @@ pub async fn start_mcode_bridge(
     };
     if let Some(pid) = existing_pid {
         if bridge_healthy(&url).await {
+            *state.port.lock().map_err(|e| e.to_string())? = Some(port);
             return Ok(McodeBridgeStatus {
                 running: true,
                 healthy: true,
@@ -163,13 +194,14 @@ pub async fn start_mcode_bridge(
                 pid: Some(pid),
             });
         }
-        if let Some(mut child) = state.child.lock().map_err(|e| e.to_string())?.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+        let stale = state.child.lock().map_err(|e| e.to_string())?.take();
+        if let Some(child) = stale {
+            terminate_bridge_child(child);
         }
     }
 
     if bridge_healthy(&url).await {
+        *state.port.lock().map_err(|e| e.to_string())? = Some(port);
         return Ok(McodeBridgeStatus {
             running: true,
             healthy: true,
@@ -212,10 +244,10 @@ pub async fn start_mcode_bridge(
 
 #[tauri::command]
 pub async fn stop_mcode_bridge(state: State<'_, McodeBridgeState>) -> Result<(), String> {
-    let mut guard = state.child.lock().map_err(|e| e.to_string())?;
-    if let Some(mut child) = guard.take() {
-        let _ = child.kill();
-        let _ = child.wait();
+    let _lifecycle = state.lifecycle.lock().await;
+    let child = state.child.lock().map_err(|e| e.to_string())?.take();
+    if let Some(child) = child {
+        terminate_bridge_child(child);
     }
     *state.port.lock().map_err(|e| e.to_string())? = None;
     Ok(())

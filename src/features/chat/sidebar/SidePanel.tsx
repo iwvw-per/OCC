@@ -419,7 +419,11 @@ export function SidePanel({
     findParentId,
   ])
 
-  const projects = useProjectGroups({ activeServerId: activeHostStorageId, currentDirectory })
+  const projects = useProjectGroups({
+    activeServerId,
+    storageServerId: activeHostStorageId,
+    currentDirectory,
+  })
   const {
     folderProjects,
     sortedFolderProjects,
@@ -1214,6 +1218,7 @@ export function SidePanel({
               <WaitingOnYouSection
                 requests={pendingRequestList}
                 serverId={activeServerId}
+                serverIds={hostServerIds}
                 sessionLookup={sessionLookup}
                 selectedSessionId={selectedSessionId}
                 onSelectSession={handleSelectActive}

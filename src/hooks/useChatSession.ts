@@ -1325,8 +1325,9 @@ export function useChatSession({
           )
             .then(() => {
               if (!sessionId) return
-              // mcode 的压缩接口会等到压缩完成才返回；即使漏收 completed 事件，
-              // 这里也要收敛「正在压缩」并按服务端消息列表刷新压缩记录。
+              // mcode 的压缩接口会等到压缩完成才返回；其它 harness 在请求被接受后就返回，
+              // 压缩状态由 session.compaction.* 事件驱动收敛，这里不能提前清掉提示。
+              if (getHarnessId(paneServerId) !== 'mcode') return
               const stillRunning = messageStore.getSessionState(sessionId)?.compactionRunning === true
               messageStore.setCompactionRunning(sessionId, false)
               if (!messageStore.getIsStreaming(sessionId)) {
@@ -1726,7 +1727,9 @@ export function useChatSession({
           try {
             const latest = await getSessionMessages(routeSessionId, 1, effectiveDirectory, paneServerId)
             const serverLastId = latest[latest.length - 1]?.info.id
-            stale = Boolean(serverLastId && serverLastId !== lastLocal?.info.id)
+            stale = serverLastId
+              ? serverLastId !== lastLocal?.info.id
+              : (state?.messages.length ?? 0) > 0
           } catch {
             stale = true
           }

@@ -68,7 +68,11 @@ export async function nativeUpdatePtySession(
   input: { ptyID: string; title?: string; size?: unknown },
 ): Promise<Pty> {
   const client = getV2Client(serverId)
-  const res = await client.pty.update({ ptyID: input.ptyID, title: input.title })
+  const size =
+    input.size && typeof input.size === 'object'
+      ? (input.size as { rows: number; cols: number })
+      : undefined
+  const res = await client.pty.update({ ptyID: input.ptyID, title: input.title, ...(size ? { size } : {}) })
   return adaptPty(adaptEnvelope(res))
 }
 

@@ -401,9 +401,13 @@ function normalizeRuleObject(rule) {
   if (!tool) throw new Error('Permission rule requires tool_name')
   const matcher = r.matcher
   if (isRecord(matcher)) {
-    if (matcher.kind === 'tool') return { tool_name: tool, matcher: { kind: 'tool' } }
+    if (matcher.kind === 'tool') return { ...r, tool_name: tool, matcher: { ...matcher, kind: 'tool' } }
     if (matcher.kind === 'command') {
-      return { tool_name: tool, matcher: { kind: 'command', pattern: String(matcher.pattern ?? '') } }
+      return {
+        ...r,
+        tool_name: tool,
+        matcher: { ...matcher, kind: 'command', pattern: String(matcher.pattern ?? '') },
+      }
     }
     if (matcher.kind === 'path') {
       const actions =
@@ -411,8 +415,14 @@ function normalizeRuleObject(rule) {
           ? matcher.actions.filter(action => typeof action === 'string')
           : [...PATH_ACTIONS]
       return {
+        ...r,
         tool_name: tool,
-        matcher: { kind: 'path', pattern: String(matcher.pattern ?? ''), actions },
+        matcher: {
+          ...matcher,
+          kind: 'path',
+          pattern: String(matcher.pattern ?? ''),
+          actions,
+        },
       }
     }
   }
@@ -422,7 +432,7 @@ function normalizeRuleObject(rule) {
       : typeof r.ruleContent === 'string'
         ? r.ruleContent
         : ''
-  return { tool_name: tool, matcher: inferMatcher(content) }
+  return { ...r, tool_name: tool, matcher: inferMatcher(content) }
 }
 
 function legacyRuleToV2(entry) {
@@ -454,7 +464,8 @@ async function readPermissionStore() {
     throw new Error('permission.json is not valid JSON')
   }
   if (!isRecord(parsed)) throw new Error('permission.json must be an object')
-  const store = { version: 2, allow: [], deny: [], ask: [] }
+  // 保留 mcode 自己写入的其他顶层字段，只规范化 allow/deny/ask 三类规则。
+  const store = { ...parsed, version: 2, allow: [], deny: [], ask: [] }
   for (const behavior of PERMISSION_BEHAVIORS) {
     const rows = Array.isArray(parsed[behavior]) ? parsed[behavior] : []
     store[behavior] = rows.map(legacyRuleToV2)
@@ -591,7 +602,11 @@ function loadTimelineModules() {
         config: () => core.readConfig(storage),
       }
       return { core, storage, repository }
-    })()
+    })().catch(err => {
+      // 首次加载失败（安装中途、临时缺文件等）时允许后续请求重试
+      timelineModulesPromise = null
+      throw err
+    })
   }
   return timelineModulesPromise
 }

@@ -176,10 +176,12 @@ function HarnessPicker({
   onSelect: (id: string) => void
 }) {
   const { t } = useTranslation('settings')
-  const { servers } = useServerStore()
+  const { servers, activeServer } = useServerStore()
   const candidates = servers.filter(server => server.enabled !== false)
   if (candidates.length === 0) return null
-  const active = candidates.find(server => server.id === activeId) ?? candidates[0]
+  const fallback = activeId ? servers.find(server => server.id === activeId) : activeServer
+  const active = fallback ?? candidates[0]!
+  const options = candidates.some(server => server.id === active.id) ? candidates : [active, ...candidates]
   const activeBrand = resolveHarnessBrand(active.aiagent?.provider ?? active.backend ?? 'opencode')
   return (
     <div className="px-0.5 pb-2" data-testid="settings-harness-picker">
@@ -197,7 +199,7 @@ function HarnessPicker({
           </span>
         </SelectTrigger>
         <SelectContent>
-          {candidates.map(server => {
+          {options.map(server => {
             const brand = resolveHarnessBrand(server.aiagent?.provider ?? server.backend ?? 'opencode')
             return (
               <SelectItem key={server.id} value={server.id}>

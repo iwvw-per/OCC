@@ -28,7 +28,12 @@ export async function nativeCallMcodeDomainEndpoint(
   if (method === 'GET') {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(body)) {
-      if (value !== undefined && value !== null) params.set(key, String(value))
+      if (value === undefined || value === null) continue
+      if (typeof value === 'object') {
+        params.set(key, JSON.stringify(value))
+      } else {
+        params.set(key, String(value))
+      }
     }
     const qs = params.toString()
     return mcodeRequest<Record<string, unknown>>(
@@ -209,7 +214,7 @@ export interface McodeDomainAvailability {
 
 /**
  * 探测业务域在当前 mcode 运行时是否可用，把 404/501 归类为运行时未实现，
- * 401/403/502 归类为需要登录/鉴权，供 UI 明确展示降级状态。
+ * 401/403 归类为需要登录/鉴权，供 UI 明确展示降级状态。
  */
 export async function probeMcodeDomainAvailability(
   serverId: string | undefined,
@@ -226,7 +231,7 @@ export async function probeMcodeDomainAvailability(
     if (status === 404 || status === 501) {
       return { domain, available: false, status, reason: 'RUNTIME_UNSUPPORTED', message }
     }
-    if (status === 401 || status === 403 || status === 502) {
+    if (status === 401 || status === 403) {
       return { domain, available: false, status, reason: 'AUTH_REQUIRED', message }
     }
     return { domain, available: false, status, reason: 'ERROR', message }

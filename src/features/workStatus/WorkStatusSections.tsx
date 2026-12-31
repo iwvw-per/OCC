@@ -453,8 +453,9 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
 
   const running = jobs.filter(job => job.status === 'running')
 
-  // 工作状态卡片只展示当前仍在执行的后台任务，已完成/失败/取消的不再占位。
-  if (running.length === 0) return null
+  // 工作状态卡片只展示当前仍在执行的后台任务，已完成/失败/取消的不再占位；
+  // 详情弹窗独立渲染，任务结束后仍保持打开直到用户关闭。
+  if (running.length === 0 && !activeDetail) return null
 
   const orderedJobs = running
 
@@ -503,19 +504,22 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
 
   return (
     <>
-      <WorkStatusCollapsibleSection
-        title={t('workStatus.section.backgroundJobs')}
-        icon={<TerminalIcon size={13} />}
-        id="backgroundJobs"
-        summary={String(running.length)}
-      >
-        <WorkStatusExpandableList items={orderedJobs} renderItem={renderRow} minVisible={running.length} />
-      </WorkStatusCollapsibleSection>
+      {running.length > 0 ? (
+        <WorkStatusCollapsibleSection
+          title={t('workStatus.section.backgroundJobs')}
+          icon={<TerminalIcon size={13} />}
+          id="backgroundJobs"
+          summary={String(running.length)}
+        >
+          <WorkStatusExpandableList items={orderedJobs} renderItem={renderRow} minVisible={running.length} />
+        </WorkStatusCollapsibleSection>
+      ) : null}
 
       <BackgroundJobDialog
         job={activeDetail}
         directory={directory}
         serverId={serverId}
+        sessionId={sessionId}
         onClose={closeDetail}
         onScrollToMessage={onScrollToMessage}
       />
@@ -921,11 +925,18 @@ export const WorkStatusMcodeSessionSection = memo(function WorkStatusMcodeSessio
   useEffect(() => {
     if (!isMcode || !sessionId) return
     let cancelled = false
+    setPeekContext('')
+    setSummaries([])
+    setSourceCount(0)
+    setSourcedTurnCount(0)
+    setMemoryState(null)
     void Promise.all([
       getSessionPeekContext(sessionId, serverId).catch(() => ({})),
       listSessionInputSummaries(sessionId, { limit: 5 }, serverId).catch(() => ({})),
       listSessionSources(sessionId, { limit: 5 }, serverId).catch(() => ({})),
-      getMcodeMemoryStatus(sessionId, serverId).catch((err: unknown) => ({ error: err instanceof Error ? err.message : 'error' })),
+      getMcodeMemoryStatus(sessionKeyToSessionId(sessionId), serverId).catch((err: unknown) => ({
+        error: err instanceof Error ? err.message : 'error',
+      })),
     ]).then(([peekRaw, inputRaw, sourcesRaw, memoryRaw]) => {
       if (cancelled) return
       const peek = peekRaw as Record<string, unknown>

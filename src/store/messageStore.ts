@@ -2050,6 +2050,9 @@ class MessageStore {
       }
     }
     const existingIndex = state.messages.findIndex(m => m.info.id === apiMsg.id)
+    const incomingCompleted =
+      apiMsg.role === 'assistant' &&
+      typeof (apiMsg as unknown as { time?: { completed?: unknown } }).time?.completed === 'number'
 
     if (existingIndex >= 0) {
       const oldMessage = state.messages[existingIndex]
@@ -2063,9 +2066,6 @@ class MessageStore {
       // 浅合并会用后来的 `{streamed}` / `{completed}` 把 created 整个顶掉，
       // 于是速度统计拿不到起点、分母退化成 0。
       const incomingInfo = toUIMessageInfo(apiMsg)
-      const incomingCompleted =
-        apiMsg.role === 'assistant' &&
-        typeof (apiMsg as unknown as { time?: { completed?: unknown } }).time?.completed === 'number'
       const mergedTime =
         oldMessage.info.time || incomingInfo.time ? { ...oldMessage.info.time, ...incomingInfo.time } : undefined
       const newMessage: Message = {
@@ -2087,13 +2087,13 @@ class MessageStore {
       const newMsg: Message = {
         info: toUIMessageInfo(apiMsg),
         content: [],
-        isStreaming: apiMsg.role === 'assistant',
+        isStreaming: apiMsg.role === 'assistant' && !incomingCompleted,
       }
       state.messages = dropSupersededFailedAssistants(
         placeMessageInOrder(state.messages, newMsg, -1, this.optimisticMessageIds),
       )
       this.capSessionMessages(state)
-      if (apiMsg.role === 'assistant') {
+      if (apiMsg.role === 'assistant' && !incomingCompleted) {
         state.isStreaming = true
       }
     }

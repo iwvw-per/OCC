@@ -150,7 +150,11 @@ export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]):
       : assistants.filter(message => finishOf(message) === undefined && endsWithVisibleText(message))
     const fallbackCandidates = candidates.length > 0
       ? candidates
-      : assistants.filter(message => endsWithVisibleText(message))
+      : assistants.filter(message => {
+          const finish = finishOf(message)
+          if (finish !== undefined && finish !== 'stop' && finish !== 'length') return false
+          return endsWithVisibleText(message)
+        })
     const replies = fallbackCandidates
       .map(message => ({ message, visible: visibleText(message) }))
       .filter(({ visible }) => visible.text.trim().length > 0)

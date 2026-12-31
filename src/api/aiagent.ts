@@ -240,8 +240,9 @@ export function ensureServerForInstance(account: AiAgentAccount, instance: AiAge
   const label = instance.label?.trim()
   const name = hostName && hostName !== label ? `${label}（${hostName}）` : label || hostName || instance.id
   const provider = instance.provider || 'opencode'
+  const declared = instance.backend?.trim().toLowerCase()
   const backend =
-    instance.backend === 'mcode' || provider === 'mcode'
+    declared === 'mcode' || (!declared && provider === 'mcode')
       ? ('mcode' as const)
       : undefined
   return serverStore.addServerWithId(id, {
@@ -270,7 +271,10 @@ export async function syncInstances(account?: AiAgentAccount | null): Promise<Ai
   }
   pruneStaleAccountServers(instances)
   if (serverStore.getActiveServerId() === 'local') {
-    const firstInstance = instances.find(instance => serverStore.getServer(serverIdForInstance(instance)))
+    const firstInstance = instances.find(instance => {
+      const server = serverStore.getServer(serverIdForInstance(instance))
+      return server && server.enabled !== false
+    })
     if (firstInstance) {
       serverStore.setActiveServer(serverStore.getPreferredServerForHost(serverIdForInstance(firstInstance)))
     }

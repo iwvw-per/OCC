@@ -356,8 +356,8 @@ export async function nativeActiveSessions(serverId: string | undefined): Promis
   const client = getV2Client(serverId)
   const res = await client.session.active()
   const map: Record<string, { type: 'busy' }> = {}
-  for (const [id, val] of Object.entries(res)) {
-    if ((val as { type?: string }).type === 'running') map[id] = { type: 'busy' }
+  for (const [id, val] of Object.entries(res ?? {})) {
+    if ((val as { type?: string } | null | undefined)?.type === 'running') map[id] = { type: 'busy' }
   }
   return map
 }

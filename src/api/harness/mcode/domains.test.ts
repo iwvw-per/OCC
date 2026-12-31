@@ -226,7 +226,7 @@ describe('mcode domain availability probe', () => {
     requestMock.mockReset()
   })
 
-  it('classifies 404 and 502 into structured degradation states', async () => {
+  it('classifies 404, 502 and auth failures into structured degradation states', async () => {
     const d = await import('./domains')
     requestMock.mockRejectedValueOnce(Object.assign(new Error('route not found'), { status: 404 }))
     await expect(d.probeMcodeDomainAvailability('srv', 'channel', '', {})).resolves.toMatchObject({
@@ -235,11 +235,18 @@ describe('mcode domain availability probe', () => {
       status: 404,
       reason: 'RUNTIME_UNSUPPORTED',
     })
-    requestMock.mockRejectedValueOnce(Object.assign(new Error('login required'), { status: 502 }))
+    requestMock.mockRejectedValueOnce(Object.assign(new Error('bad gateway'), { status: 502 }))
     await expect(d.probeMcodeDomainAvailability('srv', 'drive', '/websites', { offset: 0, limit: 1 })).resolves.toMatchObject({
       domain: 'drive',
       available: false,
       status: 502,
+      reason: 'ERROR',
+    })
+    requestMock.mockRejectedValueOnce(Object.assign(new Error('login required'), { status: 401 }))
+    await expect(d.probeMcodeDomainAvailability('srv', 'drive', '/websites', { offset: 0, limit: 1 })).resolves.toMatchObject({
+      domain: 'drive',
+      available: false,
+      status: 401,
       reason: 'AUTH_REQUIRED',
     })
     requestMock.mockResolvedValueOnce({ enabled: false })

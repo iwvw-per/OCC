@@ -29,7 +29,7 @@ import { messageStore } from '../../../store'
 import { settingsFieldClass, SettingsSection } from './SettingsUI'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
-import { serverStore, type ServerConfig, type ServerHealth } from '../../../store/serverStore'
+import { serverStore, LOCAL_SERVER_ID, type ServerConfig, type ServerHealth } from '../../../store/serverStore'
 import { AiAgentAccountSettings, PreferencesSyncSettings } from './AiAgentAccountSettings'
 import { HarnessIcon, harnessFromProvider, harnessLabel } from '../../../components/HarnessIcon'
 
@@ -906,11 +906,21 @@ export function ServersSettings() {
   }, [servers])
 
   const flattenGroupServerIds = useCallback(
-    (groups: ConnectionGroup[]) =>
-      groups.flatMap(group =>
+    (groups: ConnectionGroup[]) => {
+      const visibleIds = groups.flatMap(group =>
         group.type === 'server' ? [group.server.id] : group.servers.map(server => server.id),
-      ),
-    [],
+      )
+      // 隐藏的内置 local 不在分组列表里；按原位置插回，避免 reorderServers 把它顺延到末尾。
+      const result: string[] = []
+      let cursor = 0
+      for (const server of servers) {
+        if (server.id === LOCAL_SERVER_ID) result.push(server.id)
+        else if (cursor < visibleIds.length) result.push(visibleIds[cursor++])
+      }
+      while (cursor < visibleIds.length) result.push(visibleIds[cursor++])
+      return result
+    },
+    [servers],
   )
 
   const handleDropOnGroup = useCallback(

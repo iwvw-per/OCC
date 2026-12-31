@@ -6,6 +6,7 @@
 
 import { getV2Client } from '../../sdkV2'
 import { adaptDataList } from '../../v2/session'
+import { rec } from '../../v2/adapt'
 import { adaptSkill } from '../../v2/entities'
 import type { SkillList } from '../../../types/domain/skill'
 
@@ -26,8 +27,8 @@ export async function nativeListCommands(
     location: input.directory ? { directory: input.directory } : undefined,
   })
   return adaptDataList(res).map(raw => {
-    const r = raw as { name?: string; description?: string }
-    return { name: String(r.name ?? ''), description: r.description }
+    const r = rec(raw)
+    return { name: String(r.name ?? ''), description: typeof r.description === 'string' ? r.description : undefined }
   })
 }
 

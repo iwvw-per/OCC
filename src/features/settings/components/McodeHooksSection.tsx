@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '../../../components/ui'
 import { CloseIcon, PlusIcon, RetryIcon } from '../../../components/Icons'
@@ -69,23 +69,35 @@ export function McodeHooksSection({ serverId }: McodeHooksSectionProps) {
     command: '',
     timeoutSeconds: '5',
   })
+  const requestIdRef = useRef(0)
 
   const reload = useCallback(async () => {
+    const requestId = ++requestIdRef.current
     setLoading(true)
     setError(null)
     try {
       const res = await listMcodeHooks({ scope, projectDir: scope === '2' ? projectDir.trim() : undefined }, serverId)
+      if (requestId !== requestIdRef.current) return
       setState(normalizeHooks(res))
     } catch (err) {
+      if (requestId !== requestIdRef.current) return
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }, [serverId, scope, projectDir])
 
   useEffect(() => {
-    if (scope === '2' && !projectDir.trim()) return
-    void reload()
+    if (scope === '2' && !projectDir.trim()) {
+      requestIdRef.current += 1
+      setState({ revision: '', hooks: [] })
+      setLoading(false)
+      return
+    }
+    const timer = setTimeout(() => {
+      void reload()
+    }, 300)
+    return () => clearTimeout(timer)
   }, [reload, scope, projectDir])
 
   const handleCreate = useCallback(async () => {

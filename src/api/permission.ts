@@ -184,7 +184,7 @@ export async function getPendingQuestions(
     pendingScopeKey('question', directory, serverId),
     async () => {
       const resolvedServer = serverId ?? serverStore.getActiveServerId()
-      return getHarness(resolvedServer).question.listPending(resolvedServer, { directory, sessionID: sessionId })
+      return getHarness(resolvedServer).question.listPending(resolvedServer, { directory })
     },
     { ttlMs: PENDING_TTL_MS },
   )

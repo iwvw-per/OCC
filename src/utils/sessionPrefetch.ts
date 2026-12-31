@@ -89,7 +89,25 @@ export function prefetchSessionMessages(sessionId: string, directory?: string, s
       const current = messageStore.getSessionState(sessionKey)
       if (current && (current.messages.length > 0 || current.loadState === 'loaded' || current.isStreaming)) return
 
-      messageStore.setMessages(sessionKey, skeleton.messages, {
+      const tailMessages = skeleton.tailMessages ?? []
+      const tailTurnId = tailMessages.find(m => m.info.role === 'user')?.info.id
+      let skeletonMessages = skeleton.messages
+      if (tailTurnId) {
+        // 剔除骨架里同一轮的压缩快照，避免与原始尾轮消息重叠。
+        const out: typeof skeletonMessages = []
+        let skipping = false
+        for (const message of skeletonMessages) {
+          if (message.info.role === 'user') {
+            skipping = message.info.id === tailTurnId
+            if (!skipping) out.push(message)
+            continue
+          }
+          if (!skipping) out.push(message)
+        }
+        skeletonMessages = out
+      }
+      const prefetchedMessages = tailMessages.length > 0 ? [...skeletonMessages, ...tailMessages] : skeletonMessages
+      messageStore.setMessages(sessionKey, prefetchedMessages, {
         directory: sessionInfo?.directory ?? directory ?? '',
         title: sessionInfo?.title,
         hasMoreHistory: skeleton.nextCursor != null,

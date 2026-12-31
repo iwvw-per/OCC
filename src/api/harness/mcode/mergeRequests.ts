@@ -24,6 +24,19 @@ export function nativeCallMergeRequestEndpoint(
 ): Promise<Record<string, unknown>> {
   const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
   if (method === 'POST') return post(serverId, path.slice(1), body)
+  if (method === 'GET') {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined || value === null) continue
+      params.set(key, typeof value === 'string' ? value : JSON.stringify(value))
+    }
+    const qs = params.toString()
+    return mcodeRequest<Record<string, unknown>>(
+      serverId,
+      mcodeApi(`/merge-requests${path}${qs ? `?${qs}` : ''}`),
+      { method: 'GET' },
+    )
+  }
   return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi(`/merge-requests${path}`), {
     method,
     body,

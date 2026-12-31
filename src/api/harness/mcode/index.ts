@@ -133,7 +133,6 @@ export const mcodeHarness: HarnessAdapter = {
     writeFile: (serverId, input) => native.nativeSaveWorkspaceFile(serverId, input),
     reloadLocations: async () => {},
     getProviders: async (serverId) => native.nativeGetProviders(serverId),
-    updateShell: async () => {},
   },
   command: {
     listCommands: async () => [],
@@ -240,7 +239,9 @@ export const mcodeHarness: HarnessAdapter = {
       const rows = await native.nativeGetGitWorktrees(serverId, input)
       return rows.flatMap(item => {
         const r = (item ?? {}) as Record<string, unknown>
-        const directory = typeof r.path === 'string' ? r.path : typeof r.directory === 'string' ? r.directory : ''
+        const directory = [r.path, r.directory, r.worktree_dir, r.worktreeDir].find(
+          (value): value is string => typeof value === 'string' && value.length > 0,
+        ) ?? ''
         return directory ? [{ directory }] : []
       })
     },
@@ -248,7 +249,9 @@ export const mcodeHarness: HarnessAdapter = {
       const rows = await native.nativeGetGitWorktrees(serverId, input)
       return rows.flatMap(item => {
         const r = (item ?? {}) as Record<string, unknown>
-        const directory = typeof r.path === 'string' ? r.path : typeof r.directory === 'string' ? r.directory : ''
+        const directory = [r.path, r.directory, r.worktree_dir, r.worktreeDir].find(
+          (value): value is string => typeof value === 'string' && value.length > 0,
+        ) ?? ''
         return directory ? [directory] : []
       })
     },
@@ -269,12 +272,7 @@ export const mcodeHarness: HarnessAdapter = {
       return true
     },
     refresh: async (serverId, input) => {
-      const { mcodeRequest, mcodeApi } = await import('../../mcodeClient')
-      void input
-      await mcodeRequest(serverId, mcodeApi('/file/git/invalidate-all'), {
-        method: 'POST',
-        body: {},
-      })
+      await native.nativeInvalidateWorkspaceGitSnapshots(serverId, { directory: input.directory })
       return true
     },
     create: (serverId, input) => native.nativeCreateWorktree(serverId, input),

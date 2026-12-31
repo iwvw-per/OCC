@@ -29,6 +29,23 @@ function partKey(sessionID: string, msgId: string, field: string): string {
 // 每帧都发一次 part.updated + next.tool.progress 会让整个 store 重渲染。这里记住
 // 上一次发出的状态签名，完全重复时跳过一次。
 const lastToolSignatures = new Map<string, string>()
+const MAX_STREAM_STATE_KEYS = 4000
+
+function capSetSize<T>(set: Set<T>): void {
+  while (set.size > MAX_STREAM_STATE_KEYS) {
+    const oldest = set.values().next().value
+    if (oldest === undefined) break
+    set.delete(oldest)
+  }
+}
+
+function capMapSize<K, V>(map: Map<K, V>): void {
+  while (map.size > MAX_STREAM_STATE_KEYS) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
 
 function clearSessionStreamState(sessionID: string): void {
   const prefix = `${sessionID}:`
@@ -100,6 +117,7 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown): GlobalEvent | null 
 
   switch (type) {
     case 'session.created': {
+      if (!sessionID) return null
       const session = adaptMcodeSession({
         session_id: sessionID,
         agent_name: str(payload.agentName) ?? str(payload.agent_name) ?? '',
@@ -115,6 +133,7 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown): GlobalEvent | null 
     }
     case 'session.deleted':
       if (!sessionID) return null
+      clearSessionStreamState(sessionID)
       return globalEvent(directory, EventTypes.SESSION_DELETED, { sessionID })
     case 'session.title_updated':
     case 'session.metadata_updated': {
@@ -377,24 +396,36 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown): GlobalEvent | null 
       const requestID =
         str(payload.requestId) ?? str(payload.request_id) ?? str(payload.id) ?? str(rec(payload.request).id) ?? ''
       if (!requestID) return null
+      const request = rec(payload.request)
+      const requester = rec(request.requester ?? payload.requester)
+      const questionSessionID =
+        sessionID || str(requester.session_id) || str(requester.sessionId) || ''
       if (str(payload.status) === 'answered') {
-        return globalEvent(directory, EventTypes.QUESTION_REPLIED, { sessionID, requestID })
+        return globalEvent(directory, EventTypes.QUESTION_REPLIED, { sessionID: questionSessionID, requestID })
       }
-      return globalEvent(directory, EventTypes.QUESTION_REJECTED, { sessionID, requestID })
+      return globalEvent(directory, EventTypes.QUESTION_REJECTED, { sessionID: questionSessionID, requestID })
     }
     case 'questionnaire.superseded':
     case 'questionnaire.dismissed': {
       const requestID =
         str(payload.requestId) ?? str(payload.request_id) ?? str(payload.id) ?? str(rec(payload.request).id) ?? ''
       if (!requestID) return null
-      return globalEvent(directory, EventTypes.QUESTION_REJECTED, { sessionID, requestID })
+      const request = rec(payload.request)
+      const requester = rec(request.requester ?? payload.requester)
+      const questionSessionID =
+        sessionID || str(requester.session_id) || str(requester.sessionId) || ''
+      return globalEvent(directory, EventTypes.QUESTION_REJECTED, { sessionID: questionSessionID, requestID })
     }
     case 'questionnaire.answered':
     case 'questionnaire.replied': {
       const requestID =
         str(payload.requestId) ?? str(payload.request_id) ?? str(payload.id) ?? str(rec(payload.request).id) ?? ''
       if (!requestID) return null
-      return globalEvent(directory, EventTypes.QUESTION_REPLIED, { sessionID, requestID })
+      const request = rec(payload.request)
+      const requester = rec(request.requester ?? payload.requester)
+      const questionSessionID =
+        sessionID || str(requester.session_id) || str(requester.sessionId) || ''
+      return globalEvent(directory, EventTypes.QUESTION_REPLIED, { sessionID: questionSessionID, requestID })
     }
     case 'turn.prompt_suggestion.generated': {
       const suggestion = str(payload.suggestion) ?? ''
@@ -647,6 +678,7 @@ export function mcodeStreamFrameToGlobalEvents(
       const messageKey = streamKey(sessionID, msgId)
       if (!activeStreamMessages.has(messageKey)) {
         activeStreamMessages.add(messageKey)
+        capSetSize(activeStreamMessages)
         events.push(
           globalEvent(directory, EventTypes.MESSAGE_UPDATED, {
             info: {
@@ -671,6 +703,7 @@ export function mcodeStreamFrameToGlobalEvents(
         const key = partKey(sessionID, msgId, 'reasoning')
         if (!activeStreamParts.has(key)) {
           activeStreamParts.add(key)
+          capSetSize(activeStreamParts)
           events.push(
             globalEvent(directory, EventTypes.MESSAGE_PART_UPDATED, {
               part: {
@@ -700,6 +733,7 @@ export function mcodeStreamFrameToGlobalEvents(
         const key = partKey(sessionID, msgId, 'text')
         if (!activeStreamParts.has(key)) {
           activeStreamParts.add(key)
+          capSetSize(activeStreamParts)
           events.push(
             globalEvent(directory, EventTypes.MESSAGE_PART_UPDATED, {
               part: {
@@ -757,6 +791,7 @@ export function mcodeStreamFrameToGlobalEvents(
           const toolSigKey = `${sessionID}:${callID}`
           if (lastToolSignatures.get(toolSigKey) === toolSig) return
           lastToolSignatures.set(toolSigKey, toolSig)
+          capMapSize(lastToolSignatures)
           events.push(globalEvent(directory, EventTypes.MESSAGE_PART_UPDATED, { part }))
           if (status === 'completed') {
             events.push(

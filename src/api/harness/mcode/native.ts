@@ -480,56 +480,64 @@ async function collectMcodePromptText(
 ): Promise<string> {
   const sid = serverId ?? serverStore.getActiveServerId()
   const base = serverStore.getServerBaseUrl(sid).replace(/\/+$/, '')
-  const response = await trackedFetch(
-    `${base}${withMcodeStreamScope(mcodeApi(`/session/${encodeURIComponent(sessionID)}/message`))}`,
-    {
-      method: 'POST',
-      headers: {
-        Accept: 'text/event-stream',
-        'Content-Type': 'application/json',
-        ...buildHeaders(sid),
+  // SSE 生成可能超过普通请求的 30s 超时，给单独的 3 分钟上限并在结束时清理。
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(new Error('mcode generate timed out')), 180_000)
+  try {
+    const response = await trackedFetch(
+      `${base}${withMcodeStreamScope(mcodeApi(`/session/${encodeURIComponent(sessionID)}/message`))}`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+          ...buildHeaders(sid),
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
       },
-      body: JSON.stringify(body),
-    },
-    getApiRequestGeneration(),
-  )
-  if (!response.ok || !response.body) {
-    throw new Error(`mcode generate failed: HTTP ${response.status}`)
-  }
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let text = ''
-  const handleData = (data: string) => {
-    for (const frame of parseMcodeSessionStreamChunk(data)) {
-      const dataText = frame.dataJson
-      if (!dataText) continue
-      let parsed: Record<string, unknown>
-      try {
-        parsed = rec(JSON.parse(dataText))
-      } catch {
-        continue
+      getApiRequestGeneration(),
+    )
+    if (!response.ok || !response.body) {
+      throw new Error(`mcode generate failed: HTTP ${response.status}`)
+    }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let text = ''
+    const handleData = (data: string) => {
+      for (const frame of parseMcodeSessionStreamChunk(data)) {
+        const dataText = frame.dataJson
+        if (!dataText) continue
+        let parsed: Record<string, unknown>
+        try {
+          parsed = rec(JSON.parse(dataText))
+        } catch {
+          continue
+        }
+        const type = num(parsed.type) ?? str(parsed.type)
+        if (type !== 2 && type !== '2') continue
+        const raw = rec(parsed.agent_message ?? parsed.agentMessage)
+        if (str(raw.role) !== 'assistant') continue
+        const content = str(raw.msg_content) ?? str(raw.msgContent)
+        if (content) text = content
       }
-      const type = num(parsed.type) ?? str(parsed.type)
-      if (type !== 2 && type !== '2') continue
-      const raw = rec(parsed.agent_message ?? parsed.agentMessage)
-      if (str(raw.role) !== 'assistant') continue
-      const content = str(raw.msg_content) ?? str(raw.msgContent)
-      if (content) text = content
     }
-  }
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let idx
-    while ((idx = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, idx).replace(/\r$/, '')
-      buffer = buffer.slice(idx + 1)
-      if (line.startsWith('data:')) handleData(line.slice(5).trim())
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let idx
+      while ((idx = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, idx).replace(/\r$/, '')
+        buffer = buffer.slice(idx + 1)
+        if (line.startsWith('data:')) handleData(line.slice(5).trim())
+      }
     }
+    return text
+  } finally {
+    clearTimeout(timeoutId)
   }
-  return text
 }
 
 async function generateWithTempSession(
@@ -665,7 +673,19 @@ export async function nativePrompt(
   }
   // mcode 的 POST /message 是 SSE 流式响应：立即返回，后台读取完整事件流并广播。
   const sid = serverId ?? serverStore.getActiveServerId()
-  void readMcodeMessageStream(sid, input.sessionID, body as Record<string, unknown>)
+  // POST /message 是 SSE 流式响应：等首个响应头确认发送成功后，后台读取完整事件流。
+  await new Promise<void>((resolve, reject) => {
+    let settled = false
+    const settle = (error?: Error) => {
+      if (settled) return
+      settled = true
+      if (error) reject(error)
+      else resolve()
+    }
+    void readMcodeMessageStream(sid, input.sessionID, body as Record<string, unknown>, settle).catch(error => {
+      settle(error instanceof Error ? error : new Error(String(error)))
+    })
+  })
   return undefined
 }
 
@@ -860,7 +880,11 @@ async function runMcodeObserver(serverId: string, sessionID: string, slot: Mcode
     if (finished) return
     if (slot.observerAbort?.signal.aborted || slot.subscribers <= 0 || slot.localStreams > 0) return
     failures += 1
-    if (!ok && failures > MCODE_STREAM_RESUME_LIMIT) return
+    if (!ok && failures > MCODE_STREAM_RESUME_LIMIT) {
+      // 仍有订阅者时不永久放弃：网络恢复/应用回到前台后继续尝试续传。
+      await mcodeStreamSleep(3000)
+      continue
+    }
     const delay = ok ? 250 : Math.min(500 * failures, 3000)
     await mcodeStreamSleep(delay)
   }
@@ -890,13 +914,16 @@ async function readMcodeMessageStream(
   serverId: string,
   sessionID: string,
   body: Record<string, unknown>,
+  onFirstResponse?: (error?: Error) => void,
 ): Promise<void> {
   const slot = getStreamSlot(serverId, sessionID)
   slot.localStreams += 1
   // 本端发送流与观察流二选一，避免同一帧被应用两次（正文 delta 翻倍）。
   stopMcodeObserver(slot)
   try {
-    await readMcodeMessageStreamLoop(serverId, sessionID, body)
+    await readMcodeMessageStreamLoop(serverId, sessionID, body, onFirstResponse)
+  } catch (error) {
+    onFirstResponse?.(error instanceof Error ? error : new Error(String(error)))
   } finally {
     slot.localStreams = Math.max(0, slot.localStreams - 1)
     if (slot.localStreams === 0 && slot.subscribers > 0) {
@@ -910,6 +937,7 @@ async function readMcodeMessageStreamLoop(
   serverId: string,
   sessionID: string,
   body: Record<string, unknown>,
+  onFirstResponse?: (error?: Error) => void,
 ): Promise<void> {
   const generation = getApiRequestGeneration()
   const base = serverStore.getServerBaseUrl(serverId).replace(/\/+$/, '')
@@ -936,11 +964,15 @@ async function readMcodeMessageStreamLoop(
     let emittedAny = false
     let forceResume = false
     let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null
+    const streamController = new AbortController()
     // 移动端切后台 / 断网时 fetch 流可能被冻结或静默半开，回到前台/联网后
     // 主动断开旧流并用 cursor 走 resume 续传，而不是停在旧快照等用户刷新。
     const requestResume = () => {
       if (finished || forceResume) return
+      // 首次请求尚未拿到响应头时不能打断发送，等 reader 建立后再走续传。
+      if (first && !activeReader) return
       forceResume = true
+      streamController.abort()
       void activeReader?.cancel().catch(() => {})
     }
     const onVisibilityChange = () => {
@@ -952,9 +984,29 @@ async function readMcodeMessageStreamLoop(
     try {
       const response = await trackedFetch(
         url,
-        { method: 'POST', headers, body: JSON.stringify(payload) },
+        { method: 'POST', headers, body: JSON.stringify(payload), signal: streamController.signal },
         generation,
       )
+      if (first) {
+        if (!response.ok) {
+          const text = await response.text().catch(() => '')
+          let detail = ''
+          try {
+            const parsed = JSON.parse(text) as Record<string, unknown>
+            detail =
+              (typeof parsed.error === 'string' && parsed.error) ||
+              (typeof parsed.message === 'string' && parsed.message) ||
+              ''
+          } catch {
+            detail = text.slice(0, 200)
+          }
+          onFirstResponse?.(
+            new Error(detail || `mcode message request failed: HTTP ${response.status}`),
+          )
+          return
+        }
+        onFirstResponse?.()
+      }
       if (response.ok && response.body) {
         streamOk = true
         const reader = response.body.getReader()
@@ -999,8 +1051,14 @@ async function readMcodeMessageStreamLoop(
         if (buffer.startsWith('data:')) emitData(buffer.slice(5).trim())
       }
     } catch (error) {
-      if (generation !== getApiRequestGeneration()) return
-      if (isAbortError(error) && !forceResume) return
+      if (generation !== getApiRequestGeneration()) {
+        onFirstResponse?.(error instanceof Error ? error : new Error(String(error)))
+        return
+      }
+      if (isAbortError(error) && !forceResume) {
+        onFirstResponse?.(error instanceof Error ? error : new Error(String(error)))
+        return
+      }
     } finally {
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange)
       if (typeof window !== 'undefined') window.removeEventListener('online', onOnline)
@@ -1065,10 +1123,26 @@ export async function nativeListMessages(
   const params = new URLSearchParams()
   params.set('limit', String(input.limit ?? 50))
   if (input.cursor) params.set('before', input.cursor)
-  const res = await mcodeRequest<Record<string, unknown>>(
-    serverId,
-    mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/message?${params.toString()}`),
-  )
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  let signal: AbortSignal | undefined
+  if (input.timeoutMs != null && input.timeoutMs > 0) {
+    const controller = new AbortController()
+    timeoutId = setTimeout(() => controller.abort(new Error('mcode message request timed out')), input.timeoutMs)
+    signal = controller.signal
+  }
+  let res: Record<string, unknown>
+  try {
+    res = await mcodeRequest<Record<string, unknown>>(
+      serverId,
+      mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/message?${params.toString()}`),
+      {
+        ...(signal ? { signal } : {}),
+        ...(input.headers ? { headers: input.headers } : {}),
+      },
+    )
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId)
+  }
   const rawMessages = list(res.messages)
   const isCompaction = (item: unknown): boolean => {
     const m = rec(item)
@@ -1316,14 +1390,16 @@ export async function nativeGetGitInfo(
   const workspace = workspaceOfInput(input.directory)
   const params = new URLSearchParams({ workspace })
   let meta: Record<string, unknown> = {}
+  let metadataOk = false
   try {
     meta = await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi(`/file/git/metadata?${params.toString()}`))
+    metadataOk = true
   } catch {
     meta = {}
   }
   const branch = str(meta.branch) ?? str(meta.current) ?? ''
   return {
-    provider: meta.is_git_repo === false ? undefined : 'git',
+    provider: metadataOk && meta.is_git_repo !== false ? 'git' : undefined,
     branch,
     default_branch: str(meta.default_branch) ?? str(meta.defaultBranch) ?? branch,
     ahead: num(meta.ahead) ?? 0,
@@ -2371,12 +2447,19 @@ export async function nativeGetMemoryV2SessionDoc(
   })
 }
 
+function assertSafeEndpoint(endpoint: string, label: string): void {
+  if (!endpoint || /[?#\\]/.test(endpoint) || endpoint.includes('..') || endpoint.includes('//')) {
+    throw new Error(`invalid ${label} endpoint: ${endpoint}`)
+  }
+}
+
 /** 通用 memory 端点转发，覆盖除已命名读取外的 daily/topics/archive/tracking/cleanup/v2 写操作。 */
 export async function nativeCallMemoryEndpoint(
   serverId: string | undefined,
   endpoint: string,
   body: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
+  assertSafeEndpoint(endpoint, 'memory')
   return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi(`/memory/${endpoint}`), {
     method: 'POST',
     body,
@@ -2390,6 +2473,7 @@ export async function nativeCallModelAccessEndpoint(
   body: Record<string, unknown> = {},
   method: 'POST' | 'GET' = 'POST',
 ): Promise<Record<string, unknown>> {
+  assertSafeEndpoint(endpoint, 'model-access')
   if (method === 'GET') {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(body)) {

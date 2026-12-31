@@ -828,6 +828,7 @@
   "rewindConfirm": {
     "title": "Rewind to before this message?",
     "description": "This will rewind {{turns}} turns{{files}} and restore file changes from those turns.",
+    "files": ", involving {{count}} files",
     "confirm": "Rewind"
   }
 }

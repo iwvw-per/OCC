@@ -820,7 +820,9 @@
     "disabled": "Disabled",
     "models": "{{count}} models",
     "created": "Provider added",
-    "deleted": "Provider deleted"
+    "deleted": "Provider deleted",
+    "testOk": "Connectivity test succeeded",
+    "testFailed": "Connectivity test failed"
   },
   "mcodeAgents": {
     "title": "MiniMax Code Agents",

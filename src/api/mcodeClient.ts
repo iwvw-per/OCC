@@ -62,7 +62,7 @@ export async function mcodeRequest<T = unknown>(
   try {
     response = await trackedFetch(url, { method, headers, body, signal: options.signal }, generation)
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof Error && error.name === 'AbortError') throw error
     throw new McodeHttpError(0, error instanceof Error ? error.message : String(error))
   }
   const text = await response.text().catch(() => '')

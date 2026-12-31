@@ -339,7 +339,9 @@ export const RightPanel = memo(function RightPanel({
           <PanelContainer
             position="right"
             directory={normalizedDirectory}
+            serverId={serverId}
             onNewTerminal={handleNewTerminal}
+            canCreateTerminal={supportsPty}
             onCloseTerminal={handleCloseTerminal}
             forceOpen
             hasSession={!!sessionId}
@@ -366,7 +368,9 @@ export const RightPanel = memo(function RightPanel({
       <PanelContainer
         position="right"
         directory={normalizedDirectory}
+        serverId={serverId}
         onNewTerminal={handleNewTerminal}
+        canCreateTerminal={supportsPty}
         onCloseTerminal={handleCloseTerminal}
         hasSession={!!sessionId}
       >

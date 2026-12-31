@@ -6,6 +6,7 @@
 // ============================================
 
 import { useCallback, useState, type MutableRefObject } from 'react'
+import { reconcileAttachmentTextRanges } from './inputUtils'
 import type { Attachment } from '../../attachment'
 import type { Command } from '../../../api/command'
 
@@ -79,7 +80,7 @@ export function useSlashTrigger({
       }
 
       setText(newText)
-      setAttachments(prev => [...prev, attachment])
+      setAttachments(prev => [...reconcileAttachmentTextRanges(prev, newText), attachment])
       setOpen(false)
 
       // 光标移到命令后
@@ -98,7 +99,9 @@ export function useSlashTrigger({
     setQuery('')
     setStartIndex(-1)
     setOpen(true)
-  }, [])
+    // 加号入口不会自动聚焦输入框；不聚焦时键盘导航收不到事件，且 Enter 会再次触发加号按钮把菜单关掉。
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }, [textareaRef])
 
   const close = useCallback(() => {
     setOpen(false)

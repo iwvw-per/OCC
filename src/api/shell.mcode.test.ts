@@ -46,6 +46,7 @@ describe('getShellOutput (mcode)', () => {
     expect(requestMock).toHaveBeenCalledWith(
       'srv',
       '/minimax-desktop/api/v1/session/mvs_1/background-tasks/bg_1/output?offset=50&limit=1000',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
     expect(page).toEqual({ output: 'line one\n', cursor: 129, size: 129, truncated: false })
   })

@@ -475,7 +475,9 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
               key={`${item.type}-${item.value}`}
               className={
                 touchUi
-                  ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors text-text-200 active:bg-selected`
+                  ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
+                      isActive ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
+                    }`
                   : `w-full shrink-0 px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
                       // 与斜杠菜单同一选中态：中性底 + 细内描边，不用强调色
                       isActive

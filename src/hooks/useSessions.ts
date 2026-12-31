@@ -62,7 +62,7 @@ interface UseSessionsResult {
   /** 创建新会话 */
   create: (title?: string) => Promise<ApiSession>
   /** 删除会话 */
-  remove: (sessionId: string) => Promise<void>
+  remove: (sessionId: string, targetServerId?: string) => Promise<void>
   /** 本地更新会话 */
   patchLocalSession: (sessionId: string, patch: Partial<ApiSession>) => void
   /** 本地移除会话 */
@@ -564,8 +564,8 @@ try {
 
   // 删除会话
   const remove = useCallback(
-    async (sessionId: string) => {
-      await deleteSession(sessionId, normalizedDirectory, serverId ?? resolvedServerIds[0])
+    async (sessionId: string, targetServerId?: string) => {
+      await deleteSession(sessionId, normalizedDirectory, targetServerId ?? serverId ?? resolvedServerIds[0])
       pinnedSessionsStore.unpin(sessionId)
       if (searchRef.current) {
         setSearchState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== sessionId) }))

@@ -148,11 +148,12 @@ export function InputToolbar({
                   type="button"
                   data-harness-selector
                   data-icon-button
+                  disabled={controlsDisabled}
                   aria-expanded={harnessOpen}
                   aria-label={`${t('inputToolbar.harness')}: ${currentHarness.label}`}
                   title={currentHarness.label}
                   className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected',
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-not-allowed disabled:opacity-50',
                     interactive.subtle,
                   )}
                 >

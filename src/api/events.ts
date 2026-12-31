@@ -541,6 +541,14 @@ function connectViaV2(conn: ServerConnection) {
 async function* readSseEvents(response: Response, signal?: AbortSignal): AsyncGenerator<string> {
   const reader = response.body?.getReader()
   if (!reader) return
+  const cancelReader = () => {
+    void reader.cancel().catch(() => {})
+  }
+  if (signal?.aborted) {
+    cancelReader()
+    return
+  }
+  signal?.addEventListener('abort', cancelReader, { once: true })
   const decoder = new TextDecoder()
   let buffer = ''
   let dataLines: string[] = []
@@ -575,6 +583,7 @@ async function* readSseEvents(response: Response, signal?: AbortSignal): AsyncGe
     const tail = flush()
     if (tail != null) yield tail
   } finally {
+    signal?.removeEventListener('abort', cancelReader)
     try {
       await reader.cancel()
     } catch {
@@ -606,6 +615,8 @@ function connectViaMcode(conn: ServerConnection) {
   const myGeneration = conn.generation
   const serverId = conn.serverId
   let connected = false
+  const deliveredQueueItems = new Set<string>()
+  const queueItemKey = (sessionID: string, itemID: string) => `${sessionID}\0${itemID}`
 
   const clearConnectTimer = () => {
     if (conn.connectTimer) {
@@ -652,7 +663,7 @@ function connectViaMcode(conn: ServerConnection) {
         if (!raw) continue
         if (raw.kind === 'heartbeat') continue
         resetHeartbeat(conn)
-        const taskUpdate = parseMcodeBackgroundTaskUpdate(raw)
+        const taskUpdate = parseMcodeBackgroundTaskUpdate(raw, serverId)
         if (taskUpdate) {
           const generation = myGeneration
           void (async () => {
@@ -670,30 +681,38 @@ function connectViaMcode(conn: ServerConnection) {
         const queueUpdate = parseMcodeQueueUpdate(raw)
         if (queueUpdate) {
           const generation = myGeneration
+          const queueKey = queueItemKey(queueUpdate.sessionID, queueUpdate.itemID)
           const inboxID = queueUpdate.clientRequestID ?? resolveMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
           if (queueUpdate.status === 'queued') {
             if (queueUpdate.clientRequestID) {
               rememberMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID, queueUpdate.clientRequestID)
             }
+            if (deliveredQueueItems.has(queueKey)) continue
             void (async () => {
-              const item = await nativeGetMcodeQueueItem(serverId, queueUpdate.sessionID, queueUpdate.itemID)
-              if (generation !== myGeneration || myGeneration !== conn.generation) return
-              broadcastEvent(conn, {
-                directory: '',
-                payload: {
-                  type: EventTypes.SESSION_INBOX_ENQUEUED,
-                  properties: {
-                    sessionID: queueUpdate.sessionID,
-                    inboxID,
-                    created: item?.createdAt ?? Date.now(),
-                    text: item?.content ?? '',
+              try {
+                const item = await nativeGetMcodeQueueItem(serverId, queueUpdate.sessionID, queueUpdate.itemID)
+                if (!item || deliveredQueueItems.has(queueKey)) return
+                if (generation !== myGeneration || myGeneration !== conn.generation) return
+                broadcastEvent(conn, {
+                  directory: '',
+                  payload: {
+                    type: EventTypes.SESSION_INBOX_ENQUEUED,
+                    properties: {
+                      sessionID: queueUpdate.sessionID,
+                      inboxID,
+                      created: item.createdAt,
+                      text: item.content,
+                    },
                   },
-                },
-              } as unknown as GlobalEvent)
+                } as unknown as GlobalEvent)
+              } catch {
+                // 队列项已被消费或回查失败时忽略，避免写入空消息
+              }
             })()
             continue
           }
           if (queueUpdate.status === 'accepted' || queueUpdate.status === 'injected' || queueUpdate.status === 'claimed' || queueUpdate.status === 'delivered') {
+            deliveredQueueItems.add(queueKey)
             forgetMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
             broadcastEvent(conn, {
               directory: '',
@@ -704,6 +723,9 @@ function connectViaMcode(conn: ServerConnection) {
             } as unknown as GlobalEvent)
             continue
           }
+          const removedStatuses = new Set(['cancelled', 'canceled', 'failed', 'rejected', 'expired', 'removed', 'aborted'])
+          if (!removedStatuses.has(queueUpdate.status)) continue
+          deliveredQueueItems.add(queueKey)
           forgetMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
           broadcastEvent(conn, {
             directory: '',

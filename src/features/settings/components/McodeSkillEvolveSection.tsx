@@ -67,11 +67,14 @@ export function McodeSkillEvolveSection({ serverId }: McodeSkillEvolveSectionPro
       ])
       setProposals(normalizeProposals(proposalRes))
       const usage = usageRes as Record<string, unknown>
-      setUsageSummary(
-        usage && typeof usage === 'object' && !Array.isArray(usage)
-          ? String(Object.keys(usage as Record<string, unknown>).length)
-          : '',
-      )
+      const inner = usage && typeof usage === 'object' && !Array.isArray(usage) ? usage.usage : undefined
+      const count =
+        inner && typeof inner === 'object' && !Array.isArray(inner)
+          ? Object.keys(inner as Record<string, unknown>).length
+          : Array.isArray(inner)
+            ? inner.length
+            : null
+      setUsageSummary(count != null && count > 0 ? String(count) : '')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -121,7 +124,10 @@ export function McodeSkillEvolveSection({ serverId }: McodeSkillEvolveSectionPro
         <SettingsCardRow className="py-6 text-center text-ui-caption text-text-400">{t('mcodeSkillEvolve.empty')}</SettingsCardRow>
       ) : (
         <>
-          {proposals.map(proposal => (
+          {proposals.map(proposal => {
+            const status = proposal.status.toLowerCase()
+            const terminal = ['acted', 'cancelled', 'canceled', 'applied', 'archived', 'rejected', 'completed', 'done', 'expired'].includes(status)
+            return (
             <SettingsCardRow
               key={proposal.id}
               data-testid={`mcode-proposal-${proposal.id}`}
@@ -138,7 +144,7 @@ export function McodeSkillEvolveSection({ serverId }: McodeSkillEvolveSectionPro
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={busyId === proposal.id}
+                  disabled={terminal || busyId === proposal.id}
                   onClick={() =>
                     void runAction(proposal.id, () =>
                       markMcodeSkillEvolveProposalActed(
@@ -153,7 +159,7 @@ export function McodeSkillEvolveSection({ serverId }: McodeSkillEvolveSectionPro
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={busyId === proposal.id}
+                  disabled={terminal || busyId === proposal.id}
                   onClick={() =>
                     void runAction(proposal.id, () =>
                       cancelMcodeSkillEvolveProposal({ proposalID: proposal.id }, serverId),
@@ -164,7 +170,8 @@ export function McodeSkillEvolveSection({ serverId }: McodeSkillEvolveSectionPro
                 </Button>
               </div>
             </SettingsCardRow>
-          ))}
+            )
+          })}
         </>
       )}
     </McodeSectionShell>

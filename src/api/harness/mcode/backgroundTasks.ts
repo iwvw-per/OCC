@@ -121,7 +121,10 @@ export function mcodeBackgroundTaskToGlobalEvent(
 }
 
 /** 解析 `background_task.updated` 事件里真正携带的 sessionId / taskId。 */
-export function parseMcodeBackgroundTaskUpdate(raw: unknown): { sessionID: string; taskID: string } | null {
+export function parseMcodeBackgroundTaskUpdate(
+  raw: unknown,
+  serverId?: string,
+): { sessionID: string; taskID: string } | null {
   const e = rec(raw)
   if (str(e.type) !== 'background_task.updated') return null
   let payload = rec(e.payload)
@@ -133,9 +136,12 @@ export function parseMcodeBackgroundTaskUpdate(raw: unknown): { sessionID: strin
       payload = {}
     }
   }
-  const sessionID = str(payload.sessionId) ?? str(payload.session_id) ?? str(payload.ownerSessionId) ?? ''
   const taskID = str(payload.taskId) ?? str(payload.task_id) ?? ''
-  if (!sessionID || !taskID) return null
+  if (!taskID) return null
+  const explicitSessionID =
+    str(payload.sessionId) ?? str(payload.session_id) ?? str(payload.ownerSessionId) ?? ''
+  const sessionID = explicitSessionID || lookupMcodeBackgroundTaskSession(serverId, taskID) || ''
+  if (!sessionID) return null
   return { sessionID, taskID }
 }
 

@@ -18,8 +18,8 @@ import type { HarnessAdapter, HarnessCapabilities } from '../types'
 import { HarnessCapabilityError } from '../types'
 
 export const acpCapabilities: HarnessCapabilities = {
-  sessions: true,
-  messages: true,
+  sessions: false,
+  messages: false,
   permissions: false,
   questions: false,
   models: false,

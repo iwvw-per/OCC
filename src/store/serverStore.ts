@@ -174,7 +174,8 @@ export function serverHostKey(server: ServerConfig): string {
     if (!pathname.startsWith('/api/aiagent/gw/')) {
       let host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
       if (host === 'localhost' || host === '127.0.0.1' || host === '::1') host = 'loopback'
-      if (host) return `manual-host:${host}`
+      // 仅本机合并多 harness；远程主机不同端口可能是不同实例，保留端口区分。
+      if (host) return host === 'loopback' ? `manual-host:${host}` : `manual-host:${host}${url.port ? `:${url.port}` : ''}`
     }
   } catch {
     // 非 URL 配置（如测试里的裸主机名）继续按 server.id 隔离

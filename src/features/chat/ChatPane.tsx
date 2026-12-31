@@ -70,8 +70,6 @@ import { GoalBar } from './GoalBar'
 import { PermissionManagerDock } from './PermissionManagerCard'
 import { getHarness, getHarnessId } from '../../api/harness/registry'
 import { ensureMcodeSessionObserver, nativeReorderMcodeQueue } from '../../api/harness/mcode/native'
-import { resolveMcodeQueueItemID } from '../../api/harness/mcode/queue'
-import { updateSessionQueueItem } from '../../api/session'
 import { getHarnessPermissionPolicy } from '../../api/permission'
 import { useSessionGoal } from '../../hooks/useSessionGoal'
 import { TimelineActiveBar } from './TimelineActiveBar'
@@ -1751,22 +1749,7 @@ export const ChatPane = memo(function ChatPane({
                   onCancel={handleCancelQueued}
                   onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
                   onEdit={item => {
-                    const mcodeSessionID = routeSessionId ? sessionKeyToSessionId(routeSessionId) : null
-                    if (
-                      routeSessionId &&
-                      mcodeSessionID &&
-                      getHarnessId(paneServerId) === 'mcode' &&
-                      item.text
-                    ) {
-                      const mcodeItemID = resolveMcodeQueueItemID(paneServerId, mcodeSessionID, item.id) ?? item.id
-                      messageStore.updateQueuedInboxText(routeSessionId, item.id, item.text)
-                      void updateSessionQueueItem(
-                        routeSessionId,
-                        { itemID: mcodeItemID, content: item.text },
-                        paneServerId,
-                      ).catch(() => {})
-                      return
-                    }
+                    // 编辑排队消息：取消原排队项并把文本放回输入框（mcode 同样走这条路径）。
                     handleCancelQueued(item.id)
                     if (routeSessionId) {
                       window.dispatchEvent(
@@ -1966,7 +1949,7 @@ export const ChatPane = memo(function ChatPane({
             turns: rewindConfirm?.turnCount ?? 0,
             files:
               rewindConfirm && rewindConfirm.fileCount > 0
-                ? `，涉及 ${rewindConfirm.fileCount} 个文件`
+                ? t('rewindConfirm.files', { count: rewindConfirm.fileCount })
                 : '',
           })}
           confirmText={t('rewindConfirm.confirm', { defaultValue: '回退' })}

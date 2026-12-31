@@ -63,7 +63,9 @@ function toBytes(raw: unknown): Uint8Array | null {
   if (ArrayBuffer.isView(raw)) {
     return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
   }
-  if (raw instanceof ArrayBuffer) return new Uint8Array(raw)
+  if (Object.prototype.toString.call(raw) === '[object ArrayBuffer]') {
+    return new Uint8Array(raw as ArrayBuffer)
+  }
   return null
 }
 
@@ -79,7 +81,8 @@ export async function nativeListDirectory(
     location: input.directory ? { directory: input.directory } : undefined,
     path: input.path,
   })
-  const entries = Array.isArray(adaptEnvelope(res)) ? (adaptEnvelope(res) as unknown[]) : []
+  const adapted = adaptEnvelope(res)
+  const entries = Array.isArray(adapted) ? (adapted as unknown[]) : []
   return entries.map(entry => adaptFileNode(entry, { directory: input.directory }))
 }
 

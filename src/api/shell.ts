@@ -60,18 +60,29 @@ export async function getShellOutput(
     params.set('offset', String(options?.cursor ?? 0))
     if (options?.limit !== undefined) params.set('limit', String(options.limit))
     const { mcodeRequest, mcodeApi } = await import('./mcodeClient')
-    const res = await mcodeRequest<Record<string, unknown>>(
-      serverId,
-      mcodeApi(
-        `/session/${encodeURIComponent(rawSessionID)}/background-tasks/${encodeURIComponent(shellId)}/output?${params.toString()}`,
-      ),
-    )
-    const nextOffset = num(res.next_offset) ?? num(res.nextOffset) ?? 0
-    return {
-      output: str(res.content) ?? '',
-      cursor: nextOffset,
-      size: num(res.size) ?? num(res.total_bytes) ?? nextOffset,
-      truncated: res.truncated === true,
+    const controller = new AbortController()
+    const abortFromExternal = () => controller.abort(options?.signal?.reason)
+    if (options?.signal?.aborted) abortFromExternal()
+    else options?.signal?.addEventListener('abort', abortFromExternal, { once: true })
+    const timeoutId = setTimeout(() => controller.abort(new Error('shell output request timed out')), 10_000)
+    try {
+      const res = await mcodeRequest<Record<string, unknown>>(
+        serverId,
+        mcodeApi(
+          `/session/${encodeURIComponent(rawSessionID)}/background-tasks/${encodeURIComponent(shellId)}/output?${params.toString()}`,
+        ),
+        { signal: controller.signal },
+      )
+      const nextOffset = num(res.next_offset) ?? num(res.nextOffset) ?? 0
+      return {
+        output: str(res.content) ?? '',
+        cursor: nextOffset,
+        size: num(res.size) ?? num(res.total_bytes) ?? nextOffset,
+        truncated: res.truncated === true,
+      }
+    } finally {
+      clearTimeout(timeoutId)
+      options?.signal?.removeEventListener('abort', abortFromExternal)
     }
   }
   const base = serverStore.getServerBaseUrl(serverId).replace(/\/$/, '')

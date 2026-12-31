@@ -286,7 +286,9 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
         <PanelContainer
           position="bottom"
           directory={normalizedDirectory}
-          onNewTerminal={supportsPty ? handleNewTerminal : undefined}
+          serverId={serverId}
+          onNewTerminal={handleNewTerminal}
+          canCreateTerminal={supportsPty}
           onCloseTerminal={handleCloseTerminal}
         >
           {renderContent}

@@ -137,67 +137,79 @@ function writeHostProjectStorageState(hostKey: string, state: HostProjectStorage
 }
 
 function mergeSavedDirectoriesInto(storageServerId: string, sources: string[]): void {
-  const result = [...readStoreFor('opencode-saved-directories', storageServerId, savedDirSchema, [])]
-  let changed = false
-  for (const source of sources) {
-    if (localStorage.getItem(`srv:${source}:opencode-saved-directories`) === null) continue
-    const list = readStoreFor('opencode-saved-directories', source, savedDirSchema, [])
-    for (const entry of list) {
-      const index = result.findIndex(item => isSameDirectory(item.path, entry.path))
-      if (index < 0) {
-        result.push(entry)
-        changed = true
-        continue
-      }
-      const existing = result[index]
-      const addedAt =
-        existing.addedAt && entry.addedAt
-          ? Math.min(existing.addedAt, entry.addedAt)
-          : existing.addedAt || entry.addedAt
-      const name = existing.name && existing.name !== existing.path ? existing.name : entry.name
-      if (addedAt !== existing.addedAt || name !== existing.name) {
-        result[index] = { ...existing, addedAt, name }
-        changed = true
+  try {
+    const result = [...readStoreFor('opencode-saved-directories', storageServerId, savedDirSchema, [])]
+    let changed = false
+    for (const source of sources) {
+      if (localStorage.getItem(`srv:${source}:opencode-saved-directories`) === null) continue
+      const list = readStoreFor('opencode-saved-directories', source, savedDirSchema, [])
+      for (const entry of list) {
+        const index = result.findIndex(item => isSameDirectory(item.path, entry.path))
+        if (index < 0) {
+          result.push(entry)
+          changed = true
+          continue
+        }
+        const existing = result[index]
+        const addedAt =
+          existing.addedAt && entry.addedAt
+            ? Math.min(existing.addedAt, entry.addedAt)
+            : existing.addedAt || entry.addedAt
+        const name = existing.name && existing.name !== existing.path ? existing.name : entry.name
+        if (addedAt !== existing.addedAt || name !== existing.name) {
+          result[index] = { ...existing, addedAt, name }
+          changed = true
+        }
       }
     }
-  }
-  if (changed) {
-    localStorage.setItem(`srv:${storageServerId}:opencode-saved-directories`, JSON.stringify(result))
+    if (changed) {
+      localStorage.setItem(`srv:${storageServerId}:opencode-saved-directories`, JSON.stringify(result))
+    }
+  } catch {
+    // 存储不可用或配额受限时跳过迁移，避免阻塞 store 绑定
   }
 }
 
 function mergeRecentProjectsInto(storageServerId: string, sources: string[]): void {
-  const result = { ...readStoreFor('opencode-recent-projects', storageServerId, recentSchema, {}) }
-  let changed = false
-  for (const source of sources) {
-    if (localStorage.getItem(`srv:${source}:opencode-recent-projects`) === null) continue
-    const list = readStoreFor('opencode-recent-projects', source, recentSchema, {})
-    for (const [directory, timestamp] of Object.entries(list)) {
-      if ((result[directory] ?? 0) < timestamp) {
-        result[directory] = timestamp
-        changed = true
+  try {
+    const result = { ...readStoreFor('opencode-recent-projects', storageServerId, recentSchema, {}) }
+    let changed = false
+    for (const source of sources) {
+      if (localStorage.getItem(`srv:${source}:opencode-recent-projects`) === null) continue
+      const list = readStoreFor('opencode-recent-projects', source, recentSchema, {})
+      for (const [directory, timestamp] of Object.entries(list)) {
+        if ((result[directory] ?? 0) < timestamp) {
+          result[directory] = timestamp
+          changed = true
+        }
       }
     }
-  }
-  if (changed) {
-    localStorage.setItem(`srv:${storageServerId}:opencode-recent-projects`, JSON.stringify(result))
+    if (changed) {
+      localStorage.setItem(`srv:${storageServerId}:opencode-recent-projects`, JSON.stringify(result))
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 
 function mergeHiddenProjectsInto(storageServerId: string, sources: string[]): void {
-  const result = [...readStoreFor('opencode-hidden-projects', storageServerId, hiddenProjectsSchema, [])]
-  let changed = false
-  for (const source of sources) {
-    if (localStorage.getItem(`srv:${source}:opencode-hidden-projects`) === null) continue
-    const list = readStoreFor('opencode-hidden-projects', source, hiddenProjectsSchema, [])
-    for (const directory of list) {
-      if (result.some(item => isSameDirectory(item, directory))) continue
-      result.push(directory)
-      changed = true
+  try {
+    const result = [...readStoreFor('opencode-hidden-projects', storageServerId, hiddenProjectsSchema, [])]
+    let changed = false
+    for (const source of sources) {
+      if (localStorage.getItem(`srv:${source}:opencode-hidden-projects`) === null) continue
+      const list = readStoreFor('opencode-hidden-projects', source, hiddenProjectsSchema, [])
+      for (const directory of list) {
+        if (result.some(item => isSameDirectory(item, directory))) continue
+        result.push(directory)
+        changed = true
+      }
     }
-  }
-  if (changed) {
-    localStorage.setItem(`srv:${storageServerId}:opencode-hidden-projects`, JSON.stringify(result))
+    if (changed) {
+      localStorage.setItem(`srv:${storageServerId}:opencode-hidden-projects`, JSON.stringify(result))
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 

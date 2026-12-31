@@ -22,6 +22,7 @@ import { getNormalizedApiBaseUrl, readApiErrorMessage } from './http'
 import { buildHeaders } from './sdk'
 import { getHarnessId } from './harness/registry'
 import { getMcodeUsageStats } from './harness/mcode/usageStats'
+import { McodeHttpError } from './mcodeClient'
 
 export interface UsageStatsTokenUsage {
   input?: number
@@ -98,7 +99,14 @@ export function isUsageStatsUnsupported(error: unknown): boolean {
 
 export async function getUsageStats(query: UsageStatsQuery = {}, serverId?: string): Promise<UsageStatsInfo> {
   if (getHarnessId(serverId) === 'mcode') {
-    return getMcodeUsageStats(serverId, query)
+    try {
+      return await getMcodeUsageStats(serverId, query)
+    } catch (error) {
+      if (error instanceof McodeHttpError && (error.status === 403 || error.status === 404)) {
+        throw new UsageStatsUnsupportedError(error.message, error.status)
+      }
+      throw error
+    }
   }
   const params = new URLSearchParams()
   if (query.from !== undefined) params.set('from', String(query.from))

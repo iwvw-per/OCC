@@ -135,7 +135,7 @@ export function PermissionManagerCard({ serverId, onClose, onPolicyChange }: Per
   const rules = policy?.rules ?? []
 
   const renderModeSelector = (className?: string) => {
-    if (!policy?.modeEditable || !policy.mode) return null
+    if (!policy?.modeEditable) return null
     return (
       <div
         role="group"
@@ -143,7 +143,7 @@ export function PermissionManagerCard({ serverId, onClose, onPolicyChange }: Per
         className={cn('inline-flex items-center rounded-md border border-edge-muted bg-bg-100/60 p-0.5', className)}
         data-permission-manager-modes
       >
-        {(policy.modes ?? MODES).map(mode => {
+        {(policy.modes?.length ? policy.modes : MODES).map(mode => {
           const active = policy.mode === mode
           const pending = busy === `mode:${mode}`
           return (

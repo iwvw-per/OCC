@@ -31,14 +31,14 @@ export function useEffectiveContextLimit(
   // 观测变化时触发重渲染（version 只是变更标记）
   useSyncExternalStore(subscribeObservedWindow, observedWindowVersion, observedWindowVersion)
 
-  if (!model) return 0
+  const observed =
+    typeof observedContextWindow === 'number' && observedContextWindow > 0 ? observedContextWindow : 0
+  if (!model) return observed
   const effectiveDeclared = effectiveContextWindow(model)
   const declared =
-    effectiveDeclared > 0
-      ? effectiveDeclared
-      : typeof observedContextWindow === 'number' && observedContextWindow > 0
-        ? observedContextWindow
-        : 0
+    effectiveDeclared > 0 && observed > 0
+      ? Math.min(effectiveDeclared, observed)
+      : effectiveDeclared || observed
   const key = contextWindowKey(serverId, model.providerId, model.id)
   return resolveContextWindow(declared, key)
 }

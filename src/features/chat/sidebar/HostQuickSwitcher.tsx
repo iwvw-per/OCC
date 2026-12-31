@@ -11,7 +11,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { useServerStore } from '../../../hooks/useServerStore'
-import { serverStore } from '../../../store/serverStore'
+import { serverStore, LOCAL_SERVER_ID } from '../../../store/serverStore'
 import { NativeTooltip } from '../../../components/ui'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
@@ -30,13 +30,17 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
     const groups: Array<{ key: string; serverId: string; name: string }> = []
     const seen = new Set<string>()
     for (const server of servers) {
-      if (server.enabled === false || server.id === 'local') continue
+      if (server.enabled === false) continue
       const key = serverStore.getHostKey(server.id)
       if (seen.has(key)) continue
       seen.add(key)
       const sameHost = key === activeHostKey
       const serverId = sameHost && activeId ? activeId : serverStore.getPreferredServerForHost(server.id)
-      groups.push({ key, serverId, name: serverStore.getHostDisplayName(serverId) })
+      groups.push({
+        key,
+        serverId,
+        name: serverStore.getHostDisplayName(serverId || LOCAL_SERVER_ID),
+      })
     }
     return groups
     // activeId/servers 变化时需要重新选择当前主机对应的 harness 实例

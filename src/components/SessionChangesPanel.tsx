@@ -167,6 +167,15 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   const [reviewFiles, setReviewFiles] = useState<Array<{ fileID: string; path: string; additions: number; deletions: number }>>([])
   const [reviewDiff, setReviewDiff] = useState<string | null>(null)
   const [reviewDiffLoading, setReviewDiffLoading] = useState(false)
+  useEffect(() => {
+    reviewSummaryRequestIdRef.current += 1
+    reviewDiffRequestIdRef.current += 1
+    setReviewSummary(null)
+    setReviewSnapshotID('')
+    setReviewFiles([])
+    setReviewDiff(null)
+    setReviewDiffLoading(false)
+  }, [directory, serverId, sessionId])
   const [error, setError] = useState<string | null>(null)
   const [viewMode, setViewModeState] = useState<ViewMode>(readStoredViewMode)
   const [listMode, setListModeState] = useState<'flat' | 'tree'>(readStoredListMode)
@@ -200,6 +209,8 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
 
   const projectRequestIdRef = useRef(0)
   const nonGitRequestIdRef = useRef(0)
+  const reviewSummaryRequestIdRef = useRef(0)
+  const reviewDiffRequestIdRef = useRef(0)
   const diffRequestIdRef = useRef({ git: 0, branch: 0, session: 0, turn: 0 })
   const openDiffFilesRef = useRef<string[]>([])
   const selectedFileRef = useRef<string | null>(null)
@@ -629,6 +640,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
 
   const handleLoadReviewSummary = useCallback(async () => {
     if (!supportsTurnDiffActions) return
+    const requestId = ++reviewSummaryRequestIdRef.current
     setReviewBusy(true)
     setError(null)
     try {
@@ -636,6 +648,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
         { directory, source: { type: 'workspace' } },
         serverId,
       )
+      if (requestId !== reviewSummaryRequestIdRef.current) return
       const totals =
         res.totals && typeof res.totals === 'object'
           ? (res.totals as Record<string, unknown>)
@@ -662,17 +675,19 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
       )
       setReviewDiff(null)
     } catch (err) {
+      if (requestId !== reviewSummaryRequestIdRef.current) return
       sessionErrorHandler('load git review summary', err)
       setReviewSummary(null)
       setError(t('sessionChanges.reviewSummaryFailed'))
     } finally {
-      setReviewBusy(false)
+      if (requestId === reviewSummaryRequestIdRef.current) setReviewBusy(false)
     }
   }, [directory, serverId, supportsTurnDiffActions, t])
 
   const handleLoadReviewDiff = useCallback(
     async (fileID: string) => {
       if (!reviewSnapshotID) return
+      const requestId = ++reviewDiffRequestIdRef.current
       setReviewDiffLoading(true)
       setError(null)
       try {
@@ -680,15 +695,17 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
           { directory, source: { type: 'workspace' }, reviewSnapshotID, fileIDs: [fileID] },
           serverId,
         )
+        if (requestId !== reviewDiffRequestIdRef.current) return
         const first = Array.isArray(res.diffs) ? (res.diffs[0] as Record<string, unknown> | undefined) : undefined
         const info = first && typeof first.diff === 'object' ? (first.diff as Record<string, unknown>) : undefined
         const text = typeof info?.diff === 'string' ? info.diff : typeof info?.content === 'string' ? info.content : ''
         setReviewDiff(text || t('sessionChanges.reviewDiffEmpty'))
       } catch (err) {
+        if (requestId !== reviewDiffRequestIdRef.current) return
         sessionErrorHandler('load git review diff', err)
         setError(t('sessionChanges.reviewDiffFailed'))
       } finally {
-        setReviewDiffLoading(false)
+        if (requestId === reviewDiffRequestIdRef.current) setReviewDiffLoading(false)
       }
     },
     [directory, reviewSnapshotID, serverId, t],
@@ -1173,8 +1190,9 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
                   <button
                     key={file.fileID}
                     type="button"
+                    disabled={!reviewSnapshotID}
                     onClick={() => void handleLoadReviewDiff(file.fileID)}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-ui-xs hover:bg-hover"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-ui-xs hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span className="truncate font-mono text-text-300">{file.path}</span>
                     <span className="shrink-0 tabular-nums">

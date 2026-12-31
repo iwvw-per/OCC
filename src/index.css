@@ -2992,14 +2992,14 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
   cursor: default;
 }
 
-/* 展开态：滑到输入框右下角；距右缘与底缘均为 9px（含 1px 边框），
-   圆角与工具栏其他控件统一为 rounded-composer-control，与外框 22px 精确同心。 */
+/* 展开态：滑到输入框右下角；距右缘与底缘均为 9px（含 1px 边框）。
+   主操作按钮保持正圆，不参与工具栏 13px 同心圆角刻度。 */
 .chat-fab[data-collapsed='false'] {
   right: var(--chat-fab-right);
   bottom: var(--chat-fab-right);
   width: var(--chat-fab-expanded-size);
   height: var(--chat-fab-expanded-size);
-  border-radius: var(--radius-composer-control);
+  border-radius: calc(var(--chat-fab-expanded-size) / 2);
 }
 
 /* 触屏设备：展开态 FAB 与收起态药丸统一为 36px（无形变跳动，且贴着输入框右下角）；

@@ -8,6 +8,8 @@ import { ChevronDownIcon, ChevronUpIcon, HandIcon, QuestionIcon } from '../../..
 interface WaitingOnYouSectionProps {
   requests: PendingRequest[]
   serverId: string
+  /** 同一主机下合并展示的 harness 实例；缺省只筛选 serverId */
+  serverIds?: string[]
   sessionLookup: Map<string, ApiSession>
   selectedSessionId: string | null
   onSelectSession: (session: ApiSession & { serverId?: string }) => void
@@ -16,6 +18,7 @@ interface WaitingOnYouSectionProps {
 export function WaitingOnYouSection({
   requests,
   serverId,
+  serverIds,
   sessionLookup,
   selectedSessionId,
   onSelectSession,
@@ -24,26 +27,29 @@ export function WaitingOnYouSection({
   const [expanded, setExpanded] = useState(true)
 
   const entries = useMemo(() => {
-    const currentSessionId = selectedSessionId ? splitSessionKey(selectedSessionId).sessionId : null
+    const allowedServerIds = new Set(serverIds && serverIds.length > 0 ? serverIds : [serverId])
+    const selected = selectedSessionId ? splitSessionKey(selectedSessionId) : null
     const bySession = new Map<string, PendingRequest>()
     for (const request of requests) {
       const { serverId: requestServerId, sessionId } = splitSessionKey(request.sessionId)
-      if (requestServerId !== serverId) continue
+      if (!allowedServerIds.has(requestServerId)) continue
       // 当前打开的对话里审批由消息流内嵌卡片/输入区承接，侧栏只提醒后台会话。
-      if (currentSessionId && sessionId === currentSessionId) continue
-      if (!bySession.has(sessionId)) bySession.set(sessionId, request)
+      if (selected && selected.serverId === requestServerId && selected.sessionId === sessionId) continue
+      const key = `${requestServerId}::${sessionId}`
+      if (!bySession.has(key)) bySession.set(key, request)
     }
     return Array.from(bySession.values()).map(request => {
-      const { sessionId } = splitSessionKey(request.sessionId)
+      const { serverId: requestServerId, sessionId } = splitSessionKey(request.sessionId)
       const session = sessionLookup.get(sessionId)
       return {
         sessionId,
+        serverId: requestServerId,
         request,
         title: session?.title?.trim() || sessionId.slice(0, 12),
         directory: session?.directory,
       }
     })
-  }, [requests, serverId, sessionLookup, selectedSessionId])
+  }, [requests, serverId, serverIds, sessionLookup, selectedSessionId])
 
   if (entries.length === 0) return null
 
@@ -71,13 +77,13 @@ export function WaitingOnYouSection({
         <div className="flex flex-col gap-0.5 px-1 pb-1">
           {entries.map(entry => (
             <button
-              key={entry.sessionId}
+              key={`${entry.serverId}::${entry.sessionId}`}
               type="button"
               onClick={() =>
                 onSelectSession({
                   id: entry.sessionId,
                   directory: entry.directory,
-                  serverId,
+                  serverId: entry.serverId,
                 } as ApiSession & { serverId?: string })
               }
               className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-hover active:bg-selected"

@@ -66,7 +66,11 @@ export async function saveConfig(original: Config, snapshot: Config, serverId?: 
   // shell 交给原生端点：它是唯一被 config.update 支持的字段，且服务端知道该写哪份文档。
   // 从 patch 里摘掉，避免同一字段既走 PATCH 又走文件写入。
   const { shell, ...rest } = patch
-  if (shell !== undefined) await getHarness(sid).config.updateShell?.(sid, shell as string | null)
+  if (shell !== undefined) {
+    const updateShell = getHarness(sid).config.updateShell
+    if (!updateShell) throw new Error('Current harness does not support changing the shell setting')
+    await updateShell(sid, shell as string | null)
+  }
 
   if (Object.keys(rest).length === 0) return { path: '' }
 

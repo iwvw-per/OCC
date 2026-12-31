@@ -653,9 +653,13 @@ export function useSessionManager({
              * —— 于是最新一轮从页面上彻底消失。
              *
              * 因此必须按游标向前翻页，直到拿到该轮的 user 消息为止。
-             * 上限 10 页（2000 条）兜底，避免异常数据导致无限翻页。
+             * 按消息条数预算（约 2000 条）换算页数上限，避免小页时 10 页就只回翻 200 条。
              */
-            const MAX_TAIL_PAGES = 10
+            // mcode 没有轻量投影，小页足以覆盖多数最新轮，避免为一条
+            // 刚开始的轮次把整页 200 条（约 2MB）原始消息拉回来。
+            const tailPageLimit =
+              getHarnessId(serverId) === 'mcode' ? 20 : LIGHTWEIGHT_MESSAGE_LIMIT
+            const MAX_TAIL_PAGES = Math.max(10, Math.ceil(2000 / tailPageLimit))
 
             const pickTurnStart = (messages: ApiMessageWithParts[]) => {
               const exact = messages.findIndex(m => m.info.role === 'user' && unsettledSet.has(m.info.id))
@@ -674,10 +678,6 @@ export function useSessionManager({
               let collected: ApiMessageWithParts[] = []
               /** 是否已找到本轮起点（user 消息） */
               let foundTurnStart = false
-              // mcode 没有轻量投影，小页足以覆盖多数最新轮，避免为一条
-              // 刚开始的轮次把整页 200 条（约 2MB）原始消息拉回来。
-              const tailPageLimit =
-                getHarnessId(serverId) === 'mcode' ? 20 : LIGHTWEIGHT_MESSAGE_LIMIT
 
               for (let pageIndex = 0; pageIndex < MAX_TAIL_PAGES; pageIndex++) {
                 if (isStale() || abortController.signal.aborted) return

@@ -619,23 +619,6 @@ function InputBoxComponent({
   const basePlaceholder = isCompact ? t('inputBox.replyToAgentMobile') : t('inputBox.replyToAgent')
   const hasInput = text.trim().length > 0
   const showResumeOverlay = resumeLabel !== null && hasInput
-  // mcode 推荐回复：输入框为空时作为候选文字（ghost text）内联显示，按 Tab 填入。
-  const suggestionText = promptSuggestion?.suggestion.trim() ?? ''
-  const showPromptSuggestion =
-    !!suggestionText && !inputDisabled && !isStreaming && !hasInput && resumeLabel === null
-  const placeholder = resumeLabel !== null && !hasInput ? resumeLabel : showPromptSuggestion ? '' : basePlaceholder
-
-  const acceptPromptSuggestion = useCallback(() => {
-    if (!showPromptSuggestion) return
-    setText(suggestionText)
-    if (sessionId) promptSuggestionStore.clear(sessionId)
-    requestAnimationFrame(() => {
-      const textarea = textareaRef.current
-      if (!textarea) return
-      textarea.focus()
-      textarea.setSelectionRange(suggestionText.length, suggestionText.length)
-    })
-  }, [sessionId, showPromptSuggestion, suggestionText])
 
   // ============================================
   // Handlers
@@ -730,6 +713,32 @@ function InputBoxComponent({
     setMentionOpen(false)
     slash.openMenu()
   }, [slash, slashOpen, setMentionOpen])
+
+  // mcode 推荐回复：输入框为空时作为候选文字（ghost text）内联显示，按 Tab 填入。
+  // 触摸端没有 Tab 且引导层不可点击，不展示无法接受的 ghost text；菜单展开时也不展示。
+  const suggestionText = promptSuggestion?.suggestion.trim() ?? ''
+  const showPromptSuggestion =
+    !!suggestionText &&
+    !preferTouchUi &&
+    !inputDisabled &&
+    !isStreaming &&
+    !hasInput &&
+    resumeLabel === null &&
+    !slashOpen &&
+    !mentionOpen
+  const placeholder = resumeLabel !== null && !hasInput ? resumeLabel : showPromptSuggestion ? '' : basePlaceholder
+
+  const acceptPromptSuggestion = useCallback(() => {
+    if (!showPromptSuggestion) return
+    setText(suggestionText)
+    if (sessionId) promptSuggestionStore.clear(sessionId)
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current
+      if (!textarea) return
+      textarea.focus()
+      textarea.setSelectionRange(suggestionText.length, suggestionText.length)
+    })
+  }, [sessionId, showPromptSuggestion, suggestionText])
 
   /**
    * 上报输入框浮层开合状态给外部(欢迎层据此退场)。

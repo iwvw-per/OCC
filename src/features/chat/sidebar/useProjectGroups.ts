@@ -88,6 +88,8 @@ export function findProjectGroupForDirectory(projects: ProjectItem[], directory:
 
 export interface UseProjectGroupsOptions {
   activeServerId: string
+  /** 存储/展开状态使用的主机共享 serverId；缺省同 activeServerId */
+  storageServerId?: string
   currentDirectory?: string
 }
 
@@ -138,8 +140,10 @@ export interface UseProjectGroupsResult {
 
 export function useProjectGroups({
   activeServerId,
+  storageServerId,
   currentDirectory,
 }: UseProjectGroupsOptions): UseProjectGroupsResult {
+  const expandStorageServerId = storageServerId ?? activeServerId
   const { t } = useTranslation(['chat', 'common'])
   const { savedDirectories, recentProjects } = useDirectory()
   // 用户主动隐藏的派生项目（服务器当前 worktree 自动置顶的那类）。
@@ -291,8 +295,11 @@ export function useProjectGroups({
   // 只按项目名会串主机：两台主机上同名的项目会共用一份展开状态。
   const expandedProjectNames = useLayoutSelector(s => s.sidebarExpandedProjects)
   const expandedProjectIds = useMemo(
-    () => folderProjects.filter(p => expandedProjectNames.includes(projectExpandKey(p, activeServerId))).map(p => p.id),
-    [folderProjects, expandedProjectNames, activeServerId],
+    () =>
+      folderProjects
+        .filter(p => expandedProjectNames.includes(projectExpandKey(p, expandStorageServerId)))
+        .map(p => p.id),
+    [folderProjects, expandedProjectNames, expandStorageServerId],
   )
   /**
    * 「全部展开/收起」的作用范围：与 allProjectsCollapsed 的判定范围一致。
@@ -310,7 +317,7 @@ export function useProjectGroups({
   const setExpandedProjectIds = useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
       const currentIds = folderProjects
-        .filter(p => expandedProjectNames.includes(projectExpandKey(p, activeServerId)))
+        .filter(p => expandedProjectNames.includes(projectExpandKey(p, expandStorageServerId)))
         .map(p => p.id)
       const nextIds = typeof updater === 'function' ? updater(currentIds) : updater
       // 项目列表尚未加载时一律不写回：此刻映射必然为空，会把存储里真实的展开状态
@@ -319,14 +326,14 @@ export function useProjectGroups({
       const nextNames = nextIds
         .map(id => folderProjects.find(p => p.id === id))
         .filter((p): p is ProjectItem => !!p)
-        .map(project => projectExpandKey(project, activeServerId))
+        .map(project => projectExpandKey(project, expandStorageServerId))
       // 只替换「属于当前服务器」的那部分名字，保留其它服务器的展开项。
       // 存储是全局单键、项目列表按服务器分区：整体覆盖会清掉别的服务器的展开
       // 状态，切回去就变成「全部收起」。
-      const currentNames = folderProjects.map(project => projectExpandKey(project, activeServerId))
+      const currentNames = folderProjects.map(project => projectExpandKey(project, expandStorageServerId))
       layoutStore.setSidebarExpandedProjects(mergeExpandedProjectNames(expandedProjectNames, currentNames, nextNames))
     },
-    [folderProjects, expandedProjectNames, activeServerId],
+    [folderProjects, expandedProjectNames, expandStorageServerId],
   )
 
   // 新添加/新保存的项目自动展开。
