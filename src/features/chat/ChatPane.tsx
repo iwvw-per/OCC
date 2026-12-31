@@ -69,7 +69,11 @@ import { useVisibleQueuedInbox } from './useVisibleQueuedInbox'
 import { GoalBar } from './GoalBar'
 import { PermissionManagerDock } from './PermissionManagerCard'
 import { getHarness, getHarnessId } from '../../api/harness/registry'
-import { ensureMcodeSessionObserver, nativeReorderMcodeQueue } from '../../api/harness/mcode/native'
+import {
+  ensureMcodeSessionObserver,
+  isMcodeLocalStreamActive,
+  nativeReorderMcodeQueue,
+} from '../../api/harness/mcode/native'
 import { getHarnessPermissionPolicy } from '../../api/permission'
 import { useSessionGoal } from '../../hooks/useSessionGoal'
 import { TimelineActiveBar } from './TimelineActiveBar'
@@ -663,6 +667,27 @@ export const ChatPane = memo(function ChatPane({
     },
     [],
   )
+
+  /**
+   * 其它设备在本端空闲时发起 mcode 新轮次：全局事件只有 session.start，没有正文；
+   * 本端观察流只能看到接入后的后续帧，会漏掉用户消息和早期步骤。这里在运行态
+   * 从空闲变忙且不是本端本地流发起时，强制回拉一次消息快照对齐起始状态；
+   * 轮次结束由 idle 回调再回拉最终快照。
+   */
+  const mcodeRunningSyncRef = useRef<{ key: string; running: boolean } | null>(null)
+  useEffect(() => {
+    const rawSessionId = routeSessionId ? sessionKeyToSessionId(routeSessionId) : ''
+    const key = getHarnessId(paneServerId) === 'mcode' && rawSessionId ? `${paneServerId}::${rawSessionId}` : null
+    if (!key) {
+      mcodeRunningSyncRef.current = null
+      return
+    }
+    const previous = mcodeRunningSyncRef.current?.key === key ? mcodeRunningSyncRef.current.running : sessionRunning
+    mcodeRunningSyncRef.current = { key, running: sessionRunning }
+    if (!previous && sessionRunning && !isMcodeLocalStreamActive(paneServerId, rawSessionId)) {
+      reloadSession()
+    }
+  }, [paneServerId, routeSessionId, sessionRunning, reloadSession])
 
   /**
    * 会话的持久目标(`/goal`)。

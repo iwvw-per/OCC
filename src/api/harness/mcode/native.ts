@@ -916,6 +916,16 @@ async function runMcodeObserver(serverId: string, sessionID: string, slot: Mcode
  * 订阅 mcode 会话的实时流（供当前打开的会话在非本端发送/刷新续看时使用）。
  * 返回取消订阅函数。
  */
+/**
+ * 本端是否正在跑该会话的 POST /message 本地流。
+ *
+ * 本端发起的轮次由本地流可靠接收终态，结束时可跳过强制回拉；
+ * 其它端发起的轮次没有本地流，必须在状态变化时回拉服务端快照对齐。
+ */
+export function isMcodeLocalStreamActive(serverId: string, sessionID: string): boolean {
+  return (mcodeStreamSlots.get(streamSlotKey(serverId, sessionID))?.localStreams ?? 0) > 0
+}
+
 export function ensureMcodeSessionObserver(serverId: string, sessionID: string): () => void {
   const slot = getStreamSlot(serverId, sessionID)
   slot.subscribers += 1

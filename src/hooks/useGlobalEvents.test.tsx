@@ -182,6 +182,7 @@ vi.mock('../store', () => ({
     clearContextUsageSnapshot: vi.fn(),
     recordSessionUsage: vi.fn(),
     getSessionState: vi.fn(() => null),
+    isLastTurnComplete: vi.fn(() => true),
     updateSessionMetadata: vi.fn(),
     removeMessage: vi.fn(),
   },
@@ -215,6 +216,18 @@ vi.mock('../store', () => ({
     subscribe: () => () => {},
   },
 }))
+
+const HARNESS = vi.hoisted(() => ({ mcodeServerId: '' }))
+vi.mock('../api/harness/registry', async () => {
+  const actual = await vi.importActual<typeof import('../api/harness/registry')>('../api/harness/registry')
+  return {
+    ...actual,
+    getHarnessId: (serverId?: string) => {
+      if (serverId && serverId === HARNESS.mcodeServerId) return 'mcode'
+      return actual.getHarnessId(serverId)
+    },
+  }
+})
 
 vi.mock('../store/activeSessionStore', () => ({
   activeSessionStore: activeSessionStoreMock,
@@ -284,6 +297,7 @@ describe('useGlobalEvents', () => {
     autoApproveStoreMock.getPaneFullAutoMode.mockReset()
     autoApproveStoreMock.claimAutoReply.mockReset()
     autoApproveStoreMock.releaseAutoReply.mockReset()
+    HARNESS.mcodeServerId = ''
     Object.values(activeSessionStoreMock).forEach(value => {
       if (typeof value === 'function' && 'mockClear' in value) value.mockClear()
     })
@@ -1594,6 +1608,24 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
     expect(notificationPushMock).not.toHaveBeenCalled()
     // 状态仍要落定：子代理面板/Working 列表不会卡在运行中
     expect(activeSessionStoreMock.updateStatus).toHaveBeenCalledWith('local::child-session', { type: 'idle' })
+  })
+
+  it('marks mcode idle as incomplete so the open pane force-reloads final replies missed from other devices', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    HARNESS.mcodeServerId = 'local'
+    const onSessionIncomplete = vi.fn()
+    const unregister = registerSessionConsumer('mcode-pane', 'local::mcode-ses', { onSessionIncomplete })
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({ sessionID: 'mcode-ses', timestamp: 1_700_000_000_000, outcome: 'succeeded' })
+
+    expect(onSessionIncomplete).toHaveBeenCalledWith('local::mcode-ses', true)
+    unregister()
   })
 
   it('silently settles a shutdown interruption so durable resume does not report completion', async () => {

@@ -577,7 +577,12 @@ export function useChatSession({
               const state = messageStore.getSessionState(routeSessionId)
               const canLightweightCheck =
                 !!state && !state.isStreaming && state.loadState === 'loaded' && state.messages.length > 0
-              if (canLightweightCheck) {
+              /**
+               * mcode 全局事件流不带正文，断线期间另一端完成的回复只能靠重连后
+               * 全量回拉补齐；metadata 时间戳不足以判断消息是否落后，直接 force。
+               */
+              const mcodeNeedsForceReload = getHarnessId(reconnectedServerId) === 'mcode'
+              if (canLightweightCheck && !mcodeNeedsForceReload) {
                 // 空闲且已加载的会话先做 ~500B 轻量元数据校验：断线期间无变化则免整段重拉
                 const targetSid = routeSessionId
                 const localMessageAt = state.messages.reduce(

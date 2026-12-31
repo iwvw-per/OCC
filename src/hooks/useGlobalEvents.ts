@@ -27,6 +27,7 @@ import { promptSuggestionStore } from '../store/promptSuggestionStore'
 import { timelineStore } from '../store/timelineStore'
 import { getSessionTimeline, normalizeTimelineState } from '../api/timeline'
 import { getHarness, getHarnessId } from '../api/harness/registry'
+import { isMcodeLocalStreamActive } from '../api/harness/mcode/native'
 import {
   addPending,
   cleanupExpired,
@@ -1218,7 +1219,17 @@ onPartDelta: data => {
            * `completed`——落定之后本地看起来永远「完整」，这个信息就丢了。
            * 而它正是判断是否需要跟服务端对账的唯一依据（见 pane 的 onSessionIdle）。
            */
-          dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, !messageStore.isLastTurnComplete(scopedId)))
+          /**
+           * mcode 的持久化消息由适配层补了 completed=timestamp，`isLastTurnComplete`
+           * 无法区分「快照完整」与「另一台设备发起的轮次本端没收到」；另一端的
+           * 最终回复只存在于 POST /message 流里，全局事件只有 session.finish。
+           * 因此除本端本地流正在收尾的情况外，mcode 一律在 idle 时回拉一次权威快照，
+           * 避免手机/桌面多端看到不同的上一轮最终回复。
+           */
+          const isMcode = getHarnessId(serverId) === 'mcode'
+          const localMcodeStreamActive = isMcode && isMcodeLocalStreamActive(serverId, data.sessionID)
+          const turnIncomplete = isMcode ? !localMcodeStreamActive : !messageStore.isLastTurnComplete(scopedId)
+          dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, turnIncomplete))
           messageStore.handleSessionIdle(scopedId)
           /**
            * 压缩完成兜底:v2 的 `session.compaction.*` 事件 schema 里有,但实测
