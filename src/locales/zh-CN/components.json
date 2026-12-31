@@ -154,7 +154,20 @@
     "treeView": "树形视图",
     "unified": "统一",
     "split": "分栏",
-    "openInFiles": "在文件中打开"
+    "openInFiles": "在文件中打开",
+    "revertTurn": "回滚本轮",
+    "reapplyTurn": "重放本轮",
+    "revertingTurn": "回滚中...",
+    "reapplyingTurn": "重放中...",
+    "revertTurnFailed": "回滚本轮变更失败",
+    "reapplyTurnFailed": "重放本轮变更失败",
+    "reviewSummary": "Review 摘要",
+    "loadingReviewSummary": "读取中...",
+    "reviewSummaryResult": "工作区 {{files}} 个文件",
+    "reviewSummaryFailed": "读取 Git Review 摘要失败",
+    "loadingReviewDiff": "读取差异中...",
+    "reviewDiffEmpty": "该文件没有可展示的差异",
+    "reviewDiffFailed": "读取 Review 文件差异失败"
   },
   "mcpPanel": {
     "title": "MCP 服务器",

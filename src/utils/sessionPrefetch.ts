@@ -76,8 +76,15 @@ export function prefetchSessionMessages(sessionId: string, directory?: string, s
         getSessionLightweightMessages(sessionKey, directory, resolvedServerId),
       ])
 
-      // 正在生成中的会话（含未定稿轮次）不写不完整骨架，留给正式加载补拉尾轮
-      if (!skeleton || skeleton.messages.length === 0 || (skeleton.unsettledTurns?.length ?? 0) > 0) return
+      // 正在生成中的会话如果 summary 响应没有内联尾轮过程，不写不完整骨架，
+      // 留给正式加载补拉；已内联则可以直接预取完整的首屏。
+      const hasInlineTail = (skeleton?.tailMessages?.length ?? 0) > 0
+      if (
+        !skeleton ||
+        skeleton.messages.length === 0 ||
+        ((skeleton.unsettledTurns?.length ?? 0) > 0 && !hasInlineTail)
+      )
+        return
 
       const current = messageStore.getSessionState(sessionKey)
       if (current && (current.messages.length > 0 || current.loadState === 'loaded' || current.isStreaming)) return

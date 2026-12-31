@@ -77,14 +77,17 @@ export function PaneInputDock({
       onAddProject={onWelcomeAddProject}
     />
   ) : null
+  const welcomeAccessory = welcomeProjectPill ? (
+    <div className="flex min-w-0 items-center gap-1.5">{welcomeProjectPill}</div>
+  ) : null
   const accessory =
-    topAccessory && welcomeProjectPill ? (
+    topAccessory && welcomeAccessory ? (
       <>
         {topAccessory}
-        {welcomeProjectPill}
+        {welcomeAccessory}
       </>
     ) : (
-      (topAccessory ?? welcomeProjectPill ?? undefined)
+      (topAccessory ?? welcomeAccessory ?? undefined)
     )
 
   return (

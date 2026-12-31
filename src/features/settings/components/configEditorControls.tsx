@@ -29,10 +29,10 @@ function useDraftReporter(context: React.Context<(id: string, invalid: boolean) 
  * - focus 只抬边框 + 轻 ring
  */
 export const fieldClass =
-  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-edge-strong focus-visible:bg-bg-000'
+  'min-w-0 w-full h-8 px-2.5 text-ui-caption rounded-lg bg-bg-000/55 text-text-100 placeholder:text-text-400 outline-none border border-edge-muted/90 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000'
 
 const fieldAreaClass =
-  'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-md bg-transparent text-text-100 placeholder:text-text-400 outline-none border border-edge transition-colors hover:border-edge-strong focus-visible:border-edge-strong focus-visible:bg-bg-000 resize-y leading-relaxed custom-scrollbar'
+  'min-w-0 w-full min-h-[5rem] px-2.5 py-2 text-ui-caption rounded-lg bg-bg-000/55 text-text-100 placeholder:text-text-400 outline-none border border-edge-muted/90 transition-[background-color,border-color] duration-150 hover:border-edge hover:bg-bg-000/85 focus-visible:border-edge-strong focus-visible:bg-bg-000 focus-visible:hover:border-edge-strong focus-visible:hover:bg-bg-000 resize-y leading-relaxed custom-scrollbar'
 
 export function TextField({
   value,
@@ -751,7 +751,7 @@ export function KeyValueField({
             type="button"
             disabled={!targetKey || hasOwn(record, targetKey)}
             onClick={addEntry}
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-2.5 text-ui-caption font-medium text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40"
           >
             <PlusIcon size={13} />
             {tx('Add', '添加', lang)}
@@ -871,7 +871,7 @@ export function StringMapField({
             title={tx('Add key-value pair', '添加键值对', lang)}
             disabled={!targetKey || hasOwn(record, targetKey)}
             onClick={addEntry}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-edge text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-edge-muted/90 bg-tint text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40"
           >
             <PlusIcon size={13} />
           </button>

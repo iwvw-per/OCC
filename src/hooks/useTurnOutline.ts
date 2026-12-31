@@ -85,7 +85,12 @@ function outlineKey(serverId: string, sessionId: string): string {
  * 骨架本身就是「整段全部轮次 + 用户正文」，`useMergeTurnOutline` 一次就能把
  * 轴上所有点补齐，因此上层会把 `enabled` 置 false，这 18MB 请求根本不会发出。
  */
-export function useBackfillTurnOutline(serverId: string, sessionId: string | null, enabled = true): void {
+export function useBackfillTurnOutline(
+  serverId: string,
+  sessionId: string | null,
+  enabled = true,
+  options?: { allowLegacyFallback?: boolean },
+): void {
   useEffect(() => {
     if (!sessionId || !enabled) return
     const key = outlineKey(serverId, sessionId)
@@ -113,6 +118,36 @@ export function useBackfillTurnOutline(serverId: string, sessionId: string | nul
       outlineFetchAt.set(key, Date.now())
       void (async () => {
         try {
+          const messageApi = await import('../api/message')
+          const supported =
+            messageApi.peekOutlineSupport(serverId) === true ||
+            (messageApi.peekOutlineSupport(serverId) === undefined &&
+              (await messageApi.probeOutlineSupport(sessionId, serverId)))
+          if (supported) {
+            let cursor: string | undefined
+            let pageNo = 0
+            while (!cancelled && pageNo < 20) {
+              const page = await messageApi.getSessionOutlineEntries(sessionId, undefined, serverId, {
+                cursor,
+                pages: 60,
+              })
+              if (!page) throw new Error('outline projection unavailable')
+              const entries = toEntries(
+                page.entries.map(entry => ({
+                  messageId: entry.messageId,
+                  text: entry.title,
+                  createdAt: entry.createdAt,
+                })),
+              )
+              if (entries.length > 0) turnOutlineStore.merge(serverId, sessionId, entries)
+              pageNo += 1
+              if (!page.nextCursor || page.nextCursor === cursor) break
+              cursor = page.nextCursor
+            }
+            return
+          }
+
+          if (options?.allowLegacyFallback === false) return
           const { fetchSessionTurns } = await import('../api/turnOutline')
           const { complete } = await fetchSessionTurns(sessionId, {
             serverId,

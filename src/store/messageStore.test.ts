@@ -173,6 +173,37 @@ describe('messageStore', () => {
     expect(state?.messages[0].content[0]).toMatchObject({ id: 'part-1', text: 'final' })
   })
 
+  it('clears message-level streaming once an assistant update carries completed time', () => {
+    messageStore.handleMessageUpdated({
+      ...createAssistantMessage('message-9'),
+      time: { created: 1000 },
+    } as never)
+    expect(messageStore.getSessionState('session-1')?.messages[0].isStreaming).toBe(true)
+
+    messageStore.handleMessageUpdated({
+      ...createAssistantMessage('message-9'),
+      time: { created: 1000, completed: 2000 },
+    } as never)
+    expect(messageStore.getSessionState('session-1')?.messages[0].isStreaming).toBe(false)
+  })
+
+  it('does not let an empty streaming skeleton wipe existing snapshot text', () => {
+    // 模拟快照里已加载的正在输出消息：isStreaming=false，正文已有局部内容。
+    messageStore.handleMessageUpdated({
+      ...createAssistantMessage('message-1'),
+      time: { created: 1000, completed: 1500 },
+    } as never)
+    messageStore.handlePartUpdated({
+      ...createTextPart('part-1', 'message-1', '已经输出的前半段'),
+      time: { start: 1000, end: 1500 },
+    } as unknown as ApiPart & { sessionID: string; messageID: string })
+
+    // 观察流/续传只拿到后续 delta，先发来的空骨架 part 不得把旧正文清空。
+    messageStore.handlePartUpdated(createTextPart('part-1', 'message-1', ''))
+    const state = messageStore.getSessionState('session-1')
+    expect(state?.messages[0].content[0]).toMatchObject({ id: 'part-1', text: '已经输出的前半段' })
+  })
+
   it('replays a delta that arrives before its message is created (D5)', () => {    messageStore.handleMessageUpdated(createAssistantMessage('message-1'))
     messageStore.handlePartUpdated(createTextPart('part-1', 'message-1', 'base'))
 

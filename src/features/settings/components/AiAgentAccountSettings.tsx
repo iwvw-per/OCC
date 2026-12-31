@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SettingsSection, SettingRow, settingsFieldClass } from './SettingsUI'
-import { Switch, NativeTooltip, Button } from '../../../components/ui'
+import { Switch, Button } from '../../../components/ui'
 import {
   login as accountLogin,
   logout as accountLogout,
   readAccount,
   syncInstances,
   type AiAgentAccount,
-  type AiAgentInstance,
 } from '../../../api/aiagent'
 import {
   getSyncState,
@@ -100,16 +99,17 @@ export function AiAgentAccountSettings() {
   const [domain, setDomain] = useState(account?.domain ?? '')
   const [username, setUsername] = useState(account?.username ?? '')
   const [password, setPassword] = useState('')
-  const [instances, setInstances] = useState<AiAgentInstance[]>([])
+  const [instanceCount, setInstanceCount] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { getHealth, checkHealth } = useServerStore()
+  const { checkHealth } = useServerStore()
 
   const refreshInstances = useCallback(
     async (target?: AiAgentAccount | null) => {
       try {
         const list = await syncInstances(target)
-        setInstances(list)
+        setInstanceCount(list.length)
+        setError('')
         // 实例状态以「能否经网关访问到服务」为准：列表接口默认不做实时探测
         // （返回的 online 恒为 false），这里逐个跑一次真实健康检查。
         await Promise.all(list.map(instance => checkHealth(`aiagent:${instance.id}`)))
@@ -150,7 +150,7 @@ export function AiAgentAccountSettings() {
       stopPreferencesSync()
       await accountLogout()
       setAccount(null)
-      setInstances([])
+      setInstanceCount(0)
       setPassword('')
     } catch (err) {
       setError(err instanceof Error ? err.message : '退出失败')
@@ -160,52 +160,55 @@ export function AiAgentAccountSettings() {
   }, [])
 
   return (
-    // 不再自带 SettingsSection：外层 ServersSettings 已提供区块标题与描述，
-    // 内层再包一层会出现两个「AI Agent 账号」标题。
-    <>
+    <div className="rounded-xl border border-card-border bg-card/85 px-3 py-2.5">
       {!account ? (
-        <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-ui-sm text-text-300">
-            面板域名
-            <input
-              className={settingsFieldClass}
-              value={domain}
-              placeholder="panel.example.com"
-              autoComplete="off"
-              onChange={event => setDomain(event.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-ui-sm text-text-300">
-            用户名
-            <input
-              className={settingsFieldClass}
-              value={username}
-              autoComplete="username"
-              onChange={event => setUsername(event.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-ui-sm text-text-300">
-            密码
-            <input
-              className={settingsFieldClass}
-              type="password"
-              value={password}
-              autoComplete="current-password"
-              onChange={event => setPassword(event.target.value)}
-            />
-          </label>
+        <div className="flex flex-col gap-2.5">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-ui-sm text-text-300 sm:col-span-2">
+              面板域名
+              <input
+                className={settingsFieldClass}
+                value={domain}
+                placeholder="panel.example.com"
+                autoComplete="off"
+                onChange={event => setDomain(event.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-ui-sm text-text-300">
+              用户名
+              <input
+                className={settingsFieldClass}
+                value={username}
+                autoComplete="username"
+                onChange={event => setUsername(event.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-ui-sm text-text-300">
+              密码
+              <input
+                className={settingsFieldClass}
+                type="password"
+                value={password}
+                autoComplete="current-password"
+                onChange={event => setPassword(event.target.value)}
+              />
+            </label>
+          </div>
           <div className="flex items-center gap-2">
-            <Button onClick={handleLogin} disabled={busy}>
+            <Button size="sm" onClick={handleLogin} disabled={busy}>
               {busy ? '登录中…' : '登录'}
             </Button>
             {error && <span className="text-ui-sm text-danger-100">{error}</span>}
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-ui-sm text-text-300">
-            <span>
+            <span className="min-w-0">
               已登录 <span className="text-text-100">{account.username}</span> @ {account.domain}
+              {instanceCount > 0 && (
+                <span className="text-text-500"> · {instanceCount} 个实例</span>
+              )}
             </span>
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => refreshInstances(account)} disabled={busy}>
@@ -216,49 +219,9 @@ export function AiAgentAccountSettings() {
               </Button>
             </div>
           </div>
-
-          {instances.length === 0 ? (
-            <p className="text-ui-sm text-text-500">该账号下还没有登记实例。请先在面板的 AI Agent 模块添加。</p>
-          ) : (
-            /* 只展示实例状态，不提供「切换」按钮：
-               切服务器统一在下方「连接」清单里做。此前这里另有一个切换入口，
-               与连接清单操作同一份 serverStore，属重复呈现。 */
-            <ul className="flex flex-col gap-1">
-              {instances.map(instance => {
-                const serverId = `aiagent:${instance.id}`
-                const health = getHealth(serverId)
-                const online = health?.status === 'online'
-                const offlineLabel = health?.error || instance.status?.error || ''
-                return (
-                  <li
-                    key={instance.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-card-border bg-card/85 px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-ui-caption text-text-100">{instance.label}</span>
-                        <NativeTooltip>
-                          <span
-                            className={`text-ui-xs ${online ? 'text-success-100' : 'text-text-500'}`}
-                            title={offlineLabel}
-                          >
-                            {online ? '运行中' : '离线'}
-                          </span>
-                        </NativeTooltip>
-                      </div>
-                      <div className="truncate text-ui-xs text-text-500">
-                        {instance.providerLabel || instance.provider} · {instance.hostName || instance.serverId} ·{' '}
-                        {instance.port}
-                      </div>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
           {error && <span className="text-ui-sm text-danger-100">{error}</span>}
         </div>
       )}
-    </>
+    </div>
   )
 }

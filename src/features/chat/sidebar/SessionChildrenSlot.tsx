@@ -5,7 +5,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getSessionChildren, updateSession, deleteSession as apiDeleteSession, type ApiSession } from '../../../api'
-import { splitSessionKey } from '../../../utils/sessionKey'
+import { makeSessionKey, splitSessionKey } from '../../../utils/sessionKey'
 import { SpinnerIcon } from '../../../components/Icons'
 import { ConfirmDialog } from '../../../components/ui'
 import { useInputCapabilities } from '../../../hooks/useInputCapabilities'
@@ -120,6 +120,7 @@ export function SessionChildrenSlot({
           <SessionListItem
             key={child.id}
             session={child}
+            activeSessionKey={serverId ? makeSessionKey(serverId, child.id) : undefined}
             isSelected={!!selectedSessionId && child.id === splitSessionKey(selectedSessionId).sessionId}
             onSelect={() => onSelect({ ...child, serverId } as ApiSession & { serverId?: string })}
             onRename={newTitle => handleRename(child.id, newTitle)}

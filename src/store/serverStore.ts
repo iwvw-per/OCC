@@ -40,6 +40,31 @@ export interface ServerConfig {
    */
   enabled?: boolean
   auth?: ServerAuth // 认证信息 (可选)
+  /**
+   * 后端类型：缺省为 OpenCode 2.x；`mcode` 表示经 mcode-bridge 转发的
+   * MiniMax Code app-server（见 src/api/mcodeClient.ts）。
+   */
+  backend?: 'opencode' | 'mcode'
+  /**
+   * 由 AI Agent 面板托管的实例来源信息。
+   * 同一台主机（hostId）可以对应多个不同 harness 的实例，用于连接列表按主机聚合。
+   */
+  aiagent?: {
+    instanceId: string
+    hostId?: string
+    hostName?: string
+    label?: string
+    provider?: string
+    providerLabel?: string
+  }
+  /** mcode 桌面本地桥启动参数（dataDir / workspace / profile / bin / port）。 */
+  mcode?: {
+    dataDir?: string
+    workspace?: string
+    profile?: string
+    bin?: string
+    port?: number
+  }
 }
 
 /**
@@ -128,8 +153,61 @@ function formatExceptionDiagnostics(url: string, err: unknown): string {
 
 const STORAGE_KEY = 'opencode-servers'
 const ACTIVE_SERVER_KEY = 'opencode-active-server'
+const HOST_SELECTION_KEY = 'opencode-host-selected-servers'
 export const SERVER_ORDER_KEY = 'opencode-server-order'
 export const LOCAL_SERVER_ID = 'local'
+
+/** 同一台物理主机上的多个 AI Agent 实例（不同 harness）归到同一个主机键。 */
+export function serverHostKey(server: ServerConfig): string {
+  const meta = server.aiagent
+  if (meta) {
+    const hostIdentity = meta.hostId || meta.hostName || meta.instanceId || server.id
+    return `aiagent-host:${hostIdentity}`
+  }
+  // 手动配置的 OC / mcode 实例通常共用同一 URL 主机名（例如本机的
+  // 127.0.0.1:4096 与 127.0.0.1:4097），按 URL 主机名归并，避免切换 harness
+  // 后项目列表落到不同的本地存储桶。AI Agent 网关路径按实例区分，不能仅按
+  // 域名归并；缺少 aiagent 元数据的旧网关配置仍退回按 server.id 隔离。
+  try {
+    const url = new URL(server.url)
+    const pathname = url.pathname.replace(/\/+$/, '')
+    if (!pathname.startsWith('/api/aiagent/gw/')) {
+      let host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1') host = 'loopback'
+      if (host) return `manual-host:${host}`
+    }
+  } catch {
+    // 非 URL 配置（如测试里的裸主机名）继续按 server.id 隔离
+  }
+  return `server:${server.id}`
+}
+
+function readHostSelections(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(HOST_SELECTION_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const result: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'string' && value) result[key] = value
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function writeHostSelection(hostKey: string, serverId: string): void {
+  try {
+    const selections = readHostSelections()
+    if (selections[hostKey] === serverId) return
+    selections[hostKey] = serverId
+    localStorage.setItem(HOST_SELECTION_KEY, JSON.stringify(selections))
+  } catch {
+    // ignore
+  }
+}
 
 function normalizeServerOrder(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
@@ -293,6 +371,14 @@ class ServerStore {
       } else {
         // 默认选中第一个
         this.activeServerId = this.servers[0]?.id ?? null
+      }
+      // Local 只作为无 AI Agent 连接时的内部回退，不再作为可选主机；
+      // 已接入 AI Agent 主机时自动切到首选主机实例。
+      if (this.activeServerId === LOCAL_SERVER_ID) {
+        const aiagentServer = this.servers.find(server => server.enabled !== false && server.aiagent)
+        if (aiagentServer) {
+          this.activeServerId = this.getPreferredServerForHost(aiagentServer.id)
+        }
       }
     } catch {
       // 初始化默认值
@@ -565,6 +651,81 @@ class ServerStore {
     return server ? this.withRuntimeServerUrl(server) : null
   }
 
+  /** 获取指定服务器的后端类型（缺省 opencode）。 */
+  getServerBackend(serverId?: string): 'opencode' | 'mcode' {
+    const sid = serverId ?? this.getActiveServerId()
+    const server = this.servers.find(s => s.id === sid)
+    return server?.backend === 'mcode' ? 'mcode' : 'opencode'
+  }
+
+  /** 主机分组键：同一主机的多个 harness 实例共享同一个主机键。 */
+  getHostKey(serverId?: string): string {
+    const sid = serverId ?? this.getActiveServerId()
+    const server = this.servers.find(s => s.id === sid)
+    return server ? serverHostKey(server) : `server:${sid}`
+  }
+
+  /** 同一主机下的全部实例（不论启用状态）。 */
+  getHostServers(serverId?: string): ServerConfig[] {
+    const key = this.getHostKey(serverId)
+    return this.servers.filter(server => serverHostKey(server) === key)
+  }
+
+  /** 同一主机下已启用的实例 id 列表。 */
+  getHostServerIds(serverId?: string, options?: { enabledOnly?: boolean }): string[] {
+    const sid = serverId ?? this.getActiveServerId()
+    const servers = this.getHostServers(sid)
+    const enabledOnly = options?.enabledOnly !== false
+    return servers.filter(s => !enabledOnly || s.enabled !== false).map(s => s.id)
+  }
+
+  /** 主机展示名：优先面板上报的 hostName，不把 harness 名称带进主机名。 */
+  getHostDisplayName(serverId?: string): string {
+    const sid = serverId ?? this.getActiveServerId()
+    const servers = this.getHostServers(sid)
+    const meta = servers.find(s => s.aiagent)?.aiagent
+    const server = this.servers.find(s => s.id === sid)
+    return meta?.hostName?.trim() || meta?.label?.trim() || server?.name || sid
+  }
+
+  /**
+   * 主机共享数据（项目目录、展开状态等）的稳定存储 id。
+   * 同一主机下优先用 opencode 实例，避免切换 harness 后项目列表分桶变化；
+   * 手动配置的同主机 OC / mcode 实例也共用同一个桶。
+   */
+  getHostStorageServerId(serverId?: string): string {
+    const sid = serverId ?? this.getActiveServerId()
+    const servers = this.getHostServers(sid)
+    if (!this.servers.some(s => s.id === sid)) return sid
+    if (servers.length <= 1) return sid
+    const enabled = servers.filter(s => s.enabled !== false)
+    const pool = enabled.length > 0 ? enabled : servers
+    const opencode = pool.find(s => s.backend !== 'mcode')
+    return (opencode ?? pool[0])?.id ?? sid
+  }
+
+  /** 该主机上次选过的 harness 实例；缺失时回退到 opencode 实例或首个启用实例。 */
+  getPreferredServerForHost(serverId?: string): string {
+    const sid = serverId ?? this.getActiveServerId()
+    const key = this.getHostKey(sid)
+    const servers = this.getHostServers(sid)
+    if (servers.length === 0) return sid
+    const stored = readHostSelections()[key]
+    const storedServer = stored ? servers.find(s => s.id === stored) : undefined
+    if (storedServer && storedServer.enabled !== false) return storedServer.id
+    if (this.activeServerId && servers.some(s => s.id === this.activeServerId && s.enabled !== false)) {
+      return this.activeServerId
+    }
+    const candidates = servers.filter(s => s.enabled !== false)
+    const pool = candidates.length > 0 ? candidates : servers
+    return (pool.find(s => s.backend !== 'mcode') ?? pool[0]).id
+  }
+
+  getPreferredServerForHostKey(hostKey: string): string {
+    const server = this.servers.find(s => serverHostKey(s) === hostKey)
+    return server ? this.getPreferredServerForHost(server.id) : this.getActiveServerId()
+  }
+
   isActiveLocalServer(): boolean {
     return this.getActiveServerId() === this.DEFAULT_SERVER_ID
   }
@@ -770,6 +931,7 @@ class ServerStore {
 
     const changed = this.activeServerId !== id
     this.activeServerId = id
+    writeHostSelection(this.getHostKey(id), id)
     this.saveToStorage()
     this.notify()
 
@@ -877,7 +1039,7 @@ class ServerStore {
       const details = formatResponseDiagnostics({ url: infoUrl, response, latency, body: responseBody })
 
       if (response.ok) {
-        // OCC 只支持 opencode 2.x：GET /api/info 返回 { version } 即在线。
+        // OpenCode 2.x / mcode-bridge 的 /api/info 都返回 { version }。
         let data: unknown
         try {
           data = JSON.parse(responseBody)
@@ -892,6 +1054,7 @@ class ServerStore {
           return commitHealth(health)
         }
 
+        const isMcodeBridge = server.backend === 'mcode'
         if (!isRecord(data) || typeof data.version !== 'string' || !data.version.trim()) {
           const health: ServerHealth = {
             status: 'error',
@@ -907,7 +1070,7 @@ class ServerStore {
           status: 'online',
           latency,
           lastCheck: Date.now(),
-          version: data.version,
+          version: isMcodeBridge ? `mcode ${data.version}` : data.version,
           details,
         }
         return commitHealth(health)
@@ -1009,6 +1172,40 @@ function normalizeServerBackup(raw: unknown): ServerSettingsBackup {
           isDefault: item.isDefault === true,
           // 缺省启用：旧备份没有该字段时不应被当成停用
           enabled: item.enabled !== false,
+          backend: item.backend === 'mcode' ? ('mcode' as const) : undefined,
+          ...(isRecord((item as { aiagent?: unknown }).aiagent)
+            ? {
+                aiagent: {
+                  instanceId: String((item as { aiagent: Record<string, unknown> }).aiagent.instanceId ?? ''),
+                  ...(typeof (item as { aiagent: Record<string, unknown> }).aiagent.hostId === 'string'
+                    ? { hostId: (item as { aiagent: Record<string, unknown> }).aiagent.hostId as string }
+                    : {}),
+                  ...(typeof (item as { aiagent: Record<string, unknown> }).aiagent.hostName === 'string'
+                    ? { hostName: (item as { aiagent: Record<string, unknown> }).aiagent.hostName as string }
+                    : {}),
+                  ...(typeof (item as { aiagent: Record<string, unknown> }).aiagent.label === 'string'
+                    ? { label: (item as { aiagent: Record<string, unknown> }).aiagent.label as string }
+                    : {}),
+                  ...(typeof (item as { aiagent: Record<string, unknown> }).aiagent.provider === 'string'
+                    ? { provider: (item as { aiagent: Record<string, unknown> }).aiagent.provider as string }
+                    : {}),
+                  ...(typeof (item as { aiagent: Record<string, unknown> }).aiagent.providerLabel === 'string'
+                    ? { providerLabel: (item as { aiagent: Record<string, unknown> }).aiagent.providerLabel as string }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(isRecord(item.mcode)
+            ? {
+                mcode: {
+                  ...(typeof item.mcode.dataDir === 'string' ? { dataDir: item.mcode.dataDir } : {}),
+                  ...(typeof item.mcode.workspace === 'string' ? { workspace: item.mcode.workspace } : {}),
+                  ...(typeof item.mcode.profile === 'string' ? { profile: item.mcode.profile } : {}),
+                  ...(typeof item.mcode.bin === 'string' ? { bin: item.mcode.bin } : {}),
+                  ...(typeof item.mcode.port === 'number' ? { port: item.mcode.port } : {}),
+                },
+              }
+            : {}),
           auth:
             item.auth &&
             typeof item.auth === 'object' &&

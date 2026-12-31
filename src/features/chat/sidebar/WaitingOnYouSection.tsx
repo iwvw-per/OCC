@@ -24,10 +24,13 @@ export function WaitingOnYouSection({
   const [expanded, setExpanded] = useState(true)
 
   const entries = useMemo(() => {
+    const currentSessionId = selectedSessionId ? splitSessionKey(selectedSessionId).sessionId : null
     const bySession = new Map<string, PendingRequest>()
     for (const request of requests) {
       const { serverId: requestServerId, sessionId } = splitSessionKey(request.sessionId)
       if (requestServerId !== serverId) continue
+      // 当前打开的对话里审批由消息流内嵌卡片/输入区承接，侧栏只提醒后台会话。
+      if (currentSessionId && sessionId === currentSessionId) continue
       if (!bySession.has(sessionId)) bySession.set(sessionId, request)
     }
     return Array.from(bySession.values()).map(request => {
@@ -38,9 +41,6 @@ export function WaitingOnYouSection({
         request,
         title: session?.title?.trim() || sessionId.slice(0, 12),
         directory: session?.directory,
-        selected: Boolean(
-          selectedSessionId && splitSessionKey(selectedSessionId).sessionId === sessionId,
-        ),
       }
     })
   }, [requests, serverId, sessionLookup, selectedSessionId])
@@ -80,9 +80,7 @@ export function WaitingOnYouSection({
                   serverId,
                 } as ApiSession & { serverId?: string })
               }
-              className={`flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-hover active:bg-selected ${
-                entry.selected ? 'bg-selected/70' : ''
-              }`}
+              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-hover active:bg-selected"
             >
               {entry.request.type === 'permission' ? (
                 <HandIcon size={12} className="shrink-0 text-warning-100" />

@@ -60,6 +60,27 @@ export const InlinePermission = memo(function InlinePermission({
   const hasPatterns = request.patterns && request.patterns.length > 0
   const patternsText = hasPatterns ? request.patterns.map(p => p.replace(/\\n/g, '\n')).join('\n\n') : ''
 
+  let toolInputObj: Record<string, unknown> | undefined
+  const rawToolInput = metadata?.toolInput
+  if (typeof rawToolInput === 'string') {
+    try {
+      const parsed = JSON.parse(rawToolInput)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        toolInputObj = parsed as Record<string, unknown>
+      }
+    } catch {
+      toolInputObj = undefined
+    }
+  } else if (rawToolInput && typeof rawToolInput === 'object') {
+    toolInputObj = rawToolInput as Record<string, unknown>
+  }
+  const command =
+    (typeof metadata?.command === 'string' && metadata.command) ||
+    (typeof toolInputObj?.command === 'string' && toolInputObj.command) ||
+    (typeof toolInputObj?.cmd === 'string' && toolInputObj.cmd) ||
+    ''
+  const contentText = command || patternsText
+
   const handleAlways = () => {
     if (autoApproveStore.enabled) {
       const rulePatterns = [...(request.always || []), ...(request.patterns || [])]
@@ -74,7 +95,7 @@ export const InlinePermission = memo(function InlinePermission({
   }
 
   // 内容由 ToolBody 渲染时（contentHidden），只保留操作条
-  const showContent = !contentHidden && (isFileEdit ? !!diffData : !!patternsText)
+  const showContent = !contentHidden && (isFileEdit ? !!diffData : !!contentText)
 
   const actions = resolved ? (
     <div className="flex items-center gap-2 text-ui-caption text-text-400">
@@ -138,7 +159,7 @@ export const InlinePermission = memo(function InlinePermission({
         <ContentBlock
           stateKey={`permission:${request.sessionID}:${request.id}:patterns`}
           label={request.permission}
-          content={patternsText}
+          content={contentText}
           language="bash"
           collapsible={false}
           compact={isCompact}

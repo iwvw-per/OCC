@@ -110,6 +110,33 @@ interface ToolPartLike {
 }
 
 /**
+ * 挑出没能匹配到任何已渲染工具部件的权限请求。
+ *
+ * 内嵌模式下，mcode 等 harness 的权限请求按会话/命令生成，不带 tool.callID，
+ * 无法在某个工具行里匹配；若不兜底渲染，用户看不到批准入口，会话会一直卡在
+ * 「正在执行命令」。
+ */
+export function findUnmatchedPermissions(
+  pendingPermissions: ApiPermissionRequest[],
+  messages: { content: { type: string }[] }[],
+): ApiPermissionRequest[] {
+  if (pendingPermissions.length === 0) return []
+
+  const matched = new Set<string>()
+  for (const message of messages) {
+    for (const rawPart of message.content) {
+      if (rawPart.type !== 'tool') continue
+      const part = rawPart as unknown as ToolPartLike
+      const childSessionId = getSubagentSessionId(part)
+      const permission = findPermissionRequestForTool(pendingPermissions, part.callID, childSessionId)
+      if (permission) matched.add(permission.id)
+    }
+  }
+
+  return pendingPermissions.filter(p => !matched.has(p.id))
+}
+
+/**
  * 挑出没能匹配到任何已渲染工具部件的提问请求。
  *
  * 内嵌模式下匹配失败（子 session 关系还没注册、工具部件不在当前会话）时，

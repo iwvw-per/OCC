@@ -130,6 +130,7 @@ export const FloatingActions = memo(function FloatingActions({
             {heavyContent.onDismiss && (
               <button
                 type="button"
+                data-compact
                 onClick={heavyContent.onDismiss}
                 title={t('inputActions.dismissHeavyContext')}
                 aria-label={t('inputActions.dismissHeavyContext')}

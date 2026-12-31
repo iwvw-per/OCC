@@ -1,12 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InputToolbar } from './InputToolbar'
 
 const useIsMobileMock = vi.fn()
-const isTauriMock = vi.fn()
-const isTauriMobileMock = vi.fn()
-const openMock = vi.fn()
-const readFileMock = vi.fn()
 
 vi.mock('../../../hooks', () => ({
   useIsMobile: () => useIsMobileMock(),
@@ -25,23 +21,6 @@ vi.mock('../chatViewport', () => ({
       enableCollapsedInputDock: false,
     },
   }),
-}))
-
-vi.mock('../../../utils/tauri', () => ({
-  isTauri: () => isTauriMock(),
-  isTauriMobile: () => isTauriMobileMock(),
-  extToMime: (ext: string) => {
-    if (ext === 'png') return 'image/png'
-    return 'application/octet-stream'
-  },
-}))
-
-vi.mock('@tauri-apps/plugin-dialog', () => ({
-  open: (...args: unknown[]) => openMock(...args),
-}))
-
-vi.mock('@tauri-apps/plugin-fs', () => ({
-  readFile: (...args: unknown[]) => readFileMock(...args),
 }))
 
 vi.mock('../../../components/ui', () => ({
@@ -71,81 +50,75 @@ vi.mock('../../../components/ui', () => ({
       </button>
     )
   },
-  IconButton: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button type="button" {...props}>
-      {children}
-    </button>
-  ),
-  AnimatedPresence: ({ show, children }: { show: boolean; children: React.ReactNode }) =>
-    show ? <>{children}</> : null,
+  Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  PopoverContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
 vi.mock('../ModelSelector', () => ({
   ModelSelector: () => null,
 }))
 
-describe('InputToolbar file selection', () => {
+describe('InputToolbar', () => {
   beforeEach(() => {
     useIsMobileMock.mockReturnValue(false)
-    isTauriMock.mockReturnValue(false)
-    isTauriMobileMock.mockReturnValue(false)
-    openMock.mockReset()
-    readFileMock.mockReset()
   })
 
-  it('uses the browser file input on Tauri mobile', () => {
-    useIsMobileMock.mockReturnValue(true)
-    isTauriMock.mockReturnValue(true)
-    isTauriMobileMock.mockReturnValue(true)
+  it('左侧加号打开斜杠命令入口，且不再显示附件按钮', () => {
+    const onToggleSlashMenu = vi.fn()
+    const { container } = render(<InputToolbar onToggleSlashMenu={onToggleSlashMenu} />)
 
-    const onFilesSelected = vi.fn()
-    const inputClickSpy = vi.spyOn(HTMLInputElement.prototype, 'click')
+    expect(screen.queryByRole('button', { name: 'Attach file' })).not.toBeInTheDocument()
+    const trigger = container.querySelector('[data-slash-command-trigger]') as HTMLButtonElement
+    expect(trigger).toBeTruthy()
+    fireEvent.click(trigger)
+    expect(onToggleSlashMenu).toHaveBeenCalledTimes(1)
+  })
 
+  it('工具栏图标按钮统一带 data-icon-button，触屏下等比放大为方形', () => {
     const { container } = render(
       <InputToolbar
-        fileCapabilities={{ image: true, pdf: false, audio: false, video: false }}
-        onFilesSelected={onFilesSelected}
+        onToggleSlashMenu={() => {}}
+        showPermissionManager
+        onTogglePermissionManager={() => {}}
       />,
     )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }))
-    expect(inputClickSpy).toHaveBeenCalledTimes(1)
-
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement
-    const file = new File(['image'], 'photo.png', { type: 'image/png' })
-    fireEvent.change(input, { target: { files: [file] } })
-
-    expect(onFilesSelected).toHaveBeenCalledWith([file])
-    inputClickSpy.mockRestore()
+    for (const selector of [
+      '[data-slash-command-trigger]',
+      '[data-harness-selector]',
+      '[data-permission-manager-trigger]',
+    ]) {
+      const el = container.querySelector(selector)
+      expect(el).toBeTruthy()
+      expect(el?.hasAttribute('data-icon-button')).toBe(true)
+    }
   })
 
-  it('uses the Tauri native picker on desktop', async () => {
-    isTauriMock.mockReturnValue(true)
-    isTauriMobileMock.mockReturnValue(false)
-    openMock.mockResolvedValue(['/tmp/photo.png'])
-    readFileMock.mockResolvedValue(new Uint8Array([1, 2, 3]))
+  it('左侧放模型选择器（桌面带 harness），右侧依次是权限、上下文圆环、附件入口；触摸端隐藏 harness', () => {
+    const renderToolbar = () =>
+      render(
+        <InputToolbar
+          onToggleSlashMenu={() => {}}
+          showPermissionManager
+          onTogglePermissionManager={() => {}}
+        />,
+      )
 
-    const onFilesSelected = vi.fn()
+    const { container, unmount } = renderToolbar()
+    const permission = container.querySelector('[data-permission-manager-trigger]')!
+    const slash = container.querySelector('[data-slash-command-trigger]')!
+    const harness = container.querySelector('[data-harness-selector]')!
+    expect(harness).toBeTruthy()
+    // 视觉与 DOM 顺序：左侧 harness 在前，右侧权限在附件加号之前
+    expect(harness.compareDocumentPosition(permission) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(permission.compareDocumentPosition(slash) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    unmount()
 
-    render(
-      <InputToolbar
-        fileCapabilities={{ image: true, pdf: false, audio: false, video: false }}
-        onFilesSelected={onFilesSelected}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }))
-
-    await waitFor(() => {
-      expect(openMock).toHaveBeenCalledTimes(1)
-      expect(readFileMock).toHaveBeenCalledWith('/tmp/photo.png')
-      expect(onFilesSelected).toHaveBeenCalledTimes(1)
-    })
-
-    const [files] = onFilesSelected.mock.calls[0] as [File[]]
-    expect(files).toHaveLength(1)
-    expect(files[0].name).toBe('photo.png')
-    expect(files[0].type).toBe('image/png')
+    useIsMobileMock.mockReturnValue(true)
+    const mobile = renderToolbar()
+    expect(mobile.container.querySelector('[data-harness-selector]')).toBeNull()
+    expect(mobile.container.querySelector('[data-slash-command-trigger]')).toBeTruthy()
+    expect(mobile.container.querySelector('[data-permission-manager-trigger]')).toBeTruthy()
   })
 
   it('工具栏不再提供 Agent 模式选择(Build/Plan 已从输入框移除)', () => {
@@ -156,8 +129,6 @@ describe('InputToolbar file selection', () => {
         variants={['low', 'high']}
         selectedVariant="low"
         onVariantChange={vi.fn()}
-        fileCapabilities={{ image: false, pdf: false, audio: false, video: false }}
-        onFilesSelected={vi.fn()}
       />,
     )
 

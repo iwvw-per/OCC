@@ -1,0 +1,1034 @@
+// ============================================
+// mcode → OCC 内部类型适配（纯映射，不发请求）
+// ============================================
+//
+// mcode 的会话/消息/模型结构与 OpenCode v2 不同：
+//   - session: session_id / agent_name / workspace_dir / created_at / model{provider_id,model_id}
+//   - message: msg_id / role / msg_content / msg_type / thinking_content / tool_calls[]
+//   - tool_call: tool_name / tool_call_id / tool_call_status / tool_call_args / tool_call_result_data
+// 这里统一转成 OCC 的 ApiSession / ApiMessageWithParts / ModelInfo 形状。
+
+import type { ApiSession, ApiMessageWithParts, Part, TextPart, ReasoningPart, ToolPart, FilePart } from '../../types'
+import type { TokenUsage } from '../../../types/message'
+import { rec, str, num, list } from '../../v2/adapt'
+
+export const MCODE_DEFAULT_AGENT = 'mavis'
+export const MCODE_LOCAL_PROJECT_ID = 'mcode-workspace'
+
+/** mcode 会话状态数字枚举（idle=0, started=1, error=2, aborted=3），归一为前端状态标记 */
+export function mapMcodeSessionStatus(raw: unknown): { type: 'busy' } | { type: 'idle' } {
+  const s = rec(raw)
+  const statusType = num(s.status_type) ?? num(s.statusType)
+  // mcode 会话状态枚举：idle=0, started=1, error=2, aborted=3；只有 1 是运行中。
+  return statusType === 1 ? { type: 'busy' } : { type: 'idle' }
+}
+
+/** 把 mcode 会话对象转为 OCC ApiSession（v1 形状）。 */
+export function adaptMcodeSession(raw: unknown): ApiSession {
+  const s = rec(raw)
+  const id = str(s.session_id) ?? str(s.sessionId) ?? str(s.id) ?? ''
+  const directory = str(s.workspace_dir) ?? str(s.workspaceDir) ?? ''
+  const created = num(s.created_at) ?? num(s.createdAt) ?? 0
+  const updated = num(s.updated_at) ?? num(s.updatedAt) ?? created
+  const model = rec(s.model)
+  const effectiveModel = str(s.effective_model) ?? str(s.effectiveModel)
+  const effectiveVariant = str(s.effective_model_variant) ?? str(s.effectiveModelVariant)
+  const providerID = str(model.provider_id) ?? (effectiveModel ? effectiveModel.split('/')[0] ?? '' : '')
+  const modelID = str(model.model_id) ?? (effectiveModel ? effectiveModel.split('/').slice(1).join('/') : '')
+  const archived = s.archived === true
+  const statusType = num(rec(s.status).status_type) ?? num(rec(s.status).statusType) ?? 0
+  const outcome =
+    statusType === 2 ? 'failed' : statusType === 3 ? 'interrupted' : statusType === 0 && updated > created ? 'succeeded' : undefined
+  return {
+    id,
+    slug: id,
+    projectID: str(s.project_id) ?? MCODE_LOCAL_PROJECT_ID,
+    directory,
+    title: str(s.title) ?? id,
+    version: '',
+    agent: str(s.agent_name) ?? str(s.agentName) ?? '',
+    model:
+      providerID || modelID
+        ? ({ providerID, id: modelID, modelID, variant: effectiveVariant } as never)
+        : undefined,
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: {
+      created,
+      updated,
+      archived: archived ? updated || Date.now() : undefined,
+      idle: statusType === 0 ? updated : undefined,
+    },
+    parentID: str(s.parent_session_id) ?? str(s.parentSessionId),
+    outcome,
+    metadata: {
+      mcode: {
+        sessionId: id,
+        agentName: str(s.agent_name) ?? str(s.agentName) ?? '',
+        sessionKind: s.session_kind ?? s.sessionKind,
+        visibility: s.visibility,
+        statusType,
+        status: s.status,
+        workspaceDir: directory,
+      },
+    },
+  } as unknown as ApiSession
+}
+
+function toolStatus(raw: unknown): ToolPart['state']['status'] {
+  if (typeof raw === 'number') {
+    if (raw === 0 || raw === 4 || raw === 5) return 'pending'
+    if (raw === 1) return 'running'
+    if (raw === 3) return 'error'
+    return 'completed'
+  }
+  const s = str(raw)?.toLowerCase() ?? ''
+  if (s.includes('pending')) return 'pending'
+  if (s.includes('running') || s.includes('started')) return 'running'
+  if (s.includes('error') || s.includes('fail')) return 'error'
+  return 'completed'
+}
+
+function parseJsonSafe(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return raw
+  }
+}
+
+function isMcodeQuestionTool(toolName: string): boolean {
+  return toolName.toLowerCase() === 'ask_user'
+}
+
+/**
+ * mcode ask_user 的入参是 `{ title, steps:[{ question, header, options, selectionMode }] }`，
+ * 而 OCC 的提问渲染器读取 `{ questions: [...] }`。在适配层把两边归一成 OCC 的统一形状，
+ * 避免 UI 去认识每个 harness 的原始协议。
+ */
+export function normalizeMcodeQuestionInput(input: Record<string, unknown>): Record<string, unknown> {
+  if (Array.isArray(input.questions)) return input
+  const steps = list(input.steps)
+  if (steps.length === 0) return input
+  const title = str(input.title)
+  const questions = steps.map(stepRaw => {
+    const step = rec(stepRaw)
+    return {
+      question: str(step.question) ?? '',
+      header: str(step.header) ?? title ?? undefined,
+      options: list(step.options).map(optRaw => {
+        const opt = rec(optRaw)
+        return {
+          label: str(opt.label) ?? str(opt.id) ?? '',
+          description: str(opt.description) ?? '',
+        }
+      }),
+      multiple: isMultipleSelection(step.selectionMode ?? step.selection_mode),
+    }
+  })
+  return { ...input, questions }
+}
+
+/** mcode ask_user 结果里的 answers（按 stepId / selected_option_ids）→ OCC string[][]。 */
+function normalizeMcodeQuestionMetadata(
+  input: Record<string, unknown>,
+  resultObj: Record<string, unknown>,
+): Record<string, unknown> {
+  if (Array.isArray(resultObj.answers)) return resultObj
+  const details = rec(resultObj.details)
+  const rawAnswers = Array.isArray(details.answers) ? details.answers : undefined
+  if (!rawAnswers) return resultObj
+  const steps = list(input.steps)
+  const answerRows = rawAnswers.map(rec)
+  const answers = steps.map((stepRaw, idx) => {
+    const step = rec(stepRaw)
+    const stepId = str(step.id) ?? str(step.stepId) ?? str(step.step_id) ?? ''
+    const row =
+      answerRows.find(a => (str(a.stepId) ?? str(a.step_id) ?? '') === stepId) ?? answerRows[idx] ?? {}
+    const selectedIds = list(row.selectedOptionIds ?? row.selected_option_ids).map(v => String(v))
+    const optionLabels = new Map<string, string>()
+    for (const optRaw of list(step.options)) {
+      const opt = rec(optRaw)
+      const id = str(opt.id) ?? str(opt.label) ?? ''
+      if (id) optionLabels.set(id, str(opt.label) ?? id)
+    }
+    const selected = selectedIds.map(id => optionLabels.get(id) ?? id)
+    const selectedOther = row.selectedOther === true || row.selected_other === true
+    const otherText = str(row.otherText) ?? str(row.other_text)
+    if (selectedOther && otherText) selected.push(otherText)
+    return selected
+  })
+  return { ...resultObj, answers }
+}
+
+export function adaptMcodeToolState(
+  call: Record<string, unknown>,
+  partTime: unknown,
+  defaultStatus: ToolPart['state']['status'] = 'completed',
+): ToolPart['state'] {
+  const rawStatus = call.tool_call_status ?? call.toolCallStatus
+  const status =
+    rawStatus === undefined || rawStatus === null ? defaultStatus : toolStatus(rawStatus)
+  const inputRaw = call.tool_call_args ?? call.toolCallArgs ?? call.args
+  const rawInput = rec(parseJsonSafe(inputRaw))
+  const toolName = str(call.tool_name) ?? str(call.toolName) ?? ''
+  // mcode 会把命令摘要放在 args.description（bash）或 args.title（如 ask_user）。
+  // 不能把工具名写进 state.title，否则 UI 的标题优先级会盖掉自动命名。
+  const title = str(rawInput.description) ?? str(rawInput.title) ?? ''
+  const input = isMcodeQuestionTool(toolName) ? normalizeMcodeQuestionInput(rawInput) : rawInput
+  const resultRaw = call.tool_call_result_data ?? call.toolCallResultData ?? call.result
+  const result = parseJsonSafe(resultRaw)
+  const resultObj = rec(result)
+  const time = rec(partTime)
+  const start = num(time.created) ?? num(time.timestamp)
+  const durationMs = num(call.tool_call_duration_ms) ?? num(call.toolCallDurationMs)
+  const end =
+    num(time.completed) ??
+    (start !== undefined && durationMs !== undefined && durationMs >= 0 ? start + durationMs : undefined)
+  if (status === 'pending' || status === 'running') {
+    return {
+      status,
+      input,
+      raw: typeof inputRaw === 'string' ? inputRaw : JSON.stringify(inputRaw ?? ''),
+      title,
+      ...(start !== undefined && status === 'running' ? { time: { start } } : {}),
+    } as unknown as ToolPart['state']
+  }
+  if (status === 'error') {
+    const errorMsg =
+      str(resultObj.message) ??
+      str(resultObj.error) ??
+      (typeof result === 'string' ? result : '') ??
+      'tool error'
+    return {
+      status: 'error',
+      input,
+      error: errorMsg || 'tool error',
+      title,
+      ...(start !== undefined ? { time: { start, end: end ?? start } } : {}),
+    } as unknown as ToolPart['state']
+  }
+  let output = ''
+  if (typeof result === 'string') output = result
+  else if (result != null) {
+    // mcode 的 tool_call_result_data 常是 {content:[{type:'text',text}], details}，
+    // 直接 JSON.stringify 会把界面输出变成带转义的大段 JSON；优先取 text 内容，
+    // 没有 content 时回退原始 JSON（details 仍完整保留在 metadata 中）。
+    const contentBlocks = list(resultObj.content)
+    const textBlocks = contentBlocks
+      .map(item => str(rec(item).text))
+      .filter((text): text is string => Boolean(text))
+    output = textBlocks.length > 0 ? textBlocks.join('\n') : JSON.stringify(result)
+  }
+  const metadata = isMcodeQuestionTool(toolName)
+    ? normalizeMcodeQuestionMetadata(rawInput, resultObj)
+    : resultObj
+  return {
+    status: 'completed',
+    input,
+    output,
+    title,
+    metadata,
+    ...(start !== undefined ? { time: { start, end: end ?? start } } : {}),
+  } as unknown as ToolPart['state']
+}
+
+export interface McodeMessageUsageSnapshot {
+  tokens: TokenUsage
+  cost: number
+  time: {
+    created?: number
+    firstToken?: number
+    streamed?: number
+    completed?: number
+  }
+  contextWindow?: number
+}
+
+/**
+ * 提取 mcode 单条消息的权威用量与耗时。
+ *
+ * mcode 的 usage 在顶层（input_tokens/output_tokens/cache_read/context_window），
+ * 模型请求耗时在 raw_json.usage（request_duration_ms/decode_duration_ms）。
+ * OCC 的轮次统计依赖 created/firstToken/streamed/completed 四个时间点，
+ * 直接映射后刷新会话也能还原模型用时、TTFT、TPS 与缓存命中率。
+ */
+export function extractMcodeMessageUsage(raw: unknown): McodeMessageUsageSnapshot {
+  const m = rec(raw)
+  const usage = rec(m.usage)
+  const rawJson = rec(parseJsonSafe(m.raw_json ?? m.rawJson))
+  const rawUsage = rec(rawJson.usage)
+  const rawContextUsage = rec(rawJson.context_usage ?? rawJson.contextUsage)
+  const topContextUsage = rec(m.context_usage ?? m.contextUsage)
+  const contextUsage =
+    Object.keys(topContextUsage).length > 0 ? topContextUsage : rawContextUsage
+  const timestamp = num(m.timestamp) ?? num(m.created_at) ?? 0
+  const requestDuration = num(rawUsage.request_duration_ms) ?? num(rawUsage.requestDurationMs)
+  const decodeDuration = num(rawUsage.decode_duration_ms) ?? num(rawUsage.decodeDurationMs)
+  const tokens: TokenUsage = {
+    input:
+      num(usage.input_tokens) ??
+      num(usage.inputTokens) ??
+      num(rawUsage.input_tokens) ??
+      num(rawUsage.inputTokens) ??
+      0,
+    output:
+      num(usage.output_tokens) ??
+      num(usage.outputTokens) ??
+      num(rawUsage.output_tokens) ??
+      num(rawUsage.outputTokens) ??
+      0,
+    reasoning:
+      num(usage.reasoning_tokens) ??
+      num(usage.reasoningTokens) ??
+      num(rawUsage.reasoning_tokens) ??
+      num(rawUsage.reasoningTokens) ??
+      0,
+    cache: {
+      read:
+        num(usage.cache_read) ??
+        num(usage.cache_read_tokens) ??
+        num(usage.cacheReadTokens) ??
+        num(rawUsage.cache_read) ??
+        0,
+      write:
+        num(usage.cache_write) ??
+        num(usage.cache_write_tokens) ??
+        num(usage.cacheWriteTokens) ??
+        num(rawUsage.cache_write) ??
+        0,
+    },
+  }
+  const contextWindow =
+    num(usage.context_window) ??
+    num(usage.contextWindow) ??
+    num(contextUsage.context_window_tokens) ??
+    num(contextUsage.contextWindowTokens) ??
+    num(contextUsage.context_window)
+  const cost = num(usage.cost_usd) ?? num(usage.cost) ?? num(rawUsage.cost_usd) ?? num(rawUsage.cost) ?? 0
+
+  let time: McodeMessageUsageSnapshot['time'] = timestamp > 0 ? { created: timestamp, completed: timestamp } : {}
+  if (timestamp > 0 && requestDuration !== undefined && requestDuration > 0) {
+    const created = Math.max(0, timestamp - requestDuration)
+    const completed = timestamp
+    if (decodeDuration !== undefined && decodeDuration >= 0) {
+      const firstToken = Math.max(created, completed - decodeDuration)
+      time = { created, firstToken, streamed: completed, completed }
+    } else {
+      time = { created, streamed: completed, completed }
+    }
+  }
+  return {
+    tokens,
+    cost,
+    time,
+    ...(contextWindow !== undefined && contextWindow > 0 ? { contextWindow } : {}),
+  }
+}
+
+/** 单条 mcode SessionMessageView → OCC MessageWithParts。 */
+export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWithParts | null {
+  const m = rec(raw)
+  const id = str(m.msg_id) ?? str(m.msgId) ?? ''
+  const role = str(m.role)
+  if (!id || (role !== 'user' && role !== 'assistant')) return null
+  const timestamp = num(m.timestamp) ?? num(m.created_at) ?? 0
+  const content = str(m.msg_content) ?? str(m.msgContent) ?? ''
+  const parts: Part[] = []
+  if (role === 'user') {
+    if (content) {
+      parts.push({
+        id: `${id}-text`,
+        sessionID,
+        messageID: id,
+        type: 'text',
+        text: content,
+        synthetic: false,
+      } as TextPart)
+    }
+    for (const rawAtt of list(m.attachments)) {
+      const att = rec(rawAtt)
+      const meta = rec(att.meta)
+      const local = rec(att.local)
+      const name =
+        str(meta.name) ??
+        str(meta.file_name) ??
+        str(meta.fileName) ??
+        str(att.name) ??
+        str(att.file_name) ??
+        str(att.fileName) ??
+        ''
+      const mime =
+        str(meta.mime) ??
+        str(meta.mime_type) ??
+        str(meta.mimeType) ??
+        str(att.mime) ??
+        str(att.mime_type) ??
+        str(att.mimeType) ??
+        'application/octet-stream'
+      const url =
+        str(local.url) ??
+        str(local.data_url) ??
+        str(local.dataUrl) ??
+        str(att.url) ??
+        str(att.data_url) ??
+        str(att.dataUrl) ??
+        ''
+      if (!url && !name) continue
+      parts.push({
+        id: `${id}-file-${parts.length}`,
+        sessionID,
+        messageID: id,
+        type: 'file',
+        mime,
+        filename: name,
+        url,
+      } as unknown as FilePart)
+    }
+    return {
+      info: {
+        id,
+        sessionID,
+        role: 'user',
+        time: { created: timestamp },
+        agent: '',
+        model: { providerID: '', modelID: '' },
+        ...(content ? { text: content } : {}),
+      } as never,
+      parts,
+    }
+  }
+
+  const usageSnapshot = extractMcodeMessageUsage(m)
+  const messageTime = usageSnapshot.time
+  const created = messageTime.created ?? timestamp
+  const completed = messageTime.completed ?? timestamp
+  const firstToken = messageTime.firstToken ?? created
+  const thinking = str(m.thinking_content) ?? str(m.thinkingContent)
+  const thinkingMs = num(m.thinking_duration_ms) ?? num(m.thinkingDurationMs)
+  if (thinking) {
+    parts.push({
+      id: `${id}-reasoning-0`,
+      sessionID,
+      messageID: id,
+      type: 'reasoning',
+      text: thinking,
+      time: { start: created, end: Math.min(completed, created + (thinkingMs ?? 0)) },
+    } as ReasoningPart)
+  }
+  if (content) {
+    parts.push({
+      id: `${id}-text-0`,
+      sessionID,
+      messageID: id,
+      type: 'text',
+      text: content,
+      synthetic: false,
+      time: { start: firstToken, end: completed },
+    } as TextPart)
+  }
+  let toolIndex = 0
+  for (const rawCall of list(m.tool_calls ?? m.toolCalls)) {
+    const call = rec(rawCall)
+    const callID = str(call.tool_call_id) ?? str(call.toolCallId) ?? `${id}-tool-${toolIndex}`
+    parts.push({
+      id: callID,
+      sessionID,
+      messageID: id,
+      type: 'tool',
+      callID,
+      tool: str(call.tool_name) ?? str(call.toolName) ?? '',
+      state: adaptMcodeToolState(call, { created }),
+    } as unknown as ToolPart)
+    toolIndex++
+  }
+  const finish = str(m.finish_reason) ?? str(m.finishReason)
+  const error =
+    finish === 'error'
+      ? { name: 'APIError', data: { message: 'mcode turn failed', isRetryable: true } }
+      : undefined
+  return {
+    info: {
+      id,
+      sessionID,
+      role: 'assistant',
+      time: messageTime,
+      parentID: str(m.parent_msg_id) ?? str(m.parentMsgId) ?? '',
+      modelID: str(m.model_id) ?? str(m.modelId) ?? '',
+      providerID: str(m.provider_id) ?? str(m.providerId) ?? '',
+      mode: '',
+      agent: '',
+      path: { cwd: '', root: '' },
+      cost: usageSnapshot.cost,
+      tokens: usageSnapshot.tokens,
+      ...(usageSnapshot.contextWindow ? { contextWindow: usageSnapshot.contextWindow } : {}),
+      finish,
+      ...(error ? { error } : {}),
+    } as never,
+    parts,
+  }
+}
+
+/** mcode models/list → OCC ModelInfo[]。 */
+export function adaptMcodeModels(raw: unknown): Array<{
+  id: string
+  name: string
+  providerId: string
+  providerName: string
+  family: string
+  contextLimit: number
+  inputLimit: number
+  outputLimit: number
+  supportsReasoning: boolean
+  supportsImages: boolean
+  supportsPdf: boolean
+  supportsAudio: boolean
+  supportsVideo: boolean
+  supportsToolcall: boolean
+  variants: string[]
+}> {
+  const data = rec(raw)
+  const models = [...list(data.models)].sort(
+    (a, b) => Number(rec(b).selected === true) - Number(rec(a).selected === true),
+  )
+  return models.flatMap(item => {
+    const m = rec(item)
+    if (m.enabled === false) return []
+    const providerId = str(m.provider_id) ?? str(m.providerId) ?? ''
+    const modelId = str(m.model_id) ?? str(m.modelId) ?? ''
+    const modalities = rec(m.modalities)
+    const input = list(modalities.input).map(String)
+    const thinkingConfig = rec(m.thinking_config ?? m.thinkingConfig)
+    const effortRaw = m.effort_options ?? m.effortOptions
+    const effortOptions = Array.isArray(effortRaw)
+      ? effortRaw.map(String).filter(v => v.length > 0 && v !== 'default')
+      : []
+    const supportedRaw = m.supported_variants ?? m.supportedVariants
+    const supported = Array.isArray(supportedRaw) ? supportedRaw.map(String).filter(v => v.length > 0) : []
+    let variants = effortOptions
+    if (variants.length === 0 && supported.length > 0) {
+      variants = supported.includes('thinking')
+        ? Array.from(new Set(['thinking', 'none']))
+        : supported
+    }
+    if (variants.length === 0 && thinkingConfig.mode === 'switchable') {
+      variants = ['thinking', 'none']
+    }
+    // 支持 effort 档位且 thinking 可切换时，仍要保留关闭思考的档位（对齐 OpenCode toggle）。
+    if (
+      variants.length > 0 &&
+      thinkingConfig.mode === 'switchable' &&
+      !variants.includes('none') &&
+      !variants.includes('off')
+    ) {
+      variants = [...variants, 'none']
+    }
+    const contextOptionsRaw = m.context_window_options ?? m.contextWindowOptions
+    const contextOptions = Array.isArray(contextOptionsRaw)
+      ? contextOptionsRaw.map(Number).filter(n => Number.isFinite(n) && n > 0)
+      : []
+    const contextLimit =
+      num(m.context_limit) ??
+      num(m.contextLimit) ??
+      num(m.default_context_limit) ??
+      num(m.defaultContextLimit) ??
+      contextOptions[0] ??
+      0
+    return [{
+      id: modelId,
+      name: str(m.display_name) ?? str(m.displayName) ?? modelId,
+      providerId,
+      providerName: str(m.provider_name) ?? str(m.providerName) ?? providerId,
+      family: str(m.family) ?? '',
+      contextLimit,
+      inputLimit: 0,
+      outputLimit: num(m.max_output_tokens) ?? num(m.maxOutputTokens) ?? 0,
+      supportsReasoning: Boolean(
+        effortOptions.length > 0 ||
+          Array.isArray(m.effort_options ?? m.effortOptions) ||
+          m.thinking_config ||
+          m.thinkingConfig ||
+          supported.includes('thinking'),
+      ),
+      supportsImages: input.includes('image'),
+      supportsPdf: input.includes('pdf'),
+      supportsAudio: input.includes('audio'),
+      supportsVideo: input.includes('video'),
+      supportsToolcall: true,
+      variants,
+    }]
+  })
+}
+
+/** 把 mcode 模型列表组装成 OCC 的 { providers } 响应（nativeGetProviders 使用）。 */
+export function adaptMcodeProviders(raw: unknown): { providers: Array<Record<string, unknown>> } {
+  const models = adaptMcodeModels(raw)
+  const byProvider = new Map<string, { id: string; name: string; models: Record<string, Record<string, unknown>> }>()
+  for (const m of models) {
+    const pid = m.providerId || 'mcode'
+    if (!byProvider.has(pid)) byProvider.set(pid, { id: pid, name: m.providerName || pid, models: {} })
+    const provider = byProvider.get(pid)!
+    provider.models[m.id] = {
+      id: m.id,
+      providerID: pid,
+      name: m.name,
+      status: 'active',
+      limit: { context: m.contextLimit, output: m.outputLimit },
+      capabilities: {
+        reasoning: m.supportsReasoning,
+        attachment: m.supportsImages || m.supportsPdf || m.supportsAudio || m.supportsVideo,
+        toolcall: true,
+        input: {
+          text: true,
+          image: m.supportsImages,
+          pdf: m.supportsPdf,
+          audio: m.supportsAudio,
+          video: m.supportsVideo,
+        },
+      },
+      variants: Object.fromEntries(m.variants.map(v => [v, { id: v }])),
+    }
+  }
+  return { providers: [...byProvider.values()] }
+}
+
+// ============================================
+// 扩展能力适配（文件 / Git / 权限 / 提问 / 技能 / 插件 / 项目）
+// ============================================
+
+function parsePatchStats(patch: string): { additions: number; deletions: number } {
+  let additions = 0
+  let deletions = 0
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('+++') || line.startsWith('---')) continue
+    if (line.startsWith('+')) additions++
+    else if (line.startsWith('-')) deletions++
+  }
+  return { additions, deletions }
+}
+
+function normalizeDiffStatus(raw: unknown): 'added' | 'deleted' | 'modified' {
+  const s = typeof raw === 'string' ? raw.toLowerCase() : ''
+  if (s.includes('add') || s.includes('new') || s.includes('untracked')) return 'added'
+  if (s.includes('del') || s.includes('remove')) return 'deleted'
+  return 'modified'
+}
+
+/** mcode 文件树 `entries` → OCC FileNode[]。 */
+export function adaptMcodeFileEntries(raw: unknown, workspace: string, parentPath = ''): Array<{
+  name: string
+  path: string
+  absolute: string
+  type: 'file' | 'directory'
+  ignored: boolean
+}> {
+  const root = workspace.replace(/\/+$/, '')
+  const parent = parentPath.replace(/^\/+|\/+$/g, '')
+  const source = Array.isArray(raw) ? raw : list(rec(raw).entries)
+  return source.flatMap(item => {
+    const e = rec(item)
+    const path = str(e.path) ?? str(e.name) ?? ''
+    if (!path) return []
+    const fullPath = parent && !path.startsWith(`${parent}/`) ? `${parent}/${path}` : path
+    const absolute = fullPath.startsWith('/') ? fullPath : root ? `${root}/${fullPath}` : fullPath
+    return [
+      {
+        name: str(e.name) ?? fullPath.split('/').pop() ?? fullPath,
+        path: fullPath,
+        absolute,
+        type: e.type === 'directory' || e.type === 'dir' ? ('directory' as const) : ('file' as const),
+        ignored: e.ignored === true,
+      },
+    ]
+  })
+}
+
+/** mcode session diff / turn diff / file diff 响应 → FileDiff[]。 */
+export function adaptMcodeDiffs(raw: unknown): Array<{
+  file: string
+  patch: string
+  additions: number
+  deletions: number
+  status: 'added' | 'deleted' | 'modified'
+}> {
+  const root = rec(raw)
+  const candidates = [
+    ...list(root.diffs),
+    ...list(root.files),
+    ...list(root.fileChanges),
+    ...list(root.file_changes),
+  ]
+  const items = candidates.length > 0 ? candidates : Array.isArray(raw) ? raw : []
+  return items.flatMap(item => {
+    const d = rec(item)
+    const file = str(d.file) ?? str(d.path) ?? str(d.filename) ?? str(d.new_path) ?? ''
+    if (!file) return []
+    const patch = str(d.patch) ?? str(d.diff) ?? str(d.content) ?? ''
+    const fallback = parsePatchStats(patch)
+    return [
+      {
+        file,
+        patch,
+        additions: num(d.additions) ?? num(d.added) ?? fallback.additions,
+        deletions: num(d.deletions) ?? num(d.removed) ?? fallback.deletions,
+        status: normalizeDiffStatus(d.status ?? d.type),
+      },
+    ]
+  })
+}
+
+/** mcode file/status 或 file/git/changes → VcsStatus 行。 */
+export function adaptMcodeFileStatus(raw: unknown): Array<{
+  file: string
+  additions: number
+  deletions: number
+  status: 'added' | 'deleted' | 'modified'
+}> {
+  const root = rec(raw)
+  const rows = list(root.files).length > 0 ? list(root.files) : list(root.changed_files)
+  return rows.flatMap(item => {
+    const row = rec(item)
+    const file = str(row.path) ?? str(row.file) ?? ''
+    if (!file) return []
+    return [
+      {
+        file,
+        additions: num(row.added) ?? num(row.additions) ?? 0,
+        deletions: num(row.removed) ?? num(row.deletions) ?? 0,
+        status: normalizeDiffStatus(row.status),
+      },
+    ]
+  })
+}
+
+/** mcode /permission/requests → OCC PermissionRequest[]。 */
+export function adaptMcodePermissionRequests(raw: unknown): Array<{
+  id: string
+  sessionID: string
+  permission: string
+  patterns: string[]
+  metadata: Record<string, unknown>
+  always: string[]
+}> {
+  const root = rec(raw)
+  const rows = Array.isArray(raw) ? raw : list(root.requests)
+  return rows.flatMap(item => {
+    const r = rec(item)
+    const id = str(r.requestId) ?? str(r.request_id) ?? str(r.id) ?? ''
+    if (!id) return []
+    const sessionID =
+      str(r.sessionId) ??
+      str(r.session_id) ??
+      str(rec(r.session).sessionId) ??
+      str(rec(r.session).session_id) ??
+      ''
+    const toolName = str(r.toolName) ?? str(r.tool_name) ?? str(r.permission) ?? str(r.tool) ?? 'permission'
+    const rawPatterns = r.ruleContents ?? r.rule_contents ?? r.patterns ?? r.resources ?? []
+    const patterns = Array.isArray(rawPatterns)
+      ? rawPatterns.map(v => (typeof v === 'string' ? v : JSON.stringify(v)))
+      : []
+    const description =
+      str(r.description) ??
+      str(r.title) ??
+      str(r.toolDescription) ??
+      str(r.tool_description) ??
+      str(r.reason) ??
+      ''
+    const rawToolInput = r.toolInput ?? r.tool_input
+    const parsedToolInput = parseJsonSafe(rawToolInput)
+    const toolInputObj = rec(parsedToolInput)
+    const command =
+      str(toolInputObj.command) ??
+      str(toolInputObj.cmd) ??
+      str(r.command) ??
+      str(r.tool_input) ??
+      ''
+    return [
+      {
+        id,
+        sessionID,
+        permission: toolName,
+        patterns: patterns.length > 0 ? patterns : [toolName],
+        metadata: {
+          mcode: r,
+          agentName:
+            str(r.agentName) ??
+            str(r.agent_name) ??
+            str(rec(r.requester).agentName) ??
+            str(rec(r.requester).agent_name) ??
+            '',
+          description:
+            str(toolInputObj.description) ??
+            description,
+          reason: str(r.reason) ?? '',
+          toolInput: parsedToolInput ?? rawToolInput,
+          command,
+          allowAlwaysSupported: r.allowAlwaysSupported ?? r.allow_always_supported,
+        },
+        always: [],
+      },
+    ]
+  })
+}
+
+function isMultipleSelection(raw: unknown): boolean {
+  if (typeof raw === 'boolean') return raw
+  if (typeof raw === 'number') return raw === 2
+  const s = typeof raw === 'string' ? raw.toLowerCase() : ''
+  return s.includes('multi') || s === 'multiple' || s === 'checkbox'
+}
+
+/** mcode questionnaire pending requests → OCC QuestionRequest[]。 */
+export function adaptMcodeQuestionRequests(raw: unknown): Array<{
+  id: string
+  sessionID: string
+  agentName?: string
+  tool?: { messageID?: string; callID?: string }
+  questions: Array<Record<string, unknown>>
+  mcode: Record<string, unknown>
+}> {
+  const root = rec(raw)
+  const rows = Array.isArray(raw) ? raw : list(root.requests)
+  return rows.flatMap(item => {
+    const r = rec(item)
+    const id = str(r.id) ?? str(r.requestId) ?? str(r.request_id) ?? ''
+    if (!id) return []
+    const requester = rec(r.requester)
+    const sessionID =
+      str(r.sessionId) ??
+      str(r.session_id) ??
+      str(requester.sessionId) ??
+      str(requester.session_id) ??
+      ''
+    const agentName =
+      str(r.agentName) ?? str(r.agent_name) ?? str(requester.agentName) ?? str(requester.agent_name) ?? ''
+    const toolRaw = rec(r.tool)
+    const toolMessageID = str(toolRaw.message_id) ?? str(toolRaw.messageId)
+    const toolCallID =
+      str(toolRaw.call_id) ?? str(toolRaw.callId) ?? str(requester.toolCallId) ?? str(requester.tool_call_id)
+    const steps = list(r.steps)
+    const questions = steps.map(stepRaw => {
+      const step = rec(stepRaw)
+      const stepId = str(step.id) ?? str(step.step_id) ?? ''
+      const multiple = isMultipleSelection(step.selectionMode ?? step.selection_mode)
+      const allowOther = step.allowOther ?? step.allow_other
+      const options = list(step.options).map(optRaw => {
+        const opt = rec(optRaw)
+        return {
+          label: str(opt.label) ?? str(opt.id) ?? '',
+          description: str(opt.description) ?? '',
+          mcodeOptionId: str(opt.id) ?? str(opt.label) ?? '',
+        }
+      })
+      return {
+        question: str(step.question) ?? str(step.header) ?? str(r.title) ?? '',
+        header: str(step.header) ?? str(r.title) ?? '',
+        description: str(step.description) ?? '',
+        options,
+        multiple,
+        custom: allowOther !== false,
+        required: step.required !== false,
+        fieldKey: stepId,
+        fieldType: multiple ? 'multiselect' : 'string',
+      }
+    })
+    return [
+      {
+        id,
+        sessionID,
+        ...(agentName ? { agentName } : {}),
+        ...(toolCallID ? { tool: { ...(toolMessageID ? { messageID: toolMessageID } : {}), callID: toolCallID } } : {}),
+        questions,
+        mcode: r,
+      },
+    ]
+  })
+}
+
+/** mcode skills / runtime/skills → OCC SkillList。 */
+export function adaptMcodeSkills(raw: unknown): Array<{
+  name: string
+  description?: string
+  location: string
+  content: string
+  id?: string
+}> {
+  const root = rec(raw)
+  const rows = Array.isArray(raw) ? raw : list(root.skills)
+  return rows.flatMap(item => {
+    const s = rec(item)
+    const name = str(s.name) ?? str(s.display_name) ?? str(s.displayName) ?? ''
+    if (!name) return []
+    return [
+      {
+        id: str(s.id) ?? name,
+        name,
+        description: str(s.description) ?? str(s.display_description) ?? str(s.displayDescription),
+        location: str(s.location_uri) ?? str(s.locationUri) ?? str(s.location) ?? '',
+        content: str(s.content) ?? '',
+      },
+    ]
+  })
+}
+
+/** mcode installed/enabled plugins → OCC PluginStatus[]。 */
+export function adaptMcodePlugins(installedRaw: unknown, enabledRaw: unknown): Array<{
+  id: string
+  source: { type: 'package' | 'local' | 'builtin' | 'sdk'; target?: string; version?: string; path?: string }
+  features: Record<string, unknown>
+  state: { status: 'active' } | { status: 'failed'; error: string; ref?: string }
+}> {
+  const installedRoot = rec(installedRaw)
+  const installed = Array.isArray(installedRaw) ? installedRaw : list(installedRoot.plugins)
+  const enabledRoot = rec(enabledRaw)
+  const enabledRows = Array.isArray(enabledRaw) ? enabledRaw : list(enabledRoot.plugins)
+  const enabledNames = new Set<string>()
+  for (const item of enabledRows) {
+    const p = rec(item)
+    const name = str(p.name) ?? str(p.id) ?? str(p.plugin_name) ?? (typeof item === 'string' ? item : '')
+    if (name) enabledNames.add(name)
+  }
+  return installed.flatMap(item => {
+    const p = rec(item)
+    const name = str(p.name) ?? str(p.id) ?? str(p.plugin_name) ?? ''
+    if (!name) return []
+    const sourceType = str(p.source)
+    const unavailable = str(p.unavailableReason) ?? str(p.unavailable_reason)
+    const enabled = p.enabled === true || enabledNames.has(name) || enabledRows.some(row => rec(row).name === name)
+    return [
+      {
+        id: name,
+        source: {
+          type: sourceType === 'local' ? 'local' : sourceType === 'builtin' ? 'builtin' : 'package',
+          target: name,
+          version: str(p.version),
+          ...(sourceType === 'local' ? { path: str(p.source) } : {}),
+        },
+        features: {},
+        state: unavailable
+          ? { status: 'failed', error: unavailable }
+          : enabled || enabledNames.size === 0
+            ? { status: 'active' }
+            : { status: 'failed', error: 'plugin is disabled' },
+      },
+    ]
+  })
+}
+
+/** mcode MCP servers/runtime → OCC MCPStatusResponse map。 */
+export function adaptMcodeMcpStatus(serversRaw: unknown, runtimeRaw?: unknown): Record<string, unknown> {
+  const serversRoot = rec(serversRaw)
+  const servers = Array.isArray(serversRaw) ? serversRaw : list(serversRoot.servers)
+  const runtimeRoot = rec(runtimeRaw)
+  const runtime = Array.isArray(runtimeRaw) ? runtimeRaw : list(runtimeRoot.servers)
+  const out: Record<string, unknown> = {}
+  const runtimeByName = new Map<string, Record<string, unknown>>()
+  for (const item of runtime) {
+    const r = rec(item)
+    const name = str(r.name) ?? str(r.serverName) ?? str(r.server_name) ?? ''
+    if (name) runtimeByName.set(name, r)
+  }
+  for (const item of servers) {
+    const s = rec(item)
+    const name = str(s.name) ?? str(s.serverName) ?? str(s.server_name) ?? ''
+    if (!name) continue
+    const rt = runtimeByName.get(name) ?? {}
+    const statusRaw = (str(s.status) ?? str(rt.status) ?? '').toLowerCase()
+    const enabled = s.enabled !== false && rt.enabled !== false
+    const authStatus = (
+      str(s.authState) ??
+      str(s.auth_state) ??
+      str(rt.authStatus) ??
+      str(rt.auth_status) ??
+      ''
+    ).toLowerCase()
+    if (!enabled) {
+      out[name] = { status: 'disabled' }
+    } else if (statusRaw.includes('fail') || statusRaw.includes('error')) {
+      out[name] = { status: 'failed', error: str(s.error) ?? str(rt.error) ?? 'MCP server failed' }
+    } else if (authStatus === 'failed' || authStatus.includes('fail') || authStatus.includes('error')) {
+      out[name] = {
+        status: 'failed',
+        error: str(s.error) ?? str(rt.error) ?? str(s.reason) ?? str(rt.reason) ?? 'MCP server auth failed',
+      }
+    } else if (
+      authStatus.includes('need') ||
+      authStatus.includes('unauth') ||
+      authStatus.includes('required') ||
+      authStatus.includes('pending') ||
+      authStatus.includes('authorizing')
+    ) {
+      out[name] = { status: 'needs_auth' }
+    } else if (rt.configured === false) {
+      out[name] = { status: 'disabled' }
+    } else {
+      out[name] = { status: 'connected' }
+    }
+  }
+  for (const [name, rt] of runtimeByName) {
+    if (out[name]) continue
+    const statusRaw = (str(rt.status) ?? '').toLowerCase()
+    const authStatus = (str(rt.authStatus) ?? str(rt.auth_status) ?? '').toLowerCase()
+    if (statusRaw.includes('fail') || statusRaw.includes('error') || authStatus === 'failed') {
+      out[name] = { status: 'failed', error: str(rt.error) ?? 'MCP server failed' }
+    } else if (rt.enabled === false || rt.configured === false) {
+      out[name] = { status: 'disabled' }
+    } else if (
+      authStatus.includes('need') ||
+      authStatus.includes('unauth') ||
+      authStatus.includes('required') ||
+      authStatus.includes('pending') ||
+      authStatus.includes('authorizing')
+    ) {
+      out[name] = { status: 'needs_auth' }
+    } else {
+      out[name] = { status: 'connected' }
+    }
+  }
+  return out
+}
+
+/** mcode /projects 响应 → ApiProject[]。 */
+export function adaptMcodeProjects(raw: unknown): Array<{
+  id: string
+  worktree: string
+  name?: string
+  time: { created: number; updated: number }
+}> {
+  const root = rec(raw)
+  const rows = Array.isArray(raw) ? raw : list(root.projects)
+  return rows.flatMap(item => {
+    const row = rec(item)
+    const project = rec(row.project ?? item)
+    const id = str(project.key) ?? String(project.project_id ?? project.projectId ?? '')
+    if (!id) return []
+    const created = num(project.created_at) ?? num(project.createdAt) ?? 0
+    const updated = num(project.updated_at) ?? num(project.updatedAt) ?? num(project.latest_activity_at) ?? created
+    return [
+      {
+        id,
+        worktree: str(project.workspace_dir) ?? str(project.workspaceDir) ?? '',
+        name: str(project.display_name) ?? str(project.displayName) ?? undefined,
+        time: { created, updated },
+      },
+    ]
+  })
+}
+
+/** mcode /projects 里的会话展平 → ApiSession[]。 */
+export function adaptMcodeProjectSessions(raw: unknown): ApiSession[] {
+  const root = rec(raw)
+  const direct = Array.isArray(raw) ? raw : list(root.sessions)
+  const rows =
+    direct.length > 0
+      ? direct
+      : list(root.projects).flatMap(item => list(rec(item).sessions))
+  const sessions: ApiSession[] = []
+  for (const item of rows) {
+    const row = rec(item)
+    const adapted = adaptMcodeSession(row.session ?? row)
+    if (adapted.id) sessions.push(adapted)
+  }
+  return sessions
+}

@@ -13,8 +13,10 @@
     "serversDesc": "Backend connections and fast active endpoint switching",
     "models": "Models",
     "modelsDesc": "Choose which models stay available in the selector",
-    "agent": "Agent",
-    "agentDesc": "Permissions, tool prompts & interaction",
+    "agent": "Interaction",
+    "agentDesc": "In-chat interaction, approvals & display (shared by all harnesses)",
+    "mcode": "MiniMax Code",
+    "mcodeDesc": "MiniMax Code specific configuration & runtime management",
     "chat": "Chat",
     "chatDesc": "Messages, paths & step metadata",
     "workspace": "Workspace",
@@ -23,20 +25,18 @@
     "appearanceDesc": "Theme, language, typography, and visual styling",
     "notifications": "Notifications",
     "notificationsDesc": "Desktop and in-app alerts",
-    "service": "Service",
-    "serviceDesc": "Local opencode service management",
-    "config": "Config",
-    "capabilities": "Capabilities",
-    "capabilitiesDesc": "Session tools & server experimental APIs",
-    "configDesc": "Visual opencode.json editor",
+    "service": "OpenCode Local Service",
+    "serviceDesc": "Local OpenCode service management",
+    "config": "OpenCode Config",
+    "configDesc": "Visual OpenCode config editor (OpenCode only)",
     "shortcuts": "Shortcuts",
     "shortcutsDesc": "Customize keyboard shortcuts",
     "about": "About",
     "aboutDesc": "Version & update checks"
   },
   "groups": {
-    "core": "Core",
-    "advanced": "Advanced"
+    "app": "OCC App",
+    "harness": "Agent Harness"
   },
   "servers": {
     "connections": "Connections",
@@ -78,7 +78,12 @@
     "deleteServerConfirm": "Remove \"{{name}}\" from the server list? This cannot be undone.",
     "enableServer": "Enable/disable {{name}}",
     "moveUp": "Move {{name}} up",
-    "moveDown": "Move {{name}} down"
+    "moveDown": "Move {{name}} down",
+    "backend": "Backend",
+    "backendOpenCode": "OpenCode",
+    "backendMcode": "MiniMax Code (mcode-bridge)",
+    "aiAgentConnectionsTitle": "AI Agent & Connections",
+    "aiAgentConnectionsDesc": "Sign in to AI Agent, show connected hosts only, and choose harness when starting a new chat"
   },
   "chat": {
     "inputAndSend": "Input & Sending",
@@ -777,5 +782,106 @@
       "message": "Message",
       "permission": "Permission"
     }
+  },
+  "mcodeSettings": {
+    "title": "MiniMax Code Settings",
+    "description": "MiniMax Code (mcode) providers, agents, hooks, skills and projects",
+    "hint": "These settings apply only to the connected MiniMax Code instance. OCC-wide preferences stay in the OCC App group above.",
+    "sections": {
+      "providers": "Providers",
+      "agents": "Agents",
+      "hooks": "Hooks",
+      "skills": "Skill Evolve",
+      "access": "Model Access",
+      "projects": "Projects"
+    }
+  },
+  "mcodeProviders": {
+    "title": "MiniMax Code Providers",
+    "description": "Manage keys, connectivity and toggles for mcode built-in and custom providers",
+    "count": "{{count}} providers",
+    "keyConfigured": "MiniMax key configured",
+    "keyMissing": "MiniMax key missing",
+    "add": "Add provider",
+    "name": "Name",
+    "namePlaceholder": "Optional, derived from URL by default",
+    "baseURL": "Base URL",
+    "apiKey": "API Key",
+    "apiFormat": "API format",
+    "save": "Save",
+    "cancel": "Cancel",
+    "loading": "Loading providers...",
+    "empty": "No model providers",
+    "test": "Test",
+    "testing": "Testing...",
+    "enable": "Enable",
+    "disable": "Disable",
+    "delete": "Delete provider",
+    "disabled": "Disabled",
+    "models": "{{count}} models",
+    "created": "Provider added",
+    "deleted": "Provider deleted"
+  },
+  "mcodeAgents": {
+    "title": "MiniMax Code Agents",
+    "description": "View, create and delete Agent configurations on the mcode server",
+    "add": "New agent",
+    "name": "Name",
+    "displayName": "Display name",
+    "systemPrompt": "System prompt",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete agent",
+    "loading": "Loading agents...",
+    "empty": "No agents"
+  },
+  "mcodeSkillEvolve": {
+    "title": "Skill Evolve",
+    "description": "Review skill evolution proposals and mark acted or cancel them",
+    "loading": "Loading proposals...",
+    "empty": "No skill evolution proposals",
+    "markActed": "Mark acted",
+    "cancel": "Cancel proposal",
+    "usageCount": "{{count}} usage records"
+  },
+  "mcodeHooks": {
+    "title": "MiniMax Code Hooks",
+    "description": "Manage user-scope hook scripts and toggle or remove them",
+    "add": "Add hook",
+    "name": "Name",
+    "event": "Event",
+    "command": "Command",
+    "timeout": "Timeout (s)",
+    "save": "Save",
+    "cancel": "Cancel",
+    "enable": "Enable",
+    "disable": "Disable",
+    "delete": "Delete hook",
+    "loading": "Loading hooks...",
+    "empty": "No hooks",
+    "scopeUser": "User",
+    "scopeProject": "Project",
+    "projectDirPlaceholder": "Absolute project directory path"
+  },
+  "mcodeProjects": {
+    "title": "MiniMax Code Project Sidebar",
+    "description": "Show mcode project sidebar query results, falling back to /projects when unsupported",
+    "loading": "Loading projects...",
+    "empty": "No projects",
+    "fallback": "Sidebar query is unsupported by this runtime; showing the project list fallback (reorder/pin/hide unavailable)",
+    "pin": "Pin",
+    "hide": "Hide",
+    "sortHint": "Sorting requires both adjacent projects to be workspace projects; default/non-workspace items cannot be moved"
+  },
+  "mcodeModelAccess": {
+    "title": "Model Access & Runtime Capabilities",
+    "description": "Inspect model-access status and probe channel/drive runtime capabilities",
+    "loading": "Probing...",
+    "summary": "{{providers}} providers · {{packages}} packages",
+    "unavailable": "Unavailable in this runtime: {{message}}",
+    "available": "Available",
+    "authRequired": "Requires managed login",
+    "runtimeUnsupported": "Not implemented in this runtime",
+    "error": "Probe failed"
   }
 }

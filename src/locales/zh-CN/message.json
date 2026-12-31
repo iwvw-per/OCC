@@ -92,6 +92,9 @@
     "taskDone": "子任务 {{count}}",
     "taskActive": "正在运行子任务",
     "taskFailed": "{{count}} 个子任务失败",
+    "backgroundDone": "后台任务操作 {{count}}",
+    "backgroundActive": "正在读取后台任务",
+    "backgroundFailed": "{{count}} 个后台任务操作失败",
     "todoDone": "更新清单",
     "todoActive": "正在更新任务清单",
     "todoFailed": "任务清单更新失败",
@@ -186,6 +189,11 @@
     "interrupted": "本轮已被中断，没有最终回复。"
   },
   "toolNames": {
-    "question": "提问"
+    "question": "提问",
+    "edit": "编辑",
+    "write": "写入",
+    "taskOutput": "查看后台输出",
+    "taskStop": "停止后台任务",
+    "taskQuery": "查询后台任务"
   }
 }

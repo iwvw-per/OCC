@@ -22,6 +22,7 @@ import {
   CpuIcon,
 } from './icons'
 import { detectLanguage } from '../../../utils/languageUtils'
+import { isBackgroundTaskToolName, isQuestionToolName } from './toolIdentity'
 
 // ============================================
 // Tool Matchers (复用的匹配函数)
@@ -96,6 +97,9 @@ export function defaultExtractData(part: ToolPart): ExtractedToolData {
   // collectChangedFiles 用工具名（如 "write"）兜底当文件路径，变更列表显示错乱。
   if (!result.filePath && inputObj && typeof inputObj.path === 'string') {
     result.filePath = inputObj.path
+  }
+  if (!result.filePath && inputObj && typeof inputObj.file_path === 'string') {
+    result.filePath = inputObj.file_path
   }
 
   // Exit code
@@ -367,10 +371,14 @@ function editExtractData(part: ToolPart): ExtractedToolData {
   const inputObj = part.state.input as Record<string, unknown> | undefined
 
   // 如果 metadata 没有 diff，从 input 构造
-  if (!base.files && !base.diff && inputObj?.oldString && inputObj?.newString) {
-    base.diff = {
-      before: String(inputObj.oldString),
-      after: String(inputObj.newString),
+  if (!base.files && !base.diff) {
+    const before = inputObj?.oldString ?? inputObj?.old_string
+    const after = inputObj?.newString ?? inputObj?.new_string
+    if (before !== undefined && after !== undefined && before !== null && after !== null) {
+      base.diff = {
+        before: String(before),
+        after: String(after),
+      }
     }
   }
 
@@ -445,6 +453,13 @@ export const toolRegistry: ToolRegistry = [
     colorClass: 'tool-color-task',
   },
 
+  // 后台任务输出/查询/停止（mcode: task_output 等）
+  {
+    match: name => isBackgroundTaskToolName(name),
+    icon: <TaskIcon />,
+    colorClass: 'tool-color-task',
+  },
+
   // Read file
   {
     match: includes('read', 'cat'),
@@ -499,9 +514,9 @@ export const toolRegistry: ToolRegistry = [
     colorClass: 'tool-color-think',
   },
 
-  // Question
+  // Question（各 harness 显式工具名或整词 ask/question）
   {
-    match: includes('question', 'ask'),
+    match: name => isQuestionToolName(name),
     icon: <QuestionIcon />,
     colorClass: 'tool-color-question',
     renderer: QuestionRenderer,

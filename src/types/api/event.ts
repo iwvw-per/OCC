@@ -228,6 +228,16 @@ export interface PartRemovedPayload {
  * `inboxID` 由客户端生成（= prompt 的 messageID），因此各端看到的 id 与服务端
  * 落库后的消息 id 一致，可以按 id 精确替换本端乐观占位。
  */
+export interface PromptSuggestionPayload {
+  sessionID: string
+  turnID: string
+  messageID: string
+  suggestion: string
+  promptVersion?: string
+  model?: string
+  elapsedMs?: number
+}
+
 export interface InboxEnqueuedPayload {
   sessionID: string
   inboxID: string
@@ -335,6 +345,8 @@ export const EventTypes = {
    * 部分文本与新消息的完整文本都渲染出来 —— 表现为「回复中有的句子出现两次」。
    */
   SESSION_RETRY_SCHEDULED: 'session.retry.scheduled',
+  /** mcode `turn.prompt_suggestion.generated`: 一轮结束后生成的下一步输入建议 */
+  SESSION_PROMPT_SUGGESTION: 'session.prompt_suggestion',
 
   /**
    * 系统合成消息（v2 `session.synthetic`）：后台任务完成通知。
@@ -424,6 +436,7 @@ export const EventTypes = {
   | SDKGlobalEvent['payload']['type']
   | 'session.renamed'
   | 'session.retry.scheduled'
+  | 'session.prompt_suggestion'
   | 'session.usage.updated'
   | 'session.viewed'
   | 'session.compaction.usage'
@@ -451,6 +464,8 @@ export interface EventCallbacks {
   onPartDelta?: (data: PartDeltaPayload) => void
   /** v2 用户消息入队（session.inbox.enqueued）：让所有端实时看到这条用户消息 */
   onInboxEnqueued?: (data: InboxEnqueuedPayload) => void
+  /** mcode 一轮结束后的下一步输入建议 */
+  onPromptSuggestion?: (data: PromptSuggestionPayload) => void
   onPartRemoved?: (data: PartRemovedPayload) => void
   /** v2 入队项被取走(`session.inbox.delivered`):从「排队中」移除 */
   onInboxDelivered?: (data: { sessionID: string; inboxID: string }) => void

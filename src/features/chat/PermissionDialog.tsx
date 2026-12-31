@@ -80,6 +80,29 @@ export function PermissionDialog({
   // 判断是否是文件编辑类权限
   const isFileEdit = request.permission === 'edit' || request.permission === 'write'
 
+  // mcode 的 toolInput 里带完整命令；patterns 只是命中的规则片段，单独展示会截断命令。
+  let toolInputObj: Record<string, unknown> | undefined
+  const rawToolInput = metadata?.toolInput
+  if (typeof rawToolInput === 'string') {
+    try {
+      const parsed = JSON.parse(rawToolInput)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        toolInputObj = parsed as Record<string, unknown>
+      }
+    } catch {
+      toolInputObj = undefined
+    }
+  } else if (rawToolInput && typeof rawToolInput === 'object') {
+    toolInputObj = rawToolInput as Record<string, unknown>
+  }
+  const command =
+    (typeof metadata?.command === 'string' && metadata.command) ||
+    (typeof toolInputObj?.command === 'string' && toolInputObj.command) ||
+    (typeof toolInputObj?.cmd === 'string' && toolInputObj.cmd) ||
+    ''
+  const patternsText = (request.patterns ?? []).map(p => p.replace(/\\n/g, '\n')).join('\n\n')
+  const requestContent = command || patternsText
+
   // 判断是否来自子 session（request.sessionID 可能是复合 key（SSE）或原始 id（轮询），统一按原始 id 比较）
   const requestServerId = splitSessionKey(request.sessionID).serverId
   const requestRawId = splitSessionKey(request.sessionID).sessionId
@@ -153,10 +176,10 @@ export function PermissionDialog({
             )}
 
             {/* Request */}
-            {request.patterns && request.patterns.length > 0 && (
+            {requestContent && (
               <ContentBlock
                 label={t('permissionDialog.request')}
-                content={request.patterns.map(p => p.replace(/\\n/g, '\n')).join('\n\n')}
+                content={requestContent}
                 language="bash"
                 maxHeight={150}
                 collapsible={false}

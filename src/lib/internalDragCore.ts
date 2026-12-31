@@ -187,7 +187,10 @@ export function startInternalDrag(
   if (event.button !== 0 || !event.isPrimary) return
   if (event.pointerType === 'touch') return
 
-  event.preventDefault()
+  // 不能在 pointerdown 阶段 preventDefault：浏览器会把随后的 click 吞掉，
+  // 导致页签/条目只能拖动、无法普通点击选中。真正越过拖拽阈值时再
+  // lockSelection 即可（见 beginDrag）。
+  void event
 
   const sourceElement = event.currentTarget
   const sourceRect = sourceElement.getBoundingClientRect()

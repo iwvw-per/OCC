@@ -3,6 +3,7 @@
  */
 import type { ToolPart } from '../../types/message'
 import { isBackgroundSubagentRunning, isSubagentToolName } from './subagentUtils'
+import { isBackgroundTaskToolName, isQuestionToolName } from './tools/toolIdentity'
 
 type ToolSummaryCategory =
   | 'execute'
@@ -13,6 +14,7 @@ type ToolSummaryCategory =
   | 'list'
   | 'network'
   | 'task'
+  | 'background'
   | 'plan'
   | 'todo'
   | 'question'
@@ -43,6 +45,7 @@ export const SUMMARY_CATEGORY_TOOL: Record<ToolSummaryCategory, string> = {
   list: 'glob',
   network: 'webfetch',
   task: 'task',
+  background: 'task_output',
   plan: 'timeline_tree',
   todo: 'todowrite',
   question: 'question',
@@ -61,7 +64,8 @@ export function getToolSummaryCategory(toolName: string): ToolSummaryCategory {
   if (lower.includes('timeline_')) return 'plan'
   if (lower.includes('todo')) return 'todo'
   if (isSubagentToolName(lower)) return 'task'
-  if (lower.includes('question') || lower.includes('ask')) return 'question'
+  if (isBackgroundTaskToolName(lower)) return 'background'
+  if (isQuestionToolName(lower)) return 'question'
   if (lower.includes('skill')) return 'skill'
   if (
     lower === 'execute' ||

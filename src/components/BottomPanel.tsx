@@ -5,6 +5,7 @@ import { PanelContainer } from './PanelContainer'
 import { layoutStore, useLayoutSelector, type TerminalTab, type PanelTab } from '../store/layoutStore'
 import { serverStore } from '../store/serverStore'
 import { createPtySession, removePtySession, listPtySessions } from '../api/pty'
+import { getHarnessCapabilities } from '../api/harness/registry'
 import { useCurrentSessionId } from '../store'
 import { ResizablePanel } from './ui'
 import { logger } from '../utils/logger'
@@ -52,6 +53,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
 
   const [isRestoring, setIsRestoring] = useState(false)
   const normalizedDirectory = directory ? normalizeToForwardSlash(directory) : undefined
+  const supportsPty = getHarnessCapabilities(serverId).pty
 
   useEffect(() => {
     layoutStore.setCurrentTerminalDirectory(normalizedDirectory)
@@ -75,6 +77,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
   const hasRestoredDirectoryRef = useRef(false)
   const restoreRequestIdRef = useRef(0)
   useEffect(() => {
+    if (!supportsPty) return
     // 目录没变就不重复拉取
     if (hasRestoredDirectoryRef.current && prevDirectoryRef.current === normalizedDirectory) return
     hasRestoredDirectoryRef.current = true
@@ -111,10 +114,11 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
     return serverStore.onServerChange(() => {
       void restoreSessions(++restoreRequestIdRef.current)
     })
-  }, [normalizedDirectory, serverId, t])
+  }, [normalizedDirectory, serverId, supportsPty, t])
 
   // 创建新终端
   const handleNewTerminal = useCallback(async () => {
+    if (!supportsPty) return
     try {
       logger.log('[BottomPanel] Creating PTY session, directory:', normalizedDirectory)
       const pty = await createPtySession({ cwd: normalizedDirectory }, normalizedDirectory, serverId)
@@ -129,7 +133,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
     } catch (error) {
       uiErrorHandler('create terminal', error)
     }
-  }, [normalizedDirectory, serverId, t])
+  }, [normalizedDirectory, serverId, supportsPty, t])
 
   // 关闭终端
   const handleCloseTerminal = useCallback(
@@ -160,12 +164,14 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
           <div className="flex flex-col items-center justify-center h-full text-text-400 text-ui-base gap-2">
             <TerminalIcon size={24} className="opacity-30" />
             <span>{t('common:noContent')}</span>
-            <button
-              onClick={handleNewTerminal}
-              className="px-3 py-1.5 text-ui-caption bg-bg-200/50 hover:bg-hover text-text-200 rounded-md transition-colors"
-            >
-              {t('terminal.createTerminal')}
-            </button>
+            {supportsPty ? (
+              <button
+                onClick={handleNewTerminal}
+                className="px-3 py-1.5 text-ui-caption bg-bg-200/50 hover:bg-hover text-text-200 rounded-md transition-colors"
+              >
+                {t('terminal.createTerminal')}
+              </button>
+            ) : null}
           </div>
         )
       }
@@ -262,7 +268,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
         </>
       )
     },
-    [isRestoring, handleNewTerminal, directory, normalizedDirectory, sessionId, isPanelResizing, t, serverId],
+    [isRestoring, handleNewTerminal, directory, normalizedDirectory, sessionId, isPanelResizing, t, serverId, supportsPty],
   )
 
   return (
@@ -280,7 +286,7 @@ export const BottomPanel = memo(function BottomPanel({ directory, serverId, clas
         <PanelContainer
           position="bottom"
           directory={normalizedDirectory}
-          onNewTerminal={handleNewTerminal}
+          onNewTerminal={supportsPty ? handleNewTerminal : undefined}
           onCloseTerminal={handleCloseTerminal}
         >
           {renderContent}

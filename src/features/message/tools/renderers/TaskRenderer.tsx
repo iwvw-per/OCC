@@ -11,6 +11,7 @@ import { makeSessionKey, splitSessionKey } from '../../../../utils/sessionKey'
 import { serverStore } from '../../../../store/serverStore'
 import { sessionErrorHandler } from '../../../../utils'
 import { formatToolName } from '../../../../utils/formatUtils'
+import { getToolNameLocaleKey } from '../toolIdentity'
 import type { ToolRendererProps } from '../types'
 import type { Message, TextPart, ToolPart } from '../../../../types/message'
 import { isVisibleTextContent } from '../../../../types/message'
@@ -480,11 +481,14 @@ const MessageItem = memo(function MessageItem({ message, isLast }: MessageItemPr
 // ============================================
 
 const ToolBadge = memo(function ToolBadge({ tool }: { tool: ToolPart }) {
+  const { t } = useTranslation('message')
   const { state, tool: toolName } = tool
   const isRunning = state.status === 'running' || state.status === 'pending'
   const isError = state.status === 'error'
 
-  const title = state.title || formatToolName(toolName)
+  const localeKey = getToolNameLocaleKey(toolName)
+  const formattedName = localeKey ? t(localeKey, { defaultValue: formatToolName(toolName) }) : formatToolName(toolName)
+  const title = state.title || formattedName
   const displayTitle = title.length > 30 ? title.slice(0, 30) + '...' : title
 
   return (

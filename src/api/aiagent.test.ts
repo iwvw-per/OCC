@@ -144,7 +144,7 @@ describe('aiagent account integration', () => {
     await expect(login('panel.example.com', 'salen', 'wrong')).rejects.toThrow('invalid credentials')
   })
 
-  it('prunes stale aiagent servers and falls back to the local server', async () => {
+  it('prunes stale aiagent servers and activates the live instance', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.endsWith('/api/aiagent/auth/login')) {
@@ -194,7 +194,7 @@ describe('aiagent account integration', () => {
     expect(instances.map(instance => instance.id)).toEqual(['inst_live'])
     expect(serverStore.getStoredServers().some(server => server.id === 'aiagent:inst_gone')).toBe(false)
     expect(serverStore.getStoredServers().some(server => server.id === 'aiagent:inst_live')).toBe(true)
-    expect(serverStore.getActiveServerId()).toBe('local')
+    expect(serverStore.getActiveServerId()).toBe('aiagent:inst_live')
   })
 
   it('clears account servers on logout', async () => {

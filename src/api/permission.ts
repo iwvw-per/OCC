@@ -3,15 +3,23 @@
 // 权限：permission.* 原生接口；提问：v2 的 Form 体系
 // ============================================
 
-import { getV2Client } from './sdkV2'
 import { nativeListPermissions } from './v2NativeAgent'
-import { nativeReplyForm, nativeCancelForm } from './v2NativeSession'
-import { adaptFormToQuestionRequest } from './v2/form'
+import { getHarness } from './harness/registry'
 import { resolveSessionTarget, splitSessionKey } from '../utils/sessionKey'
-import { formatPathForApi, directoryCacheKey } from '../utils/directoryUtils'
+import { directoryCacheKey } from '../utils/directoryUtils'
 import { serverStore } from '../store/serverStore'
 import { microCache, invalidateMicroCache } from '../utils/microCache'
-import type { ApiPermissionRequest, PermissionReply, ApiQuestionRequest, QuestionAnswer } from './types'
+import type {
+  ApiPermissionRequest,
+  PermissionReply,
+  ApiQuestionRequest,
+  QuestionAnswer,
+} from './types'
+import type {
+  HarnessPermissionPolicy,
+  HarnessPermissionRule,
+  HarnessPermissionRuleInput,
+} from './harness/types'
 
 /**
  * 待处理列表的缓存有效期。
@@ -91,14 +99,71 @@ export async function replyPermission(
   if (!sessionId) return false
   const sid = serverId ?? serverStore.getActiveServerId()
   const target = resolveSessionTarget(sessionId, sid)
-  await getV2Client(sid).permission.reply({
-    sessionID: target.sessionId,
-    requestID: requestId,
-    decision: reply as never,
+  await getHarness(sid).agent.replyPermission(sid, {
+    requestId,
+    reply,
     message,
+    sessionID: target.sessionId,
   })
   invalidatePending('permission', directory, sid)
   return true
+}
+
+/**
+ * 权限管理器（harness 级全局规则与权限模式）。
+ * 规则存放在 harness 自身的数据目录（mcode 为 permission.json），因此同一 harness
+ * 下已存在与后续新建的所有会话都会共享同一套权限策略。
+ */
+export async function getHarnessPermissionPolicy(
+  serverId?: string,
+  force = false,
+): Promise<HarnessPermissionPolicy> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const capability = getHarness(sid).agent
+  if (!capability.getPermissionPolicy) {
+    throw new Error('Current harness does not support the permission manager')
+  }
+  return microCache(
+    `permission-policy:${sid}`,
+    () => capability.getPermissionPolicy!(sid),
+    { ttlMs: force ? 0 : PENDING_TTL_MS },
+  )
+}
+
+export async function setHarnessPermissionMode(serverId: string | undefined, mode: string): Promise<void> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const capability = getHarness(sid).agent
+  if (!capability.setPermissionPolicyMode) {
+    throw new Error('Current harness does not support permission modes')
+  }
+  await capability.setPermissionPolicyMode(sid, mode)
+  invalidateMicroCache(`permission-policy:${sid}`)
+}
+
+export async function addHarnessPermissionRule(
+  serverId: string | undefined,
+  input: HarnessPermissionRuleInput,
+): Promise<void> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const capability = getHarness(sid).agent
+  if (!capability.addPermissionRule) {
+    throw new Error('Current harness does not support permission rules')
+  }
+  await capability.addPermissionRule(sid, input)
+  invalidateMicroCache(`permission-policy:${sid}`)
+}
+
+export async function removeHarnessPermissionRule(
+  serverId: string | undefined,
+  rule: HarnessPermissionRule,
+): Promise<void> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const capability = getHarness(sid).agent
+  if (!capability.removePermissionRule) {
+    throw new Error('Current harness does not support permission rules')
+  }
+  await capability.removePermissionRule(sid, rule)
+  invalidateMicroCache(`permission-policy:${sid}`)
 }
 
 // ============================================
@@ -119,13 +184,7 @@ export async function getPendingQuestions(
     pendingScopeKey('question', directory, serverId),
     async () => {
       const resolvedServer = serverId ?? serverStore.getActiveServerId()
-      // v2 用 Form 体系取代 question：列出目录下待处理表单并适配成 QuestionRequest，
-      // 否则刷新/重连后未回答的提问不会重新出现。
-      const res = await getV2Client(resolvedServer).form.list({
-        location: { directory: formatPathForApi(directory, resolvedServer) },
-      })
-      const data = (res as { data?: unknown } | undefined)?.data
-      return Array.isArray(data) ? data.map(adaptFormToQuestionRequest) : []
+      return getHarness(resolvedServer).question.listPending(resolvedServer, { directory, sessionID: sessionId })
     },
     { ttlMs: PENDING_TTL_MS },
   )
@@ -154,10 +213,11 @@ export async function replyQuestion(
   if (fields.length > 0) {
     if (!sessionID) return false
     // SSE 事件给请求的 sessionID 是复合 key（serverId::ses_x），form.reply 要原始 id
-    await nativeReplyForm(resolvedServer, {
+    await getHarness(resolvedServer).question.reply(resolvedServer, {
+      requestId,
       sessionID: splitSessionKey(sessionID).sessionId,
-      formID: requestId,
-      answer: answersToFormAnswer(answers, fields),
+      answers,
+      fields,
     })
     invalidatePending('question', directory, resolvedServer)
     return true
@@ -202,7 +262,11 @@ export async function rejectQuestion(
   // 同 replyQuestion：只有表单请求（fields 非空）才 form.cancel。
   if (fields.length > 0) {
     if (!sessionID) return false
-    await nativeCancelForm(resolvedServer, { sessionID: splitSessionKey(sessionID).sessionId, formID: requestId })
+    await getHarness(resolvedServer).question.reject(resolvedServer, {
+      requestId,
+      sessionID: splitSessionKey(sessionID).sessionId,
+      fields,
+    })
     invalidatePending('question', directory, resolvedServer)
     return true
   }

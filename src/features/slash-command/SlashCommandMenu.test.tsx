@@ -73,6 +73,57 @@ describe('SlashCommandMenu', () => {
     expect(screen.queryByText('loading')).not.toBeInTheDocument()
   })
 
+  it('把上传附件放在列表第一项并支持点击', async () => {
+    const onUploadAttachment = vi.fn()
+    render(
+      <div>
+        <SlashCommandMenu
+          isOpen={true}
+          query=""
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+          rootPath="/workspace/project"
+          showUploadAttachment
+          onUploadAttachment={onUploadAttachment}
+        />
+      </div>,
+    )
+
+    await act(async () => {
+      vi.advanceTimersByTime(32)
+      await Promise.resolve()
+    })
+
+    const upload = screen.getByRole('button', { name: /upload attachment/i })
+    const compact = screen.getByRole('button', { name: /compact/i })
+    expect(upload.compareDocumentPosition(compact) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    upload.click()
+    expect(onUploadAttachment).toHaveBeenCalledTimes(1)
+  })
+
+  it('按当前 serverId 读取命令，避免不同 harness 的命令缓存串台', async () => {
+    render(
+      <div>
+        <SlashCommandMenu
+          isOpen={true}
+          query=""
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+          rootPath="/workspace/project"
+          serverId="mcode-server"
+        />
+      </div>,
+    )
+
+    await act(async () => {
+      vi.advanceTimersByTime(32)
+      await Promise.resolve()
+    })
+
+    expect(mocks.getCachedCommands).toHaveBeenCalledWith('/workspace/project', 'mcode-server')
+    expect(mocks.getCommands).toHaveBeenCalledWith('/workspace/project', 'mcode-server')
+  })
+
   it('刷新失败时保留缓存内容而不是清空列表', async () => {
     mocks.getCachedCommands.mockReturnValue([
       { name: 'goal', description: 'Goal', source: 'api' },

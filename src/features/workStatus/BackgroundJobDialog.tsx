@@ -27,6 +27,8 @@ interface BackgroundJobDialogProps {
   job: BackgroundJob | null
   directory?: string
   serverId?: string
+  /** 所属会话 id（mcode 读取后台任务输出需要） */
+  sessionId?: string | null
   onClose: () => void
   /** 跳到对话里发起这条任务的位置 */
   onScrollToMessage?: (messageId: string) => void
@@ -46,6 +48,7 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
   job,
   directory,
   serverId,
+  sessionId,
   onClose,
   onScrollToMessage,
 }: BackgroundJobDialogProps) {
@@ -100,6 +103,7 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
       const chunk = await tryGetShellOutput(jobId, {
         directory,
         serverId,
+        sessionID: sessionId ?? undefined,
         limit: OUTPUT_PAGE_LIMIT,
         ...(cursor !== undefined ? { cursor } : {}),
       })
@@ -141,7 +145,7 @@ export const BackgroundJobDialog = memo(function BackgroundJobDialog({
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [jobId, directory, serverId, t])
+  }, [jobId, directory, serverId, sessionId, t])
 
   /**
    * 最终展示的输出：优先 shell.output 的实时/分页结果，

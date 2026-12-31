@@ -29,6 +29,15 @@ const definitions = (tab: SettingsTab, labelKeys: string[]): SettingsSearchDefin
 export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
   ...definitions('servers', ['servers.connections']),
   ...definitions('models', ['models.visibility']),
+  ...definitions('mcode', [
+    'mcodeSettings.title',
+    'mcodeProviders.title',
+    'mcodeAgents.title',
+    'mcodeHooks.title',
+    'mcodeSkillEvolve.title',
+    'mcodeModelAccess.title',
+    'mcodeProjects.title',
+  ]),
   ...definitions('agent', [
     'agent.behavior',
     'agent.toolInteraction',
@@ -195,7 +204,6 @@ export const SETTINGS_SEARCH_DEFINITIONS: SettingsSearchDefinition[] = [
     'service.envVars',
   ]),
   ...definitions('config', ['config.sourceTitle']),
-  ...definitions('capabilities', ['tabs.capabilities']),
   ...definitions('keybindings', ['keybindings.title']),
   ...[
     'openSettings',

@@ -62,11 +62,11 @@ function ModelVisibilityButton({
   )
 }
 
-export function ModelsSettings() {
+export function ModelsSettings({ serverId }: { serverId?: string }) {
   const { t } = useTranslation('settings')
-  const { models, isLoading } = useModels()
-  const hiddenModelKeys = useHiddenModelKeys()
-  const hiddenProviderNames = useHiddenProviderNames()
+  const { models, isLoading } = useModels(serverId)
+  const hiddenModelKeys = useHiddenModelKeys(serverId)
+  const hiddenProviderNames = useHiddenProviderNames(serverId)
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [activeProvider, setActiveProvider] = useState<string | null>(null)
@@ -174,19 +174,24 @@ export function ModelsSettings() {
               // 保底:只关范围里除第一个可见外的
               const keepOne = range.find(m => !hiddenModelKeySet.has(getModelKey(m)))
               const toHide = keepOne ? range.filter(m => getModelKey(m) !== getModelKey(keepOne)) : []
-              if (toHide.length > 0) modelVisibilityStore.setManyVisible(toHide, false)
+              if (toHide.length > 0) {
+                if (serverId) modelVisibilityStore.setManyVisible(toHide, false, serverId)
+                else modelVisibilityStore.setManyVisible(toHide, false)
+              }
               return
             }
           }
 
-          modelVisibilityStore.setManyVisible(range, nextVisible)
+          if (serverId) modelVisibilityStore.setManyVisible(range, nextVisible, serverId)
+          else modelVisibilityStore.setManyVisible(range, nextVisible)
           return
         }
       }
 
       // 普通 / Ctrl·Cmd:单点切换
       if (currentlyEnabled && visibleCount <= 1) return
-      modelVisibilityStore.setVisible(model, nextVisible)
+      if (serverId) modelVisibilityStore.setVisible(model, nextVisible, serverId)
+      else modelVisibilityStore.setVisible(model, nextVisible)
 
       // Ctrl/Cmd 保持锚点;普通点击更新锚点
       if (!isMod) {
@@ -195,7 +200,7 @@ export function ModelsSettings() {
         anchorKeyRef.current = key
       }
     },
-    [flatKeyIndex, flatVisibleModels, hiddenModelKeySet, models, visibleCount],
+    [flatKeyIndex, flatVisibleModels, hiddenModelKeySet, models, serverId, visibleCount],
   )
 
   return (
@@ -268,7 +273,11 @@ export function ModelsSettings() {
                     disabled={providerActionDisabled}
                     ariaLabel={providerToggleLabel}
                     onChange={() => {
-                      modelVisibilityStore.setProviderVisible(group.providerName, !providerEnabled)
+                      if (serverId) {
+                        modelVisibilityStore.setProviderVisible(group.providerName, !providerEnabled, serverId)
+                      } else {
+                        modelVisibilityStore.setProviderVisible(group.providerName, !providerEnabled)
+                      }
                     }}
                   />
                 </div>
@@ -345,7 +354,11 @@ export function ModelsSettings() {
                         ariaLabel={t(enabled ? 'models.hideModel' : 'models.showModel', { name: model.name })}
                         onChange={() => {
                           if (disabled) return
-                          modelVisibilityStore.setVisible(model, !enabled)
+                          if (serverId) {
+                            modelVisibilityStore.setVisible(model, !enabled, serverId)
+                          } else {
+                            modelVisibilityStore.setVisible(model, !enabled)
+                          }
                           anchorKeyRef.current = key
                         }}
                       />

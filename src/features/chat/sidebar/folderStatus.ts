@@ -38,6 +38,8 @@ export type FolderStatusSession = Pick<ActiveSessionEntry, 'sessionId' | 'direct
 
 export interface FolderStatusInput {
   serverId: string
+  /** 同一主机下的多个 harness 实例（传入时一起汇总状态） */
+  serverIds?: string[]
   directories: string[]
   busySessions: FolderStatusSession[]
   notifications: NotificationEntry[]
@@ -51,15 +53,18 @@ function matchesAnyDirectory(directory: string | undefined, candidates: string[]
 
 export function buildFolderStatus({
   serverId,
+  serverIds,
   directories,
   busySessions,
   notifications,
   t,
 }: FolderStatusInput): FolderStatus | null {
   if (directories.length === 0) return null
+  const serverIdSet = new Set([serverId, ...(serverIds ?? [])])
 
   const dirSessions = busySessions.filter(
-    entry => sessionKeyToServerId(entry.sessionId) === serverId && matchesAnyDirectory(entry.directory, directories),
+    entry =>
+      serverIdSet.has(sessionKeyToServerId(entry.sessionId)) && matchesAnyDirectory(entry.directory, directories),
   )
 
   if (dirSessions.length > 0) {
@@ -118,7 +123,7 @@ export function buildFolderStatus({
     notification =>
       notification.type === 'completed' &&
       !notification.read &&
-      notificationServerId(notification) === serverId &&
+      serverIdSet.has(notificationServerId(notification)) &&
       matchesAnyDirectory(notification.directory, directories),
   )
 

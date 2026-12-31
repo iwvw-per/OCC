@@ -215,7 +215,8 @@ export const InputFooter = memo(function InputFooter({
       {showAutoApprove && (
         <button
           onClick={() => autoApproveStore.cyclePaneFullAutoMode(paneId)}
-          className="shrink-0 flex items-center justify-center hover:text-text-100 transition-colors"
+          data-compact
+          className="shrink-0 flex items-center justify-center size-6 hover:text-text-100 transition-colors"
           aria-label={
             fullAutoMode === 'off'
               ? t('inputFooter.autoApproveOff')
@@ -254,6 +255,7 @@ export const InputFooter = memo(function InputFooter({
           {(showAutoApprove || showSessionStats) && <span className="text-text-400/70 shrink-0">·</span>}
           <button
             onClick={togglePanel}
+            data-compact
             className={`flex items-center gap-1.5 min-w-0 border border-transparent px-1 rounded-md hover:bg-hover hover:border-edge transition-colors ${
               panelOpen ? 'text-text-100' : ''
             }`}

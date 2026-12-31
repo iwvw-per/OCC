@@ -208,7 +208,10 @@
     "invalidPath": "请填写绝对路径（如 /home/user/project 或 C:/Users/name/project），相对路径无法作为项目目录。"
   },
   "inputToolbar": {
+    "harness": "Harness",
     "default": "默认",
+    "permissionManager": "权限管理",
+    "openCommands": "命令与附件",
     "filterImages": "图片",
     "filterPdf": "PDF",
     "filterAudio": "音频",
@@ -218,6 +221,34 @@
     "stopGeneration": "停止生成",
     "sendingMessage": "发送消息中",
     "sendMessage": "发送消息"
+  },
+  "permissionManager": {
+    "title": "权限管理",
+    "harnessScope": "{{harness}} 全部对话共用",
+    "expand": "展开权限管理",
+    "collapse": "收起权限管理",
+    "refresh": "刷新权限规则",
+    "close": "关闭权限管理",
+    "mode": "模式",
+    "empty": "暂无全局权限规则",
+    "wholeTool": "整个工具",
+    "delete": "删除规则",
+    "actionLabel": "权限动作",
+    "toolPlaceholder": "工具，如 bash",
+    "patternPlaceholder": "匹配内容（可选），如 git push * 或 /etc/**",
+    "add": "添加规则",
+    "actions": {
+      "allow": "允许",
+      "deny": "拒绝",
+      "ask": "询问"
+    },
+    "modes": {
+      "ask": "主动询问",
+      "auto": "智能授权",
+      "acceptEdits": "接受编辑",
+      "allowAll": "始终授权",
+      "off": "关闭检查"
+    }
   },
   "inputFooter": {
     "autoApproveOff": "自动放行：关闭",
@@ -372,8 +403,7 @@
     "apply": "应用",
     "reset": "恢复默认",
     "badgeDefault": "默认 85%",
-    "badgeReserve": "预留 {{value}}",
-    "hint": "占用到触发线时，下一轮消息发出前自动压缩。"
+    "badgeReserve": "预留 {{value}}"
   },
   "activeSession": {
     "awaitingPermission": "等待权限",
@@ -484,7 +514,8 @@
       "taskTree": "任务树",
       "mcp": "MCP",
       "plugins": "插件",
-      "pinnedMessages": "已固定的消息"
+      "pinnedMessages": "已固定的消息",
+      "mcodeSession": "会话摘要"
     },
     "turnStats": {
       "summary": "{{turns}} 轮 · {{steps}} 步",
@@ -707,6 +738,14 @@
       "clearSettledShort": "清除",
       "cancel": "停止",
       "cancelFailed": "停止失败:{{message}}"
+    },
+    "mcodeSession": {
+      "summary": "{{turns}} 轮 · {{sources}} 来源",
+      "peekContext": "当前上下文",
+      "sourcedTurns": "引用轮次",
+      "memoryStatus": "记忆状态",
+      "memory_ready": "可用",
+      "memory_unavailable": "当前运行时不可用"
     }
   },
   "resumeRefreshing": "正在更新…",
@@ -781,5 +820,14 @@
     "fromLabel": "引用自{{role}}",
     "jump": "跳转到原消息",
     "remove": "移除引用"
+  },
+  "promptSuggestion": {
+    "label": "建议",
+    "dismiss": "忽略建议"
+  },
+  "rewindConfirm": {
+    "title": "回退到这条消息之前？",
+    "description": "将回退 {{turns}} 轮对话{{files}}，并恢复对应轮次的文件改动。",
+    "confirm": "回退"
   }
 }

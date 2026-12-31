@@ -164,6 +164,8 @@ export interface AssistantMessageInfo {
   path: PathInfo
   cost: number
   tokens: TokenUsage
+  /** mcode 等后端在消息用量里带出的上下文窗口（模型列表缺少 context_limit 时兜底） */
+  contextWindow?: number
   finish?: 'stop' | 'tool-calls' | string
   error?: MessageError
   summary?: boolean // 是否为摘要消息
@@ -256,6 +258,14 @@ export interface Message {
    * 只保留渲染与统计所需的最小投影。展开对应过程折叠块时按需回拉完整 content。
    */
   isCompressed?: boolean
+  /**
+   * 该消息来自「轻量/骨架投影」快照（主机 Agent 剥掉了过程正文）。
+   *
+   * 与 `isCompressed`（本地按轮压缩老轮次）区分：快照只是**某一时刻的过期副本**，
+   * 一旦同一轮拿到完整消息（实时流 / 按轮回拉），快照必须被丢弃 ——
+   * 否则同轮的步数/思考数会重复统计，且折叠块会因 isCompressed 再次触发回拉。
+   */
+  skeletonSnapshot?: boolean
   /** 压缩前的过程统计，供折叠块 header 在压缩态仍能显示规模 */
   compressedStats?: {
     reasoningCount: number

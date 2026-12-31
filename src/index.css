@@ -1244,12 +1244,11 @@ html[data-window-focused='false'] [data-sidebar-topbar] {
   --radius-capsule: 10px; /* 气泡/胶囊托盘:Tooltip 气泡、主机切换托盘 */
   --radius-composer-tray: 26px; /* 输入区外层托盘(与 composer 同心:26 − 4) */
   --radius-composer-dock: 21px; /* 托盘内状态条:26 − 1px 边框 − 4px 内距 */
-  /* 输入框工具栏控件:与外层 rounded-composer(22px)按「内层 = 外层 − 到外框的间距」同心。
-   * 桌面 22 − 9 = 13,触屏 22 − 7 = 15(触屏 --chat-fab-right 收窄到 6px、工具栏 pl-2/pb-2 收成 6px)。
-   * 之所以不用 rounded-full:28/36px 控件取半高会得到 14/18,与外框差 1~3px，
-   * 在 9px 的间隙里读得出来。 */
+  /* 输入框工具栏控件：与外层 rounded-composer(22px)按「内层 = 外层 − 到外框的间距」同心。
+   * 桌面与触屏都保持 9px 间距（1px 边框 + 8px 内距），所以内层统一 22 − 9 = 13px。
+   * 触屏只把控件放大到 36×36，不再收窄间距或改圆角——否则同一控件在桌面/触屏
+   * 会分别得到 13/15px 两种圆角，看起来像换了样式。 */
   --radius-composer-control: 13px;
-  --radius-composer-control-touch: 15px;
   /* Tabs 紧凑刻度:内层 = 外层 − p-[3px],见规范「紧凑控件需要收一档」 */
   --radius-tabs-sm: 7px;
   --radius-tabs-sm-inner: 4px;
@@ -1979,13 +1978,34 @@ body {
       [role='switch']
     ):not([role='checkbox']):not([role='radio']):not([role='menuitemcheckbox']):not([role='menuitemradio']):not(
       [data-compact]
-    ) {
+    ):not([class*='min-h-']) {
     /*
-     * 独立文本/表单按钮统一 36px 最小触控高度，兼顾手指命中率与小屏信息密度；
+     * 独立文本/表单按钮统一 36px 最小触控目标（宽高同时约束），兼顾手指命中率与小屏信息密度；
      * 圆形按钮（.rounded-full / .chat-fab）与方形图标按钮（[data-icon-button]）
-     * 各自按等比规则放大，避免只拉高 min-height 导致按钮变形为竖长条或椭圆。
+     * 各自按等比规则放大。
+     * 必须同时设 min-width：只拉高 min-height 会把 28×28 的方形图标按钮
+     * 变成 28×36 的竖椭圆（输入框工具栏、Toast 关闭按钮都踩过）。
+     * 显式带 `min-h-*` 的按钮（如移动端命令项 min-h-11）不参与，否则未分层的
+     * 触屏规则会盖过 Tailwind 工具类，把 44px 压回 36px 并裁切内容。
      */
     min-height: 36px;
+    min-width: 36px;
+  }
+
+  /* 权限管理 / 上下文阈值面板：输入框与按钮在触屏下统一 36px；
+     分段选块自身 36px（含 1px 边框 + 2px 内距），内部按钮撑满内容区 → 与输入框齐平。 */
+  [data-permission-manager] input:not([type='range']),
+  [data-context-ring-popover] input[type='number'] {
+    height: 2.25rem;
+    min-height: 2.25rem;
+  }
+  [data-permission-manager] [role='group'] {
+    height: 2.25rem;
+    min-height: 2.25rem;
+  }
+  [data-permission-manager] [role='group'] > button {
+    height: 100%;
+    min-height: 0;
   }
 
   /* 方形图标按钮等比放大为 36×36，避免 24/28/32px 方形按钮被拉成竖长条 */
@@ -2000,10 +2020,11 @@ body {
     min-height: 2.25rem;
   }
 
-  /* 输入框上方功能条（GoalBar / QueuedInboxBar）内的图标按钮：保持 32×32 等比方钮，既好点又不把卡片撑高 */
+  /* 输入框上方功能条（GoalBar / QueuedInboxBar）内的图标按钮：保持 36×36 方形触控目标，
+     与全局触屏规则一致（此前写死的 32px 因选择器优先级不足并未生效）。 */
   [data-input-dock-card] button {
-    min-width: 2rem;
-    min-height: 2rem;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
   }
 
   /* 悬浮回底等圆形浮层按钮：与 36px 触屏 FAB 保持一致 */
@@ -2291,6 +2312,37 @@ body {
   to {
     opacity: 1;
     translate: 0 0;
+  }
+}
+
+/* ============================================
+ * 移动端底部弹窗统一遮罩
+ * ============================================
+ * BottomSheet / Dialog / Popover mobile sheet / ResizablePanel overlay 共用同一层
+ * 半透明遮罩：既统一观感，也拦截对主界面的点击，避免弹窗出现时误触背后控件。
+ */
+.sheet-backdrop {
+  background-color: hsl(var(--always-black) / 0.38);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+@keyframes sheet-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-backdrop-enter {
+  animation: sheet-backdrop-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop-enter {
+    animation-duration: 1ms !important;
   }
 }
 
@@ -2769,10 +2821,11 @@ html[data-chat-width-dragging] .glass {
   --chat-fab-collapsed-size: 36px;
   /* 展开态与输入框内其他控件（附件按钮 h-7 = 28px）同高，行内尺寸与底边距严格对齐。 */
   --chat-fab-expanded-size: 28px;
-  --chat-fab-gap: 6px;
-  /* 展开态 FAB 距输入框右缘、底缘均为 8px：与 28px 圆钮（半径 14px）组成 14 + 8 = 22px，
-     与外框 rounded-composer（22px）精确同心；左侧工具栏 pl-2 pb-2 同样 8px 对称。 */
-  --chat-fab-right: 8px;
+  --chat-fab-gap: 4px;
+  /* 展开态 FAB 与工具栏控件同距：1px 边框 + 8px 内距 = 距外框 9px。
+     28px 控件用 rounded-composer-control（13px），13 + 9 = 22px，与外框精确同心，
+     并且底边、右边和同一行其他按钮严格对齐。 */
+  --chat-fab-right: 9px;
 }
 
 /* 收起/展开是同一个元素的几何变形：输入框本体从圆角矩形「长」成药丸，
@@ -2882,9 +2935,10 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
 }
 
 /* 输入框底部工具栏：右侧留出 ChatFab 的位置。用计算值而非固定 px，
-   保证触屏下 FAB 放大（--chat-fab-expanded-size 40px）后仍留出 8px 间隙。 */
+   保证触屏下 FAB 放大后仍留出同样的间隙；减去 1px 输入框边框，
+   让「最后一枚按钮 → FAB」的视觉间距与按钮之间一致。 */
 .input-toolbar {
-  padding-right: calc(var(--chat-fab-right) + var(--chat-fab-expanded-size) + var(--chat-fab-gap));
+  padding-right: calc(var(--chat-fab-right) + var(--chat-fab-expanded-size) + var(--chat-fab-gap) - 1px);
 }
 
 .chat-fab {
@@ -2938,30 +2992,24 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
   cursor: default;
 }
 
-/* 展开态：滑到输入框右下角，圆形；距右缘与底缘等距（8px），与外框 22px 精确同心。 */
+/* 展开态：滑到输入框右下角；距右缘与底缘均为 9px（含 1px 边框），
+   圆角与工具栏其他控件统一为 rounded-composer-control，与外框 22px 精确同心。 */
 .chat-fab[data-collapsed='false'] {
   right: var(--chat-fab-right);
-  bottom: 8px;
+  bottom: var(--chat-fab-right);
   width: var(--chat-fab-expanded-size);
   height: var(--chat-fab-expanded-size);
-  border-radius: calc(var(--chat-fab-expanded-size) / 2);
+  border-radius: var(--radius-composer-control);
 }
 
 /* 触屏设备：展开态 FAB 与收起态药丸统一为 36px（无形变跳动，且贴着输入框右下角）；
  * 工具栏内的附件按钮与上下文圆环同步等比放大为 36×36，消除此前 40×28 扁椭圆与尺寸错落问题。
- * 放大器件后圆角一并切到 15px，与展开态输入框 22px 保持同心（见 --radius-composer-control-touch）。
+ * 间距保持与桌面一致的 9px（1px 边框 + 8px 内距），圆角继续用 13px：
+ * 13 + 9 = 22px，与展开态输入框精确同心，且桌面/触屏圆角完全一致。
  * ChatFab 自身仍是正圆（半高 18px）：它是主操作，形状本身就是圆的，不参与同心刻度。 */
 @media (hover: none) and (pointer: coarse) {
   :root {
     --chat-fab-expanded-size: 36px;
-    --chat-fab-right: 6px;
-  }
-  .input-toolbar {
-    padding-left: 6px;
-    padding-bottom: 6px;
-  }
-  .chat-fab[data-collapsed='false'] {
-    bottom: 6px;
   }
   .input-toolbar [data-icon-button],
   .input-toolbar [data-context-ring] {
@@ -2969,8 +3017,7 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
     height: var(--chat-fab-expanded-size);
     min-width: var(--chat-fab-expanded-size);
     min-height: var(--chat-fab-expanded-size);
-    /* 放大后仍与输入框同心：22 − 7(pl-2/pb-2 收窄后的间距) = 15px */
-    border-radius: var(--radius-composer-control-touch);
+    border-radius: var(--radius-composer-control);
   }
 }
 
@@ -3207,11 +3254,24 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
 }
 
 /* ============================================
- * Auto-scroll title（会话标题过长时滚动）
- * 容器测量溢出后设置 --marquee-distance，标题在 hover/聚焦时滚动一次
+ * Auto-scroll title（会话标题过长时无缝循环滚动）
+ * 容器测量溢出后渲染两份文本，hover/聚焦时轨道位移 -50% 后无缝接回起点
  * ============================================ */
 .marquee-title {
   overflow: hidden;
+  white-space: nowrap;
+}
+.marquee-title-track {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 28px;
+  padding-right: 28px;
+  white-space: nowrap;
+  will-change: transform;
+}
+.marquee-title-copy {
+  display: inline-block;
+  flex: none;
   white-space: nowrap;
 }
 /* 滚动进行时左右渐隐：标题滑过边缘不再生硬裁切（静止时不加，避免首尾字符被淡化） */
@@ -3259,21 +3319,21 @@ html.tauri-app[data-win-backdrop][data-glass] [class*='backdrop-blur-['] {
 [data-project-row]:hover [data-project-title] {
   margin-right: var(--project-actions-w, 0px);
 }
-.marquee-title:hover .marquee-title-inner,
-.marquee-title:focus-within .marquee-title-inner {
-  animation: marquee-scroll var(--marquee-duration, 4s) linear infinite;
+.marquee-title:hover .marquee-title-track,
+.marquee-title:focus-within .marquee-title-track {
+  animation: marquee-loop var(--marquee-duration, 4s) linear infinite;
 }
-@keyframes marquee-scroll {
+@keyframes marquee-loop {
   from {
     transform: translateX(0);
   }
   to {
-    transform: translateX(var(--marquee-distance, -40px));
+    transform: translateX(-50%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .marquee-title:hover .marquee-title-inner,
-  .marquee-title:focus-within .marquee-title-inner {
+  .marquee-title:hover .marquee-title-track,
+  .marquee-title:focus-within .marquee-title-track {
     animation: none;
   }
 }

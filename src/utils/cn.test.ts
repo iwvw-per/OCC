@@ -36,7 +36,7 @@ describe('cn', () => {
     expect(cn('rounded-composer-tray', 'rounded-xl')).toBe('rounded-xl')
     expect(cn('rounded-composer-control', 'rounded-md')).toBe('rounded-md')
     expect(cn('rounded-composer-dock', 'rounded-lg')).toBe('rounded-lg')
-    expect(cn('rounded-composer-control-touch', 'rounded-full')).toBe('rounded-full')
+    expect(cn('rounded-composer-control', 'rounded-full')).toBe('rounded-full')
   })
 
   it('treats inset shadows as the same group as elevation shadows', () => {

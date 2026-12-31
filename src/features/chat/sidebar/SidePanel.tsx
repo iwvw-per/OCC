@@ -10,6 +10,7 @@ import { hapticTap } from '../../../utils/haptics'
 import { SessionSortMenu } from './SessionSortMenu'
 import { SidebarUpdateBadge } from './SidebarUpdateBadge'
 import { useServerStore } from '../../../hooks/useServerStore'
+import { serverStore } from '../../../store/serverStore'
 import { useHostSlideState } from './hostSwitchDirection'
 import { ConfirmDialog, IconButton, NativeTooltip, Spinner } from '../../../components/ui'
 import { SidebarFooter } from './SidebarFooter'
@@ -190,6 +191,7 @@ export function SidebarSearchInput({
           <button
             type="button"
             onClick={clear}
+            data-compact
             className="absolute right-[6px] top-1/2 flex size-[14px] -translate-y-1/2 items-center justify-center text-text-400 hover:text-text-100"
             aria-label={clearLabel}
           >
@@ -230,11 +232,24 @@ export function SidePanel({
   // 这样多端看到的是同一份，用户不必在每台设备上重复隐藏噪音目录。
   const { servers, activeServer } = useServerStore()
   const activeServerId = activeServer?.id ?? 'local'
+  const activeHostStorageId = serverStore.getHostStorageServerId(activeServerId)
+  const activeHostKey = serverStore.getHostKey(activeServerId)
+  const activeHostName = serverStore.getHostDisplayName(activeServerId)
+  const hostServerIds = useMemo(
+    () => serverStore.getHostServerIds(activeServerId, { enabledOnly: true }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [servers, activeServerId],
+  )
   // 切换主机时项目列表按方位平移：目标主机在切换条中更靠右则从右滑入，否则从左。
-  const hostSlide = useHostSlideState(
-    useMemo(() => servers.map(server => server.id), [servers]),
-    activeServerId,
-  ).className
+  const hostKeys = useMemo(() => {
+    const keys: string[] = []
+    for (const server of servers) {
+      const key = serverStore.getHostKey(server.id)
+      if (!keys.includes(key)) keys.push(key)
+    }
+    return keys
+  }, [servers])
+  const hostSlide = useHostSlideState(hostKeys, activeHostKey).className
   const sidebarChildSessions = useLayoutSelector(s => s.sidebarChildSessions)
   // all = 始终列出全部子会话；active = 只列活跃/正在查看；off = 不额外列出
   const showAllChildSessions = sidebarChildSessions === 'all'
@@ -404,7 +419,7 @@ export function SidePanel({
     findParentId,
   ])
 
-  const projects = useProjectGroups({ activeServerId, currentDirectory })
+  const projects = useProjectGroups({ activeServerId: activeHostStorageId, currentDirectory })
   const {
     folderProjects,
     sortedFolderProjects,
@@ -452,7 +467,8 @@ export function SidePanel({
   const handleRenameFolderSession = useCallback(
     async (session: ApiSession, newTitle: string) => {
       try {
-        await updateSession(session.id, { title: newTitle }, session.directory)
+        const sessionServerId = (session as ApiSession & { serverId?: string }).serverId ?? activeServerId
+        await updateSession(session.id, { title: newTitle }, session.directory, sessionServerId)
         pinnedSessionsStore.update(session.id, { title: newTitle })
         if (!currentDirectory || isSameDirectory(currentDirectory, session.directory)) {
           await refresh()
@@ -468,7 +484,8 @@ export function SidePanel({
 
   const handleDeleteFolderSession = useCallback(
     async (session: ApiSession) => {
-      await apiDeleteSession(session.id, session.directory)
+      const sessionServerId = (session as ApiSession & { serverId?: string }).serverId ?? activeServerId
+      await apiDeleteSession(session.id, session.directory, sessionServerId)
       // 清掉该会话的通知：否则项目行会因孤儿通知一直亮未读点
       notificationStore.removeSessionNotifications(session.id)
       pinnedSessionsStore.unpin(session.id)
@@ -720,7 +737,8 @@ export function SidePanel({
     selectedSessionId,
     // 项目 tab 的数据源是活动服务器；状态汇总（busy/未读）必须用同一个 serverId 收窄，
     // 否则另一台服务器同名路径的会话状态会挂到本服务器项目行上
-    serverId: activeServerId,
+    serverId: activeHostStorageId,
+    serverIds: hostServerIds,
     // 搜索时强制展开所有项目：让各项目加载会话供就地筛选（否则折叠项目的会话未加载会被误隐藏）
     expandedProjectIds: search ? folderProjects.map(project => project.id) : expandedRecentProjectIds,
     onExpandedProjectIdsChange: setExpandedRecentProjectIds,
@@ -1107,7 +1125,7 @@ export function SidePanel({
               <>
                 {/* 最左：主机图标 + 当前主机名 */}
                 <div className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-lg bg-tint px-2">
-                  {activeServer?.name && (
+                  {activeHostName && (
                     <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-400" aria-hidden="true">
                       <ServerIcon size={13} />
                     </span>
@@ -1115,9 +1133,9 @@ export function SidePanel({
                   <NativeTooltip>
                     <span
                       className="min-w-0 truncate text-ui-xs font-medium text-text-200"
-                      title={activeServer?.name}
+                      title={activeHostName}
                     >
-                      {activeServer?.name}
+                      {activeHostName}
                     </span>
                   </NativeTooltip>
                 </div>
@@ -1166,7 +1184,7 @@ export function SidePanel({
               主机切换由底部 HostQuickSwitcher 承担，不再单独占一个 tab。 */}
           <div
             ref={selectionRootRef}
-            key={activeServerId}
+            key={activeHostKey}
             onTouchStart={isMobile ? handleListTouchStart : undefined}
             onTouchMove={isMobile ? handleListTouchMove : undefined}
             onTouchEnd={isMobile ? handleListTouchEnd : undefined}

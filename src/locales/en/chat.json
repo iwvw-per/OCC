@@ -208,7 +208,10 @@
     "invalidPath": "Enter an absolute path (for example /home/user/project or C:/Users/name/project). Relative paths cannot be used as project directories."
   },
   "inputToolbar": {
+    "harness": "Harness",
     "default": "Default",
+    "permissionManager": "Permission manager",
+    "openCommands": "Commands and attachments",
     "filterImages": "Images",
     "filterPdf": "PDF",
     "filterAudio": "Audio",
@@ -218,6 +221,34 @@
     "stopGeneration": "Stop generation",
     "sendingMessage": "Sending message",
     "sendMessage": "Send message"
+  },
+  "permissionManager": {
+    "title": "Permission manager",
+    "harnessScope": "Shared by all {{harness}} chats",
+    "expand": "Expand permission manager",
+    "collapse": "Collapse permission manager",
+    "refresh": "Refresh permission rules",
+    "close": "Close permission manager",
+    "mode": "Mode",
+    "empty": "No global permission rules",
+    "wholeTool": "Whole tool",
+    "delete": "Delete rule",
+    "actionLabel": "Permission action",
+    "toolPlaceholder": "Tool, e.g. bash",
+    "patternPlaceholder": "Match (optional), e.g. git push * or /etc/**",
+    "add": "Add rule",
+    "actions": {
+      "allow": "Allow",
+      "deny": "Deny",
+      "ask": "Ask"
+    },
+    "modes": {
+      "ask": "Ask for approval",
+      "auto": "Smart authorization",
+      "acceptEdits": "Accept edits",
+      "allowAll": "Full access",
+      "off": "Disable checks"
+    }
   },
   "inputFooter": {
     "autoApproveOff": "Auto-approve: off",
@@ -372,8 +403,7 @@
     "apply": "Apply",
     "reset": "Reset",
     "badgeDefault": "default 85%",
-    "badgeReserve": "reserve {{value}}",
-    "hint": "Once usage reaches the trigger line, the next message compacts automatically before it is sent."
+    "badgeReserve": "reserve {{value}}"
   },
   "activeSession": {
     "awaitingPermission": "Awaiting Permission",
@@ -484,7 +514,8 @@
       "taskTree": "Task tree",
       "mcp": "MCP",
       "plugins": "Plugins",
-      "pinnedMessages": "Pinned messages"
+      "pinnedMessages": "Pinned messages",
+      "mcodeSession": "Session summary"
     },
     "turnStats": {
       "summary": "{{turns}} turns · {{steps}} steps",
@@ -707,6 +738,14 @@
       "clearSettledShort": "Clear finished",
       "cancel": "Stop",
       "cancelFailed": "Stop failed: {{message}}"
+    },
+    "mcodeSession": {
+      "summary": "{{turns}} turns · {{sources}} sources",
+      "peekContext": "Current context",
+      "sourcedTurns": "Sourced turns",
+      "memoryStatus": "Memory status",
+      "memory_ready": "Available",
+      "memory_unavailable": "Unavailable in this runtime"
     }
   },
   "resumeRefreshing": "Updating…",
@@ -781,5 +820,14 @@
     "fromLabel": "Quoted from {{role}}",
     "jump": "Jump to original message",
     "remove": "Remove quote"
+  },
+  "promptSuggestion": {
+    "label": "Suggestion",
+    "dismiss": "Dismiss suggestion"
+  },
+  "rewindConfirm": {
+    "title": "Rewind to before this message?",
+    "description": "This will rewind {{turns}} turns{{files}} and restore file changes from those turns.",
+    "confirm": "Rewind"
   }
 }

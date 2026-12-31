@@ -19,6 +19,24 @@ describe('useReconcileBackgroundJobs', () => {
     backgroundJobStore.clearAll()
   })
 
+  it('settles running jobs missing from the authoritative registry', async () => {
+    vi.mocked(listBackgroundJobs).mockResolvedValue([])
+    backgroundJobStore.set('srv::s1', {
+      id: 'stale-shell',
+      status: 'running',
+      at: 100,
+      title: 'grep old command',
+      authoritative: true,
+    })
+
+    render(<Harness sessionId="srv::s1" />)
+
+    await waitFor(() => {
+      expect(backgroundJobStore.getSnapshot('srv::s1').get('stale-shell')?.status).toBe('completed')
+    })
+    expect(listBackgroundJobs).toHaveBeenCalledTimes(1)
+  })
+
   it('does not trigger a duplicate fetch after applying authoritative jobs', async () => {
     vi.mocked(listBackgroundJobs).mockResolvedValue([
       { id: 'job-1', sessionID: 's1', status: 'running', title: 'npm test', time: { started: 100 } },

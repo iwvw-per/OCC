@@ -340,6 +340,9 @@ function dropWrapUpNudgeFinals(assistants: Message[], finalIndexes: number[]): n
     if (isTimelineWrapUpNudge(assistants[index])) markers.push(index)
   }
   if (markers.length === 0) return finalIndexes
+  // 收尾提醒之后若已有新的最终结论，提醒之前的旧结论就是被接续取代的中间说明，
+  // 只保留提醒之后的结论；提醒后的回复若没有实质工具工作（纯收尾话术），则保留
+  // 提醒前真正的最终回复，避免「任务树保留」之类的话术覆盖真实答案。
   const kept: number[] = []
   for (const finalIndex of finalIndexes) {
     let marker = -1
@@ -353,7 +356,11 @@ function dropWrapUpNudgeFinals(assistants: Message[], finalIndexes: number[]): n
     }
     if (hasSubstantiveToolWork(assistants, marker + 1, finalIndex)) kept.push(finalIndex)
   }
-  return kept
+  // 提醒之后若保留了有实质推进的新结论，提醒前的旧结论已被接续取代；
+  // 否则提醒后的只是「任务树保留」类收尾话术，不会进入 kept，旧结论保留。
+  const lastMarker = markers[markers.length - 1] ?? -1
+  const hasKeptAfterMarker = kept.some(index => index > lastMarker)
+  return hasKeptAfterMarker ? kept.filter(index => index > lastMarker) : kept
 }
 
 /**
@@ -514,6 +521,23 @@ export function buildProcessTimeline(
     current.assistants.push(message)
   }
   if (current) turns.push(current)
+
+  /**
+   * 同轮里「骨架快照」与「完整消息」并存时的清理。
+   *
+   * 运行中的轮次可能先被骨架投影当成已定稿（步骤间隙的竞态窗口 / 状态查询滞后），
+   * 骨架因此自带一份压缩快照（user + 合成回复 / `<uid>-reply`）；随后的尾轮补拉
+   * 或实时流又送来同一轮的完整消息。两份并存会让：
+   *   - header 的步数/思考数变成「快照 stats + 完整消息 parts」的双倍值；
+   *   - 折叠块因快照的 `isCompressed` 判成 needsHydrate，展开时再回拉一次完整内容，
+   *     回拉期间占位骨架条覆盖掉已经到手的实时内容（用户看到的一直「加载中」）。
+   * 快照只是过期副本：同轮一旦有非快照的助手消息，就丢掉快照。
+   */
+  for (const turn of turns) {
+    if (!turn.assistants.some(m => m.skeletonSnapshot)) continue
+    if (!turn.assistants.some(m => !m.skeletonSnapshot)) continue
+    turn.assistants = turn.assistants.filter(m => !m.skeletonSnapshot)
+  }
 
   const turnKeyOf = (turn: TurnBag): string => turn.user?.info.id ?? turn.assistants[0]?.info.id ?? ''
 
@@ -777,7 +801,6 @@ export function buildProcessTimeline(
       finalIndexes.length = 0
       finalIndexes.push(...filteredFinals)
     }
-    if (finalIndexes.length > 1) finalIndexes.splice(0, finalIndexes.length - 1)
     const finalIndexSet = new Set(finalIndexes)
     /** 最后一个结论消息：改动文件汇总、耗时页脚、操作按钮挂在它上面 */
     const finalAssistant = finalIndexes.length > 0 ? assistants[finalIndexes[finalIndexes.length - 1]] : null

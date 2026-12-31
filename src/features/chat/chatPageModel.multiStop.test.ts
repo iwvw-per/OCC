@@ -117,11 +117,11 @@ describe('后台任务完成通知把一轮拆成两段执行（同一轮两个 
     assistant('m6', [text('m6', 'm6-t', '全部完成，且都已核实。')], 'stop'),
   ]
 
-  it('仅最后一条 stop 的正文露在折叠块外，前段进度播报收进折叠块内', () => {
+  it('所有 stop 的正文都露在折叠块外，中间过程说明收进折叠块内', () => {
     const timeline = buildProcessTimeline(messages, base)
     const outside = outsideTexts(timeline)
 
-    expect(outside).not.toContain('CI 还在运行，Release 需要约 13 分钟。')
+    expect(outside).toContain('CI 还在运行，Release 需要约 13 分钟。')
     expect(outside).toContain('全部完成，且都已核实。')
   })
 
@@ -134,12 +134,13 @@ describe('后台任务完成通知把一轮拆成两段执行（同一轮两个 
     expect(outside).not.toContain('Release 已成功完成。')
   })
 
-  it('壳外正文数量稳定（仅保留最后一条最终结论）', () => {
+  it('壳外正文数量稳定（保留每一段最终结论）', () => {
     const timeline = buildProcessTimeline(messages, base)
     const outside = outsideTexts(timeline)
-    expect(outside).toHaveLength(1)
+    expect(outside).toEqual(['CI 还在运行，Release 需要约 13 分钟。', '全部完成，且都已核实。'])
     const shell = timeline.find(i => i.kind === 'process-shell')
-    expect(shell?.kind === 'process-shell' && shell.children.some(c => c.message.info.id === 'm3')).toBe(true)
+    expect(shell?.kind === 'process-shell' && shell.children.some(c => c.message.info.id === 'm3')).toBe(false)
+    expect(shell?.kind === 'process-shell' && shell.children.some(c => c.message.info.id === 'm6')).toBe(false)
   })
 })
 

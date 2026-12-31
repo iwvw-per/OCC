@@ -279,6 +279,7 @@ function EventSoundCard({
       <NativeTooltip>
         <button
           type="button"
+          data-compact
           onClick={handlePreview}
           disabled={eventConfig.soundId === 'none'}
           className="absolute right-2 top-2 inline-flex items-center justify-center w-7 h-7 rounded-md text-text-400 hover:text-text-200 hover:bg-hover transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-400"

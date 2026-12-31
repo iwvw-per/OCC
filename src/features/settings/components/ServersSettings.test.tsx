@@ -26,6 +26,7 @@ vi.mock('../../../store', () => ({
 
 const localServer = { id: 'local', name: 'Local', url: 'http://127.0.0.1:4096', isDefault: true }
 const remoteServer = { id: 'remote', name: 'Remote', url: 'http://remote.test' }
+const remoteServerB = { id: 'remote-b', name: 'Remote B', url: 'http://remote-b.test' }
 
 describe('ServersSettings', () => {
   const checkHealthMock = vi.fn()
@@ -41,7 +42,7 @@ describe('ServersSettings', () => {
     restoreWorkspaceMock.mockReset()
     clearSessionMock.mockReset()
     useServerStoreMock.mockReturnValue({
-      servers: [localServer, remoteServer],
+      servers: [localServer, remoteServer, remoteServerB],
       activeServer: localServer,
       addServer: vi.fn(),
       removeServer: vi.fn(),
@@ -61,7 +62,7 @@ describe('ServersSettings', () => {
 
     render(<ServersSettings />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Remote/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^RemoteOpenCode/ }))
 
     await waitFor(() => {
       expect(checkHealthMock).toHaveBeenCalledWith('remote')
@@ -77,13 +78,15 @@ describe('ServersSettings', () => {
     const moveUpButtons = screen.getAllByRole('button', { name: 'servers.moveUp' })
     const moveDownButtons = screen.getAllByRole('button', { name: 'servers.moveDown' })
 
+    expect(moveUpButtons).toHaveLength(2)
+    expect(moveDownButtons).toHaveLength(2)
     expect(moveUpButtons[0]).toBeDisabled()
     expect(moveDownButtons[0]).not.toBeDisabled()
     expect(moveUpButtons[1]).not.toBeDisabled()
     expect(moveDownButtons[1]).toBeDisabled()
 
     fireEvent.click(moveUpButtons[1])
-    expect(moveServerMock).toHaveBeenCalledWith('remote', 'up')
+    expect(moveServerMock).toHaveBeenCalledWith('remote-b', 'up')
     expect(setActiveServerMock).not.toHaveBeenCalled()
   })
 })

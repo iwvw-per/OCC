@@ -1316,6 +1316,50 @@ describe('骨架未定稿轮次补拉（正在进行的回复不能消失）', (
     expect(ids).toContain('live_reply')
   })
 
+  it('尾轮补拉完成前不把只含历史轮次的半截快照上屏', async () => {
+    lightweightMessagesMock.mockResolvedValue({
+      ...skeletonPage(),
+      unsettledTurns: [UNSETTLED],
+    })
+    let resolveTurn: (value: Record<string, unknown>) => void = () => {}
+    getSessionTurnPageMock.mockReturnValue(
+      new Promise<Record<string, unknown>>(resolve => {
+        resolveTurn = resolve
+      }),
+    )
+
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
+    let loadPromise: Promise<void> | undefined
+    await act(async () => {
+      loadPromise = result.current.loadSession('session-1')
+    })
+    await vi.waitFor(() => expect(getSessionTurnPageMock).toHaveBeenCalled())
+    // 最新一轮走原始消息分页补拉，不再调用按轮过程投影
+    expect(getSessionTurnMessagesMock).not.toHaveBeenCalled()
+
+    // 尾轮还没回来时不能把历史快照当首屏落地，否则用户会先看到上一轮。
+    expect(messageStoreMock.setMessages).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveTurn({
+        messages: [
+          { info: { id: UNSETTLED, role: 'user', time: { created: 300 } }, parts: [] },
+          { info: { id: 'live_reply', role: 'assistant', time: { created: 310 } }, parts: [] },
+        ],
+        nextCursor: undefined,
+        hasMore: false,
+        config: {},
+      })
+      await loadPromise
+    })
+
+    expect(messageStoreMock.setMessages).toHaveBeenCalledTimes(1)
+    const applied = messageStoreMock.setMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }>
+    const ids = applied.map(m => m.info.id)
+    expect(ids).toContain('hist_user')
+    expect(ids).toContain('live_reply')
+  })
+
   it('锚点不在页里时退化为「从最后一条 user 开始」，而不是放弃', async () => {
     lightweightMessagesMock.mockResolvedValue({
       ...skeletonPage(),
@@ -1373,8 +1417,17 @@ describe('超长轮次：单页挤掉 user 时必须向前翻页', () => {
     resetTurnHydrationCache()
   })
 
-  it('服务端支持 turn 投影时优先按轮拉取，不再发完整分页', async () => {
-    peekTurnSupportMock.mockReturnValue(true)
+  it('最新轮始终用原始消息分页拉取，不经过投影', async () => {
+    getSessionTurnPageMock.mockResolvedValue({
+      messages: [
+        { info: { id: 'older_user', role: 'user', time: { created: 500 } }, parts: [] },
+        { info: { id: UNSETTLED, role: 'user', time: { created: 1000 } }, parts: [] },
+        { info: { id: 'live_reply', role: 'assistant', time: { created: 1010 } }, parts: [] },
+      ],
+      nextCursor: undefined,
+      hasMore: false,
+      config: {},
+    })
     lightweightMessagesMock.mockResolvedValue({
       messages: [
         { info: { id: 'hist_user', role: 'user', time: { created: 100 } }, parts: [] },
@@ -1385,24 +1438,14 @@ describe('超长轮次：单页挤掉 user 时必须向前翻页', () => {
       config: {},
       unsettledTurns: [UNSETTLED],
     })
-    getSessionTurnMessagesMock.mockResolvedValue({
-      messages: [
-        { info: { id: 'older_user', role: 'user', time: { created: 500 } }, parts: [] },
-        { info: { id: UNSETTLED, role: 'user', time: { created: 1000 } }, parts: [] },
-        { info: { id: 'live_reply', role: 'assistant', time: { created: 1010 } }, parts: [] },
-      ],
-      nextCursor: undefined,
-    })
 
     const { result } = renderHook(() => useSessionManager({ sessionId: 'session-long', directory: '/w' }))
     await act(async () => {
       await result.current.loadSession('session-long')
     })
 
-    expect(getSessionTurnMessagesMock).toHaveBeenCalled()
-    expect(getSessionTurnMessagesMock.mock.calls.at(-1)?.[0]).toBe('session-long')
-    expect(getSessionTurnMessagesMock.mock.calls.at(-1)?.[1]).toBe(UNSETTLED)
-    expect(getSessionTurnPageMock).not.toHaveBeenCalled()
+    expect(getSessionTurnMessagesMock).not.toHaveBeenCalled()
+    expect(getSessionTurnPageMock).toHaveBeenCalled()
     const applied = messageStoreMock.setMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }>
     const ids = applied.map(m => m.info.id)
     expect(ids).toContain(UNSETTLED)
@@ -1548,6 +1591,50 @@ describe('运行中会话但骨架未标 unsettled：末轮也要补拉', () => 
     expect(getSessionStatusMock).toHaveBeenCalled()
     const applied = messageStoreMock.setMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }>
     expect(applied.map(m => m.info.id)).toContain('live_reply')
+  })
+
+  it('骨架已含末轮压缩快照时，补拉成功后快照被剔除（不双倍统计、不再次触发回拉）', async () => {
+    lightweightMessagesMock.mockResolvedValue({
+      messages: [
+        { info: { id: 'hist_user', role: 'user', time: { created: 100 } }, parts: [] },
+        { info: { id: 'hist_reply', role: 'assistant', time: { created: 200, completed: 210 } }, parts: [] },
+        // 骨架把运行中的末轮当成已定稿：自带 user + 合成回复快照（lightweight 标记）
+        { info: { id: TAIL_TURN, role: 'user', time: { created: 1000 } }, parts: [] },
+        {
+          info: { id: `${TAIL_TURN}-reply`, role: 'assistant', time: { created: 1100, completed: 1100 } },
+          parts: [],
+          lightweight: { reasoningCount: 8, stepCount: 9 },
+        },
+      ],
+      nextCursor: undefined,
+      hasMore: false,
+      config: {},
+      unsettledTurns: [],
+      turns: new Map([[TAIL_TURN, { reasoningCount: 8, stepCount: 9 }]]),
+    })
+    getSessionStatusMock.mockResolvedValue({ 'session-tail': { type: 'busy' } })
+    getSessionTurnPageMock.mockResolvedValue({
+      messages: [
+        { info: { id: TAIL_TURN, role: 'user', time: { created: 1000 } }, parts: [] },
+        { info: { id: 'live_reply', role: 'assistant', time: { created: 1010 } }, parts: [] },
+      ],
+      nextCursor: undefined,
+      hasMore: false,
+    })
+
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'srv::session-tail', directory: '/w' }))
+    await act(async () => {
+      await result.current.loadSession('srv::session-tail')
+    })
+
+    const applied = messageStoreMock.setMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }>
+    const ids = applied.map(m => m.info.id)
+    // 补拉到的完整消息在，骨架快照被剔除，user 消息只有一份
+    expect(ids).toContain('live_reply')
+    expect(ids.filter(id => id === TAIL_TURN)).toHaveLength(1)
+    expect(ids).not.toContain(`${TAIL_TURN}-reply`)
+    // 更早的历史轮次不受影响
+    expect(ids).toContain('hist_reply')
   })
 
   it('会话 idle → 不补拉（纯工具轮 / 中断轮的 reply 同样是 null）', async () => {

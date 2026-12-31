@@ -13,6 +13,7 @@ import {
   resolveCompactionThreshold,
 } from '../../utils/contextWindow'
 import { saveCompactionBuffer, useCompactionConfig } from '../../api/compactionConfig'
+import { getHarnessCapabilities } from '../../api/harness/registry'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 
@@ -42,6 +43,7 @@ export function ContextUsageRing({
   const [saving, setSaving] = useState(false)
 
   const buffer = compactionConfig.buffer
+  const thresholdEditable = getHarnessCapabilities(serverId).configWrite
   const windowKnown = stats.contextLimit > 0
   const known = stats.contextPercent !== null
   const percent = known ? Math.min(Math.max(stats.contextPercent ?? 0, 0), 100) : 0
@@ -179,6 +181,7 @@ export function ContextUsageRing({
         side="top"
         align="end"
         sideOffset={8}
+        data-context-ring-popover
         className="w-64 p-3 rounded-xl border border-popover-border bg-menu shadow-floating"
       >
         <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -191,9 +194,9 @@ export function ContextUsageRing({
         <div className="relative mb-1 h-1.5 w-full overflow-hidden rounded-full bg-track">
           <div
             className={cn('h-full rounded-full transition-[width] duration-300 ease-out', barColor)}
-            style={{ width: `${known ? Math.min(percent, thresholdPercent) : 0}%` }}
+            style={{ width: `${known ? Math.min(percent, thresholdEditable ? thresholdPercent : 100) : 0}%` }}
           />
-          {windowKnown && thresholdPercent > 0 && (
+          {thresholdEditable && windowKnown && thresholdPercent > 0 && (
             <div
               className={cn('absolute top-0 h-full w-[2px] -translate-x-1/2 rounded-full', markerTone)}
               style={{ left: `${thresholdPercent}%` }}
@@ -201,7 +204,7 @@ export function ContextUsageRing({
             />
           )}
         </div>
-        {windowKnown && (
+        {thresholdEditable && windowKnown && (
           <div className="mb-2 flex items-center justify-between text-ui-xs tabular-nums text-text-500">
             <span>{t('contextThreshold.scaleStart')}</span>
             <span>{t('contextThreshold.scaleMarker', { value: `${thresholdPercent}%` })}</span>
@@ -216,7 +219,7 @@ export function ContextUsageRing({
               {usedLabel} / {limitLabel}
             </span>
           </div>
-          {windowKnown && effectiveCeiling > 0 && (
+          {thresholdEditable && windowKnown && effectiveCeiling > 0 && (
             <div className="flex items-center justify-between gap-2">
               <span className="text-text-400">{t('contextThreshold.triggerLine')}</span>
               <span className="font-mono text-text-300">
@@ -224,7 +227,7 @@ export function ContextUsageRing({
               </span>
             </div>
           )}
-          {windowKnown && effectiveCeiling > 0 && known && (
+          {thresholdEditable && windowKnown && effectiveCeiling > 0 && known && (
             <div className="flex items-center justify-between gap-2">
               <span className="text-text-400">{t('contextThreshold.remainingBeforeTrigger')}</span>
               <span className={cn('font-mono', remaining === 0 ? 'text-danger-100' : 'text-text-300')}>
@@ -240,7 +243,7 @@ export function ContextUsageRing({
           )}
         </div>
 
-        {windowKnown && (
+        {windowKnown && thresholdEditable && (
           <div className="mt-3 border-t border-edge-muted pt-3">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="text-ui-xs font-medium text-text-300">{t('contextThreshold.title')}</span>
@@ -298,7 +301,7 @@ export function ContextUsageRing({
                     aria-pressed={activePreset === preset}
                     onClick={() => applyThreshold(preset)}
                     className={cn(
-                      'h-6 rounded-md border border-edge-muted px-1 text-ui-xs font-medium tabular-nums transition-colors hover:bg-hover',
+                      'h-7 rounded-md border border-edge-muted px-1 text-ui-xs font-medium tabular-nums transition-colors hover:bg-hover',
                       activePreset === preset ? 'bg-bg-200 text-text-100' : 'bg-bg-100/60 text-text-300',
                       interactive.disabled,
                     )}
@@ -351,7 +354,6 @@ export function ContextUsageRing({
                 </button>
               )}
             </div>
-            <p className="mt-1.5 text-ui-xs leading-relaxed text-text-500">{t('contextThreshold.hint')}</p>
             {compactionConfig.error && (
               <div role="alert" className="mt-1.5 text-ui-xs text-danger-100">
                 {compactionConfig.error}

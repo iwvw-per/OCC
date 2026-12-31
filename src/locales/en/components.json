@@ -155,7 +155,20 @@
     "treeView": "Tree view",
     "unified": "Unified",
     "split": "Split",
-    "openInFiles": "Open in Files"
+    "openInFiles": "Open in Files",
+    "revertTurn": "Revert turn",
+    "reapplyTurn": "Reapply turn",
+    "revertingTurn": "Reverting...",
+    "reapplyingTurn": "Reapplying...",
+    "revertTurnFailed": "Failed to revert turn changes",
+    "reapplyTurnFailed": "Failed to reapply turn changes",
+    "reviewSummary": "Review summary",
+    "loadingReviewSummary": "Loading...",
+    "reviewSummaryResult": "{{files}} workspace files",
+    "reviewSummaryFailed": "Failed to load Git Review summary",
+    "loadingReviewDiff": "Loading diff...",
+    "reviewDiffEmpty": "No diff to display for this file",
+    "reviewDiffFailed": "Failed to load Review file diff"
   },
   "mcpPanel": {
     "title": "MCP Servers",

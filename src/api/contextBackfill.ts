@@ -104,6 +104,7 @@ export interface AssistantUsageSnapshot {
   firstToken?: number
   streamed?: number
   completed?: number
+  contextWindow?: number
 }
 
 function tokenUsageOf(raw: unknown): TokenUsage {
@@ -294,6 +295,7 @@ export async function backfillSessionUsage(
     let cacheWrite = 0
     let cost = 0
     let sawAssistant = false
+    let summaryTotals: SessionTotals | null = null
     /** 最后一条带 tokens 的 assistant（上下文占用的权威来源） */
     let contextSnapshot: { tokens: TokenUsage; cost: number } | null = null
     /** id → 该条 assistant 的权威用量（用于回填骨架消息） */
@@ -301,6 +303,15 @@ export async function backfillSessionUsage(
 
     for (const item of messages) {
       const m = rec(item)
+      // 部分 harness（mcode）的 usage 接口能给出跨压缩的累计值，
+      // 单独用 summary 条目返回，避免与逐条 assistant 相加口径混淆。
+      if (m.type === 'summary') {
+        const tokens = tokenUsageOf(m.tokens)
+        if (usageTotal(tokens) > 0) {
+          summaryTotals = { tokens, cost: num(m.cost) }
+        }
+        continue
+      }
       if (m.type !== 'assistant') continue
       sawAssistant = true
 
@@ -325,6 +336,7 @@ export async function backfillSessionUsage(
           firstToken: optNum(time.firstToken) ?? optNum(time.first_token),
           streamed: optNum(time.streamed),
           completed: optNum(time.completed),
+          ...(optNum(m.contextWindow) != null ? { contextWindow: optNum(m.contextWindow) } : {}),
         })
       }
 
@@ -335,18 +347,21 @@ export async function backfillSessionUsage(
     }
 
     // 没有任何 assistant：说明会话还没跑过，交给上层按消息估算即可
-    if (!sawAssistant) return
+    if (!sawAssistant && !summaryTotals) return
 
     /**
      * 累计用量已经由上面的 `session` 接口写入。只有它没拿到（接口失败或
      * tokens 全 0）时才用这里的求和结果兜底 —— 两者口径一致，互为备份。
+     * summary 是后端跨压缩的累计值，优先于按可见消息求和。
      */
     if (!totals) {
-      messageStore.recordSessionUsageFallback(
-        sessionKey,
-        { input, output, reasoning, cache: { read: cacheRead, write: cacheWrite } },
-        cost,
-      )
+      const fallbackTotals =
+        summaryTotals ??
+        {
+          tokens: { input, output, reasoning, cache: { read: cacheRead, write: cacheWrite } },
+          cost,
+        }
+      messageStore.recordSessionUsageFallback(sessionKey, fallbackTotals.tokens, fallbackTotals.cost)
     }
 
     // 上下文占用快照：让「刚进入会话」就能显示真实用量，而不是等发消息。

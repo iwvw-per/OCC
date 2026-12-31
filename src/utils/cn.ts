@@ -54,7 +54,6 @@ const twMerge = extendTailwindMerge({
         'rounded-composer-tray',
         'rounded-composer-dock',
         'rounded-composer-control',
-        'rounded-composer-control-touch',
         'rounded-tabs-sm',
         'rounded-tabs-sm-inner',
         'rounded-tabs-md',

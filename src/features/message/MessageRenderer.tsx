@@ -27,6 +27,7 @@ import { TextPartView, ReasoningPartView, ToolPartView, SyntheticTextPartView, M
 import { ToolIconStrip } from './parts/ToolIconStrip'
 import { ToolSummaryText } from './parts/ToolSummaryText'
 import { getSubagentSessionId, isBackgroundSubagentRunning } from './subagentUtils'
+import { isQuestionToolName } from './tools/toolIdentity'
 import { childSessionStore } from '../../store/childSessionStore'
 import { DiffChips } from './parts/DiffChips'
 import { collectChangedFiles, sumChangedFiles } from './parts/changedFiles'
@@ -1246,10 +1247,10 @@ interface ToolGroupProps {
 }
 
 /** 用户需要阅读/交互的工具：沉浸模式下这些工具完成后保持展开 */
-const READABLE_TOOL_PATTERNS = /bash|\bsh\b|cmd|terminal|shell|write|save|edit|replace|patch|todo|question|ask/i
+const READABLE_TOOL_PATTERNS = /bash|\bsh\b|cmd|terminal|shell|write|save|edit|replace|patch|todo/i
 
 function isReadableTool(toolName: string): boolean {
-  return READABLE_TOOL_PATTERNS.test(toolName.toLowerCase())
+  return READABLE_TOOL_PATTERNS.test(toolName.toLowerCase()) || isQuestionToolName(toolName)
 }
 
 const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps) {

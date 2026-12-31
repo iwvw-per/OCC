@@ -185,6 +185,7 @@ export function BackgroundTasksSurface({ serverId }: { serverId: string }) {
         sessionLabel={selected.sessionLabel}
         directory={sessionDirectory(selected.key)}
         serverId={serverId}
+        sessionId={sessionKeyToSessionId(selected.key)}
         onBack={() => setSelected(null)}
         onOpenSession={() => openSession(selected.key)}
       />
@@ -315,6 +316,7 @@ function JobDetail({
   sessionLabel,
   directory,
   serverId,
+  sessionId,
   onBack,
   onOpenSession,
 }: {
@@ -323,6 +325,7 @@ function JobDetail({
   sessionLabel: string
   directory?: string
   serverId: string
+  sessionId?: string
   onBack: () => void
   onOpenSession: () => void
 }) {
@@ -341,7 +344,7 @@ function JobDetail({
     setLoading(true)
     setError(null)
     void (async () => {
-      const chunk = await tryGetShellOutput(jobId, { directory, serverId, limit: OUTPUT_PAGE_LIMIT })
+      const chunk = await tryGetShellOutput(jobId, { directory, serverId, sessionID: sessionId, limit: OUTPUT_PAGE_LIMIT })
       if (cancelled) return
       setOutput(chunk?.output ?? '')
       if (chunk?.truncated) setError(t('chat:workStatus.backgroundJob.outputTruncated'))
@@ -350,7 +353,7 @@ function JobDetail({
     return () => {
       cancelled = true
     }
-  }, [jobId, directory, serverId, t])
+  }, [jobId, directory, serverId, sessionId, t])
 
   const handleCancel = async () => {
     if (!jobId) return

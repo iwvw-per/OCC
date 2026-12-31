@@ -13,6 +13,7 @@ import { isUserUIMessage, toApiMessageWithParts, toUIMessage } from '../utils/me
 import { preferCompatibleText } from '../store/messagePartMerge'
 import { activeSessionStore, messageStore, type RevertState, type SessionState } from '../store'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
+import { getHarnessId } from '../api/harness/registry'
 import {
   getSessionTurnPage,
   getSessionFirstScreen,
@@ -78,6 +79,34 @@ export function resolveUnsettledTurnIds(
   const ids = [...(backendUnsettled ?? [])]
   if (tailTurnId && sessionIsRunning && !ids.includes(tailTurnId)) ids.push(tailTurnId)
   return ids
+}
+
+/**
+ * 从骨架消息里剔除指定轮次（按轮首 user 消息 id 匹配）的整段消息。
+ *
+ * 运行中的末轮可能被骨架投影当成已定稿（步骤间隙的竞态窗口，或状态查询滞后）：
+ * 骨架 self 带一份该轮的压缩快照（user + 合成回复 / `<uid>-reply`），而尾轮随后
+ * 又通过按轮投影补拉完整消息。两份并存会导致：
+ *   - header 步数/思考数 = 快照 stats + 完整消息 parts（双倍，实测 8+10=18 / 9+11=20）；
+ *   - 同轮存在 isCompressed 快照 → needsHydrate 为真 → 展开时再回拉一次，
+ *     期间占位骨架条覆盖实时内容（用户看到的一直「加载中」）。
+ * 尾轮补拉到完整消息后，骨架里那份过期快照必须去掉。
+ */
+export function dropSkeletonTurns(
+  messages: ApiMessageWithParts[],
+  turnIds: ReadonlySet<string>,
+): ApiMessageWithParts[] {  if (turnIds.size === 0) return messages
+  const out: ApiMessageWithParts[] = []
+  let skipping = false
+  for (const message of messages) {
+    if (message.info.role === 'user') {
+      skipping = turnIds.has(message.info.id)
+      if (!skipping) out.push(message)
+      continue
+    }
+    if (!skipping) out.push(message)
+  }
+  return out
 }
 
 function toLoadMessageError(error: unknown): MessageError {
@@ -546,7 +575,14 @@ export function useSessionManager({
            * 因此这里：失败自动重试；锚点找不到时退化为「从最后一条 user 开始」，
            * 而不是直接放弃。
            */
-          let tailMessages: ApiMessageWithParts[] = []
+          /**
+           * 首屏 summary 响应内联返回的最新尾轮过程（`tail=process`）。
+           *
+           * 新版 Agent 会在同一响应里把最新一轮（含未定稿轮）的完整有序过程带回，
+           * 前端无需再串行发一次 turn 请求，也不会先显示缺尾轮的半截骨架。
+           */
+          let tailMessages: ApiMessageWithParts[] = skeleton.tailMessages ?? []
+          const inlineTailTurnId = tailMessages.find(m => m.info.role === 'user')?.info.id ?? skeleton.tailTurnId
           /**
            * 需要按完整消息补拉的轮次。
            *
@@ -554,7 +590,10 @@ export function useSessionManager({
            * 未定稿」的最后一轮 —— 详见 `resolveUnsettledTurnIds` 的说明。
            */
           const turnsMap = skeleton.turns
-          const tailTurnId = turnsMap && turnsMap.size > 0 ? [...turnsMap.keys()].pop() : undefined
+          const tailTurnId =
+            inlineTailTurnId ??
+            (skeleton.unsettledTurns ?? []).slice(-1)[0] ??
+            (turnsMap && turnsMap.size > 0 ? [...turnsMap.keys()].pop() : undefined)
           let sessionIsRunning = false
           if (tailTurnId && (skeleton.unsettledTurns ?? []).length === 0) {
             try {
@@ -588,23 +627,22 @@ export function useSessionManager({
             }
           }
           const unsettledTurns = resolveUnsettledTurnIds(skeleton.unsettledTurns, tailTurnId, sessionIsRunning)
-          let effectiveSnapshotGeneration = snapshotGeneration
-          if (unsettledTurns.length > 0) {
-            // 首次冷加载且历史骨架非空：先把已定稿的历史轮次落盘上屏，
-            // 避免补拉进行中尾轮（可能翻多页）期间整屏一直卡在 loading。
-            if (!hasContentToKeep && skeleton.messages.length > 0) {
-              messageStore.setMessages(sid, skeleton.messages, {
-                directory: sessionInfo?.directory ?? dir ?? '',
-                title: sessionInfo?.title,
-                hasMoreHistory: skeleton.nextCursor != null,
-                historyCursor: skeleton.nextCursor,
-                compactedAt: skeleton.compactedAt,
-                compactionMarker: skeleton.compaction,
-                ...(skeleton.compactions ? { compactions: skeleton.compactions } : {}),
-              })
-              if (skeleton.turns) messageStore.setTurnSkeleton(sid, skeleton.turns)
-              effectiveSnapshotGeneration = messageStore.getSessionChangeVersion(sid)
-            }
+          const unsettledSet = new Set(unsettledTurns)
+          const inlineTailCoversUnsettled =
+            unsettledTurns.length > 0 &&
+            unsettledTurns.every(
+              turnId =>
+                turnId === inlineTailTurnId ||
+                tailMessages.some(m => m.info.role === 'user' && m.info.id === turnId),
+            )
+          /**
+           * ⚠️ 不能在尾轮补拉完成前先把 skeleton.messages 单独上屏。
+           *
+           * 骨架剔除了未定稿末轮；提前 setMessages 并结束 loading 会让首屏先
+           * 展示上一轮，等 tail 回来才跳到最新一轮 —— 用户看到的就是「打开
+           * 会话先显示倒数第二个对话」。必须等 tailMessages 合并后一次性落地。
+           */
+          if (unsettledTurns.length > 0 && !inlineTailCoversUnsettled) {
             /**
              * 取「正在进行的这一轮」的完整消息。
              *
@@ -618,7 +656,6 @@ export function useSessionManager({
              * 上限 10 页（2000 条）兜底，避免异常数据导致无限翻页。
              */
             const MAX_TAIL_PAGES = 10
-            const unsettledSet = new Set(unsettledTurns)
 
             const pickTurnStart = (messages: ApiMessageWithParts[]) => {
               const exact = messages.findIndex(m => m.info.role === 'user' && unsettledSet.has(m.info.id))
@@ -629,35 +666,24 @@ export function useSessionManager({
               return messages
             }
 
-            // 按轮拉取本身就是能力判定：支持时直接拿数据，不支持时回 null 再走分页。
-            // 不再单独 probe（隧道下每次探测都是白白多等一个往返）。
-            const turnKnown = peekTurnSupport(serverId)
-            if (turnKnown !== false) {
-              for (const turnId of unsettledTurns) {
-                if (isStale() || abortController.signal.aborted) return
-                const turnPage = await withLoadRetry(
-                  () =>
-                    getSessionTurnMessages(sid, turnId, undefined, dir, serverId, { signal: abortController.signal }),
-                  isStale,
-                ).catch(() => null)
-                if (turnPage && turnPage.messages.length > 0) {
-                  tailMessages = pickTurnStart(turnPage.messages)
-                  break
-                }
-              }
-            }
-
+            // 最新一轮属于实时层：始终用原始消息拉取，不做过程投影/截断，
+            // 这样后续 SSE delta 能直接落在完整消息上，不会出现投影快照与流式
+            // 正文重复或错位。按页回翻直到拿到本轮 user 起点。
             if (tailMessages.length === 0) {
               let cursor: string | undefined
               let collected: ApiMessageWithParts[] = []
               /** 是否已找到本轮起点（user 消息） */
               let foundTurnStart = false
+              // mcode 没有轻量投影，小页足以覆盖多数最新轮，避免为一条
+              // 刚开始的轮次把整页 200 条（约 2MB）原始消息拉回来。
+              const tailPageLimit =
+                getHarnessId(serverId) === 'mcode' ? 20 : LIGHTWEIGHT_MESSAGE_LIMIT
 
               for (let pageIndex = 0; pageIndex < MAX_TAIL_PAGES; pageIndex++) {
                 if (isStale() || abortController.signal.aborted) return
                 const page: Awaited<ReturnType<typeof getSessionMessagePage>> | null = await withLoadRetry(
                   () =>
-                    getSessionMessagePage(sid, LIGHTWEIGHT_MESSAGE_LIMIT, cursor, dir, serverId, {
+                    getSessionMessagePage(sid, tailPageLimit, cursor, dir, serverId, {
                       signal: abortController.signal,
                       timeoutMs: 15_000,
                     }),
@@ -697,10 +723,21 @@ export function useSessionManager({
 
           if (isStale() || abortController.signal.aborted) return
 
-          const localAdvanced = !force && messageStore.getSessionChangeVersion(sid) !== effectiveSnapshotGeneration
+          const localAdvanced = !force && messageStore.getSessionChangeVersion(sid) !== snapshotGeneration
           const currentState = messageStore.getSessionState(sid)
+          /**
+           * 尾轮补拉成功后，骨架里同轮的压缩快照必须剔除（以完整消息为准）。
+           * 否则两份并存 → 步数双倍 + needsHydrate 为真 → 展开时再次回拉并显示加载占位。
+           */
+          const replacedTurnId =
+            tailMessages.length > 0
+              ? tailMessages.find(message => message.info.role === 'user')?.info.id
+              : undefined
+          const skeletonForMerge = replacedTurnId
+            ? dropSkeletonTurns(skeleton.messages, new Set([replacedTurnId]))
+            : skeleton.messages
           const mergedMessages = mergeWithLocalStreamingMessages(
-            tailMessages.length > 0 ? [...skeleton.messages, ...tailMessages] : skeleton.messages,
+            tailMessages.length > 0 ? [...skeletonForMerge, ...tailMessages] : skeleton.messages,
             currentState,
             { localAdvanced },
           )
@@ -858,7 +895,10 @@ export function useSessionManager({
           // changedFiles 时才有必要 —— 给了清单就已经能渲染 DiffChips；此前无条件
           // 回拉，大会话里最新一轮可达数百条/数 MB，首屏刚出来就立刻再拉一遍，
           // 在隧道上会把后续交互（发消息、切会话）挤到队列后面。
-          if (tailTurnId && !unsettledTurns.includes(tailTurnId)) {
+          const inlineTailIsFull = tailMessages.some(
+            m => m.info.role === 'user' && m.info.id === tailTurnId,
+          )
+          if (tailTurnId && !inlineTailIsFull && !unsettledTurns.includes(tailTurnId)) {
             const tailTurn = turnsMap?.get(tailTurnId)
             const missingChangedFiles = !tailTurn?.changedFiles || tailTurn.changedFiles.length === 0
             if (tailTurn && tailTurn.stepCount > 0 && missingChangedFiles) {

@@ -154,6 +154,7 @@ export function toUIMessage(apiMessage: ApiMessageEnvelope, origin?: AttachmentO
   ).lightweight
   if (lightweight) {
     message.isCompressed = true
+    message.skeletonSnapshot = true
     const timing = normalizeTurnTiming(lightweight.timing)
     message.compressedStats = {
       reasoningCount: lightweight.reasoningCount ?? 0,

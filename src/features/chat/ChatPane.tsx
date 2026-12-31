@@ -25,7 +25,8 @@ import type { ModelInfo } from '../../api'
 import { modelVisibilityStore } from '../../store/modelVisibilityStore'
 import { OutlineIndex } from '../../components/OutlineIndex'
 import { ChevronUpIcon, PermissionListIcon, QuestionIcon } from '../../components/Icons'
-import { LoadingState } from '../../components/ui'
+import { LoadingState, ConfirmDialog } from '../../components/ui'
+import { previewSessionRewind } from '../../api/session'
 import { useResumeRefresh, RESUME_UPDATED_HINT_MS } from '../../hooks/useResumeRefresh'
 import { useSessionStatus } from '../../store/activeSessionStore'
 import { PaneHeader } from './PaneHeader'
@@ -53,6 +54,7 @@ import { heavyContextDismissedStore } from '../../store/heavyContextDismissedSto
 import { serverStore } from '../../store/serverStore'
 import {
   InlineToolRequestContext,
+  findUnmatchedPermissions,
   findUnmatchedQuestions,
   type InlineToolRequestContextValue,
 } from './InlineToolRequestContext'
@@ -65,6 +67,12 @@ import { BackgroundShellsStrip } from './BackgroundShellsStrip'
 import { MessageSelectionBar } from './MessageSelectionBar'
 import { useVisibleQueuedInbox } from './useVisibleQueuedInbox'
 import { GoalBar } from './GoalBar'
+import { PermissionManagerDock } from './PermissionManagerCard'
+import { getHarness, getHarnessId } from '../../api/harness/registry'
+import { ensureMcodeSessionObserver, nativeReorderMcodeQueue } from '../../api/harness/mcode/native'
+import { resolveMcodeQueueItemID } from '../../api/harness/mcode/queue'
+import { updateSessionQueueItem } from '../../api/session'
+import { getHarnessPermissionPolicy } from '../../api/permission'
 import { useSessionGoal } from '../../hooks/useSessionGoal'
 import { TimelineActiveBar } from './TimelineActiveBar'
 import { useSessionTimeline } from '../../hooks/useSessionTimeline'
@@ -94,6 +102,7 @@ import type { Attachment, QuestionAnswer } from '../../api'
 import type { MessageError } from '../../types/message'
 import { getInternalDragSnapshot, subscribeInternalDrag, subscribeInternalDrop } from '../../lib/internalDragCore'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
+import { harnessLabel, resolveHarnessBrand } from '../../components/HarnessIcon'
 
 interface ChatPaneProps {
   paneId: string
@@ -110,7 +119,7 @@ interface ChatPaneProps {
   onSplitPane?: () => void
   onTogglePaneFullscreen?: () => void
   navigatePaneToSession: (paneId: string, sessionId: string, directory?: string) => void
-  navigatePaneHome: (paneId: string) => void
+  navigatePaneHome: (paneId: string, targetServerId?: string) => void
 }
 
 // ============================================
@@ -120,6 +129,7 @@ interface ChatPaneProps {
 // ============================================
 /** 稳定的空提问列表:避免每次 render 新建 [] 击穿 ChatArea 的 memo。 */
 const EMPTY_INLINE_QUESTIONS: NonNullable<ComponentProps<typeof ChatArea>['inlineQuestions']> = []
+const EMPTY_INLINE_PERMISSIONS: NonNullable<ComponentProps<typeof ChatArea>['inlinePermissions']> = []
 
 const PANE_VIEWPORT: ChatViewportValue = {
   presentation: {
@@ -249,13 +259,42 @@ export const ChatPane = memo(function ChatPane({
   const { models, isLoading: modelsLoading, error: modelsError, refetch: refetchModels } = useModels(paneServerId)
   const { servers, activeServer, getHealth } = useServerStore()
   const activeServerHealth = activeServer ? getHealth(activeServer.id) : null
+  const activeHostKey = serverStore.getHostKey(activeServerId)
+  const hostKeys = useMemo(() => {
+    const keys: string[] = []
+    for (const server of servers) {
+      const key = serverStore.getHostKey(server.id)
+      if (!keys.includes(key)) keys.push(key)
+    }
+    return keys
+  }, [servers])
   // 切换主机时主聊天区同样按方位平移，与侧栏项目列表方向一致。
   // switching 为真时抑制输入框停靠与欢迎层的入场过渡，避免与平移打架。
-  const hostSlideState = useHostSlideState(
-    useMemo(() => servers.map(server => server.id), [servers]),
-    activeServerId,
-  )
+  const hostSlideState = useHostSlideState(hostKeys, activeHostKey)
   const hostSlide = hostSlideState.className
+  const hostHarnessOptions = useMemo(() => {
+    if (sessionId) return undefined
+    const hostServers = serverStore.getHostServers(paneServerId).filter(server => server.enabled !== false)
+    if (hostServers.length <= 1) return undefined
+    return hostServers.map(server => {
+      const provider = server.aiagent?.provider ?? server.backend ?? 'opencode'
+      return {
+        serverId: server.id,
+        harness: provider,
+        label: server.aiagent?.providerLabel || harnessLabel(resolveHarnessBrand(provider)),
+      }
+    })
+    // servers 变化时重新计算主机内实例列表
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, paneServerId, servers])
+  const handleHarnessChange = useCallback(
+    (nextServerId: string) => {
+      if (sessionId) return
+      if (serverStore.getHostKey(nextServerId) !== serverStore.getHostKey(paneServerId)) return
+      navigatePaneHome(paneId, nextServerId)
+    },
+    [sessionId, paneServerId, paneId, navigatePaneHome],
+  )
   const hiddenModelKeys = useHiddenModelKeys(paneServerId)
   const hiddenProviderNames = useHiddenProviderNames(paneServerId)
   const { selectableModels } = useMemo(
@@ -440,6 +479,29 @@ export const ChatPane = memo(function ChatPane({
   // Chat Session
   // ============================================
   const [searchOpen, setSearchOpen] = useState(false)
+  const [permissionManagerOpen, setPermissionManagerOpen] = useState(false)
+  const [permissionMode, setPermissionMode] = useState<string | undefined>(undefined)
+  const supportsPermissionManager = Boolean(getHarness(paneServerId).agent.getPermissionPolicy)
+  const handlePermissionPolicyChange = useCallback((policy: { mode?: string } | null) => {
+    setPermissionMode(policy?.mode)
+  }, [])
+  useEffect(() => {
+    if (!supportsPermissionManager) {
+      setPermissionMode(undefined)
+      return
+    }
+    let cancelled = false
+    void getHarnessPermissionPolicy(paneServerId)
+      .then(policy => {
+        if (!cancelled) setPermissionMode(policy.mode)
+      })
+      .catch(() => {
+        if (!cancelled) setPermissionMode(undefined)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [paneServerId, supportsPermissionManager])
   const handleOpenSearch = useCallback(() => setSearchOpen(true), [])
   const handleSearchOpenChange = useCallback((open: boolean) => setSearchOpen(open), [])
   const {
@@ -513,6 +575,39 @@ export const ChatPane = memo(function ChatPane({
 
   const visibleQueuedInbox = useVisibleQueuedInbox(routeSessionId, queuedInbox)
 
+  const [rewindConfirm, setRewindConfirm] = useState<{
+    messageID: string
+    turnCount: number
+    fileCount: number
+  } | null>(null)
+
+  /**
+   * mcode 撤销前先取 rewind preview，列出将被回退的轮次与文件数供用户确认；
+   * preview 失败或没有可展示内容时直接走原撤销流程，不阻断用户操作。
+   */
+  const handleUndoRequested = useCallback(
+    async (userMessageID: string) => {
+      if (routeSessionId && getHarnessId(paneServerId) === 'mcode') {
+        try {
+          const preview = await previewSessionRewind(routeSessionId, userMessageID, paneServerId)
+          const rawTurns = Array.isArray(preview.turns) ? (preview.turns as Array<Record<string, unknown>>) : []
+          let fileCount = 0
+          for (const turn of rawTurns) {
+            if (Array.isArray(turn.files)) fileCount += turn.files.length
+          }
+          if (rawTurns.length > 0 || fileCount > 0) {
+            setRewindConfirm({ messageID: userMessageID, turnCount: rawTurns.length, fileCount })
+            return
+          }
+        } catch {
+          // preview 是可选增强；失败时保持原有直接撤销体验
+        }
+      }
+      await handleUndoWithAnimation(userMessageID)
+    },
+    [handleUndoWithAnimation, paneServerId, routeSessionId],
+  )
+
   useEffect(() => {
     void ensureModelsLoaded(paneServerId, effectiveDirectory || undefined)
   }, [paneServerId, routeSessionId, loadState, effectiveDirectory])
@@ -525,6 +620,51 @@ export const ChatPane = memo(function ChatPane({
    * `useSessionRunning`，优先级：服务端权威 > 消息是否定稿 > 会话标志。
    */
   const sessionRunning = useSessionRunning(routeSessionId ?? null)
+
+  /**
+   * mcode 的实时正文只走发起消息的那条 POST /message 流，全局 /events 不带
+   * 消息增量。刷新页面、换标签页/设备，或这一轮由其它客户端发起时，本端
+   * 接不上任何流，界面就会停在旧快照（典型表现：卡在「查看后台输出」，刷新
+   * 才看到后续回复）。会话运行中时接上 /resume 观察流，离开运行态后延迟
+   * 3 秒再断开，避免工具步骤切换的短暂空档把观察流断掉而漏掉下一步。
+   */
+  const mcodeObserverRef = useRef<{ key: string; dispose: () => void } | null>(null)
+  const mcodeObserverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    const rawSessionId = routeSessionId ? sessionKeyToSessionId(routeSessionId) : ''
+    const key = getHarnessId(paneServerId) === 'mcode' && rawSessionId ? `${paneServerId}::${rawSessionId}` : null
+    if (mcodeObserverRef.current && mcodeObserverRef.current.key !== key) {
+      mcodeObserverRef.current.dispose()
+      mcodeObserverRef.current = null
+    }
+    if (mcodeObserverTimerRef.current) {
+      clearTimeout(mcodeObserverTimerRef.current)
+      mcodeObserverTimerRef.current = null
+    }
+    if (!key || !rawSessionId) return
+    if (sessionRunning) {
+      if (!mcodeObserverRef.current) {
+        mcodeObserverRef.current = {
+          key,
+          dispose: ensureMcodeSessionObserver(paneServerId, rawSessionId),
+        }
+      }
+      return
+    }
+    mcodeObserverTimerRef.current = setTimeout(() => {
+      mcodeObserverRef.current?.dispose()
+      mcodeObserverRef.current = null
+      mcodeObserverTimerRef.current = null
+    }, 3000)
+  }, [paneServerId, routeSessionId, sessionRunning])
+  useEffect(
+    () => () => {
+      if (mcodeObserverTimerRef.current) clearTimeout(mcodeObserverTimerRef.current)
+      mcodeObserverRef.current?.dispose()
+      mcodeObserverRef.current = null
+    },
+    [],
+  )
 
   /**
    * 会话的持久目标(`/goal`)。
@@ -624,7 +764,11 @@ export const ChatPane = memo(function ChatPane({
    * 判定用 `sessionLoadedFromSkeleton`（由 messageStore 记录加载来源），
    * 比「有没有更早历史」准确 —— 小会话在分页路径下同样没有更早历史。
    */
-  useBackfillTurnOutline(paneServerId, routeRawSessionId, loadState === 'loaded' && !sessionLoadedFromSkeleton)
+  useBackfillTurnOutline(paneServerId, routeRawSessionId, loadState === 'loaded', {
+    // 骨架摘要现在是分页读取的，轴仍需要轻量 meta / input-summaries 补全；
+    // 旧 Agent 没有 outline 投影时不要退回昂贵的原始 user 分页。
+    allowLegacyFallback: !sessionLoadedFromSkeleton,
+  })
   const turnOutlineEntries = useTurnOutlineEntries(paneServerId, routeRawSessionId)
 
   /**
@@ -1098,7 +1242,16 @@ export const ChatPane = memo(function ChatPane({
    * 声明值本身也可能是错的（实测有站点把所有模型写死 1000000），所以再与
    * 「provider 报溢出时观测到的用量上界」取较小者（见 utils/contextWindowObservation）。
    */
-  const contextLimit = useEffectiveContextLimit(currentModel, paneServerId)
+  const observedContextWindow = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const info = messages[i].info as { role?: string; contextWindow?: number }
+      if (info.role === 'assistant' && typeof info.contextWindow === 'number' && info.contextWindow > 0) {
+        return info.contextWindow
+      }
+    }
+    return 0
+  }, [messages])
+  const contextLimit = useEffectiveContextLimit(currentModel, paneServerId, observedContextWindow)
 
   const controllerActionsRef = useRef({
     newSession: handleNewSession,
@@ -1250,6 +1403,20 @@ export const ChatPane = memo(function ChatPane({
   // 内嵌模式下，如果请求没能匹配到任何已渲染的工具部件（子 session 关系还没注册、
   // 工具部件不在当前会话、v2 表单没有工具关联等），内嵌卡片不会出现。这里挑出这些
   // 「落空」的请求，直接渲染在消息流末尾（ChatArea 内），而不是浮层弹窗。
+  const unmatchedPendingPermissions = useMemo(
+    () => (inlineToolRequests ? findUnmatchedPermissions(pendingPermissionRequests, renderedMessages) : []),
+    [inlineToolRequests, renderedMessages, pendingPermissionRequests],
+  )
+  const inlinePermissionEntries = useMemo(
+    () =>
+      unmatchedPendingPermissions.map(request => ({
+        request,
+        onReply: (requestId: string, reply: import('../../api').PermissionReply) =>
+          handlePermissionReply(requestId, reply, effectiveDirectory, request.sessionID),
+        isReplying,
+      })),
+    [unmatchedPendingPermissions, handlePermissionReply, effectiveDirectory, isReplying],
+  )
   const unmatchedPendingQuestions = useMemo(
     () => (inlineToolRequests ? findUnmatchedQuestions(pendingQuestionRequests, renderedMessages) : []),
     [inlineToolRequests, renderedMessages, pendingQuestionRequests],
@@ -1445,7 +1612,7 @@ export const ChatPane = memo(function ChatPane({
                 compactionDelta={compactionDelta}
                 onLoadMore={loadMoreHistory}
                 onHydrateTurn={hydrateTurn}
-                onUndo={handleUndoWithAnimation}
+                onUndo={id => void handleUndoRequested(id)}
                 onFork={handleForkMessage}
                 canUndo={canUndo}
                 registerMessage={registerMessage}
@@ -1454,6 +1621,7 @@ export const ChatPane = memo(function ChatPane({
                 rightPadding={workStatusGutterPx}
                 onVisibleMessageIdsChange={setVisibleMessageIdsStable}
                 onAtBottomChange={setIsAtBottom}
+                inlinePermissions={inlineToolRequests ? inlinePermissionEntries : EMPTY_INLINE_PERMISSIONS}
                 inlineQuestions={inlineToolRequests ? inlineQuestionEntries : EMPTY_INLINE_QUESTIONS}
               />
             )}
@@ -1519,6 +1687,14 @@ export const ChatPane = memo(function ChatPane({
           }
           topAccessory={
             <>
+              {supportsPermissionManager && (
+                <PermissionManagerDock
+                  open={permissionManagerOpen}
+                  serverId={paneServerId}
+                  onClose={() => setPermissionManagerOpen(false)}
+                  onPolicyChange={handlePermissionPolicyChange}
+                />
+              )}
               <MessageSelectionBar sessionId={routeSessionId} messages={messages} />
               <BackgroundShellsStrip
                 sessionId={routeSessionId}
@@ -1575,6 +1751,22 @@ export const ChatPane = memo(function ChatPane({
                   onCancel={handleCancelQueued}
                   onPromote={id => void handlePromoteQueued(id, { agent: selectedAgent, variant: selectedVariant })}
                   onEdit={item => {
+                    const mcodeSessionID = routeSessionId ? sessionKeyToSessionId(routeSessionId) : null
+                    if (
+                      routeSessionId &&
+                      mcodeSessionID &&
+                      getHarnessId(paneServerId) === 'mcode' &&
+                      item.text
+                    ) {
+                      const mcodeItemID = resolveMcodeQueueItemID(paneServerId, mcodeSessionID, item.id) ?? item.id
+                      messageStore.updateQueuedInboxText(routeSessionId, item.id, item.text)
+                      void updateSessionQueueItem(
+                        routeSessionId,
+                        { itemID: mcodeItemID, content: item.text },
+                        paneServerId,
+                      ).catch(() => {})
+                      return
+                    }
                     handleCancelQueued(item.id)
                     if (routeSessionId) {
                       window.dispatchEvent(
@@ -1585,7 +1777,16 @@ export const ChatPane = memo(function ChatPane({
                     }
                   }}
                   onReorder={(fromId, toId) => {
-                    if (routeSessionId) messageStore.reorderQueuedInbox(routeSessionId, fromId, toId)
+                    if (!routeSessionId) return
+                    messageStore.reorderQueuedInbox(routeSessionId, fromId, toId)
+                    if (getHarnessId(paneServerId) === 'mcode') {
+                      const ordered = messageStore.getSessionState(routeSessionId)?.queuedInbox?.map(i => i.id) ?? []
+                      void nativeReorderMcodeQueue(
+                        paneServerId,
+                        sessionKeyToSessionId(routeSessionId),
+                        ordered,
+                      ).catch(() => {})
+                    }
                   }}
                 />
               ) : sessionGoal || hasActiveTimelineTask ? (
@@ -1648,6 +1849,12 @@ export const ChatPane = memo(function ChatPane({
             sessionId: routeSessionId,
             contextLimit: contextLimit ?? 0,
             serverId: paneServerId,
+            harnessOptions: hostHarnessOptions,
+            onHarnessChange: handleHarnessChange,
+            showPermissionManager: supportsPermissionManager,
+            permissionManagerOpen,
+            permissionMode,
+            onTogglePermissionManager: () => setPermissionManagerOpen(prev => !prev),
             revertedText: revertedMessage?.text,
             revertedMessageId: inputRestoreContent?.messageId,
             revertedAttachments: revertedMessage?.attachments,
@@ -1745,6 +1952,26 @@ export const ChatPane = memo(function ChatPane({
         </div>
         <PaneDropOverlay ref={overlayRef} />
         <FolderProjectDropOverlay active={isFolderDropActive} />
+        <ConfirmDialog
+          isOpen={rewindConfirm !== null}
+          onClose={() => setRewindConfirm(null)}
+          onConfirm={() => {
+            const target = rewindConfirm
+            setRewindConfirm(null)
+            if (target) void handleUndoWithAnimation(target.messageID)
+          }}
+          title={t('rewindConfirm.title', { defaultValue: '回退到这条消息之前？' })}
+          description={t('rewindConfirm.description', {
+            defaultValue: '将回退 {{turns}} 轮对话{{files}}，并恢复对应轮次的文件改动。',
+            turns: rewindConfirm?.turnCount ?? 0,
+            files:
+              rewindConfirm && rewindConfirm.fileCount > 0
+                ? `，涉及 ${rewindConfirm.fileCount} 个文件`
+                : '',
+          })}
+          confirmText={t('rewindConfirm.confirm', { defaultValue: '回退' })}
+          variant="warning"
+        />
       </div>
     </SessionNavigationContext.Provider>
   )

@@ -9,6 +9,7 @@
 import i18n from '../../i18n'
 import type { Message } from '../../types/message'
 import type { ProcessTimelineItem } from './chatPageModel'
+import { getToolNameLocaleKey } from '../message/tools/toolIdentity'
 
 
 export const ROW_ESTIMATE = 60
@@ -80,11 +81,10 @@ export function processActiveLabel(children: ProcessShellChild[]): string | unde
         (typeof input.filePath === 'string' && input.filePath.trim()) ||
         (typeof input.path === 'string' && input.path.trim()) ||
         ''
-      const lowerTool = part.tool.toLowerCase()
-      const displayTool =
-        lowerTool === 'question' || lowerTool === 'ask'
-          ? i18n.t('message:toolNames.question', { defaultValue: part.tool })
-          : part.tool
+      const toolNameLocaleKey = getToolNameLocaleKey(part.tool)
+      const displayTool = toolNameLocaleKey
+        ? i18n.t(`message:${toolNameLocaleKey}`, { defaultValue: part.tool })
+        : part.tool
       const label = summary ? `${displayTool} · ${summary}` : displayTool
       // 单行显示，过长由 CSS 截断；这里先按字符收敛，避免把整条命令塞进 DOM
       return label.length > 120 ? `${label.slice(0, 120)}…` : label

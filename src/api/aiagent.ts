@@ -25,6 +25,8 @@ export interface AiAgentInstance {
   label: string
   provider: string
   providerLabel?: string
+  /** 面板显式声明的 harness 类型（缺省由 provider 推断） */
+  backend?: string
   serverId: string
   hostName?: string
   port: number
@@ -237,10 +239,24 @@ export function ensureServerForInstance(account: AiAgentAccount, instance: AiAge
   const hostName = instance.hostName?.trim()
   const label = instance.label?.trim()
   const name = hostName && hostName !== label ? `${label}（${hostName}）` : label || hostName || instance.id
+  const provider = instance.provider || 'opencode'
+  const backend =
+    instance.backend === 'mcode' || provider === 'mcode'
+      ? ('mcode' as const)
+      : undefined
   return serverStore.addServerWithId(id, {
     name,
     url,
+    backend,
     auth: { username: account.username, password: '', token: account.token },
+    aiagent: {
+      instanceId: instance.id,
+      hostId: instance.serverId || undefined,
+      hostName: instance.hostName || undefined,
+      label: instance.label || undefined,
+      provider,
+      providerLabel: instance.providerLabel || undefined,
+    },
   })
 }
 
@@ -253,6 +269,12 @@ export async function syncInstances(account?: AiAgentAccount | null): Promise<Ai
     ensureServerForInstance(current, instance)
   }
   pruneStaleAccountServers(instances)
+  if (serverStore.getActiveServerId() === 'local') {
+    const firstInstance = instances.find(instance => serverStore.getServer(serverIdForInstance(instance)))
+    if (firstInstance) {
+      serverStore.setActiveServer(serverStore.getPreferredServerForHost(serverIdForInstance(firstInstance)))
+    }
+  }
   return instances
 }
 

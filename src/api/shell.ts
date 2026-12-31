@@ -40,11 +40,40 @@ export interface ShellOutputPage {
  */
 export async function getShellOutput(
   shellId: string,
-  options?: { cursor?: number; limit?: number; directory?: string; serverId?: string; signal?: AbortSignal },
+  options?: {
+    cursor?: number
+    limit?: number
+    directory?: string
+    serverId?: string
+    signal?: AbortSignal
+    /** 会话 id（复合 key 或裸 id）。mcode 的 background-tasks/output 需要它。 */
+    sessionID?: string
+  },
 ): Promise<ShellOutputPage> {
   if (!shellId) throw new Error('shell id is required')
 
   const serverId = options?.serverId ?? serverStore.getActiveServerId()
+  if (serverStore.getServerBackend(serverId) === 'mcode') {
+    const rawSessionID = (options?.sessionID ?? '').replace(/^.*?::/, '')
+    if (!rawSessionID) throw new Error('mcode background task output requires session id')
+    const params = new URLSearchParams()
+    params.set('offset', String(options?.cursor ?? 0))
+    if (options?.limit !== undefined) params.set('limit', String(options.limit))
+    const { mcodeRequest, mcodeApi } = await import('./mcodeClient')
+    const res = await mcodeRequest<Record<string, unknown>>(
+      serverId,
+      mcodeApi(
+        `/session/${encodeURIComponent(rawSessionID)}/background-tasks/${encodeURIComponent(shellId)}/output?${params.toString()}`,
+      ),
+    )
+    const nextOffset = num(res.next_offset) ?? num(res.nextOffset) ?? 0
+    return {
+      output: str(res.content) ?? '',
+      cursor: nextOffset,
+      size: num(res.size) ?? num(res.total_bytes) ?? nextOffset,
+      truncated: res.truncated === true,
+    }
+  }
   const base = serverStore.getServerBaseUrl(serverId).replace(/\/$/, '')
   const url = new URL(`${base}/api/shell/${encodeURIComponent(shellId)}/output`)
   /**
@@ -96,7 +125,14 @@ export async function getShellOutput(
  */
 export async function tryGetShellOutput(
   shellId: string,
-  options?: { cursor?: number; limit?: number; directory?: string; serverId?: string; signal?: AbortSignal },
+  options?: {
+    cursor?: number
+    limit?: number
+    directory?: string
+    serverId?: string
+    signal?: AbortSignal
+    sessionID?: string
+  },
 ): Promise<ShellOutputPage | null> {
   try {
     return await getShellOutput(shellId, options)

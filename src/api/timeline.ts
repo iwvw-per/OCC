@@ -1,15 +1,17 @@
 // ============================================
-// timeline — 任务树(`opencode.timeline` 插件)的读接口
+// timeline — 任务树的统一前端 facade
 // ============================================
 //
-// 任务树没有 REST 端点,全部走插件 RPC:
-//   - 首屏读:`POST /api/rpc/opencode.timeline/get`(payload `{ input: { sessionID } }`)
-//   - 实时变更:`rpc.opencode.timeline.changed` 事件(见 api/v2/events.ts)
+// 读写按 serverId 分派到 harness adapter：
+//   - OpenCode：`opencode.timeline` 插件 RPC（POST /api/rpc/timeline/*）
+//   - mcode：bridge 的 `/minimax-desktop/api/v1/timeline/*` 路由
 //
-// 与 goal 一样,老服务端 / 插件未启用时抛 `PluginRpcError`(`unavailable === true`),
-// 调用方必须自己降级,否则会让整块面板报错。
+// 老服务端 / 插件未启用 / bridge 缺路由时抛 `PluginRpcError`（`unavailable === true`），
+// 调用方必须自己降级，否则会让整块面板报错。
 
-import { callPluginRpc } from './pluginRpc'
+import { PluginRpcError } from './pluginRpc'
+import { getHarness } from './harness/registry'
+import type { HarnessTimelineCapability } from './harness/types'
 
 /**
  * 插件 RPC 的注册 id。
@@ -285,18 +287,48 @@ export function normalizeTimelineState(raw: unknown): TimelineState {
   return { trees, selected, annotations, reports }
 }
 
-/** 读取会话的任务树。返回 `null` 表示插件在线但该会话还没有树。 */
+function requireTimeline(serverId?: string): HarnessTimelineCapability {
+  const adapter = getHarness(serverId)
+  if (!adapter.capabilities.timeline || !adapter.timeline) {
+    throw new PluginRpcError('timeline is not available for this server', 404, true)
+  }
+  return adapter.timeline
+}
+
+/**
+ * 统一分派入口。
+ *
+ * 把不同 harness 的「能力不可用」错误收敛成 `PluginRpcError(unavailable=true)`，
+ * UI 的可用性判断和降级逻辑保持原样（只有真正不可用才标记 available=false）。
+ */
+async function runTimeline<T>(
+  serverId: string | undefined,
+  run: (capability: HarnessTimelineCapability) => Promise<T>,
+): Promise<T> {
+  const capability = requireTimeline(serverId)
+  try {
+    return await run(capability)
+  } catch (error) {
+    if (error instanceof PluginRpcError) throw error
+    const status =
+      error && typeof error === 'object' && typeof (error as { status?: unknown }).status === 'number'
+        ? (error as { status: number }).status
+        : 0
+    if (status === 404 || status === 400 || status === 403) {
+      throw new PluginRpcError(error instanceof Error ? error.message : 'timeline unavailable', status, true)
+    }
+    throw error
+  }
+}
+
+/** 读取会话的任务树。返回 `null` 表示能力在线但该会话还没有树。 */
 export async function getSessionTimeline(
   sessionID: string,
   directory?: string,
   serverId?: string,
 ): Promise<TimelineState | null> {
-  const output = await callPluginRpc<TimelineState | null>(
-    TIMELINE_RPC_ID,
-    'get',
-    { sessionID },
-    directory,
-    serverId,
+  const output = await runTimeline(serverId, capability =>
+    capability.get(serverId, { sessionID, directory }),
   )
   return output ? normalizeTimelineState(output) : null
 }
@@ -386,52 +418,51 @@ export function normalizeTimelineConfig(raw: unknown): TimelineConfig {
 }
 
 export async function getTimelineConfig(serverId?: string): Promise<TimelineConfig> {
-  const output = await callPluginRpc<unknown>(TIMELINE_RPC_ID, 'configGet', {}, undefined, serverId)
+  const output = await runTimeline(serverId, capability => capability.configGet(serverId))
   return normalizeTimelineConfig(output)
 }
 
 export async function setTimelineConfig(config: TimelineConfig, serverId?: string): Promise<TimelineConfig> {
-  const output = await callPluginRpc<unknown>(TIMELINE_RPC_ID, 'configSet', config, undefined, serverId)
+  const output = await runTimeline(serverId, capability => capability.configSet(serverId, config))
   return normalizeTimelineConfig(output)
 }
 
-async function callWrite(
-  method: string,
-  input: Record<string, unknown>,
-  serverId?: string,
-): Promise<TimelineWriteResult> {
-  const output = await callPluginRpc<TimelineWriteResult>(TIMELINE_RPC_ID, method, input, undefined, serverId)
-  return { output: output.output, view: normalizeTimelineState(output.view) }
+function normalizeWriteResult(output: TimelineWriteResult): TimelineWriteResult {
+  return { output: typeof output.output === 'string' ? output.output : '', view: normalizeTimelineState(output.view) }
 }
 
 /** 请求暂停/恢复整棵树或单个任务(由模型在下一步处理)。 */
-export function requestTimelineControl(
+export async function requestTimelineControl(
   input: { sessionID: string; tree: string; task?: string; action: 'pause' | 'resume'; note?: string },
   serverId?: string,
 ): Promise<TimelineWriteResult> {
-  return callWrite('control', input, serverId)
+  const output = await runTimeline(serverId, capability => capability.control(serverId, input))
+  return normalizeWriteResult(output)
 }
 
 /** 设置任务优先级(直接落库)。 */
-export function setTimelinePriority(
+export async function setTimelinePriority(
   input: { sessionID: string; tree: string; task: string; priority: TimelinePriority | null },
   serverId?: string,
 ): Promise<TimelineWriteResult> {
-  return callWrite('priority', input, serverId)
+  const output = await runTimeline(serverId, capability => capability.priority(serverId, input))
+  return normalizeWriteResult(output)
 }
 
 /** 标记任务完成。 */
-export function completeTimelineTask(
+export async function completeTimelineTask(
   input: { sessionID: string; tree: string; task: string },
   serverId?: string,
 ): Promise<TimelineWriteResult> {
-  return callWrite('complete', input, serverId)
+  const output = await runTimeline(serverId, capability => capability.complete(serverId, input))
+  return normalizeWriteResult(output)
 }
 
 /** 给树、任务或报告留一条讨论。 */
-export function annotateTimeline(
+export async function annotateTimeline(
   input: { sessionID: string; tree: string; task?: string; report?: string; text: string },
   serverId?: string,
 ): Promise<TimelineWriteResult> {
-  return callWrite('annotate', input, serverId)
+  const output = await runTimeline(serverId, capability => capability.annotate(serverId, input))
+  return normalizeWriteResult(output)
 }

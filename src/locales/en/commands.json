@@ -107,7 +107,9 @@
     "newSessionDesc": "Create a new chat session",
     "compactDesc": "Compact session by summarizing conversation history",
     "noMatchingCommands": "No matching commands",
-    "noCommandsAvailable": "No commands available"
+    "noCommandsAvailable": "No commands available",
+    "uploadAttachment": "Upload attachment",
+    "uploadAttachmentDesc": "Choose files to add to the message"
   },
   "mention": {
     "goBack": "Go back",

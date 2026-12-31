@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { logger } from '../../../utils/logger'
 import { useTranslation } from 'react-i18next'
-import { NativeTooltip, Button, Dialog } from '../../../components/ui'
+import { NativeTooltip, Button, Dialog, Spinner } from '../../../components/ui'
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -65,7 +65,7 @@ const CONFIG_SECTION_GROUPS: { en: string; zh: string; sections: SectionID[] }[]
   { en: 'Advanced', zh: '高级', sections: ['attachments', 'runtime', 'experimental', 'compatibility', 'advanced'] },
 ]
 
-function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+function ConfigEditorDialog({ isOpen, onClose, serverId }: { isOpen: boolean; onClose: () => void; serverId?: string }) {
   const { t, i18n } = useTranslation('settings')
   const lang = i18n.language
   const directory = useCurrentDirectory()
@@ -182,10 +182,10 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     setValidationDrillTarget(null)
     try {
       const [global, nextEffective, shellList, providers] = await Promise.all([
-        getGlobalConfig(),
-        getConfig(directory),
-        listAvailableShells(directory).catch(() => []),
-        getProviderConfigs(directory).catch(() => undefined),
+        getGlobalConfig(serverId),
+        getConfig(directory, serverId),
+        listAvailableShells(directory, serverId).catch(() => []),
+        getProviderConfigs(directory, serverId).catch(() => undefined),
       ])
       const modelChoices: Choice[] = []
       if (isRecord(providers)) {
@@ -219,7 +219,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     } finally {
       if (request === loadRequestRef.current) setLoading(false)
     }
-  }, [directory, isOpen, t])
+  }, [directory, isOpen, serverId, t])
 
   useEffect(() => {
     if (isOpen) void load()
@@ -288,13 +288,13 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     try {
       // saveConfig 内部：算 patch → 读目标文件原始内容 → 合入 → fs.write → location.reload。
       // 不能用「合并后的生效配置」整体回写，否则会把项目级配置的内容复制进全局配置。
-      await saveConfig(original, snapshot)
+      await saveConfig(original, snapshot, serverId)
       if (request !== saveRequestRef.current) return
       setOriginal(clone(snapshot))
       setConfig(current => (sameValue(current, snapshot) ? clone(snapshot) : current))
       try {
         // reload 之后重新读一次生效配置，确认服务端真的接受了这份改动
-        const nextEffective = await getConfig(directory)
+        const nextEffective = await getConfig(directory, serverId)
         if (request !== saveRequestRef.current) return
         setEffective(nextEffective)
       } catch (refreshError) {
@@ -396,18 +396,22 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   )
 
   const statusBanner = (
-    <>
+    <div className="mb-4 space-y-3 empty:mb-0">
       {error && (
-        <div className="mb-3 break-words rounded-md border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-sm text-danger-100">{error}</div>
+        <div className="flex items-start gap-2.5 rounded-xl border border-danger-100/25 bg-danger-bg/50 px-3.5 py-3 text-ui-caption leading-relaxed text-danger-100">
+          <AlertCircleIcon size={14} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 break-words">{error}</span>
+        </div>
       )}
       {schemaWarning && (
-        <div className="mb-3 break-words rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
-          {schemaWarning}
+        <div className="flex items-start gap-2.5 rounded-xl border border-warning-100/25 bg-warning-bg/50 px-3.5 py-3 text-ui-caption leading-relaxed text-warning-100">
+          <AlertCircleIcon size={14} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 break-words">{schemaWarning}</span>
         </div>
       )}
       {validationErrors.length > 0 && (
-        <div className="mb-3 max-h-32 overflow-y-auto rounded-md border border-danger-100/25 bg-danger-bg/60 px-3 py-2 text-ui-sm text-danger-100 custom-scrollbar">
-          <div className="mb-1 font-medium">
+        <div className="max-h-40 overflow-y-auto rounded-xl border border-danger-100/25 bg-danger-bg/50 px-3.5 py-3 text-ui-caption text-danger-100 custom-scrollbar">
+          <div className="mb-1.5 font-medium">
             {t('config.validationFailed', { defaultValue: 'Config validation failed' })}
           </div>
           <div className="space-y-1">
@@ -434,24 +438,26 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         </div>
       )}
       {loading && (
-        <div className="mb-3 rounded-lg bg-bg-100/50 px-3 py-2 text-ui-sm text-text-400">{t('config.loading')}</div>
+        <div className="flex items-center gap-2 rounded-xl border border-edge-muted/70 bg-card/60 px-4 py-3 text-ui-caption text-text-400">
+          <Spinner size="sm" tone="current" />
+          {t('config.loading')}
+        </div>
       )}
-    </>
+    </div>
   )
 
   const actionButtons = (
     <div className="flex items-center gap-1.5">
-      {dirty && <span className="mr-1 hidden text-ui-sm text-warning-100 sm:inline">{t('config.unsaved')}</span>}
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="md"
         disabled={!dirty || busy}
         onClick={() => updateConfig(clone(original))}
-        className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-ui-sm text-text-300 transition-colors hover:bg-hover disabled:opacity-40"
       >
         <UndoIcon size={13} />
         {t('config.reset')}
-      </button>
-      <Button size="sm" disabled={!dirty || busy} onClick={save}>
+      </Button>
+      <Button size="md" disabled={!dirty || busy} onClick={save}>
         <CheckIcon size={13} />
         {saving ? t('config.saving') : validating ? tx('Validating…', '校验中…', lang) : t('config.saveAll')}
       </Button>
@@ -473,14 +479,29 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
           <DraftErrorContext.Provider value={reportDraftError}>
             <DraftNavigationContext.Provider value={canNavigate}>
               <ValidationDrillTargetContext.Provider value={validationDrillTarget}>
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="shrink-0 pt-2">
-                    <div className="px-3 pb-2">{configSearch}</div>
+                <div className="flex min-h-0 flex-1 flex-col bg-bg-100">
+                  <div className="shrink-0 flex items-center gap-3 px-4 pt-3 pb-2">
+                    <h2 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-text-100">
+                      {t('config.editorTitle')}
+                    </h2>
+                    <button
+                      type="button"
+                      data-compact
+                      onClick={requestClose}
+                      aria-label={t('closeSettings')}
+                      title={t('closeSettings')}
+                      className="shrink-0 flex size-8 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors"
+                    >
+                      <CloseIcon size={16} />
+                    </button>
+                  </div>
+                  <div className="shrink-0 px-4 pb-2.5">{configSearch}</div>
+                  <div className="shrink-0 border-b border-edge-muted">
                     <div
                       role="tablist"
                       aria-label={t('config.editorTitle')}
                       onKeyDown={handleSectionKeyDown}
-                      className="flex items-center gap-1 overflow-x-auto px-3 pb-2 scrollbar-none"
+                      className="flex items-center gap-1.5 overflow-x-auto px-4 pb-2.5 scrollbar-none"
                     >
                       {SECTION_IDS.map(id => {
                         const active = section === id
@@ -490,17 +511,20 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                             id={`config-tab-${id}`}
                             type="button"
                             role="tab"
+                            data-compact
                             aria-selected={active}
                             aria-controls={`config-panel-${id}`}
                             tabIndex={active ? 0 : -1}
                             onClick={() => switchSection(id)}
-                            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-ui-base font-medium transition-colors border ${
+                            className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-ui-sm font-medium transition-[background-color,color,box-shadow] duration-150 cursor-default-ui ${
                               active
-                                ? 'bg-bg-200 text-text-100 border-edge'
-                                : 'text-text-300 hover:bg-hover border-transparent'
+                                ? 'bg-selected text-text-100 shadow-raised'
+                                : 'bg-tint text-text-300 hover:bg-hover active:bg-selected'
                             }`}
                           >
-                            {CONFIG_TAB_ICONS[id]}
+                            <span className={active ? 'text-accent-brand' : 'text-text-400'}>
+                              {CONFIG_TAB_ICONS[id]}
+                            </span>
                             {tx(SECTION_META[id].en, SECTION_META[id].zh, lang)}
                           </button>
                         )
@@ -513,7 +537,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                     id={activePanelId}
                     role="tabpanel"
                     aria-labelledby={`config-tab-${section}`}
-                    className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3 custom-scrollbar overscroll-contain"
+                    className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 custom-scrollbar overscroll-contain"
                   >
                     {statusBanner}
                     {!loading && (
@@ -532,25 +556,12 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                     )}
                   </main>
 
-                  <div className="shrink-0 px-4 py-3">
-                    <div className="flex min-w-0 gap-2">
-                      <button
-                        type="button"
-                        disabled={!dirty || busy}
-                        onClick={() => updateConfig(clone(original))}
-                        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-ui-caption font-medium text-text-300 transition-colors hover:bg-hover active:bg-selected disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        <UndoIcon size={14} />
-                        {t('config.reset')}
-                      </button>
-                      <Button size="sm" className="min-w-0 flex-1" disabled={!dirty || busy} onClick={save}>
-                        <CheckIcon size={14} />
-                        {saving
-                          ? t('config.saving')
-                          : validating
-                            ? tx('Validating…', '校验中…', lang)
-                            : t('config.saveAll')}
-                      </Button>
+                  <div className="shrink-0 border-t border-edge-muted/65 bg-bg-100/95 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="min-w-0 flex-1 truncate text-ui-xs text-warning-100">
+                        {dirty ? t('config.unsaved') : null}
+                      </div>
+                      {actionButtons}
                     </div>
                   </div>
                 </div>
@@ -567,7 +578,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
       isOpen={isOpen}
       onClose={requestClose}
       rawContent
-      width="min(97vw, 1040px)"
+      width="min(94vw, 1040px)"
       showCloseButton={false}
       ariaLabel={t('config.editorTitle')}
     >
@@ -575,34 +586,35 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         <DraftErrorContext.Provider value={reportDraftError}>
           <DraftNavigationContext.Provider value={canNavigate}>
             <ValidationDrillTargetContext.Provider value={validationDrillTarget}>
-              <div className="relative flex h-[min(90vh,820px)]">
-                <NativeTooltip>
-                  <button
-                    type="button"
-                    onClick={requestClose}
-                    className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-md text-text-400/60 transition-colors hover:bg-hover hover:text-text-200"
-                    aria-label={t('closeSettings')}
-                    title={t('closeSettings')}
-                  >
-                    <CloseIcon size={16} />
-                  </button>
-                </NativeTooltip>
-
+              <div className="flex h-[min(86vh,780px)] w-full overflow-hidden">
                 <nav
                   aria-label={t('config.editorTitle')}
-                  className="flex min-h-0 w-[204px] shrink-0 flex-col pb-3 pl-6 pr-3 pt-10 xl:w-[228px] xl:pl-7"
+                  className="w-[216px] xl:w-[232px] shrink-0 flex flex-col min-h-0 bg-sidebar/85 border-r border-edge-muted/80"
                 >
-                  <div className="mb-3 shrink-0">{configSearch}</div>
+                  <div className="shrink-0 px-3.5 pt-4 pb-3 space-y-2.5">
+                    <div className="flex items-center gap-2 px-1">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-muted/70 bg-tint text-accent-brand">
+                        <SettingsIcon size={14} />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="truncate text-ui-base font-semibold tracking-tight text-text-100">
+                          {t('config.editorTitle')}
+                        </h2>
+                        <div className="truncate text-ui-xs text-text-400">{t('config.sourceTitle')}</div>
+                      </div>
+                    </div>
+                    <div className="min-w-0">{configSearch}</div>
+                  </div>
                   <div
                     role="tablist"
                     aria-orientation="vertical"
                     aria-label={t('config.editorTitle')}
                     onKeyDown={handleSectionKeyDown}
-                    className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pb-2 scrollbar-none"
+                    className="flex-1 min-h-0 overflow-y-auto scrollbar-none px-2.5 space-y-4 pb-3"
                   >
                     {CONFIG_SECTION_GROUPS.map(group => (
                       <div key={group.en}>
-                        <div className="mb-1.5 px-2.5 text-ui-xs font-semibold uppercase tracking-wider text-text-400/75">
+                        <div className="mb-1.5 px-2 text-ui-xs font-semibold uppercase tracking-wider text-text-400/80">
                           {tx(group.en, group.zh, lang)}
                         </div>
                         <div className="space-y-0.5">
@@ -614,20 +626,23 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                                 id={`config-tab-${id}`}
                                 type="button"
                                 role="tab"
+                                data-compact
                                 aria-selected={active}
                                 aria-controls={`config-panel-${id}`}
                                 tabIndex={active ? 0 : -1}
                                 onClick={() => switchSection(id)}
-                                className={`flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-ui-base font-medium transition-colors border ${
+                                className={`w-full h-8 flex items-center gap-2.5 px-2.5 rounded-md text-ui-sm font-medium cursor-default-ui transition-colors duration-150 ${
                                   active
-                                    ? 'bg-bg-200 text-text-100 border-edge'
-                                    : 'text-text-300 hover:bg-hover border-transparent'
+                                    ? 'bg-selected text-text-100 shadow-selected-inset'
+                                    : 'text-text-300 hover:bg-hover active:bg-selected'
                                 }`}
                               >
-                                <span className={active ? 'text-accent-main-100' : 'text-text-400'}>
+                                <span className={active ? 'text-accent-brand' : 'text-text-400'}>
                                   {CONFIG_TAB_ICONS[id]}
                                 </span>
-                                <span className="truncate">{tx(SECTION_META[id].en, SECTION_META[id].zh, lang)}</span>
+                                <span className="truncate">
+                                  {tx(SECTION_META[id].en, SECTION_META[id].zh, lang)}
+                                </span>
                               </button>
                             )
                           })}
@@ -635,33 +650,76 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                       </div>
                     ))}
                   </div>
+                  <div className="shrink-0 border-t border-edge-muted/55 px-4 py-2.5">
+                    <div className="flex items-center gap-2 text-ui-xs text-text-400">
+                      <span className={dirty ? 'text-warning-100' : undefined}>
+                        {dirty
+                          ? t('config.unsaved')
+                          : tx('All changes saved', '所有修改已保存', lang)}
+                      </span>
+                    </div>
+                  </div>
                 </nav>
 
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="flex flex-1 min-w-0 min-h-0 flex-col bg-bg-100">
+                  <header className="h-[52px] shrink-0 flex items-center justify-between gap-3 px-6 border-b border-edge-muted/65 bg-bg-100/95">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-muted/70 bg-tint text-accent-brand">
+                        {CONFIG_TAB_ICONS[section]}
+                      </span>
+                      <span className="truncate text-ui-lg font-semibold tracking-tight text-text-100">
+                        {tx(SECTION_META[section].en, SECTION_META[section].zh, lang)}
+                      </span>
+                      {dirty && (
+                        <span className="shrink-0 rounded-md bg-warning-bg/50 px-2 py-0.5 text-ui-xs font-medium text-warning-100">
+                          {t('config.unsaved')}
+                        </span>
+                      )}
+                    </div>
+                    <NativeTooltip>
+                      <button
+                        type="button"
+                        data-compact
+                        onClick={requestClose}
+                        className="shrink-0 flex size-7 items-center justify-center rounded-md text-text-400 hover:text-text-100 hover:bg-hover active:bg-selected transition-colors cursor-default-ui"
+                        aria-label={t('closeSettings')}
+                        title={t('closeSettings')}
+                      >
+                        <CloseIcon size={15} />
+                      </button>
+                    </NativeTooltip>
+                  </header>
                   <main
                     ref={scrollRef}
                     id={activePanelId}
                     role="tabpanel"
                     aria-labelledby={`config-tab-${section}`}
-                    className="min-h-0 min-w-0 flex-1 overflow-y-auto px-7 pb-8 pt-10 custom-scrollbar xl:px-8"
+                    className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-6 py-5"
                   >
-                    {statusBanner}
-                    {!loading && (
-                      <div inert={busy} aria-busy={busy}>
-                        <SectionRouter
-                          section={section}
-                          config={config}
-                          setConfig={updateConfig}
-                          lang={lang}
-                          shells={shells}
-                          models={models}
-                          agents={agents}
-                          providerCatalog={providerCatalog}
-                        />
-                      </div>
-                    )}
+                    <div className="max-w-[760px]">
+                      {statusBanner}
+                      {!loading && (
+                        <div inert={busy} aria-busy={busy}>
+                          <SectionRouter
+                            section={section}
+                            config={config}
+                            setConfig={updateConfig}
+                            lang={lang}
+                            shells={shells}
+                            models={models}
+                            agents={agents}
+                            providerCatalog={providerCatalog}
+                          />
+                        </div>
+                      )}
+                    </div>
                   </main>
-                  <div className="flex shrink-0 justify-end px-7 py-3 xl:px-8">{actionButtons}</div>
+                  <footer className="shrink-0 flex items-center justify-between gap-3 border-t border-edge-muted/65 bg-bg-100/95 px-6 py-3">
+                    <div className="min-w-0 flex-1 truncate text-ui-xs text-text-400">
+                      {dirty ? t('config.unsaved') : null}
+                    </div>
+                    {actionButtons}
+                  </footer>
                 </div>
               </div>
             </ValidationDrillTargetContext.Provider>
@@ -672,7 +730,7 @@ function ConfigEditorDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   )
 }
 
-export function ConfigSettings() {
+export function ConfigSettings({ serverId }: { serverId?: string }) {
   const { t } = useTranslation('settings')
   const [open, setOpen] = useState(false)
   return (
@@ -681,26 +739,37 @@ export function ConfigSettings() {
         plain
         title={t('config.sourceTitle')}
         description={t('config.sourceDesc')}
-        actions={
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-ui-caption font-medium text-accent-main-100',
-              interactive.accent,
-            )}
-          >
-            <SettingsIcon size={14} />
-            {t('config.openEditor')}
-          </button>
-        }
       >
-        <div className="flex items-start gap-2.5 rounded-xl border border-warning-100/25 bg-warning-bg/60 px-3.5 py-3 text-ui-caption leading-relaxed text-text-300">
-          <AlertCircleIcon size={14} className="mt-0.5 shrink-0 text-warning-100" />
-          <span>{t('config.sdkOnlyWarning')}</span>
+        <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised">
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-edge-muted/70 bg-tint text-accent-brand">
+                <SettingsIcon size={15} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-ui-base font-medium text-text-100">{t('config.editorTitle')}</div>
+                <div className="mt-0.5 text-ui-sm leading-relaxed text-text-400">{t('config.sourceDesc')}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className={cn(
+                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-edge-muted/80 bg-tint px-3 text-ui-caption font-medium text-text-100 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover active:bg-selected',
+                interactive.focusRingCompact,
+              )}
+            >
+              <SettingsIcon size={14} className="text-accent-brand" />
+              {t('config.openEditor')}
+            </button>
+          </div>
+          <div className="flex items-start gap-2.5 border-t border-edge-muted/75 bg-warning-bg/35 px-4 py-3 text-ui-caption leading-relaxed text-text-300">
+            <AlertCircleIcon size={14} className="mt-0.5 shrink-0 text-warning-100" />
+            <span>{t('config.sdkOnlyWarning')}</span>
+          </div>
         </div>
       </SettingsSection>
-      <ConfigEditorDialog isOpen={open} onClose={() => setOpen(false)} />
+      <ConfigEditorDialog isOpen={open} onClose={() => setOpen(false)} serverId={serverId} />
     </div>
   )
 }

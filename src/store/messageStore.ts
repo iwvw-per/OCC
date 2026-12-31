@@ -1312,6 +1312,20 @@ class MessageStore {
     this.notify([sessionId])
   }
 
+  /** 原地更新一条排队消息的正文（mcode PATCH queue item 成功后同步 UI） */
+  updateQueuedInboxText(sessionId: string, inboxID: string, text: string) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    const list = state?.queuedInbox
+    if (!state || !list?.length) return
+    const at = list.findIndex(q => q.id === inboxID)
+    if (at < 0 || list[at].text === text) return
+    const next = [...list]
+    next[at] = { ...next[at], text }
+    state.queuedInbox = next
+    this.notify([sessionId])
+  }
+
   getSessionUsage(sessionId: string | null): SessionState['usage'] {
     if (!sessionId) return undefined
     return this.sessions.get(this.resolveKey(sessionId))?.usage
@@ -1377,7 +1391,15 @@ class MessageStore {
     sessionId: string,
     snapshots: Map<
       string,
-      { tokens: TokenUsage; cost: number; created?: number; firstToken?: number; streamed?: number; completed?: number }
+      {
+        tokens: TokenUsage
+        cost: number
+        created?: number
+        firstToken?: number
+        streamed?: number
+        completed?: number
+        contextWindow?: number
+      }
     >,
   ) {
     sessionId = this.resolveKey(sessionId)
@@ -1433,6 +1455,9 @@ class MessageStore {
           tokens: snapshot.tokens,
           cost: snapshot.cost || message.info.cost,
           time: nextTime,
+          ...(snapshot.contextWindow
+            ? { contextWindow: snapshot.contextWindow }
+            : {}),
         },
       } as typeof message
     })
@@ -2003,14 +2028,15 @@ class MessageStore {
     // Replace an optimistic user row when the server's canonical message arrives.
     // Matching on text keeps this safe when the async prompt response has no message id.
     if (apiMsg.role === 'user') {
-      const incomingText = Array.isArray(
-        (apiMsg as unknown as { parts?: Array<{ type?: string; text?: string }> }).parts,
-      )
-        ? (apiMsg as unknown as { parts: Array<{ type?: string; text?: string }> }).parts
+      const incomingParts = (apiMsg as unknown as { parts?: Array<{ type?: string; text?: string }> }).parts
+      const incomingText = Array.isArray(incomingParts)
+        ? incomingParts
             .filter(part => part.type === 'text')
             .map(part => part.text ?? '')
             .join('')
-        : undefined
+        : typeof (apiMsg as unknown as { text?: unknown }).text === 'string'
+          ? ((apiMsg as unknown as { text: string }).text)
+          : undefined
       if (incomingText !== undefined) {
         const optimisticIndex = state.messages.findIndex(message => {
           // D19：用显式乐观 id 集合识别，而非永不命中的 msg-local- 前缀
@@ -2037,6 +2063,9 @@ class MessageStore {
       // 浅合并会用后来的 `{streamed}` / `{completed}` 把 created 整个顶掉，
       // 于是速度统计拿不到起点、分母退化成 0。
       const incomingInfo = toUIMessageInfo(apiMsg)
+      const incomingCompleted =
+        apiMsg.role === 'assistant' &&
+        typeof (apiMsg as unknown as { time?: { completed?: unknown } }).time?.completed === 'number'
       const mergedTime =
         oldMessage.info.time || incomingInfo.time ? { ...oldMessage.info.time, ...incomingInfo.time } : undefined
       const newMessage: Message = {
@@ -2046,6 +2075,9 @@ class MessageStore {
           ...incomingInfo,
           ...(mergedTime ? { time: mergedTime } : {}),
         } as Message['info'],
+        // 助手消息带 completed 说明这一条消息已经定稿（mcode 每个工具步骤是独立
+        // 消息）。不定稿会让旧消息在整个长轮次里一直显示流式光标/被视为 live。
+        ...(incomingCompleted ? { isStreaming: false } : {}),
       }
       state.messages = dropSupersededFailedAssistants(
         placeMessageInOrder(state.messages, newMessage, existingIndex, this.optimisticMessageIds),
@@ -2117,9 +2149,20 @@ class MessageStore {
       if (incoming.type === 'tool') {
         newContent[existingPartIndex] = mergeToolPart(existing, incoming)
       } else {
-        newContent[existingPartIndex] = shouldPreserveLiveParts(oldMessage)
-          ? mergePartPreferLiveText(existing, incoming)
-          : incoming
+        // 观察流/断线续传可能只拿到中途的 delta，先到的是「空骨架 part」。
+        // 快照里的旧消息 isStreaming 为 false，若直接覆盖会把已有的局部正文清空；
+        // 空骨架不得抹掉已有文本，按兼容前缀规则保留更长的本地文本。
+        const existingText = 'text' in existing ? (existing as { text?: unknown }).text : undefined
+        const incomingText = 'text' in incoming ? (incoming as { text?: unknown }).text : undefined
+        const emptySkeleton =
+          (incoming.type === 'text' || incoming.type === 'reasoning') &&
+          incomingText === '' &&
+          typeof existingText === 'string' &&
+          existingText.length > 0
+        newContent[existingPartIndex] =
+          shouldPreserveLiveParts(oldMessage) || emptySkeleton
+            ? mergePartPreferLiveText(existing, incoming)
+            : incoming
       }
     } else {
       // 服务端 canonical part 的 id 以 `prt` 开头；乐观消息的 part id 为本地形式

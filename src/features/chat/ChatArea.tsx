@@ -38,6 +38,7 @@ import type { Message, MessageError } from '../../types/message'
 import type { CompactionRow } from '../../types/api/message'
 import { RetryStatusInline, type RetryStatusInlineData } from './RetryStatusInline'
 import { InlineQuestion } from './InlineQuestion'
+import { InlinePermission } from './InlinePermission'
 import {
   buildVisibleMessageEntries,
   getVisibleMessageForkTargetId,
@@ -143,6 +144,12 @@ interface ChatAreaProps {
   rightPadding?: number
   onVisibleMessageIdsChange?: (ids: string[]) => void
   onAtBottomChange?: (atBottom: boolean) => void
+  /** 内嵌模式（inlineToolRequests）下未匹配到工具的待处理权限，渲染在消息流末尾 */
+  inlinePermissions?: Array<{
+    request: import('../../api').ApiPermissionRequest
+    onReply: (requestId: string, reply: import('../../api').PermissionReply) => void
+    isReplying?: boolean
+  }>
   /** 内嵌模式（inlineToolRequests）下未匹配到工具的待处理提问，渲染在消息流末尾 */
   inlineQuestions?: Array<{
     request: import('../../api').ApiQuestionRequest
@@ -411,6 +418,7 @@ export const ChatArea = memo(
         rightPadding = 0,
         onVisibleMessageIdsChange,
         onAtBottomChange,
+        inlinePermissions = [],
         inlineQuestions = [],
       },
       ref,
@@ -1603,6 +1611,21 @@ export const ChatArea = memo(
 
             {/* 顺序必须是：消息 → 内嵌提问 → 重试/错误提示 → 输入框占位。
                 旧 Virtuoso Footer 就是这样；换 virtualizer 后 paddingEnd 在前、提示在后，会叠到输入框下。 */}
+            {inlinePermissions.length > 0 && (
+              <div className={`w-full mx-auto ${paddingClass}`} style={chatContentMaxWidthStyle}>
+                <div className="space-y-2">
+                  {inlinePermissions.map(entry => (
+                    <InlinePermission
+                      key={entry.request.id}
+                      request={entry.request}
+                      onReply={entry.onReply}
+                      isReplying={entry.isReplying ?? false}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
             {inlineQuestions.length > 0 && (
               <div className={`w-full mx-auto ${paddingClass}`} style={chatContentMaxWidthStyle}>
                 <div className="space-y-2">

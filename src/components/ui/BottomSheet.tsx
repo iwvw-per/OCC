@@ -104,8 +104,14 @@ export function BottomSheet({
       {/* Backdrop */}
       <div
         aria-hidden="true"
+        data-sheet-backdrop="true"
         onClick={onClose}
-        className="absolute inset-0 bg-[hsl(var(--always-black)/0.38)] backdrop-blur-[2px]"
+        // 阻止 document 级 outside/mousedown 监听在 pointerdown 就卸载遮罩，
+        // 避免 pointerup 落到背后的主界面按钮上造成穿透误触。
+        onPointerDown={event => event.stopPropagation()}
+        onMouseDown={event => event.stopPropagation()}
+        onTouchStart={event => event.stopPropagation()}
+        className="absolute inset-0 sheet-backdrop"
         style={{
           opacity: shown ? Math.max(0.18, 1 - Math.max(0, dragY) / 280) : 0,
           transition: isDragging

@@ -25,6 +25,7 @@ export interface UseSlashTriggerResult {
   startIndex: number
   setOpen: (open: boolean) => void
   updateQuery: (nextQuery: string, nextStartIndex?: number) => void
+  openMenu: () => void
   select: (command: Command) => void
   close: () => void
 }
@@ -57,11 +58,12 @@ export function useSlashTrigger({
         return
       }
 
-      if (startIndex < 0) return
-
       const commandText = `/${command.name}`
-      const beforeSlash = text.slice(0, startIndex)
-      const afterQuery = text.slice(startIndex + 1 + query.length)
+      // 通过加号菜单打开时没有 `/query` 触发位：命令插到文本最前面，
+      // 已有内容整体作为命令参数保留，避免吞掉首字符。
+      const effectiveStart = startIndex >= 0 ? startIndex : 0
+      const beforeSlash = text.slice(0, effectiveStart)
+      const afterQuery = startIndex >= 0 ? text.slice(startIndex + 1 + query.length) : text
       const newText = `${beforeSlash}${commandText} ${afterQuery}`
 
       const attachment: Attachment = {
@@ -71,8 +73,8 @@ export function useSlashTrigger({
         commandName: command.name,
         textRange: {
           value: commandText,
-          start: startIndex,
-          end: startIndex + commandText.length,
+          start: effectiveStart,
+          end: effectiveStart + commandText.length,
         },
       }
 
@@ -84,7 +86,7 @@ export function useSlashTrigger({
       requestAnimationFrame(() => {
         const node = textareaRef.current
         if (!node) return
-        const cursor = startIndex + commandText.length + 1
+        const cursor = effectiveStart + commandText.length + 1
         node.setSelectionRange(cursor, cursor)
         node.focus()
       })
@@ -92,10 +94,16 @@ export function useSlashTrigger({
     [onCommand, query.length, setAttachments, setText, startIndex, submitCommandOptimistically, text, textareaRef],
   )
 
+  const openMenu = useCallback(() => {
+    setQuery('')
+    setStartIndex(-1)
+    setOpen(true)
+  }, [])
+
   const close = useCallback(() => {
     setOpen(false)
     textareaRef.current?.focus()
   }, [textareaRef])
 
-  return { open, query, startIndex, setOpen, updateQuery, select, close }
+  return { open, query, startIndex, setOpen, updateQuery, openMenu, select, close }
 }

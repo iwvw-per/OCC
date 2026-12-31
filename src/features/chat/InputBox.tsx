@@ -26,6 +26,7 @@ import { useMobileCollapse } from './input/useMobileCollapse'
 import { useAttachmentRail } from './input/useAttachmentRail'
 import { useMentionTrigger } from './input/useMentionTrigger'
 import { useSlashTrigger } from './input/useSlashTrigger'
+import { useFileAttachmentPicker } from './input/useFileAttachmentPicker'
 import { useInputHistory } from './input/useInputHistory'
 import { LargeTextPasteDialog } from './input/LargeTextPasteDialog'
 import {
@@ -62,6 +63,7 @@ import { themeStore } from '../../store/themeStore'
 import { notificationStore } from '../../store/notificationStore'
 import { largeTextPasteStore, useLargeTextPasteSettings } from '../../store/largeTextPasteStore'
 import { layoutStore, useLayoutSelector } from '../../store/layoutStore'
+import { promptSuggestionStore, usePromptSuggestion } from '../../store/promptSuggestionStore'
 import { useChatViewport } from './chatViewport'
 import { setChatMorphing } from './chatMorph'
 import { chatContentMaxWidthStyle, getContentPaddingClass } from './contentWidth'
@@ -178,6 +180,14 @@ export interface InputBoxProps {
   contextLimit?: number
   /** 当前 pane 绑定的服务器 id（压缩阈值按服务器读写配置） */
   serverId?: string
+  /** 新建对话时可选的主机 harness 列表 */
+  harnessOptions?: Array<{ serverId: string; harness: string; label: string }>
+  onHarnessChange?: (serverId: string) => void
+  /** 权限管理器（输入框工具栏入口 + 顶部停靠卡片） */
+  showPermissionManager?: boolean
+  permissionManagerOpen?: boolean
+  permissionMode?: string
+  onTogglePermissionManager?: () => void
   // Undo/Redo
   revertedText?: string
   /** 撤销目标消息的稳定 id:用于判断「撤销目标是否换了」,避免同一次撤销被重复填充 */
@@ -258,6 +268,12 @@ function InputBoxComponent({
   sessionId,
   contextLimit = 0,
   serverId,
+  harnessOptions,
+  onHarnessChange,
+  showPermissionManager = false,
+  permissionManagerOpen = false,
+  permissionMode,
+  onTogglePermissionManager,
   revertedText,
   revertedMessageId,
   revertedAttachments,
@@ -325,6 +341,7 @@ function InputBoxComponent({
 
   // 文本状态
   const [text, setText] = useState('')
+  const promptSuggestion = usePromptSuggestion(sessionId)
   // 附件状态（图片、文件、文件夹、agent）
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [quoteSources, setQuoteSources] = useState<QuoteSourceItem[]>([])
@@ -602,7 +619,23 @@ function InputBoxComponent({
   const basePlaceholder = isCompact ? t('inputBox.replyToAgentMobile') : t('inputBox.replyToAgent')
   const hasInput = text.trim().length > 0
   const showResumeOverlay = resumeLabel !== null && hasInput
-  const placeholder = resumeLabel !== null && !hasInput ? resumeLabel : basePlaceholder
+  // mcode 推荐回复：输入框为空时作为候选文字（ghost text）内联显示，按 Tab 填入。
+  const suggestionText = promptSuggestion?.suggestion.trim() ?? ''
+  const showPromptSuggestion =
+    !!suggestionText && !inputDisabled && !isStreaming && !hasInput && resumeLabel === null
+  const placeholder = resumeLabel !== null && !hasInput ? resumeLabel : showPromptSuggestion ? '' : basePlaceholder
+
+  const acceptPromptSuggestion = useCallback(() => {
+    if (!showPromptSuggestion) return
+    setText(suggestionText)
+    if (sessionId) promptSuggestionStore.clear(sessionId)
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current
+      if (!textarea) return
+      textarea.focus()
+      textarea.setSelectionRange(suggestionText.length, suggestionText.length)
+    })
+  }, [sessionId, showPromptSuggestion, suggestionText])
 
   // ============================================
   // Handlers
@@ -689,6 +722,14 @@ function InputBoxComponent({
   const updateMentionQuery = mention.updateQuery
   const { open: slashOpen, query: slashQuery } = slash
   const setSlashOpen = slash.setOpen
+  const handleToggleSlashMenu = useCallback(() => {
+    if (slashOpen) {
+      slash.close()
+      return
+    }
+    setMentionOpen(false)
+    slash.openMenu()
+  }, [slash, slashOpen, setMentionOpen])
 
   /**
    * 上报输入框浮层开合状态给外部(欢迎层据此退场)。
@@ -805,6 +846,7 @@ function InputBoxComponent({
       // 否则后端繁忙时点击发送要等整个 prompt 请求返回才看到输入框变化。
       const draftSnapshot: HistoryEntry = { text, attachments: [...attachments] }
       resetDraft()
+      if (sessionId) promptSuggestionStore.clear(sessionId)
 
       void runSubmit(
         () =>
@@ -933,7 +975,12 @@ function InputBoxComponent({
         }
       }
 
-      // Tab 键：mention 菜单关闭时，不做任何事（阻止跳到工具栏）
+      // Tab 键：有内联推荐候选时填入输入框，否则维持原行为（阻止跳到工具栏）
+      if (e.key === 'Tab' && showPromptSuggestion && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        acceptPromptSuggestion()
+        return
+      }
       if (e.key === 'Tab') {
         e.preventDefault()
         return
@@ -1012,6 +1059,8 @@ function InputBoxComponent({
       text,
       attachments,
       handleHistoryKeyDown,
+      acceptPromptSuggestion,
+      showPromptSuggestion,
       enterSends,
       canSend,
       hasQueuedMessages,
@@ -1177,6 +1226,18 @@ function InputBoxComponent({
     },
     [supportsAnyFile, fileCaps, isSubmitting, sessionId, t],
   )
+
+  const { fileInputRef, pickFiles, acceptString, useBrowserFileInput } = useFileAttachmentPicker({
+    fileCapabilities: fileCaps,
+    supportsAnyFile,
+    disabled: isSubmitting,
+    onFilesSelected: handleFilesSelected,
+  })
+
+  const handleUploadAttachment = useCallback(() => {
+    slash.close()
+    void pickFiles()
+  }, [pickFiles, slash])
 
   // 删除附件
   const handleRemoveAttachment = useCallback(
@@ -2027,9 +2088,25 @@ function InputBoxComponent({
                 isOpen={slashOpen}
                 query={slashQuery}
                 rootPath={rootPath}
+                serverId={serverId}
                 onSelect={handleSlashSelect}
                 onClose={handleSlashClose}
+                showUploadAttachment={supportsAnyFile}
+                onUploadAttachment={handleUploadAttachment}
               />
+              {useBrowserFileInput && supportsAnyFile && (
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={acceptString}
+                  multiple
+                  className="hidden"
+                  onChange={e => {
+                    void handleFilesSelected(Array.from(e.target.files ?? []))
+                    e.currentTarget.value = ''
+                  }}
+                />
+              )}
 
               {/* @ Mention Menu */}
               <MentionMenu
@@ -2258,6 +2335,7 @@ function InputBoxComponent({
                                   </button>
                                   <button
                                     type="button"
+                                    data-compact
                                     onClick={() => removeQuoteSource(item.id)}
                                     title={t('quoteSource.remove')}
                                     aria-label={t('quoteSource.remove')}
@@ -2297,6 +2375,28 @@ function InputBoxComponent({
                             }}
                             rows={1}
                           />
+                          {showPromptSuggestion && (
+                            <div
+                              data-testid="composer-prompt-suggestion"
+                              aria-hidden="true"
+                              title={suggestionText}
+                              className={`pointer-events-none absolute inset-x-0 top-3 flex items-center gap-2 ${
+                                isCompact ? 'px-3.5' : 'px-4'
+                              }`}
+                            >
+                              <span
+                                className="min-w-0 flex-1 truncate text-text-400/80"
+                                style={{ ...TEXT_STYLE, whiteSpace: 'nowrap' }}
+                              >
+                                {suggestionText}
+                              </span>
+                              {!preferTouchUi && (
+                                <kbd className="inline-flex h-5 shrink-0 items-center rounded border border-edge-muted/80 bg-bg-000/50 px-1.5 text-ui-xs text-text-400">
+                                  Tab
+                                </kbd>
+                              )}
+                            </div>
+                          )}
                           {showResumeOverlay && (
                             <span
                               className={`pointer-events-none absolute top-3 flex items-center gap-1 text-text-400 ${
@@ -2322,8 +2422,6 @@ function InputBoxComponent({
                             variants={variants}
                             selectedVariant={selectedVariant}
                             onVariantChange={onVariantChange}
-                            fileCapabilities={fileCaps}
-                            onFilesSelected={handleFilesSelected}
                             isSending={isSubmitting}
                             models={models}
                             selectedModelKey={selectedModelKey}
@@ -2339,8 +2437,16 @@ function InputBoxComponent({
                             showContextRing={!!sessionId && !hideFooter}
                             contextLimit={contextLimit}
                             serverId={serverId}
+                            harnessOptions={harnessOptions}
+                            onHarnessChange={onHarnessChange}
+                            slashMenuOpen={slashOpen}
+                            onToggleSlashMenu={handleToggleSlashMenu}
                             onCompact={onCommand ? () => void onCommand('/compact') : undefined}
                             compactDisabled={inputDisabled || isStreaming}
+                            showPermissionManager={showPermissionManager}
+                            permissionManagerOpen={permissionManagerOpen}
+                            permissionMode={permissionMode}
+                            onTogglePermissionManager={onTogglePermissionManager}
                           />
                         </div>
                       </div>

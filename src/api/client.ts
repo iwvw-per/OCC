@@ -3,7 +3,7 @@
 // 基于 @opencode-ai/sdk: /config, /project, /provider 相关接口
 // ============================================
 
-import { getV2Client } from './sdkV2'
+import { getHarness } from './harness/registry'
 import { nativeGetProviders } from './v2NativeConfig'
 import { nativeGetCurrentProject, nativeListProjects, nativeInitGit } from './v2NativeProject'
 import { directoryCacheKey } from '../utils/directoryUtils'
@@ -186,9 +186,9 @@ export async function getPath(serverId?: string): Promise<ApiPath> {
   // 合并并发调用：DirectoryContext 两个 effect + ProjectDialog 会在同一帧各调一次
   // location.get，经隧道每次约 1s；不合并就会重复 3 次。
   return singleFlight(cacheKey, async () => {
-    const info = await getV2Client(sid).location.get()
+    const info = await getHarness(sid).project.getLocation(sid)
     const project = info.project as { directory?: string; canonical?: string } | undefined
-    const directory = project?.canonical ?? project?.directory ?? ''
+    const directory = project?.canonical ?? project?.directory ?? (typeof info.directory === 'string' ? info.directory : '')
     const path = {
       home: '',
       state: '',

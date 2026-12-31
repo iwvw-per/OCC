@@ -6,6 +6,7 @@ export function getEditToolFilePath(part: ToolPart): string {
   if (!input) return ''
   const raw =
     (typeof input.filePath === 'string' && input.filePath) ||
+    (typeof input.file_path === 'string' && input.file_path) ||
     (typeof input.path === 'string' && input.path) ||
     ''
   return raw.trim()

@@ -67,8 +67,13 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
     return serverStore.onServerChange((_, reason) => {
       if (reason === 'server-switch') {
         // 连同 serverId 一起换：写回时才知道这份列表属于哪台服务器。
-        // 项目列表 / 最近使用记录跟着切到新主机的桶
-        rebindAppData(serverStore.getActiveServerId())
+        // 项目列表 / 最近使用记录按主机共享：同一主机切换 harness 不换桶
+        const activeServerId = serverStore.getActiveServerId()
+        rebindAppData(
+          typeof serverStore.getHostStorageServerId === 'function'
+            ? serverStore.getHostStorageServerId(activeServerId)
+            : activeServerId,
+        )
         // 目录（URL 的 dir 参数）不在这里清：切换主机时由 App 的「每主机工作区快照」
         // 统一决定目标主机的会话与目录（见 hostWorkspaceStore）。这里再动 URL 会与
         // 快照恢复竞态，把刚恢复的目录清掉。

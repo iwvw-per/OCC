@@ -26,6 +26,7 @@ import {
 import { getMaterialIconUrl } from '../utils/materialIcons'
 import { layoutStore, useLayoutStore, type PanelTab, type PanelPosition, type PanelTabType } from '../store/layoutStore'
 import { updatePtySession } from '../api/pty'
+import { getHarnessCapabilities } from '../api/harness/registry'
 import { useIsMobile, useTheme } from '../hooks'
 import { uiErrorHandler } from '../utils'
 import {
@@ -515,7 +516,7 @@ export const PanelContainer = memo(function PanelContainer({
             >
               {t('panelContainer.stats')}
             </ContextMenuItem>
-            {hasSession && (
+            {hasSession && getHarnessCapabilities().timeline && (
               <ContextMenuItem
                 icon={<TimelineIcon size={12} />}
                 onClick={() => {

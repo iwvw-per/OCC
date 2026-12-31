@@ -53,6 +53,7 @@ import {
   type Attachment,
   type ModelInfo,
 } from '../api'
+import { getHarnessCapabilities, getHarnessId } from '../api/harness/registry'
 import { describeSendFailure } from '../api/sendFailure'
 import { recoverPendingInbox } from '../api/inboxRecovery'
 import { getMessageText, isUserMessage, type AssistantMessageInfo, type Message as UIMessage } from '../types/message'
@@ -65,6 +66,7 @@ import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { serverStorage } from '../utils/perServerStorage'
 import { sessionKeyToServerId, splitSessionKey, makeSessionKey } from '../utils/sessionKey'
 import { serverStore } from '../store/serverStore'
+import { promptSuggestionStore } from '../store/promptSuggestionStore'
 import { sessionListIndexStore } from '../store/sessionListIndexStore'
 import { STORAGE_KEY_SELECTED_AGENT } from '../constants'
 import type { ChatAreaHandle } from '../features/chat'
@@ -198,8 +200,9 @@ export function useChatSession({
   const isStreaming = perSessionState.isStreaming
   const sessionDirectory = perSessionState.directory
   const canUndo = perSessionState.canUndo
-  const canRedo = perSessionState.canRedo
-  const redoSteps = perSessionState.redoSteps
+  const canRedo =
+    perSessionState.canRedo && getHarnessCapabilities(paneServerId).revertRedo !== false
+  const redoSteps = canRedo ? perSessionState.redoSteps : 0
   const revertedContent = perSessionState.revertedContent
   const hasMoreHistory = perSessionState.hasMoreHistory
   const hasTrimmedHistory = perSessionState.hasTrimmedHistory
@@ -1072,6 +1075,7 @@ export function useChatSession({
         handleError('send message', new Error('No model selected'))
         return false
       }
+      if (routeSessionId) promptSuggestionStore.clear(routeSessionId)
 
       // 会话运行中时，根据用户设置（或快捷键显式指定的 deliveryMode）决定：
       // - 'queue'：不中断当前轮次，以 delivery='queue' 排到当前轮次之后等待；
@@ -1318,15 +1322,30 @@ export function useChatSession({
             { providerID: currentModel.providerId, modelID: currentModel.id },
             effectiveDirectory,
             paneServerId,
-          ).catch(err => {
-            handleError('execute command', err)
-            // 请求失败:压缩没跑起来,清掉「正在压缩」提示
-            if (sessionId) messageStore.setCompactionRunning(sessionId, false)
-            // 失败回收乐观 busy:但正在流式时不要置 idle(会打断当前轮次)
-            if (sessionId && !messageStore.getIsStreaming(sessionId)) {
-              activeSessionStore.updateStatus(sessionId, { type: 'idle' })
-            }
-          })
+          )
+            .then(() => {
+              if (!sessionId) return
+              // mcode 的压缩接口会等到压缩完成才返回；即使漏收 completed 事件，
+              // 这里也要收敛「正在压缩」并按服务端消息列表刷新压缩记录。
+              const stillRunning = messageStore.getSessionState(sessionId)?.compactionRunning === true
+              messageStore.setCompactionRunning(sessionId, false)
+              if (!messageStore.getIsStreaming(sessionId)) {
+                const busyEntry = activeSessionStore.getBusySessionEntry(sessionId)
+                if (busyEntry?.source === 'local') activeSessionStore.updateStatus(sessionId, { type: 'idle' })
+              }
+              if (stillRunning && routeSessionIdRef.current === sessionId) {
+                void loadSession(sessionId, { force: true })
+              }
+            })
+            .catch(err => {
+              handleError('execute command', err)
+              // 请求失败:压缩没跑起来,清掉「正在压缩」提示
+              if (sessionId) messageStore.setCompactionRunning(sessionId, false)
+              // 失败回收乐观 busy:但正在流式时不要置 idle(会打断当前轮次)
+              if (sessionId && !messageStore.getIsStreaming(sessionId)) {
+                activeSessionStore.updateStatus(sessionId, { type: 'idle' })
+              }
+            })
 
           return true
         }
@@ -1381,6 +1400,7 @@ export function useChatSession({
       handleNewChat,
       paneServerId,
       onWorkDirectoryUsed,
+      loadSession,
     ],
   )
 
@@ -1686,20 +1706,37 @@ export function useChatSession({
         0,
       )
 
-      // 本地还在流式时不必再问服务端；否则先做一次轻量元数据校验。
+      // 本地还在流式时不必再问服务端；否则先做一次轻量校验。
       const isStreaming = Boolean(state?.isStreaming)
+      const lastLocal = state?.messages[state.messages.length - 1]
+      // 最后一条仍是用户消息（还没收到助手骨架）时必然需要补拉，
+      // 移动端切后台可能在首个流式帧到达前就冻结了页面。
+      const waitingReply = lastLocal?.info.role === 'user'
       if (isStreaming) {
         // 正在流式输出的会话回前台：同步确认底层 SSE 活性（静默 ≥ 2s 即重建连接），
         // 避免快照拉完后仍挂在半开僵尸 TCP 上、后续增量继续冻结。
         ensureFreshServerSSE(paneServerId)
       }
-      let stale = isStreaming
+      let stale = isStreaming || waitingReply
       if (!stale) {
-        const server = await getSessionFresh(routeSessionId, paneServerId)
-        stale = isResumeDataStale(
-          { lastTurnAt: state?.lastTurn?.at, newestMessageAt: localMessageAt },
-          { idle: server.time?.idle, updated: server.time?.updated },
-        )
+        if (getHarnessId(paneServerId) === 'mcode') {
+          // mcode 的 session.updated_at / time.idle 不随流式输出更新，
+          // 用元数据比对会误判「未过期」；改为查最新一条消息的 id。
+          // 查询失败时宁可补拉一次，也不能让界面停在离开前。
+          try {
+            const latest = await getSessionMessages(routeSessionId, 1, effectiveDirectory, paneServerId)
+            const serverLastId = latest[latest.length - 1]?.info.id
+            stale = Boolean(serverLastId && serverLastId !== lastLocal?.info.id)
+          } catch {
+            stale = true
+          }
+        } else {
+          const server = await getSessionFresh(routeSessionId, paneServerId)
+          stale = isResumeDataStale(
+            { lastTurnAt: state?.lastTurn?.at, newestMessageAt: localMessageAt },
+            { idle: server.time?.idle, updated: server.time?.updated },
+          )
+        }
       }
 
       // 服务端不比本地新：冻结期间没有新内容，跳过全量补拉。

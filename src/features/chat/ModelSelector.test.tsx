@@ -187,6 +187,8 @@ describe('ModelSelector', () => {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
     expect(screen.getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true')
+    // 档位标签是滑块下方的紧凑刻度，不能参与全局 36px 触屏拉伸（会重叠/变形）
+    expect(screen.getByRole('button', { name: 'High' })).toHaveAttribute('data-compact')
     expect(screen.getByRole('slider', { name: 'Thinking level' })).toHaveAttribute('aria-valuetext', 'High')
 
     fireEvent.click(screen.getByRole('button', { name: 'Minimal' }))
@@ -341,7 +343,7 @@ describe('ModelSelector', () => {
     expect(trigger.className).not.toContain('rounded-full')
   })
 
-  it('scales the toolbar trigger to the 36px touch row with the concentric 15px radius on touch', () => {
+  it('scales the toolbar trigger to the 36px touch row while keeping the same 13px radius', () => {
     inputCapabilities.preferTouchUi = true
 
     try {
@@ -349,8 +351,8 @@ describe('ModelSelector', () => {
 
       const trigger = screen.getByRole('button', { name: /^GPT-4\.1/ })
       expect(trigger.className).toContain('h-9')
-      // 触屏工具栏间距收窄到 7px：22 − 7 = 15
-      expect(trigger.className).toContain('rounded-composer-control-touch')
+      // 触屏只放大高度，圆角仍与桌面一致：22 − 9 = 13px
+      expect(trigger.className).toContain('rounded-composer-control')
       expect(trigger.className).not.toContain('rounded-2xl')
     } finally {
       inputCapabilities.preferTouchUi = false

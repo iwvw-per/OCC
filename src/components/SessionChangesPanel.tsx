@@ -13,7 +13,14 @@ import { DiffViewer, useDiffViewerData, type ViewMode } from './DiffViewer'
 import { Button, IconButton, Tabs, TabsList, TabsTrigger, NativeTooltip } from './ui'
 import { ViewModeSwitch } from './FullscreenViewer'
 import { getCurrentProject, initGitProject } from '../api/client'
-import { getLastTurnDiff, getSessionDiff } from '../api/session'
+import { getHarnessCapabilities, getHarnessId } from '../api/harness/registry'
+import { getMcodeReviewSummary, listMcodeReviewDiffs } from '../api/mcodeAdmin'
+import {
+  getLastTurnDiff,
+  getSessionDiff,
+  reapplySessionTurnDiff,
+  revertSessionTurnDiff,
+} from '../api/session'
 import { getVcsDiff, getVcsInfo } from '../api/vcs'
 import { listDirectory } from '../api/file'
 import type { ApiProject, FileDiff, FileNode } from '../api/types'
@@ -149,6 +156,17 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
   const [branchDiffs, setBranchDiffs] = useState<FileDiff[]>([])
   const [sessionDiffs, setSessionDiffs] = useState<FileDiff[]>([])
   const [turnDiffs, setTurnDiffs] = useState<FileDiff[]>([])
+  const [turnDiffBusy, setTurnDiffBusy] = useState<'revert' | 'reapply' | null>(null)
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewSummary, setReviewSummary] = useState<{
+    files: number
+    additions: number
+    deletions: number
+  } | null>(null)
+  const [reviewSnapshotID, setReviewSnapshotID] = useState('')
+  const [reviewFiles, setReviewFiles] = useState<Array<{ fileID: string; path: string; additions: number; deletions: number }>>([])
+  const [reviewDiff, setReviewDiff] = useState<string | null>(null)
+  const [reviewDiffLoading, setReviewDiffLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [viewMode, setViewModeState] = useState<ViewMode>(readStoredViewMode)
   const [listMode, setListModeState] = useState<'flat' | 'tree'>(readStoredListMode)
@@ -606,7 +624,100 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
 
   useAutoRefresh(consumerId, sessionId ?? null, handleAutoRefresh, !!sessionId)
 
+  const supportsGitInit = getHarnessCapabilities(serverId).gitWrite
+  const supportsTurnDiffActions = getHarnessId(serverId) === 'mcode'
+
+  const handleLoadReviewSummary = useCallback(async () => {
+    if (!supportsTurnDiffActions) return
+    setReviewBusy(true)
+    setError(null)
+    try {
+      const res = await getMcodeReviewSummary(
+        { directory, source: { type: 'workspace' } },
+        serverId,
+      )
+      const totals =
+        res.totals && typeof res.totals === 'object'
+          ? (res.totals as Record<string, unknown>)
+          : {}
+      setReviewSummary({
+        files: typeof totals.files === 'number' ? totals.files : 0,
+        additions: typeof totals.additions === 'number' ? totals.additions : 0,
+        deletions: typeof totals.deletions === 'number' ? totals.deletions : 0,
+      })
+      setReviewSnapshotID(typeof res.review_snapshot_id === 'string' ? res.review_snapshot_id : '')
+      const rawFiles = Array.isArray(res.files) ? (res.files as Array<Record<string, unknown>>) : []
+      setReviewFiles(
+        rawFiles.slice(0, 200).flatMap(file => {
+          const fileID = String(file.file_id ?? file.fileId ?? '')
+          const path = String(file.path ?? '')
+          if (!fileID) return []
+          return [{
+            fileID,
+            path: path || fileID,
+            additions: typeof file.additions === 'number' ? file.additions : 0,
+            deletions: typeof file.deletions === 'number' ? file.deletions : 0,
+          }]
+        }),
+      )
+      setReviewDiff(null)
+    } catch (err) {
+      sessionErrorHandler('load git review summary', err)
+      setReviewSummary(null)
+      setError(t('sessionChanges.reviewSummaryFailed'))
+    } finally {
+      setReviewBusy(false)
+    }
+  }, [directory, serverId, supportsTurnDiffActions, t])
+
+  const handleLoadReviewDiff = useCallback(
+    async (fileID: string) => {
+      if (!reviewSnapshotID) return
+      setReviewDiffLoading(true)
+      setError(null)
+      try {
+        const res = await listMcodeReviewDiffs(
+          { directory, source: { type: 'workspace' }, reviewSnapshotID, fileIDs: [fileID] },
+          serverId,
+        )
+        const first = Array.isArray(res.diffs) ? (res.diffs[0] as Record<string, unknown> | undefined) : undefined
+        const info = first && typeof first.diff === 'object' ? (first.diff as Record<string, unknown>) : undefined
+        const text = typeof info?.diff === 'string' ? info.diff : typeof info?.content === 'string' ? info.content : ''
+        setReviewDiff(text || t('sessionChanges.reviewDiffEmpty'))
+      } catch (err) {
+        sessionErrorHandler('load git review diff', err)
+        setError(t('sessionChanges.reviewDiffFailed'))
+      } finally {
+        setReviewDiffLoading(false)
+      }
+    },
+    [directory, reviewSnapshotID, serverId, t],
+  )
+
+  const handleTurnDiffAction = useCallback(
+    async (action: 'revert' | 'reapply') => {
+      if (!supportsTurnDiffActions) return
+      setTurnDiffBusy(action)
+      setError(null)
+      try {
+        if (action === 'revert') {
+          await revertSessionTurnDiff(sessionId, {}, serverId)
+        } else {
+          await reapplySessionTurnDiff(sessionId, {}, serverId)
+        }
+        await handleRefresh()
+      } catch (err) {
+        sessionErrorHandler(`${action} turn diff`, err)
+        setError(t(action === 'revert' ? 'sessionChanges.revertTurnFailed' : 'sessionChanges.reapplyTurnFailed'))
+      } finally {
+        setTurnDiffBusy(null)
+      }
+    },
+    [handleRefresh, sessionId, serverId, supportsTurnDiffActions, t],
+  )
+
   const handleInitGit = useCallback(async () => {
+    if (!supportsGitInit) return
     setInitializingGit(true)
     setError(null)
 
@@ -628,7 +739,7 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
     } finally {
       setInitializingGit(false)
     }
-  }, [directory, loadProjectState, t, serverId])
+  }, [directory, loadProjectState, t, serverId, supportsGitInit])
 
   // 选中文件
   const handleSelectFile = useCallback((file: string) => {
@@ -787,9 +898,11 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
             >
               <RetryIcon size={12} className={nonGitLoading ? 'animate-spin' : ''} />
             </IconButton>
-            <Button onClick={handleInitGit} disabled={initializingGit} size="sm">
-              {initializingGit ? t('sessionChanges.initializingGit') : t('sessionChanges.initGit')}
-            </Button>
+            {supportsGitInit ? (
+              <Button onClick={handleInitGit} disabled={initializingGit} size="sm">
+                {initializingGit ? t('sessionChanges.initializingGit') : t('sessionChanges.initGit')}
+              </Button>
+            ) : null}
           </div>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
         </div>
@@ -1003,14 +1116,82 @@ export const SessionChangesPanel = memo(function SessionChangesPanel({
               <RetryIcon size={12} className={loading ? 'animate-spin' : ''} />
             </IconButton>
 
-            {!project?.vcs && (
+            {supportsTurnDiffActions ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={reviewBusy || loading}
+                onClick={() => void handleLoadReviewSummary()}
+              >
+                {reviewBusy ? t('sessionChanges.loadingReviewSummary') : t('sessionChanges.reviewSummary')}
+              </Button>
+            ) : null}
+
+            {changeMode === 'turn' && supportsTurnDiffActions ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={turnDiffBusy !== null || loading}
+                  onClick={() => void handleTurnDiffAction('revert')}
+                >
+                  {turnDiffBusy === 'revert' ? t('sessionChanges.revertingTurn') : t('sessionChanges.revertTurn')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={turnDiffBusy !== null || loading}
+                  onClick={() => void handleTurnDiffAction('reapply')}
+                >
+                  {turnDiffBusy === 'reapply' ? t('sessionChanges.reapplyingTurn') : t('sessionChanges.reapplyTurn')}
+                </Button>
+              </>
+            ) : null}
+
+            {!project?.vcs && supportsGitInit ? (
               <Button onClick={handleInitGit} disabled={initializingGit} size="sm">
                 {initializingGit ? t('sessionChanges.initializingGit') : t('sessionChanges.initGit')}
               </Button>
-            )}
+            ) : null}
           </div>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-edge-muted" />
         </div>
+
+        {reviewSummary ? (
+          <div className="border-b border-edge-muted/60">
+            <div
+              data-testid="mcode-review-summary"
+              className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-ui-xs text-text-400"
+            >
+              <span>{t('sessionChanges.reviewSummaryResult', { files: reviewSummary.files })}</span>
+              <span className="text-success-100">+{reviewSummary.additions}</span>
+              <span className="text-danger-100">-{reviewSummary.deletions}</span>
+            </div>
+            {reviewFiles.length > 0 ? (
+              <div className="max-h-40 overflow-auto border-t border-edge-muted/40 panel-scrollbar-y">
+                {reviewFiles.map(file => (
+                  <button
+                    key={file.fileID}
+                    type="button"
+                    onClick={() => void handleLoadReviewDiff(file.fileID)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-1 text-left text-ui-xs hover:bg-hover"
+                  >
+                    <span className="truncate font-mono text-text-300">{file.path}</span>
+                    <span className="shrink-0 tabular-nums">
+                      <span className="text-success-100">+{file.additions}</span>{' '}
+                      <span className="text-danger-100">-{file.deletions}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {reviewDiff !== null || reviewDiffLoading ? (
+              <pre className="max-h-56 overflow-auto border-t border-edge-muted/40 bg-bg-000/60 px-3 py-2 text-ui-xs leading-relaxed text-text-200 panel-scrollbar-y">
+                {reviewDiffLoading ? t('sessionChanges.loadingReviewDiff') : reviewDiff}
+              </pre>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* File List */}
         <div className="flex-1 overflow-auto panel-scrollbar-y">

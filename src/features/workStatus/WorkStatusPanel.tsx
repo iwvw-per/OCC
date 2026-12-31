@@ -25,6 +25,7 @@ import {
 import {
   WorkStatusBackgroundJobsSection,
   WorkStatusMcpSection,
+  WorkStatusMcodeSessionSection,
   WorkStatusPinnedSection,
   WorkStatusPluginsSection,
   WorkStatusProjectSection,
@@ -163,6 +164,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
       mcp: <WorkStatusMcpSection {...sectionContext} />,
       plugins: <WorkStatusPluginsSection {...sectionContext} />,
       pinnedMessages: <WorkStatusPinnedSection {...sectionContext} />,
+      mcodeSession: <WorkStatusMcodeSessionSection {...sectionContext} />,
     }),
     [sectionContext],
   )

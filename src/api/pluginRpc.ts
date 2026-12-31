@@ -17,6 +17,7 @@ import { getUnifiedFetch } from '../store/serverStore'
 import { getNormalizedApiBaseUrl } from './http'
 import { buildHeaders } from './sdk'
 import type { GoalStatePayload } from '../types/api/event'
+import { getHarness } from './harness/registry'
 
 export class PluginRpcError extends Error {
   readonly status: number
@@ -100,6 +101,10 @@ export async function getSessionGoal(
   directory?: string,
   serverId?: string,
 ): Promise<GoalState | null> {
+  const adapter = getHarness(serverId)
+  if (adapter.goal) {
+    return (await adapter.goal.get(serverId, { sessionID, directory })) as GoalState | null
+  }
   const output = await callPluginRpc<GoalState | null>(
     'opencode.goal',
     'get',

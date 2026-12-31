@@ -23,8 +23,10 @@ import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
 import { handleSessionCompacted } from './compactionEvents'
 import { goalStore } from '../store/goalStore'
+import { promptSuggestionStore } from '../store/promptSuggestionStore'
 import { timelineStore } from '../store/timelineStore'
-import { normalizeTimelineState } from '../api/timeline'
+import { getSessionTimeline, normalizeTimelineState } from '../api/timeline'
+import { getHarness, getHarnessId } from '../api/harness/registry'
 import {
   addPending,
   cleanupExpired,
@@ -56,8 +58,7 @@ import { scheduleReconcileSessionUsage } from '../api/contextBackfill'
 import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { invalidateSessionListCache } from '../api/sessionListCache'
 import { sessionListIndexStore } from '../store/sessionListIndexStore'
-import type { EventCallbacks } from '../types/api/event'
-import type { SessionCompactedPayload } from '../types/api/event'
+import type { EventCallbacks, PromptSuggestionPayload, SessionCompactedPayload } from '../types/api/event'
 import { replyPermission } from '../api/permission'
 import { stripMessageSummaryDiffs, sanitizeStreamPart } from '../api/sanitize'
 import { toPartDeltaInput } from './partDeltaInput'
@@ -897,6 +898,39 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
       const scope = (sid: string) => makeSessionKey(serverId, sid)
 
       /**
+       * mcode 没有 `rpc.timeline.changed` 事件：在 timeline 工具完成与会话轮次
+       * 结束时回拉一次。写操作本身会返回最新 view，这里只补模型侧写入的刷新。
+       * 同一会话短时间多次触发时合并成一次，避免并发风暴。
+       */
+      const pendingTimelineRefresh = new Map<string, ReturnType<typeof setTimeout>>()
+      const refreshTimelineForSession = (rawSessionId: string): void => {
+        if (getHarnessId(serverId) !== 'mcode') return
+        if (isEphemeralSession(rawSessionId)) return
+        const scopedId = scope(rawSessionId)
+        const previous = pendingTimelineRefresh.get(scopedId)
+        if (previous) clearTimeout(previous)
+        const timer = setTimeout(() => {
+          pendingTimelineRefresh.delete(scopedId)
+          const entry = timelineStore.get(scopedId)
+          if (!entry) return
+          void getSessionTimeline(rawSessionId, undefined, serverId)
+            .then(state => {
+              const current = timelineStore.get(scopedId)
+              if (!current) return
+              timelineStore.set(scopedId, {
+                ...current,
+                state: state ?? { trees: [], selected: null, annotations: [], reports: [] },
+                available: true,
+              })
+            })
+            .catch(() => {
+              // 瞬时失败保持原状态，等下一次事件重试
+            })
+        }, 150)
+        pendingTimelineRefresh.set(scopedId, timer)
+      }
+
+      /**
        * 会话完成的统一落定：把 activeSessionStore 置 idle，并在「由忙转闲」时
        * 触发一次完成提示（应用内未读点 / 提示音）。
        *
@@ -986,6 +1020,17 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
           if ('sessionID' in apiPart && 'messageID' in apiPart) {
             activeSessionStore.touchSession(scope(apiPart.sessionID))
             const scopedId = scope(apiPart.sessionID)
+            // 工具 part 里 timeline_* 完成/失败时刷新任务树（MCP 工具名带 mcp__ 前缀，
+            // 用子串匹配即可覆盖）。
+            const toolPart = apiPart as ApiPart & { tool?: string; state?: { status?: string } }
+            if (
+              toolPart.type === 'tool' &&
+              typeof toolPart.tool === 'string' &&
+              toolPart.tool.toLowerCase().includes('timeline_') &&
+              (toolPart.state?.status === 'completed' || toolPart.state?.status === 'error')
+            ) {
+              refreshTimelineForSession(apiPart.sessionID)
+            }
             messageStore.handlePartUpdated(
               sanitizeStreamPart({
                 ...(apiPart as ApiPart & { sessionID: string; messageID: string }),
@@ -1072,6 +1117,19 @@ onPartDelta: data => {
          * 同一端自己发送时，本地已有乐观占位（id 相同，因为客户端传的 messageID
          * 就是 inboxID）。这里按 id 写入会替换掉占位而不是新增一条，所以不会重复。
          */
+        onPromptSuggestion: (data: PromptSuggestionPayload) => {
+          const scopedId = scope(data.sessionID)
+          promptSuggestionStore.set(scopedId, {
+            sessionID: data.sessionID,
+            turnID: data.turnID,
+            messageID: data.messageID,
+            suggestion: data.suggestion,
+            promptVersion: data.promptVersion,
+            model: data.model,
+            elapsedMs: data.elapsedMs,
+          })
+        },
+
         onInboxEnqueued: data => {
           const scopedId = scope(data.sessionID)
           activeSessionStore.touchSession(scopedId)
@@ -1149,6 +1207,7 @@ onPartDelta: data => {
 
         onSessionIdle: data => {
           if (isEphemeralSession(data.sessionID)) return
+          refreshTimelineForSession(data.sessionID)
           const scopedId = scope(data.sessionID)
           // handleSessionIdle 会把 compactionRunning 清掉,先把「转 idle 前是否在压缩」记住
           const wasCompacting = messageStore.getSessionState(scopedId)?.compactionRunning === true
@@ -1439,6 +1498,22 @@ onPartDelta: data => {
           if (session.title && messageStore.getSessionState(scopedId)) {
             messageStore.updateSessionMetadata(scopedId, { title: session.title, titleAuthoritative: true })
           }
+          const model = session.model as
+            | { providerID?: string; id?: string; modelID?: string; variant?: string }
+            | undefined
+          const modelID = model?.modelID ?? model?.id
+          if (model?.providerID && modelID && messageStore.getSessionState(scopedId)) {
+            messageStore.updateSessionMetadata(scopedId, {
+              model: {
+                providerID: model.providerID,
+                modelID,
+                ...(model.variant ? { variant: model.variant } : {}),
+              },
+              ...(session.agent ? { agent: session.agent } : {}),
+            })
+          } else if (session.agent && messageStore.getSessionState(scopedId)) {
+            messageStore.updateSessionMetadata(scopedId, { agent: session.agent })
+          }
         },
 
         // v2：会话重命名事件只带 {sessionID, title}。按 id 打补丁更新侧栏索引、
@@ -1644,6 +1719,12 @@ onPartDelta: data => {
             paneLayoutStore.clearSession(id)
             // 会话没了,缓存的目标也要清,避免 goalStore 无限增长
             goalStore.clear(id)
+            // 服务端时间线同样随会话删除失效；mcode 还要清理磁盘数据
+            timelineStore.clear(id)
+          }
+          const timelineCapability = getHarness(serverId).timeline
+          if (timelineCapability?.cleanup) {
+            void timelineCapability.cleanup(serverId, { sessionID: sessionId }).catch(() => {})
           }
         },
 

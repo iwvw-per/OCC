@@ -3,6 +3,7 @@
 // ============================================
 
 import { nativeListSkills } from './v2NativeCommand'
+import { getHarnessId } from './harness/registry'
 import { directoryCacheKey } from '../utils/directoryUtils'
 import { microCache } from '../utils/microCache'
 import { serverStore } from '../store/serverStore'
@@ -17,7 +18,7 @@ import type { SkillList } from '../types/domain/skill'
 export async function getSkills(directory?: string, serverId?: string): Promise<SkillList> {
   const sid = serverId ?? serverStore.getActiveServerId()
   return microCache(
-    `skill:${sid}:${directoryCacheKey(directory)}`,
+    `skill:${sid}:${getHarnessId(sid)}:${directoryCacheKey(directory)}`,
     async () => {
       return nativeListSkills(sid, { directory })
     },
