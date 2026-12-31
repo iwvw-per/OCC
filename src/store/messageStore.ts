@@ -34,7 +34,13 @@ import {
   computeTrimCount,
 } from './messageToolSettle'
 import { dropSupersededFailedAssistants } from './supersededAssistantErrors'
-import type { RevertState, RevertHistoryItem, QueuedInboxItem, SessionState, SendRollbackSnapshot } from './messageStoreTypes'
+import type {
+  RevertState,
+  RevertHistoryItem,
+  QueuedInboxItem,
+  SessionState,
+  SendRollbackSnapshot,
+} from './messageStoreTypes'
 import type { CompactionRow } from '../types/api/message'
 import { finishCompactionRow, mergeCompactionRows, upsertCompactionRow } from './compactionRows'
 import {
@@ -110,10 +116,16 @@ function tokenUsageTotal(tokens: TokenUsage | undefined): number {
  *   偶发落在同一毫秒），同角色保持到达顺序。
  */
 function compareTimedMessages(a: Message, b: Message, optimisticIds: ReadonlySet<string>): number {
-  if (optimisticIds.has(a.info.id) || optimisticIds.has(b.info.id)) return 0
+  const aOpt = optimisticIds.has(a.info.id)
+  const bOpt = optimisticIds.has(b.info.id)
+  if (aOpt && bOpt) return 0
   const aCreated = a.info.time?.created ?? 0
   const bCreated = b.info.time?.created ?? 0
   if (!(aCreated > 0) || !(bCreated > 0)) return 0
+  // 非乐观（服务端真实）消息按时间排：比乐观占位更早的真实消息必须排在占位之前，
+  // 否则「先插乐观消息、再并行 abort 旧轮次」时旧轮次晚到的 step/part 会落到新消息后面。
+  if (aOpt) return bCreated <= aCreated ? 1 : -1
+  if (bOpt) return aCreated <= bCreated ? -1 : 1
   if (aCreated !== bCreated) return aCreated - bCreated
   if (a.info.role !== b.info.role) {
     if (a.info.role === 'user') return -1
@@ -125,7 +137,8 @@ function compareTimedMessages(a: Message, b: Message, optimisticIds: ReadonlySet
 /** 从末尾向前找第一个不晚于 `next` 的位置插入（顺序到达时 O(1) 尾插）。 */
 function insertMessageInOrder(messages: Message[], next: Message, optimisticIds: ReadonlySet<string>): Message[] {
   const nextCreated = next.info.time?.created ?? 0
-  if (!(nextCreated > 0) || optimisticIds.has(next.info.id)) {
+  const nextOptimistic = optimisticIds.has(next.info.id)
+  if (!(nextCreated > 0) || nextOptimistic) {
     return [...messages, next]
   }
   let insertAt = messages.length
@@ -1005,7 +1018,8 @@ class MessageStore {
     this.notify([sessionKey])
   }
 
-  removeMessage(sessionId: string, messageId: string) {    sessionId = this.resolveKey(sessionId)
+  removeMessage(sessionId: string, messageId: string) {
+    sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state) return
     const nextMessages = state.messages.filter(message => message.info.id !== messageId)
@@ -1298,6 +1312,20 @@ class MessageStore {
     this.notify([sessionId])
   }
 
+  /** 原地更新一条排队消息的正文（mcode PATCH queue item 成功后同步 UI） */
+  updateQueuedInboxText(sessionId: string, inboxID: string, text: string) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    const list = state?.queuedInbox
+    if (!state || !list?.length) return
+    const at = list.findIndex(q => q.id === inboxID)
+    if (at < 0 || list[at].text === text) return
+    const next = [...list]
+    next[at] = { ...next[at], text }
+    state.queuedInbox = next
+    this.notify([sessionId])
+  }
+
   getSessionUsage(sessionId: string | null): SessionState['usage'] {
     if (!sessionId) return undefined
     return this.sessions.get(this.resolveKey(sessionId))?.usage
@@ -1363,7 +1391,15 @@ class MessageStore {
     sessionId: string,
     snapshots: Map<
       string,
-      { tokens: TokenUsage; cost: number; created?: number; firstToken?: number; streamed?: number; completed?: number }
+      {
+        tokens: TokenUsage
+        cost: number
+        created?: number
+        firstToken?: number
+        streamed?: number
+        completed?: number
+        contextWindow?: number
+      }
     >,
   ) {
     sessionId = this.resolveKey(sessionId)
@@ -1397,9 +1433,7 @@ class MessageStore {
        * lightweight 标记，经过 store 往返可能丢失，而时间关系是数据本身的特征。
        */
       const isSyntheticTime =
-        typeof time.created === 'number' &&
-        typeof time.completed === 'number' &&
-        time.completed <= time.created
+        typeof time.created === 'number' && typeof time.completed === 'number' && time.completed <= time.created
       const nextTime = isSyntheticTime
         ? {
             created: snapshot.created ?? time.created,
@@ -1421,6 +1455,9 @@ class MessageStore {
           tokens: snapshot.tokens,
           cost: snapshot.cost || message.info.cost,
           time: nextTime,
+          ...(snapshot.contextWindow
+            ? { contextWindow: snapshot.contextWindow }
+            : {}),
         },
       } as typeof message
     })
@@ -1724,7 +1761,14 @@ class MessageStore {
    */
   upsertCompactionRow(
     sessionId: string,
-    row: { id: string; at: number; status: 'running' | 'completed' | 'failed'; reason?: 'auto' | 'manual'; error?: string; summaryChars?: number },
+    row: {
+      id: string
+      at: number
+      status: 'running' | 'completed' | 'failed'
+      reason?: 'auto' | 'manual'
+      error?: string
+      summaryChars?: number
+    },
   ) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
@@ -1886,11 +1930,7 @@ class MessageStore {
    * 定位方式：用该轮首条 user 消息 id 找到数组中的区间 [start, end)，
    * 其中 end 是下一条 user 消息（或数组末尾），替换区间内全部消息。
    */
-  replaceTurnMessages(
-    sessionId: string,
-    turnUserMessageId: string,
-    turnMessages: ApiMessageWithParts[],
-  ): boolean {
+  replaceTurnMessages(sessionId: string, turnUserMessageId: string, turnMessages: ApiMessageWithParts[]): boolean {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state || turnMessages.length === 0) return false
@@ -1976,7 +2016,6 @@ class MessageStore {
     }
   }
 
-
   // ============================================
   // SSE Event Handlers
   // ============================================
@@ -1989,14 +2028,15 @@ class MessageStore {
     // Replace an optimistic user row when the server's canonical message arrives.
     // Matching on text keeps this safe when the async prompt response has no message id.
     if (apiMsg.role === 'user') {
-      const incomingText = Array.isArray(
-        (apiMsg as unknown as { parts?: Array<{ type?: string; text?: string }> }).parts,
-      )
-        ? (apiMsg as unknown as { parts: Array<{ type?: string; text?: string }> }).parts
+      const incomingParts = (apiMsg as unknown as { parts?: Array<{ type?: string; text?: string }> }).parts
+      const incomingText = Array.isArray(incomingParts)
+        ? incomingParts
             .filter(part => part.type === 'text')
             .map(part => part.text ?? '')
             .join('')
-        : undefined
+        : typeof (apiMsg as unknown as { text?: unknown }).text === 'string'
+          ? ((apiMsg as unknown as { text: string }).text)
+          : undefined
       if (incomingText !== undefined) {
         const optimisticIndex = state.messages.findIndex(message => {
           // D19：用显式乐观 id 集合识别，而非永不命中的 msg-local- 前缀
@@ -2023,10 +2063,11 @@ class MessageStore {
       // 浅合并会用后来的 `{streamed}` / `{completed}` 把 created 整个顶掉，
       // 于是速度统计拿不到起点、分母退化成 0。
       const incomingInfo = toUIMessageInfo(apiMsg)
+      const incomingCompleted =
+        apiMsg.role === 'assistant' &&
+        typeof (apiMsg as unknown as { time?: { completed?: unknown } }).time?.completed === 'number'
       const mergedTime =
-        oldMessage.info.time || incomingInfo.time
-          ? { ...oldMessage.info.time, ...incomingInfo.time }
-          : undefined
+        oldMessage.info.time || incomingInfo.time ? { ...oldMessage.info.time, ...incomingInfo.time } : undefined
       const newMessage: Message = {
         ...oldMessage,
         info: {
@@ -2034,6 +2075,9 @@ class MessageStore {
           ...incomingInfo,
           ...(mergedTime ? { time: mergedTime } : {}),
         } as Message['info'],
+        // 助手消息带 completed 说明这一条消息已经定稿（mcode 每个工具步骤是独立
+        // 消息）。不定稿会让旧消息在整个长轮次里一直显示流式光标/被视为 live。
+        ...(incomingCompleted ? { isStreaming: false } : {}),
       }
       state.messages = dropSupersededFailedAssistants(
         placeMessageInOrder(state.messages, newMessage, existingIndex, this.optimisticMessageIds),
@@ -2105,9 +2149,20 @@ class MessageStore {
       if (incoming.type === 'tool') {
         newContent[existingPartIndex] = mergeToolPart(existing, incoming)
       } else {
-        newContent[existingPartIndex] = shouldPreserveLiveParts(oldMessage)
-          ? mergePartPreferLiveText(existing, incoming)
-          : incoming
+        // 观察流/断线续传可能只拿到中途的 delta，先到的是「空骨架 part」。
+        // 快照里的旧消息 isStreaming 为 false，若直接覆盖会把已有的局部正文清空；
+        // 空骨架不得抹掉已有文本，按兼容前缀规则保留更长的本地文本。
+        const existingText = 'text' in existing ? (existing as { text?: unknown }).text : undefined
+        const incomingText = 'text' in incoming ? (incoming as { text?: unknown }).text : undefined
+        const emptySkeleton =
+          (incoming.type === 'text' || incoming.type === 'reasoning') &&
+          incomingText === '' &&
+          typeof existingText === 'string' &&
+          existingText.length > 0
+        newContent[existingPartIndex] =
+          shouldPreserveLiveParts(oldMessage) || emptySkeleton
+            ? mergePartPreferLiveText(existing, incoming)
+            : incoming
       }
     } else {
       // 服务端 canonical part 的 id 以 `prt` 开头；乐观消息的 part id 为本地形式
@@ -2423,7 +2478,7 @@ class MessageStore {
       }
       if (hitIndex === -1) continue
 
-      const hitPart = message.content[hitIndex] as Extract<typeof message.content[number], { type: 'tool' }>
+      const hitPart = message.content[hitIndex] as Extract<(typeof message.content)[number], { type: 'tool' }>
       const prevState = hitPart.state as unknown as Record<string, unknown>
       const nextContent = message.content.slice()
       nextContent[hitIndex] = {
@@ -2643,10 +2698,7 @@ class MessageStore {
     if (changed) state.messages = messages
     const lastIndex = state.messages.length - 1
     const lastMessage = state.messages[lastIndex]
-    if (
-      lastMessage?.info.role === 'assistant' &&
-      messageCompletedAt(lastMessage) == null
-    ) {
+    if (lastMessage?.info.role === 'assistant' && messageCompletedAt(lastMessage) == null) {
       state.messages = [
         ...state.messages.slice(0, lastIndex),
         {

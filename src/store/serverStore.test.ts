@@ -147,6 +147,48 @@ describe('serverStore storage recovery', () => {
   })
 })
 
+describe('serverStore host sharing for manual servers', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+
+  it('groups manual loopback OC and mcode servers into one storage bucket', async () => {
+    localStorage.setItem(
+      'opencode-servers',
+      JSON.stringify([
+        { id: 'local', name: 'OC', url: 'http://127.0.0.1:4096', isDefault: true },
+        { id: 'mcode', name: 'mcode', url: 'http://127.0.0.1:4097', backend: 'mcode' },
+      ]),
+    )
+    const { serverStore, serverHostKey } = await import('./serverStore')
+    const servers = serverStore.getStoredServers()
+    const local = servers.find(server => server.id === 'local')!
+    const mcode = servers.find(server => server.id === 'mcode')!
+
+    expect(serverHostKey(local)).toBe('manual-host:loopback')
+    expect(serverHostKey(mcode)).toBe('manual-host:loopback')
+    expect(serverStore.getHostKey(mcode.id)).toBe(serverStore.getHostKey(local.id))
+    expect(serverStore.getHostStorageServerId(mcode.id)).toBe('local')
+  })
+
+  it('does not collapse unannotated AI Agent gateway URLs by hostname', async () => {
+    localStorage.setItem(
+      'opencode-servers',
+      JSON.stringify([
+        { id: 'local', name: 'OC', url: 'http://127.0.0.1:4096', isDefault: true },
+        { id: 'gw-a', name: 'A', url: 'https://example.com/api/aiagent/gw/a' },
+        { id: 'gw-b', name: 'B', url: 'https://example.com/api/aiagent/gw/b' },
+      ]),
+    )
+    const { serverStore } = await import('./serverStore')
+
+    expect(serverStore.getHostKey('gw-a')).not.toBe(serverStore.getHostKey('gw-b'))
+    expect(serverStore.getHostStorageServerId('gw-a')).toBe('gw-a')
+  })
+})
+
 describe('serverStore health check', () => {
   beforeEach(() => {
     vi.resetModules()

@@ -56,4 +56,20 @@ describe('useMissingDirectories', () => {
 
     await waitFor(() => expect(result.current.has('C:/repo/old')).toBe(true))
   })
+
+  it('drops the previous server results immediately when switching servers', async () => {
+    probeDirectoryMock.mockImplementation((_path: string, serverId?: string) =>
+      Promise.resolve(serverId === 'server-1' ? 'missing' : 'exists'),
+    )
+
+    const { result, rerender } = renderHook(
+      ({ serverId }: { serverId: string }) => useMissingDirectories(['/repo/a'], serverId),
+      { initialProps: { serverId: 'server-1' } },
+    )
+    await waitFor(() => expect(result.current.has('/repo/a')).toBe(true))
+
+    rerender({ serverId: 'server-2' })
+    // 旧主机的 missing 结论不能出现在新主机下
+    expect(result.current.has('/repo/a')).toBe(false)
+  })
 })

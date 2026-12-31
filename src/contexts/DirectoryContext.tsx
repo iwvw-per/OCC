@@ -45,28 +45,47 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
   // 不再有模式开关：始终按服务器区分路径信息。
   useMultiServerStore()
   const pathServerId = multiServerStore.getFocusedServerId()
+  /** pathInfo 当前归属的服务器：切换主机后旧主机的 worktree 不能短暂显示为新主机项目 */
+  const pathInfoServerRef = useRef<string | null>(null)
+  const pathRequestSeqRef = useRef(0)
+  const loadPathInfo = useCallback((serverId: string | null) => {
+    const seq = ++pathRequestSeqRef.current
+    pathInfoServerRef.current = null
+    setPathInfo(null)
+    if (!serverId) return
+    getPath(serverId)
+      .then(info => {
+        if (pathRequestSeqRef.current !== seq) return
+        pathInfoServerRef.current = serverId
+        setPathInfo(info)
+      })
+      .catch(handleError('get path info', 'api'))
+  }, [])
 
   // 服务器 ID 切换时切换 per-server 目录；local runtime URL 变化时只刷新 path info。
   useEffect(() => {
     return serverStore.onServerChange((_, reason) => {
       if (reason === 'server-switch') {
         // 连同 serverId 一起换：写回时才知道这份列表属于哪台服务器。
-        // 项目列表 / 最近使用记录跟着切到新主机的桶
-        rebindAppData(serverStore.getActiveServerId())
+        // 项目列表 / 最近使用记录按主机共享：同一主机切换 harness 不换桶
+        const activeServerId = serverStore.getActiveServerId()
+        rebindAppData(
+          typeof serverStore.getHostStorageServerId === 'function'
+            ? serverStore.getHostStorageServerId(activeServerId)
+            : activeServerId,
+        )
         // 目录（URL 的 dir 参数）不在这里清：切换主机时由 App 的「每主机工作区快照」
         // 统一决定目标主机的会话与目录（见 hostWorkspaceStore）。这里再动 URL 会与
         // 快照恢复竞态，把刚恢复的目录清掉。
       }
-      setPathInfo(null)
-      getPath(multiServerStore.getFocusedServerId()).then(setPathInfo).catch(handleError('get path info', 'api'))
+      loadPathInfo(multiServerStore.getFocusedServerId())
     })
-  }, [setUrlDirectory])
+  }, [setUrlDirectory, loadPathInfo])
 
   // 加载路径信息（活动/焦点服务器变化时刷新）
   useEffect(() => {
-    setPathInfo(null)
-    getPath(pathServerId).then(setPathInfo).catch(handleError('get path info', 'api'))
-  }, [pathServerId])
+    loadPathInfo(pathServerId)
+  }, [pathServerId, loadPathInfo])
 
   // 设置当前目录（更新 URL + 记录最近使用）
   const setCurrentDirectory = useCallback(
@@ -269,7 +288,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       removeDirectory,
       reorderDirectories,
       pruneInvalidDirectories,
-      pathInfo,
+      pathInfo: pathInfoServerRef.current === pathServerId ? pathInfo : null,
       sidebarExpanded,
       setSidebarExpanded,
       recentProjects,
@@ -284,6 +303,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       reorderDirectories,
       pruneInvalidDirectories,
       pathInfo,
+      pathServerId,
       sidebarExpanded,
       setSidebarExpanded,
       recentProjects,

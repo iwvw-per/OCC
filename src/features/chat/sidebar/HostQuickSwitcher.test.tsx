@@ -4,10 +4,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 const mocks = vi.hoisted(() => ({
   setActiveServer: vi.fn(),
   servers: [
-    { id: 'srv-arm', name: 'ARM', enabled: true },
-    { id: 'srv-work', name: '工作', enabled: true },
-    { id: 'srv-laptop', name: '笔电', enabled: true },
-    { id: 'srv-muse', name: 'MUSE', enabled: true },
+    { id: 'srv-arm', name: 'ARM', url: 'http://arm.test', enabled: true },
+    { id: 'srv-work', name: '工作', url: 'http://work.test', enabled: true },
+    { id: 'srv-laptop', name: '笔电', url: 'http://laptop.test', enabled: true },
+    { id: 'srv-muse', name: 'MUSE', url: 'http://muse.test', enabled: true },
   ],
 }))
 
@@ -19,6 +19,17 @@ vi.mock('../../../hooks/useServerStore', () => ({
     getHealth: () => null,
   }),
 }))
+
+vi.mock('../../../store/serverStore', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../store/serverStore')>()
+  const store = Object.create(actual.serverStore) as typeof actual.serverStore
+  store.getHostKey = (id?: string) => `server:${id ?? 'local'}`
+  store.getPreferredServerForHost = (id?: string) => id ?? 'local'
+  store.getHostDisplayName = (id?: string) =>
+    mocks.servers.find(server => server.id === id)?.name ?? id ?? 'local'
+  store.getHostServers = (id?: string) => mocks.servers.filter(server => server.id === id)
+  return { ...actual, serverStore: store }
+})
 
 vi.mock('./hostStatus', () => ({
   useServerConnectionState: () => 'connected',

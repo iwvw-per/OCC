@@ -2,7 +2,7 @@
 // Command API - 命令列表和执行
 // ============================================
 
-import { getV2Client } from './sdkV2'
+import { getHarness, getHarnessId } from './harness/registry'
 import { nativeListCommands } from './v2NativeCommand'
 import { getSkills } from './skill'
 import { resolveSessionTarget } from '../utils/sessionKey'
@@ -43,9 +43,12 @@ const commandCache = new Map<string, { data: Command[]; expiresAt: number }>()
 const commandInflight = new Map<string, Promise<Command[]>>()
 
 function getCommandCacheKey(directory?: string, serverId?: string): string {
+  const sid = serverId ?? serverStore.getActiveServerId()
   // 用与传输格式无关的目录键：pathMode 在 auto 检测期间可能切换，
   // 直接拼 formatPathForApi 会让同一目录算出两个 key，缓存与在途合并同时失效。
-  return `${serverId ?? serverStore.getActiveServerId()}::${i18n.resolvedLanguage || i18n.language}::${directoryCacheKey(directory)}`
+  // 同时带上 harness：同一主机上 OpenCode / mcode 可能共享目录甚至 serverId，
+  // 命令列表按 harness 各自独立，不能互相覆盖或复用。
+  return `${sid}::${getHarnessId(sid)}::${i18n.resolvedLanguage || i18n.language}::${directoryCacheKey(directory)}`
 }
 
 async function fetchCommands(directory?: string, serverId?: string): Promise<Command[]> {
@@ -148,12 +151,14 @@ export async function executeCommand(
   serverId?: string,
 ): Promise<unknown> {
   const target = resolveSessionTarget(sessionId, serverId)
-  await getV2Client(target.serverId).session.command({
+  const adapter = getHarness(target.serverId)
+  if (!adapter.command.executeCommand) return undefined
+  return adapter.command.executeCommand(target.serverId, {
     sessionID: target.sessionId,
-    name: command,
-    text: args,
+    command,
+    args,
+    directory: _directory,
   })
-  return undefined
 }
 
 /**
@@ -196,9 +201,12 @@ export async function executeSkill(
   serverId?: string,
 ): Promise<void> {
   const target = resolveSessionTarget(sessionId, serverId)
-  await getV2Client(target.serverId).session.prompt({
+  const adapter = getHarness(target.serverId)
+  if (!adapter.command.executeSkill) return
+  await adapter.command.executeSkill(target.serverId, {
     sessionID: target.sessionId,
+    skillId,
     text,
-    skills: [{ id: skillId }],
+    directory: _directory,
   })
 }

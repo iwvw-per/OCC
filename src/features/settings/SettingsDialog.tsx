@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog, NativeTooltip } from '../../components/ui'
+import { Dialog, NativeTooltip, Select, SelectContent, SelectItem, SelectTrigger } from '../../components/ui'
 import {
   PaletteIcon,
   ServerIcon,
@@ -10,13 +10,14 @@ import {
   CloseIcon,
   BellIcon,
   PlugIcon,
-  BlocksIcon,
   MessageSquareIcon,
   FoldersIcon,
   QuestionIcon,
   Settings2Icon,
 } from '../../components/Icons'
 import { useIsMobile } from '../../hooks'
+import { useServerStore } from '../../hooks/useServerStore'
+import { getHarnessId, getHarnessCapabilities } from '../../api/harness/registry'
 import { useCaptureEscape } from '../../hooks/useCaptureEscape'
 import { useBackClose } from '../../hooks/useBackClose'
 import { isTauri } from '../../utils/tauri'
@@ -31,7 +32,8 @@ import { ServiceSettings } from './components/ServiceSettings'
 import { ServersSettings } from './components/ServersSettings'
 import { WorkspaceSettings } from './components/WorkspaceSettings'
 import { ConfigSettings } from './components/ConfigSettings'
-import { OpenCodeCapabilities } from './components/OpenCodeCapabilities'
+import { McodeSettings } from './components/McodeSettings'
+import { HarnessIcon, harnessLabel, resolveHarnessBrand } from '../../components/HarnessIcon'
 import { SettingsSearch } from './SettingsSearch'
 import { SETTINGS_SEARCH_DEFINITIONS, type SettingsSearchItem } from './settingsSearchCatalog'
 
@@ -47,7 +49,7 @@ export type SettingsTab =
   | 'notifications'
   | 'service'
   | 'config'
-  | 'capabilities'
+  | 'mcode'
   | 'servers'
   | 'keybindings'
   | 'workspace'
@@ -73,7 +75,7 @@ const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   notifications: <BellIcon size={15} />,
   service: <PlugIcon size={15} />,
   config: <Settings2Icon size={15} />,
-  capabilities: <BlocksIcon size={15} />,
+  mcode: <BotIcon size={15} />,
   keybindings: <KeyboardIcon size={15} />,
   about: <QuestionIcon size={15} />,
 }
@@ -88,7 +90,7 @@ const TAB_IDS: SettingsTab[] = [
   'notifications',
   'service',
   'config',
-  'capabilities',
+  'mcode',
   'keybindings',
   'about',
 ]
@@ -103,24 +105,39 @@ const TAB_LABEL_KEYS: Record<SettingsTab, string> = {
   notifications: 'tabs.notifications',
   service: 'tabs.service',
   config: 'tabs.config',
-  capabilities: 'tabs.capabilities',
+  mcode: 'tabs.mcode',
   keybindings: 'tabs.shortcuts',
   about: 'tabs.about',
 }
 
-const GROUP_DEFS: { labelKey: string; tabs: SettingsTab[] }[] = [
+const GROUP_DEFS: { key: 'app' | 'harness'; labelKey: string; tabs: SettingsTab[] }[] = [
   {
-    labelKey: 'groups.core',
-    tabs: ['servers', 'models', 'agent', 'chat', 'workspace', 'appearance', 'notifications'],
+    // OCC 程序本身的偏好：所有 harness 共用，与后端能力无关。
+    key: 'app',
+    labelKey: 'groups.app',
+    tabs: ['servers', 'chat', 'agent', 'workspace', 'appearance', 'notifications', 'keybindings', 'about'],
   },
-  { labelKey: 'groups.advanced', tabs: ['service', 'config', 'capabilities', 'keybindings', 'about'] },
+  {
+    // 智能体（当前连接 harness）专属配置：页签随 harness 能力动态变化。
+    key: 'harness',
+    labelKey: 'groups.harness',
+    tabs: ['models', 'mcode', 'config', 'service'],
+  },
 ]
 
 // ============================================
 // Tab Content Router
 // ============================================
 
-function TabContent({ tab }: { tab: SettingsTab }) {
+function TabContent({
+  tab,
+  serverId,
+  searchTargetLabel,
+}: {
+  tab: SettingsTab
+  serverId?: string
+  searchTargetLabel?: string | null
+}) {
   switch (tab) {
     case 'agent':
       return <AgentSettings />
@@ -129,15 +146,15 @@ function TabContent({ tab }: { tab: SettingsTab }) {
     case 'chat':
       return <ChatSettings />
     case 'models':
-      return <ModelsSettings />
+      return <ModelsSettings serverId={serverId} />
+    case 'mcode':
+      return <McodeSettings serverId={serverId} searchTargetLabel={searchTargetLabel} />
     case 'notifications':
       return <NotificationSettings />
     case 'service':
       return <ServiceSettings />
-    case 'capabilities':
-      return <OpenCodeCapabilities />
     case 'config':
-      return <ConfigSettings />
+      return <ConfigSettings serverId={serverId} />
     case 'servers':
       return <ServersSettings />
     case 'keybindings':
@@ -149,6 +166,53 @@ function TabContent({ tab }: { tab: SettingsTab }) {
     default:
       return null
   }
+}
+
+function HarnessPicker({
+  activeId,
+  onSelect,
+}: {
+  activeId?: string
+  onSelect: (id: string) => void
+}) {
+  const { t } = useTranslation('settings')
+  const { servers } = useServerStore()
+  const candidates = servers.filter(server => server.enabled !== false)
+  if (candidates.length === 0) return null
+  const active = candidates.find(server => server.id === activeId) ?? candidates[0]
+  const activeBrand = resolveHarnessBrand(active.aiagent?.provider ?? active.backend ?? 'opencode')
+  return (
+    <div className="px-0.5 pb-2" data-testid="settings-harness-picker">
+      <Select value={active.id} onValueChange={onSelect}>
+        <SelectTrigger
+          aria-label={t('groups.harness')}
+          className="h-10 w-full rounded-lg border-edge-muted/70 bg-bg-000/40 px-2.5"
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <HarnessIcon harness={activeBrand} size={14} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-ui-caption font-medium leading-tight text-text-100">{active.name}</span>
+              <span className="truncate text-ui-xs leading-tight text-text-400">{harnessLabel(activeBrand)}</span>
+            </span>
+          </span>
+        </SelectTrigger>
+        <SelectContent>
+          {candidates.map(server => {
+            const brand = resolveHarnessBrand(server.aiagent?.provider ?? server.backend ?? 'opencode')
+            return (
+              <SelectItem key={server.id} value={server.id}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <HarnessIcon harness={brand} size={13} />
+                  <span className="min-w-0 truncate">{server.name}</span>
+                  <span className="ml-auto shrink-0 text-ui-xs text-text-400">{harnessLabel(brand)}</span>
+                </span>
+              </SelectItem>
+            )
+          })}
+        </SelectContent>
+      </Select>
+    </div>
+  )
 }
 
 // ============================================
@@ -176,10 +240,31 @@ function SettingsView({
     return next
   }, [])
   const [tab, setTab] = useState<SettingsTab>(normalizeTab(initialTab))
+  const [searchTargetLabel, setSearchTargetLabel] = useState<string | null>(null)
+  const { servers, activeServer } = useServerStore()
+  // 设置页切换 harness 只改变设置上下文，不切换全局活动服务器 / 主机。
+  const [selectedServerId, setSelectedServerId] = useState<string | null>(null)
+  const selectedServer = useMemo(() => {
+    const candidate = selectedServerId ? servers.find(server => server.id === selectedServerId) : null
+    if (candidate && candidate.enabled !== false) return candidate
+    return activeServer
+  }, [servers, selectedServerId, activeServer])
+  const selectedServerIdResolved = selectedServer?.id
+  const harnessId = getHarnessId(selectedServerIdResolved)
+  const capabilities = getHarnessCapabilities(selectedServerIdResolved)
 
   const visibleTabIds = useMemo(
-    () => (isTauriDesktop ? TAB_IDS : TAB_IDS.filter(id => id !== 'service')),
-    [isTauriDesktop],
+    () =>
+      TAB_IDS.filter(id => {
+        // OCC 通用页签对所有 harness 可见；智能体页签按当前连接能力裁剪。
+        if (id === 'mcode' && harnessId !== 'mcode') return false
+        if (id === 'service' && !isTauriDesktop) return false
+        if (id === 'service' && harnessId !== 'opencode') return false
+        if (id === 'config' && (!capabilities.config || harnessId !== 'opencode')) return false
+        if (id === 'models' && !capabilities.models) return false
+        return true
+      }),
+    [isTauriDesktop, harnessId, capabilities],
   )
 
   const visibleTabs = useMemo(
@@ -195,6 +280,7 @@ function SettingsView({
   const groupedTabs = useMemo(
     () =>
       GROUP_DEFS.map(group => ({
+        key: group.key,
         label: t(group.labelKey),
         tabs: group.tabs
           .map(id => visibleTabs.find(visibleTab => visibleTab.id === id))
@@ -237,11 +323,17 @@ function SettingsView({
     if (visibleTabs.some(t => t.id === tab)) return
 
     const frameId = requestAnimationFrame(() => {
-      setTab(visibleTabs[0]?.id || 'servers')
+      const preferred =
+        harnessId === 'mcode' && visibleTabs.some(t => t.id === 'mcode')
+          ? 'mcode'
+          : harnessId === 'opencode' && visibleTabs.some(t => t.id === 'config')
+            ? 'config'
+            : visibleTabs[0]?.id || 'servers'
+      setTab(preferred)
     })
 
     return () => cancelAnimationFrame(frameId)
-  }, [tab, visibleTabs])
+  }, [tab, visibleTabs, harnessId])
 
   useEffect(() => {
     if (!isOpen) return
@@ -282,6 +374,7 @@ function SettingsView({
 
   const selectSearchItem = useCallback(
     (item: SettingsSearchItem) => {
+      setSearchTargetLabel(item.targetLabel)
       switchTab(item.tab)
       if (highlightFrameRef.current !== null) cancelAnimationFrame(highlightFrameRef.current)
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current)
@@ -412,6 +505,9 @@ function SettingsView({
           {/* 搜索：移动端此前完全缺失，只能横向滚动 12 个 tab 找设置。 */}
           <div className="shrink-0 px-4 pb-2.5">{search}</div>
 
+          <div className="shrink-0 px-4">
+            <HarnessPicker activeId={selectedServer?.id} onSelect={setSelectedServerId} />
+          </div>
           {/* Sticky Tabs — 紧凑质感胶囊，底部微描边与内容区清晰分离 */}
           <div className="shrink-0 border-b border-edge-muted">
             <div
@@ -456,7 +552,7 @@ function SettingsView({
             ref={scrollRef}
             className="flex-1 min-h-0 bg-bg-100 py-4 px-4 pb-[calc(1.25rem+var(--safe-area-inset-bottom,0px))] overflow-y-auto custom-scrollbar overscroll-contain"
           >
-            <TabContent tab={tab} />
+            <TabContent tab={tab} serverId={selectedServer?.id} searchTargetLabel={searchTargetLabel} />
           </div>
       </div>
     )
@@ -489,6 +585,9 @@ function SettingsView({
               <div className="mb-1.5 px-2 text-ui-xs font-semibold uppercase tracking-wider text-text-400/80">
                 {group.label}
               </div>
+              {group.key === 'harness' && (
+                <HarnessPicker activeId={selectedServer?.id} onSelect={setSelectedServerId} />
+              )}
               <div className="space-y-0.5">
                 {group.tabs.map(vt => {
                   const active = vt.id === tab
@@ -567,7 +666,7 @@ function SettingsView({
           className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-6 py-5"
         >
           <div className="max-w-[680px]">
-            <TabContent tab={tab} />
+            <TabContent tab={tab} serverId={selectedServer?.id} searchTargetLabel={searchTargetLabel} />
           </div>
         </div>
       </div>

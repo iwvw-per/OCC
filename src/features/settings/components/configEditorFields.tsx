@@ -38,33 +38,33 @@ export function FieldRow({
 }) {
   if (block) {
     return (
-      <div className="py-3" onFocus={onFocus} onBlur={onBlur}>
+      <div className="px-4 py-3" onFocus={onFocus} onBlur={onBlur}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all text-ui-caption font-medium text-text-100">{label}</span>
+          <span className="min-w-0 break-all text-ui-sm font-medium text-text-100">{label}</span>
           {badge && (
             <span className="shrink-0 text-ui-xs font-medium uppercase tracking-wide text-warning-100">
               {badge}
             </span>
           )}
         </div>
-        {desc && <p data-setting-desc className="mt-0.5 text-ui-sm leading-relaxed text-text-300">{desc}</p>}
+        {desc && <p data-setting-desc className="mt-0.5 text-ui-sm leading-relaxed text-text-400">{desc}</p>}
         <div className="mt-2 min-w-0 max-w-lg">{control}</div>
       </div>
     )
   }
 
   return (
-    <div className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_200px] sm:items-center sm:gap-6" onFocus={onFocus} onBlur={onBlur}>
+    <div className="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_200px] sm:items-center sm:gap-6" onFocus={onFocus} onBlur={onBlur}>
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all text-ui-caption font-medium text-text-100">{label}</span>
+          <span className="min-w-0 break-all text-ui-sm font-medium text-text-100">{label}</span>
           {badge && (
             <span className="shrink-0 text-ui-xs font-medium uppercase tracking-wide text-warning-100">
               {badge}
             </span>
           )}
         </div>
-        {desc && <p data-setting-desc className="mt-0.5 text-ui-sm leading-relaxed text-text-300">{desc}</p>}
+        {desc && <p data-setting-desc className="mt-0.5 text-ui-sm leading-relaxed text-text-400">{desc}</p>}
       </div>
       <div className="min-w-0 sm:justify-self-end sm:w-full">{control}</div>
     </div>
@@ -72,7 +72,11 @@ export function FieldRow({
 }
 
 export function EmptyHint({ text }: { text: string }) {
-  return <div className="py-2 text-ui-caption text-text-400">{text}</div>
+  return (
+    <div className="rounded-xl border border-edge-muted/80 bg-card/60 px-4 py-3 text-ui-caption text-text-400">
+      {text}
+    </div>
+  )
 }
 
 function FieldRenderer({
@@ -152,7 +156,7 @@ export function GroupedFields({
         {configured.length === 0 ? (
           <EmptyHint text={tx('No fields configured yet.', '还没有配置任何字段。', lang)} />
         ) : (
-          <div className="divide-y divide-border-200/35">
+          <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
             {configured.map(field => (
               <FieldRenderer
                 key={field.key}
@@ -169,7 +173,7 @@ export function GroupedFields({
       {available.length > 0 && (
         <section>
           <GroupHeader text={tx('Available', '可配置', lang)} count={available.length} />
-          <div className="divide-y divide-border-200/25">
+          <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
             {available.map(field => (
               <FieldRenderer
                 key={field.key}
@@ -188,9 +192,9 @@ export function GroupedFields({
 
 export function GroupHeader({ text, count, accent }: { text: string; count: number; accent?: boolean }) {
   return (
-    <div className="mb-2 flex items-baseline gap-2">
-      <span className={`text-ui-caption font-medium ${accent ? 'text-text-100' : 'text-text-300'}`}>{text}</span>
-      <span className="text-ui-sm tabular-nums text-text-400">{count}</span>
+    <div className="mb-2.5 flex items-baseline gap-2">
+      <span className={`text-ui-sm font-semibold ${accent ? 'text-text-100' : 'text-text-400'}`}>{text}</span>
+      <span className="text-ui-xs tabular-nums text-text-400">{count}</span>
     </div>
   )
 }
@@ -236,7 +240,7 @@ export function DuplicateIdField({
           type="button"
           disabled={!target || exists}
           onClick={copy}
-          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-2.5 text-ui-caption font-medium text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40"
         >
           <CopyIcon size={13} />
           {tx('Copy', '复制', lang)}
@@ -276,7 +280,7 @@ function SectionHeading({ title, description }: { title: string; description: st
   return (
     <div className="mb-4">
       <h2 className="text-ui-base font-semibold text-text-100">{title}</h2>
-      <p data-setting-desc className="mt-1 max-w-[46rem] text-ui-sm leading-relaxed text-text-300">{description}</p>
+      <p data-setting-desc className="mt-1 max-w-[46rem] text-ui-sm leading-relaxed text-text-400">{description}</p>
     </div>
   )
 }
@@ -331,17 +335,17 @@ export function NamedDrillList({
       {items.length === 0 ? (
         <EmptyHint text={emptyText ?? tx('No items yet.', '还没有条目。', lang)} />
       ) : (
-        <div className="divide-y divide-border-200/35">
+        <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
           {items.map(name => (
             <button
               key={name}
               type="button"
               onClick={() => onOpen(name)}
-              className="group grid w-full grid-cols-[minmax(0,1fr)_14px] items-center gap-3 py-3 text-left"
+              className="group grid w-full grid-cols-[minmax(0,1fr)_14px] items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover/65 active:bg-selected"
             >
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-ui-caption font-medium text-text-100">{name}</span>
+                  <span className="truncate text-ui-sm font-medium text-text-100">{name}</span>
                   {builtins?.includes(name) && (
                     <span className="shrink-0 text-ui-sm text-text-400">
                       {tx('built-in', '内置', lang)}
@@ -369,7 +373,7 @@ export function NamedDrillList({
           type="button"
           disabled={!targetName || nameExists}
           onClick={add}
-          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-edge-muted/90 bg-tint px-2.5 text-ui-caption font-medium text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40"
         >
           <PlusIcon size={14} />
           {tx('Add', '添加', lang)}

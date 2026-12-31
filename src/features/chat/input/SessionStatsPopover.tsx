@@ -108,6 +108,7 @@ export function SessionStatsPopover({ stats, tokensPerSec, displayFields }: Sess
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-compact
           className="shrink-0 max-w-full inline-flex h-6 items-center gap-1.5 tabular-nums px-2 rounded-md text-text-400 hover:bg-hover active:bg-selected transition-colors duration-150 data-[state=open]:bg-selected overflow-hidden"
         >
           <StatsIcon size={11} className="shrink-0 text-text-400" />

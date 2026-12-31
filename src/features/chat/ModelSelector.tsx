@@ -65,6 +65,8 @@ interface ModelSelectorProps {
   onVariantChange?: (variant: string | undefined) => void
   /** 菜单开合变化:供外部在菜单打开期间抑制输入框滚动收起 */
   onMenuOpenChange?: (open: boolean) => void
+  /** 当前会话观测到的上下文窗口，用于模型自身未声明 contextLimit 时展示 */
+  fallbackContextLimit?: number
   /** 菜单打开且当前没有任何模型时触发一次补拉（断网 / 后台回来等场景） */
   onRequestModels?: () => void | Promise<unknown>
   /** 最近一次拉取失败的错误信息（用于区分拉取失败与真空列表） */
@@ -94,6 +96,7 @@ export const ModelSelector = memo(
       selectedVariant,
       onVariantChange,
       onMenuOpenChange,
+      fallbackContextLimit = 0,
       onRequestModels,
       error = null,
       allModelsHidden = false,
@@ -491,8 +494,8 @@ export const ModelSelector = memo(
           }}
           disabled={disabled}
           aria-expanded={isOpen}
-          className={`flex items-center gap-1.5 border px-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-default-ui min-w-0 overflow-hidden w-full ${
-            preferTouchUi ? 'h-9 rounded-composer-control-touch' : 'h-7 rounded-composer-control'
+          className={`flex items-center gap-1.5 border px-2 text-ui-caption font-medium transition-[background-color,border-color,color] duration-150 cursor-default-ui min-w-0 overflow-hidden w-full rounded-composer-control ${
+            preferTouchUi ? 'h-9' : 'h-7'
           } ${
             isOpen
               ? 'border-edge-muted/80 bg-selected'
@@ -758,6 +761,7 @@ export const ModelSelector = memo(
                   <button
                     key={level.value ?? '__default'}
                     type="button"
+                    data-compact
                     aria-pressed={index === thoughtIndex}
                     onClick={() => handleVariantSliderChange(level.value)}
                     style={{ left: `calc(7px + (100% - 14px) * ${ratio})` }}
@@ -850,7 +854,13 @@ export const ModelSelector = memo(
                 <div className="flex items-center justify-between gap-2 text-ui-xs">
                   <span className="text-text-400">{t('modelSelector.context')}</span>
                   <span className="font-medium text-text-200 tabular-nums">
-                    {formatContextLimit(hoveredModel.contextLimit)}
+                    {formatContextLimit(
+                      hoveredModel.contextLimit > 0
+                        ? hoveredModel.contextLimit
+                        : selectedModel && getModelKey(hoveredModel) === getModelKey(selectedModel)
+                          ? fallbackContextLimit
+                          : 0,
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-ui-xs">

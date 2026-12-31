@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useLayoutSelector, layoutStore, type PanelTab } from '../store/layoutStore'
 import { PanelContainer } from './PanelContainer'
 import { createPtySession, removePtySession } from '../api/pty'
+import { getHarnessCapabilities } from '../api/harness/registry'
 import type { TerminalTab } from '../store/layoutStore'
 import { useKeybindingLabel } from '../hooks'
 import { ShortcutBadge, ResizablePanel } from './ui'
@@ -39,13 +40,15 @@ function PanelFallback() {
 interface RightPanelEmptyStateProps {
   sessionId?: string | null
   onNewTerminal: () => void
+  showTerminal?: boolean
+  showTimeline?: boolean
 }
 
 /**
  * 右侧面板没有打开任何标签页时的初始页:
  * 用一组快捷入口代替空白,新开面板时也能直接进入常用视图。
  */
-function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyStateProps) {
+function RightPanelEmptyState({ sessionId, onNewTerminal, showTerminal = true, showTimeline = true }: RightPanelEmptyStateProps) {
   const { t } = useTranslation(['components', 'common'])
   const newTerminalShortcut = useKeybindingLabel('newTerminal')
 
@@ -66,13 +69,15 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
       shortcut: undefined,
       onClick: () => layoutStore.addFilesTab('right'),
     },
-    {
-      key: 'terminal',
-      icon: <TerminalIcon size={14} />,
-      label: t('terminal.terminal'),
-      shortcut: newTerminalShortcut,
-      onClick: onNewTerminal,
-    },
+    showTerminal
+      ? {
+          key: 'terminal',
+          icon: <TerminalIcon size={14} />,
+          label: t('terminal.terminal'),
+          shortcut: newTerminalShortcut,
+          onClick: onNewTerminal,
+        }
+      : null,
     {
       key: 'mcp',
       icon: <McpIcon size={14} />,
@@ -103,7 +108,7 @@ function RightPanelEmptyState({ sessionId, onNewTerminal }: RightPanelEmptyState
           onClick: () => layoutStore.addStatsTab('right'),
         }
       : null,
-    sessionId
+    sessionId && showTimeline
       ? {
           key: 'timeline',
           icon: <TimelineIcon size={14} />,
@@ -187,8 +192,12 @@ export const RightPanel = memo(function RightPanel({
     [normalizedDirectory, serverId],
   )
 
+  const capabilities = getHarnessCapabilities(serverId)
+  const supportsPty = capabilities.pty
+
   // 创建新终端
   const handleNewTerminal = useCallback(async () => {
+    if (!supportsPty) return
     try {
       logger.log('[RightPanel] Creating PTY session, directory:', normalizedDirectory, 'server:', serverId)
       const pty = await createPtySession({ cwd: normalizedDirectory }, normalizedDirectory, serverId)
@@ -203,13 +212,13 @@ export const RightPanel = memo(function RightPanel({
     } catch (error) {
       uiErrorHandler('create terminal', error)
     }
-  }, [normalizedDirectory, serverId, t])
+  }, [normalizedDirectory, serverId, supportsPty, t])
 
   // 渲染内容
   const renderContent = useCallback(
     (activeTab: PanelTab | null) => {
       if (!activeTab) {
-        return <RightPanelEmptyState sessionId={sessionId} onNewTerminal={handleNewTerminal} />
+        return <RightPanelEmptyState sessionId={sessionId} onNewTerminal={handleNewTerminal} showTerminal={supportsPty} showTimeline={capabilities.timeline} />
       }
 
       return (
@@ -317,7 +326,7 @@ export const RightPanel = memo(function RightPanel({
         </ErrorBoundary>
       )
     },
-    [normalizedDirectory, sessionId, isPanelResizing, t, serverId, handleNewTerminal, onOpenSession],
+    [normalizedDirectory, sessionId, isPanelResizing, t, serverId, handleNewTerminal, onOpenSession, supportsPty, capabilities.timeline],
   )
 
   if (inline) {

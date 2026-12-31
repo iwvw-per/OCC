@@ -73,9 +73,10 @@ function pickInputTitle(input: Record<string, unknown>): string | undefined {
     // 搜索类：搜索词比搜索根目录更能说明「在找什么」
     nonEmptyString(input.pattern) ||
     nonEmptyString(input.url) ||
-    // 文件类：v2 用 path，v1 用 filePath
+    // 文件类：v2 用 path，v1 用 filePath，mcode 用 file_path
     nonEmptyString(input.path) ||
     nonEmptyString(input.filePath) ||
+    nonEmptyString(input.file_path) ||
     nonEmptyString(input.command)
   )
 }

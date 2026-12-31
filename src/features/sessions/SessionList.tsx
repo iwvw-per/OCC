@@ -23,6 +23,7 @@ import { interactive } from '../../utils/interaction'
 import { cn } from '../../utils/cn'
 import { hapticTap } from '../../utils/haptics'
 import { SessionContextMenu } from './SessionContextMenu'
+import { HarnessIcon } from '../../components/HarnessIcon'
 
 // ============================================
 // Session Item
@@ -324,6 +325,7 @@ function SessionListItemComponent({
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const resolvePrefetchServerId = () =>
     activeSessionKey ? splitSessionKey(activeSessionKey).serverId : serverStore.getActiveServerId()
+  const harnessServerId = activeSessionKey ? splitSessionKey(activeSessionKey).serverId : undefined
   // 通过 ref 读取最新解析函数，避免把 schedulePrefetch 变成依赖频繁变化对象
   const resolvePrefetchServerIdRef = useRef(resolvePrefetchServerId)
   resolvePrefetchServerIdRef.current = resolvePrefetchServerId
@@ -531,6 +533,7 @@ function SessionListItemComponent({
                   : ''
               }`}
             >
+              <HarnessIcon serverId={harnessServerId} size={14} className="shrink-0 opacity-75" />
               <AutoScrollTitle
                 text={session.title || t('sessions.untitledChat')}
                 className={cn('text-ui-caption', isSelected && !isEditMode && 'text-text-100')}
@@ -661,14 +664,17 @@ function SessionListItemComponent({
           }`}
         >
           <NativeTooltip>
-            <p
-              className={`${isCompact ? 'text-ui-base' : 'text-ui-base'} truncate font-medium ${
-                (isEditMode ? isChecked : isSelected) ? 'text-text-100' : 'text-text-100/85'
-              }`}
-              title={session.title || t('sessions.untitledChat')}
-            >
-              {session.title || t('sessions.untitledChat')}
-            </p>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <HarnessIcon serverId={harnessServerId} size={15} className="shrink-0 opacity-75" />
+              <p
+                className={`${isCompact ? 'text-ui-base' : 'text-ui-base'} truncate font-medium ${
+                  (isEditMode ? isChecked : isSelected) ? 'text-text-100' : 'text-text-100/85'
+                }`}
+                title={session.title || t('sessions.untitledChat')}
+              >
+                {session.title || t('sessions.untitledChat')}
+              </p>
+            </div>
           </NativeTooltip>
 
           <div
@@ -830,6 +836,7 @@ function AutoScrollTitle({ text, className }: { text: string; className?: string
   const outerRef = useRef<HTMLSpanElement>(null)
   const innerRef = useRef<HTMLSpanElement>(null)
   const [overflow, setOverflow] = useState(false)
+  const [titleWidth, setTitleWidth] = useState(0)
 
   useEffect(() => {
     const outer = outerRef.current
@@ -837,7 +844,9 @@ function AutoScrollTitle({ text, className }: { text: string; className?: string
     if (!outer || !inner) return
 
     const measure = () => {
-      setOverflow(inner.scrollWidth > outer.clientWidth)
+      const width = inner.scrollWidth
+      setOverflow(width > outer.clientWidth)
+      setTitleWidth(width)
     }
     measure()
 
@@ -845,7 +854,11 @@ function AutoScrollTitle({ text, className }: { text: string; className?: string
     ro.observe(outer)
     ro.observe(inner)
     return () => ro.disconnect()
-  }, [text])
+  }, [text, overflow])
+
+  // 无缝循环：轨道放两份文本 + 尾部等宽间距，位移 -50% 时第二份正好落回
+  // 第一份的起点，视觉上连续滚动而不是滚到底后跳回开头。
+  const duration = Math.max(2.8, (titleWidth + 28) / 80)
 
   return (
     <NativeTooltip>
@@ -856,20 +869,23 @@ function AutoScrollTitle({ text, className }: { text: string; className?: string
         } ${className ?? ''}`}
         title={text}
       >
-        <span
-          ref={innerRef}
-          className="inline-block whitespace-nowrap marquee-title-inner max-w-none"
-          style={
-            overflow
-              ? ({
-                  ['--marquee-distance' as string]: `calc(${30}px - 100%)`,
-                  ['--marquee-duration' as string]: '2.8s',
-                } as React.CSSProperties)
-              : undefined
-          }
-        >
-          {text}
-        </span>
+        {overflow ? (
+          <span
+            className="marquee-title-track"
+            style={{ ['--marquee-duration' as string]: `${duration.toFixed(2)}s` } as React.CSSProperties}
+          >
+            <span ref={innerRef} className="marquee-title-copy">
+              {text}
+            </span>
+            <span className="marquee-title-copy" aria-hidden="true">
+              {text}
+            </span>
+          </span>
+        ) : (
+          <span ref={innerRef} className="inline-block whitespace-nowrap max-w-none">
+            {text}
+          </span>
+        )}
       </span>
     </NativeTooltip>
   )

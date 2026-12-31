@@ -6,7 +6,7 @@
 //
 // 数据全部复用既有 store / hook：不新增轮询，MCP 与 Skills 走一次性懒加载。
 
-import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NativeTooltip, Spinner, Switch } from '../../components/ui'
 import {
@@ -36,6 +36,13 @@ import { useSessionStatsFor } from '../../hooks/useSessionStatsFor'
 import { useSessionTurnStats } from '../../hooks/useSessionTurnStats'
 import { useVcsInfo } from '../../hooks/useVcsInfo'
 import { getMcpStatus, connectMcpServer, disconnectMcpServer } from '../../api/mcp'
+import { getHarnessId } from '../../api/harness/registry'
+import { getMcodeMemoryStatus } from '../../api/mcodeAdmin'
+import {
+  getSessionPeekContext,
+  listSessionInputSummaries,
+  listSessionSources,
+} from '../../api/session'
 import { getPluginStatus, invalidatePluginStatus } from '../../api/plugin'
 import {
   WorkStatusCollapsibleSection,
@@ -53,7 +60,7 @@ import { summarizeTaskProgress, type TaskProgress } from './taskProgress'
 import { BackgroundJobDialog } from './BackgroundJobDialog'
 import { SubagentDialog } from './SubagentDialog'
 import { useSessionNavigation } from '../../contexts/SessionNavigationContext'
-import { backgroundJobStore, useLiveBackgroundJobs } from '../../store/backgroundJobStore'
+import { useLiveBackgroundJobs } from '../../store/backgroundJobStore'
 import { layoutStore } from '../../store/layoutStore'
 import { useReconcileRunningShells } from '../../hooks/useReconcileRunningShells'
 import { useReconcileBackgroundJobs } from '../../hooks/useReconcileBackgroundJobs'
@@ -392,21 +399,9 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
     for (const [id, job] of live) parts.push(`${id}:${job.status}`)
     return parts.join(',')
   }, [live])
-  /**
-   * 用户已清除的任务 id。
-   *
-   * 用 useSyncExternalStore 订阅 store：清除后必须立刻重算 jobs，
-   * 否则面板要等下一次消息变化才更新（点了「清除」没反应）。
-   */
-  const dismissed = useSyncExternalStore(
-    backgroundJobStore.subscribe,
-    () => backgroundJobStore.getDismissed(sessionId ?? ''),
-    () => backgroundJobStore.getDismissed(sessionId ?? ''),
-  )
-  const dismissedKey = useMemo(() => [...dismissed].sort().join(','), [dismissed])
-  const jobsKey = `${messages.length}:${messages[messages.length - 1]?.info.id ?? ''}:${liveSignature}:${dismissedKey}`
+  const jobsKey = `${messages.length}:${messages[messages.length - 1]?.info.id ?? ''}:${liveSignature}`
   const allJobs = useMemo(
-    () => collectBackgroundJobs(messages, live, dismissed),
+    () => collectBackgroundJobs(messages, live),
     // 只用粗筛键：messages 引用每帧都变，放进依赖等于每帧重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [jobsKey],
@@ -457,11 +452,11 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
   }, [])
 
   const running = jobs.filter(job => job.status === 'running')
-  const settled = jobs.filter(job => job.status !== 'running')
 
-  if (jobs.length === 0) return null
+  // 工作状态卡片只展示当前仍在执行的后台任务，已完成/失败/取消的不再占位。
+  if (running.length === 0) return null
 
-  const orderedJobs = [...running, ...settled]
+  const orderedJobs = running
 
   const renderRow = (job: BackgroundJob) => (
     <WorkStatusRow
@@ -512,24 +507,7 @@ export const WorkStatusBackgroundJobsSection = memo(function WorkStatusBackgroun
         title={t('workStatus.section.backgroundJobs')}
         icon={<TerminalIcon size={13} />}
         id="backgroundJobs"
-        summary={running.length > 0 ? `${running.length}/${jobs.length}` : String(jobs.length)}
-        actionPlacement="beforeSummary"
-        action={
-          settled.length > 0 ? (
-            <WorkStatusRowAction
-              tone="default"
-              onClick={() =>
-                backgroundJobStore.clearSettled(
-                  sessionId ?? '',
-                  settled.map(job => job.id),
-                )
-              }
-              ariaLabel={t('workStatus.backgroundJob.clearSettled')}
-            >
-              {t('workStatus.backgroundJob.clearSettledShort')}
-            </WorkStatusRowAction>
-          ) : undefined
-        }
+        summary={String(running.length)}
       >
         <WorkStatusExpandableList items={orderedJobs} renderItem={renderRow} minVisible={running.length} />
       </WorkStatusCollapsibleSection>
@@ -927,6 +905,97 @@ function pluginDetailTitle(plugin: PluginStatus): string {
 }
 
 // ─── 已固定的消息 ─────────────────────────────
+
+export const WorkStatusMcodeSessionSection = memo(function WorkStatusMcodeSessionSection({
+  sessionId,
+  serverId,
+}: WorkStatusSectionContext) {
+  const { t } = useTranslation('chat')
+  const isMcode = getHarnessId(serverId) === 'mcode'
+  const [peekContext, setPeekContext] = useState('')
+  const [summaries, setSummaries] = useState<Array<Record<string, unknown>>>([])
+  const [sourceCount, setSourceCount] = useState(0)
+  const [sourcedTurnCount, setSourcedTurnCount] = useState(0)
+  const [memoryState, setMemoryState] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isMcode || !sessionId) return
+    let cancelled = false
+    void Promise.all([
+      getSessionPeekContext(sessionId, serverId).catch(() => ({})),
+      listSessionInputSummaries(sessionId, { limit: 5 }, serverId).catch(() => ({})),
+      listSessionSources(sessionId, { limit: 5 }, serverId).catch(() => ({})),
+      getMcodeMemoryStatus(sessionId, serverId).catch((err: unknown) => ({ error: err instanceof Error ? err.message : 'error' })),
+    ]).then(([peekRaw, inputRaw, sourcesRaw, memoryRaw]) => {
+      if (cancelled) return
+      const peek = peekRaw as Record<string, unknown>
+      const input = inputRaw as Record<string, unknown>
+      const sources = sourcesRaw as Record<string, unknown>
+      setPeekContext(typeof peek.context === 'string' ? peek.context : '')
+      setSummaries(
+        Array.isArray(input.summaries) ? (input.summaries as Array<Record<string, unknown>>) : [],
+      )
+      setSourceCount(typeof sources.source_count === 'number' ? sources.source_count : 0)
+      setSourcedTurnCount(typeof sources.sourced_turn_count === 'number' ? sources.sourced_turn_count : 0)
+      const memory = memoryRaw as Record<string, unknown>
+      setMemoryState(typeof memory.error === 'string' && memory.error ? 'unavailable' : 'ready')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isMcode, sessionId, serverId])
+
+  if (!isMcode || !sessionId) return null
+  if (!peekContext && summaries.length === 0 && sourceCount === 0 && !memoryState) return null
+
+  return (
+    <WorkStatusCollapsibleSection
+      id="mcodeSession"
+      title={t('workStatus.section.mcodeSession')}
+      icon={<UsageIcon size={13} />}
+      summary={t('workStatus.mcodeSession.summary', {
+        turns: summaries.length,
+        sources: sourceCount,
+      })}
+    >
+      <WorkStatusRows>
+        {peekContext ? (
+          <WorkStatusRow
+            muted
+            label={t('workStatus.mcodeSession.peekContext')}
+            value={<WorkStatusValue>{peekContext.slice(0, 80)}</WorkStatusValue>}
+          />
+        ) : null}
+        {memoryState ? (
+          <WorkStatusRow
+            label={t('workStatus.mcodeSession.memoryStatus')}
+            value={<WorkStatusValue>{t(`workStatus.mcodeSession.memory_${memoryState}`)}</WorkStatusValue>}
+          />
+        ) : null}
+        {sourcedTurnCount > 0 ? (
+          <WorkStatusRow
+            label={t('workStatus.mcodeSession.sourcedTurns')}
+            value={<WorkStatusValue>{sourcedTurnCount}</WorkStatusValue>}
+          />
+        ) : null}
+        {summaries.map((item, index) => {
+          const userInput = typeof item.user_input === 'string' ? item.user_input : ''
+          const assistantResponse =
+            typeof item.assistant_response === 'string' ? item.assistant_response : ''
+          const text = userInput || assistantResponse
+          if (!text) return null
+          return (
+            <WorkStatusRow
+              key={`${index}-${userInput.slice(0, 12)}`}
+              muted
+              label={text.length > 60 ? `${text.slice(0, 60)}…` : text}
+            />
+          )
+        })}
+      </WorkStatusRows>
+    </WorkStatusCollapsibleSection>
+  )
+})
 
 export const WorkStatusPinnedSection = memo(function WorkStatusPinnedSection({
   sessionId,

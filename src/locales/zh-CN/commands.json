@@ -107,7 +107,9 @@
     "newSessionDesc": "创建新的对话会话",
     "compactDesc": "通过总结对话历史来压缩当前会话",
     "noMatchingCommands": "没有匹配的命令",
-    "noCommandsAvailable": "没有可用的命令"
+    "noCommandsAvailable": "没有可用的命令",
+    "uploadAttachment": "上传附件",
+    "uploadAttachmentDesc": "选择文件加入输入框"
   },
   "mention": {
     "goBack": "返回",

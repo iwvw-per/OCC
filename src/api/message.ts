@@ -8,6 +8,7 @@ import { logger } from '../utils/logger'
 import { nativePrompt, nativeListMessages } from './v2NativeMessage'
 import { adaptMessagePage, type CompactionMarker, type CompactionRow, type IdleMarker, type SessionConfigMarkers } from './v2/message'
 import { adaptTurnSkeleton, isTurnSkeleton, type SkeletonTurnRecord } from './turnSkeleton'
+import { buildTurnSummariesFromMessages } from './turnSummaryFromMessages'
 import type { TurnOutlineEntry } from '../components/outlineIndexModel'
 import { sanitizeMessageWithParts } from './sanitize'
 import { resolveSessionTarget } from '../utils/sessionKey'
@@ -16,6 +17,8 @@ import { directoryCacheKey } from '../utils/directoryUtils'
 import { resetSingleFlight, sharedInflightRequest } from '../utils/singleFlight'
 import { serverStorage } from '../utils/perServerStorage'
 import { serverStore } from '../store/serverStore'
+import { getHarness, getHarnessCapabilities, getHarnessId } from './harness/registry'
+import { mcodeApi } from './mcodeClient'
 import { TURN_FETCH_MAX_PAGES, TURN_FETCH_MESSAGE_LIMIT, FIRST_SCREEN_PAGE_LIMIT, HISTORY_PAGE_LIMIT_MAX } from '../constants/pagination'
 import { estimateHistoryPageSize } from '../constants/pagination'
 import type {
@@ -168,11 +171,15 @@ export async function getSessionMessagePage(
  * 真正的「一次拿全」由主机 Agent 侧完成（它在自己的投影实现里按 cursor 翻页取全），
  * 前端只需要把上限交给它，不必也不应该自己传一个超限值。
  */
+export const ATOMIC_PROJECTION_VERSION = 2
 export const LIGHTWEIGHT_MESSAGE_LIMIT = 200
 
 /** 轻量投影响应的标记头：主机 Agent 命中投影时回填，用于判定服务端是否支持。 */
 const LIGHTWEIGHT_HEADER = 'X-Lightweight'
 const LIGHTWEIGHT_CAPABILITIES_HEADER = 'X-Lightweight-Capabilities'
+const PROJECTION_HEADER = 'X-Projection'
+const PROJECTION_VERSION_HEADER = 'X-Projection-Version'
+const PROJECTION_CAPABILITIES_HEADER = 'X-Projection-Capabilities'
 
 /**
  * 请求「轮次骨架」的档位值。
@@ -186,6 +193,21 @@ const LIGHTWEIGHT_CAPABILITIES_HEADER = 'X-Lightweight-Capabilities'
 const LIGHTWEIGHT_SKELETON = 'skeleton'
 const LIGHTWEIGHT_OUTLINE = 'outline'
 const LIGHTWEIGHT_TURN = 'turn'
+
+function projectionNameForLegacy(lightweight?: string): string | undefined {
+  switch (lightweight) {
+    case LIGHTWEIGHT_SKELETON:
+      return 'summary'
+    case LIGHTWEIGHT_OUTLINE:
+      return 'meta'
+    case LIGHTWEIGHT_TURN:
+      return 'process'
+    case 'raw':
+      return 'raw'
+    default:
+      return undefined
+  }
+}
 const TURN_SUPPORT_STORAGE_KEY = 'lightweight-turn-support'
 const TURN_SUPPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const OUTLINE_SUPPORT_STORAGE_KEY = 'lightweight-outline-support'
@@ -199,6 +221,13 @@ const outlineProbeInflight = new Map<string, Promise<boolean>>()
 
 /** 每个 serverId 是否支持轻量投影的内存缓存（进程内探测一次即可） */
 const lightweightSupportCache = new Map<string, boolean>()
+/** mcode-bridge 是否支持服务端 summary 投影（旧 bridge 回退到客户端聚合）。 */
+const mcodeBridgeSummarySupport = new Map<string, boolean>()
+
+/** 该 harness 是否通过适配器在客户端推导轮次摘要（无需 OpenCode 轻量投影）。 */
+function supportsClientTurnSummaries(serverId: string): boolean {
+  return getHarnessCapabilities(serverId).turnSummaries === true
+}
 
 /** 探测请求的在途登记：同 serverId 并发探测只发一次网络 */
 const lightweightProbeInflight = new Map<string, Promise<boolean>>()
@@ -228,6 +257,22 @@ interface PersistedLightweightSupport {
  * 「支持」，若把负结果持久化，升级后要等 TTL 过期才重探，用户会持续走旧的分页
  * 路径。正结果则稳定（同一 Agent 版本能力不变），可安全长效缓存。
  */
+function responseSupportsProjection(
+  headers: Headers,
+  legacyTier: string,
+  projectionName: string,
+): boolean {
+  const legacy = headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  const modern = headers.get(PROJECTION_HEADER) ?? ''
+  const capabilities = (headers.get(PROJECTION_CAPABILITIES_HEADER) ?? '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+  if (capabilities.includes(projectionName)) return true
+  if (modern === projectionName) return true
+  return legacy === legacyTier
+}
+
 function readPersistedSupport(serverId: string): boolean | undefined {
   const record = serverStorage.getJSONFor<PersistedLightweightSupport>(LIGHTWEIGHT_SUPPORT_STORAGE_KEY, serverId)
   if (!record || record.supported !== true || typeof record.at !== 'number') return undefined
@@ -294,12 +339,18 @@ async function fetchV2MessageRaw(
   const timeoutId = setTimeout(() => controller.abort(createTimeoutError('v2 message request timed out')), timeoutMs)
 
   try {
+    const headers: Record<string, string> = {
+      ...buildHeaders(serverId),
+      Accept: 'application/json',
+      [LIGHTWEIGHT_HEADER]: lightweight ?? '1',
+    }
+    const projection = projectionNameForLegacy(lightweight)
+    if (projection) {
+      headers[PROJECTION_HEADER] = projection
+      headers[PROJECTION_VERSION_HEADER] = String(ATOMIC_PROJECTION_VERSION)
+    }
     return await fetchImpl(url, {
-      headers: {
-        ...buildHeaders(serverId),
-        Accept: 'application/json',
-        [LIGHTWEIGHT_HEADER]: lightweight ?? '1',
-      },
+      headers,
       signal: controller.signal,
     })
   } finally {
@@ -328,12 +379,18 @@ async function fetchV2MessageJson(
   const timeoutId = setTimeout(() => controller.abort(createTimeoutError('v2 message request timed out')), timeoutMs)
 
   try {
+    const headers: Record<string, string> = {
+      ...buildHeaders(serverId),
+      Accept: 'application/json',
+      [LIGHTWEIGHT_HEADER]: lightweight,
+    }
+    const projection = projectionNameForLegacy(lightweight)
+    if (projection) {
+      headers[PROJECTION_HEADER] = projection
+      headers[PROJECTION_VERSION_HEADER] = String(ATOMIC_PROJECTION_VERSION)
+    }
     const res = await fetchImpl(url, {
-      headers: {
-        ...buildHeaders(serverId),
-        Accept: 'application/json',
-        [LIGHTWEIGHT_HEADER]: lightweight,
-      },
+      headers,
       signal: controller.signal,
     })
     if (!res.ok) {
@@ -394,17 +451,20 @@ async function probeV2LightweightSupport(serverId: string, sessionId: string): P
   )
   if (!res.ok) return false
   // 只有明确回 "skeleton" 才算支持骨架。
-  const projection = res.headers.get(LIGHTWEIGHT_HEADER) ?? ''
-  const supported = projection === LIGHTWEIGHT_SKELETON
+  const supported = responseSupportsProjection(res.headers, LIGHTWEIGHT_SKELETON, 'summary')
   if (supported) {
-    const capabilities = (res.headers.get(LIGHTWEIGHT_CAPABILITIES_HEADER) ?? '')
+    const legacyCapabilities = (res.headers.get(LIGHTWEIGHT_CAPABILITIES_HEADER) ?? '')
       .split(',')
       .map(item => item.trim())
-    if (capabilities.includes(LIGHTWEIGHT_OUTLINE)) {
+    const modernCapabilities = (res.headers.get(PROJECTION_CAPABILITIES_HEADER) ?? '')
+      .split(',')
+      .map(item => item.trim())
+    const capabilities = [...legacyCapabilities, ...modernCapabilities]
+    if (capabilities.includes(LIGHTWEIGHT_OUTLINE) || capabilities.includes('meta')) {
       outlineSupportCache.set(serverId, true)
       writePersistedOutlineSupport(serverId)
     }
-    if (capabilities.includes(LIGHTWEIGHT_TURN)) {
+    if (capabilities.includes(LIGHTWEIGHT_TURN) || capabilities.includes('process')) {
       turnSupportCache.set(serverId, true)
       writePersistedTurnSupport(serverId)
     }
@@ -444,6 +504,7 @@ async function fetchV2SkeletonMessages(
       limit: String(LIGHTWEIGHT_MESSAGE_LIMIT),
       ...(cursor ? { cursor } : {}),
       ...(pages != null ? { pages: String(pages) } : {}),
+      ...(!cursor && pages == null ? { tail: 'raw' } : {}),
     }),
     LIGHTWEIGHT_SKELETON,
     RAW_FETCH_TIMEOUT_MS,
@@ -454,19 +515,24 @@ async function fetchV2SkeletonMessages(
   // 普通轻量请求、回 "1"。不能只看响应体形状 —— 旧档投影出来的消息也带
   // lightweight，与骨架混在一起难以区分。
   const projection = headers.get(LIGHTWEIGHT_HEADER) ?? ''
+  const modernProjection = headers.get(PROJECTION_HEADER) ?? ''
   const root = body && typeof body === 'object' ? (body as { data?: unknown }).data : undefined
   const data = Array.isArray(root) ? root : []
 
-  // ⚠️ 只有拿到 "skeleton" 且确实是骨架才走骨架路径。
+  // ⚠️ 只有拿到 "skeleton"/"summary" 且确实是骨架才走骨架路径。
   //
   // **绝不能重新发一次请求退回旧路径**：那样每次加载都会多发一个整段请求，
   // 而且响应体已经被读过（Body is unusable）。这里用同一份响应体在内存里回退。
-  if (projection === LIGHTWEIGHT_SKELETON && isTurnSkeleton(data)) {
+  if ((projection === LIGHTWEIGHT_SKELETON || modernProjection === 'summary') && isTurnSkeleton(data)) {
     const { raw, turns, unsettled, backgroundJobs } = adaptTurnSkeleton(data)
     const page = adaptMessagePage({ data: raw, cursor: {} })
     // 骨架档默认只翻最近几页（保首屏速度）；带回的 next 游标供客户端继续向更早翻。
     const envelopeCursor = body && typeof body === 'object' ? (body as { cursor?: { next?: unknown } }).cursor : undefined
     const nextCursor = typeof envelopeCursor?.next === 'string' ? envelopeCursor.next : undefined
+    const tailRaw = body && typeof body === 'object' ? (body as { tail?: unknown }).tail : undefined
+    const tailRecord = tailRaw && typeof tailRaw === 'object' ? (tailRaw as Record<string, unknown>) : undefined
+    const tailMessagesRaw = Array.isArray(tailRecord?.messages) ? (tailRecord?.messages as unknown[]) : undefined
+    const tailMessages = tailMessagesRaw ? adaptMessagePage({ data: tailMessagesRaw }).messages : undefined
     return {
       messages: page.messages,
       // 有游标 = 还有更早的轮次没取回来（骨架分页）。
@@ -480,6 +546,12 @@ async function fetchV2SkeletonMessages(
       unsettledTurns: unsettled,
       backgroundJobs,
       nextCursor,
+      ...(tailMessages && tailMessages.length > 0
+        ? {
+            tailTurnId: typeof tailRecord?.turnId === 'string' ? tailRecord.turnId : undefined,
+            tailMessages,
+          }
+        : {}),
     }
   }
 
@@ -504,6 +576,8 @@ async function fetchV2SkeletonMessages(
  */
 export function peekLightweightSupport(serverId?: string): boolean | undefined {
   const cacheKey = serverId ?? serverStore.getActiveServerId()
+  if (supportsClientTurnSummaries(cacheKey)) return true
+  if (!getHarnessCapabilities(cacheKey).lightweightProjection) return false
   const cached = lightweightSupportCache.get(cacheKey)
   if (cached !== undefined) return cached
   const persisted = readPersistedSupport(cacheKey)
@@ -528,6 +602,8 @@ export async function probeLightweightSupport(
 ): Promise<boolean> {
   const target = resolveSessionTarget(sessionId, serverId)
   const cacheKey = target.serverId
+  if (supportsClientTurnSummaries(cacheKey)) return true
+  if (!getHarnessCapabilities(cacheKey).lightweightProjection) return false
   const cached = lightweightSupportCache.get(cacheKey)
   if (cached !== undefined) return cached
 
@@ -566,6 +642,7 @@ export async function probeLightweightSupport(
 /** 测试用：清空轻量能力探测的内存缓存与持久化 */
 export function resetLightweightSupportCache(): void {
   lightweightSupportCache.clear()
+  mcodeBridgeSummarySupport.clear()
   lightweightProbeInflight.clear()
   turnSupportCache.clear()
   turnProbeInflight.clear()
@@ -586,6 +663,8 @@ function writePersistedOutlineSupport(serverId: string): void {
 
 export function peekOutlineSupport(serverId?: string): boolean | undefined {
   const cacheKey = serverId ?? serverStore.getActiveServerId()
+  if (supportsClientTurnSummaries(cacheKey)) return true
+  if (!getHarnessCapabilities(cacheKey).lightweightProjection) return false
   const cached = outlineSupportCache.get(cacheKey)
   if (cached !== undefined) return cached
   const persisted = readPersistedOutlineSupport(cacheKey)
@@ -596,6 +675,8 @@ export function peekOutlineSupport(serverId?: string): boolean | undefined {
 export async function probeOutlineSupport(sessionId: string, serverId?: string): Promise<boolean> {
   const target = resolveSessionTarget(sessionId, serverId)
   const cacheKey = target.serverId
+  if (supportsClientTurnSummaries(cacheKey)) return true
+  if (!getHarnessCapabilities(cacheKey).lightweightProjection) return false
   const cached = outlineSupportCache.get(cacheKey)
   if (cached !== undefined) return cached
   const persisted = readPersistedOutlineSupport(cacheKey)
@@ -614,7 +695,7 @@ export async function probeOutlineSupport(sessionId: string, serverId?: string):
         undefined,
         LIGHTWEIGHT_OUTLINE,
       )
-      supported = res.ok && (res.headers.get(LIGHTWEIGHT_HEADER) ?? '') === LIGHTWEIGHT_OUTLINE
+      supported = res.ok && responseSupportsProjection(res.headers, LIGHTWEIGHT_OUTLINE, 'meta')
       void res.body?.cancel().catch(() => {})
     } catch {
       supported = false
@@ -644,6 +725,8 @@ function writePersistedTurnSupport(serverId: string): void {
 
 export function peekTurnSupport(serverId?: string): boolean | undefined {
   const cacheKey = serverId ?? serverStore.getActiveServerId()
+  if (supportsClientTurnSummaries(cacheKey)) return true
+  if (!getHarnessCapabilities(cacheKey).lightweightProjection) return false
   const cached = turnSupportCache.get(cacheKey)
   if (cached !== undefined) return cached
   const persisted = readPersistedTurnSupport(cacheKey)
@@ -651,9 +734,18 @@ export function peekTurnSupport(serverId?: string): boolean | undefined {
   return persisted
 }
 
+/** 记录一次按轮请求的探测结果：成功即写持久化正结果，失败只记内存负结果。 */
+export function rememberTurnSupport(serverId: string | undefined, supported: boolean): void {
+  const cacheKey = serverId ?? serverStore.getActiveServerId()
+  turnSupportCache.set(cacheKey, supported)
+  if (supported) writePersistedTurnSupport(cacheKey)
+}
+
 export async function probeTurnSupport(sessionId: string, serverId?: string): Promise<boolean> {
   const target = resolveSessionTarget(sessionId, serverId)
   const cacheKey = target.serverId
+  if (supportsClientTurnSummaries(cacheKey)) return true
+  if (!getHarnessCapabilities(cacheKey).lightweightProjection) return false
   const cached = turnSupportCache.get(cacheKey)
   if (cached !== undefined) return cached
   const persisted = readPersistedTurnSupport(cacheKey)
@@ -672,7 +764,7 @@ export async function probeTurnSupport(sessionId: string, serverId?: string): Pr
         undefined,
         LIGHTWEIGHT_TURN,
       )
-      supported = res.ok && (res.headers.get(LIGHTWEIGHT_HEADER) ?? '') === LIGHTWEIGHT_TURN
+      supported = res.ok && responseSupportsProjection(res.headers, LIGHTWEIGHT_TURN, 'process')
       void res.body?.cancel().catch(() => {})
     } catch {
       supported = false
@@ -729,6 +821,9 @@ export interface LightweightMessages {
    * 骨架剥掉了工具 part，前端无法自己从消息推导，因此由主机 Agent 单独带回。
    */
   backgroundJobs?: Array<{ id: string; kind: string; title: string; status: string; messageId?: string }>
+  /** 首屏 summary 响应内联返回的未定稿尾轮过程投影。 */
+  tailTurnId?: string
+  tailMessages?: ApiMessageWithParts[]
 }
 
 /**
@@ -747,6 +842,222 @@ const lightweightInflight = new Map<string, Promise<LightweightMessages>>()
 export function resetLightweightInflight(): void {
   lightweightInflight.clear()
   resetSingleFlight()
+}
+
+/** mcode-bridge 服务端 summary 投影：只返回轮次摘要，过程正文不传给浏览器。 */
+async function fetchBridgeSkeletonMessages(
+  serverId: string,
+  sessionId: string,
+  cursor?: string,
+  pages?: number,
+): Promise<LightweightMessages | null> {
+  if (mcodeBridgeSummarySupport.get(serverId) === false) return null
+  const base = serverStore.getServerBaseUrl(serverId).replace(/\/$/, '')
+  const query = new URLSearchParams({ occ_summary: '1', limit: String(Math.max(1, Math.min(pages ?? 3, 20))) })
+  if (cursor) query.set('before', cursor)
+  const url = `${base}${mcodeApi(`/session/${encodeURIComponent(sessionId)}/message`)}?${query.toString()}`
+  const { getUnifiedFetch } = await import('../store/serverStore')
+  const fetchImpl = await getUnifiedFetch()
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(createTimeoutError('mcode summary request timed out')), RAW_FETCH_TIMEOUT_MS)
+  try {
+    const res = await fetchImpl(url, {
+      headers: { ...buildHeaders(serverId), Accept: 'application/json' },
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {})
+      mcodeBridgeSummarySupport.set(serverId, false)
+      return null
+    }
+    const text = await readResponseText(res, controller.signal)
+    const body: unknown = JSON.parse(text)
+    const root = body && typeof body === 'object' ? (body as { data?: unknown; cursor?: { next?: unknown }; messages?: unknown }) : undefined
+    // 旧 bridge 不识别 occ_summary，会把原始消息透传回来；据此标记不支持并回退。
+    if (!root || !Array.isArray(root.data) || 'messages' in (root as object)) {
+      mcodeBridgeSummarySupport.set(serverId, false)
+      return null
+    }
+    mcodeBridgeSummarySupport.set(serverId, true)
+    const adapted = adaptTurnSkeleton(root.data)
+    const page = adaptMessagePage({ data: adapted.raw, cursor: {} })
+    const nextCursor = typeof root.cursor?.next === 'string' ? root.cursor.next : undefined
+    return {
+      messages: page.messages,
+      hasMore: nextCursor != null,
+      nextCursor,
+      ...(page.compactedAt != null ? { compactedAt: page.compactedAt } : {}),
+      ...(page.compaction ? { compaction: page.compaction } : {}),
+      compactions: page.compactions,
+      ...(page.idle ? { idle: page.idle } : {}),
+      config: page.config,
+      turns: adapted.turns,
+      unsettledTurns: adapted.unsettled,
+      backgroundJobs: adapted.backgroundJobs,
+    }
+  } catch {
+    // 网络/超时失败不钉死能力，下次仍可重试
+    return null
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
+/**
+ * 无服务端投影的 harness（当前为 mcode）：按页拉取规范消息并推导轮次摘要。
+ *
+ * 首屏只取最近若干轮（约 3 轮）的用户提问 + 最终回复 + 过程统计；过程正文
+ * 留在服务端。最新未定稿轮不进入摘要，原始消息直接作为 `tailMessages` 返回，
+ * 交给实时层消费，避免半截快照与 SSE delta 重叠。
+ */
+async function fetchClientSkeletonMessages(
+  serverId: string,
+  sessionId: string,
+  cursor?: string,
+  pages?: number,
+): Promise<LightweightMessages> {
+  const TARGET_TURNS = 3
+  const PAGE_SIZE = 50
+  const maxPages = Math.max(1, Math.min(pages ?? 6, 12))
+  let nextCursor = cursor
+  let collected: ApiMessageWithParts[] = []
+  let compactedAt: number | undefined
+  let compaction: CompactionMarker | undefined
+  let compactions: CompactionRow[] = []
+  let idle: IdleMarker | undefined
+  const config: SessionConfigMarkers = {}
+  let fetched = 0
+  let serverNextCursor: string | undefined = cursor
+  while (fetched < maxPages) {
+    const page = await nativeListMessages(serverId, {
+      sessionID: sessionId,
+      limit: PAGE_SIZE,
+      cursor: serverNextCursor,
+    })
+    fetched += 1
+    collected = [...page.messages, ...collected]
+    serverNextCursor = page.nextCursor
+    if (page.compactedAt != null && (compactedAt == null || page.compactedAt > compactedAt)) {
+      compactedAt = page.compactedAt
+    }
+    if (page.compaction && (!compaction || page.compaction.at >= compaction.at)) compaction = page.compaction
+    if (page.compactions?.length) {
+      const byId = new Map(compactions.map(row => [row.id, row]))
+      for (const row of page.compactions) byId.set(row.id, row)
+      compactions = [...byId.values()].sort((a, b) => a.at - b.at)
+    }
+    if (page.idle && (!idle || page.idle.at >= idle.at)) idle = page.idle
+    const m = page.config?.model
+    if (m && (!config.model || m.at >= config.model.at)) config.model = { ...m }
+    const a = page.config?.agent
+    if (a && (!config.agent || a.at >= config.agent.at)) config.agent = { ...a }
+    const userCount = collected.reduce((count, message) => count + (message.info.role === 'user' ? 1 : 0), 0)
+    if (userCount >= TARGET_TURNS || !serverNextCursor || page.messages.length === 0) break
+  }
+  // 页边界可能切在某一轮中间：从最近 N 个 user 边界裁齐，丢掉页首不属于
+  // 完整轮次的零散 assistant，避免把半截轮次算进摘要。
+  const userIndexes: number[] = []
+  for (let index = 0; index < collected.length; index += 1) {
+    if (collected[index]?.info.role === 'user') userIndexes.push(index)
+  }
+  const keepFromTurnIndex = Math.max(0, userIndexes.length - TARGET_TURNS)
+  const trimStart = userIndexes[keepFromTurnIndex]
+  let trimmed = false
+  if (trimStart != null && trimStart > 0) {
+    collected = collected.slice(trimStart)
+    trimmed = true
+  }
+  const oldestKept = collected[0]
+  const hasOlder = trimmed || serverNextCursor != null
+  nextCursor = hasOlder && oldestKept ? oldestKept.info.id : undefined
+  const built = buildTurnSummariesFromMessages(collected)
+  const adapted = adaptTurnSkeleton(built.entries as unknown[])
+  const page = adaptMessagePage({ data: adapted.raw, cursor: {} })
+  return {
+    messages: page.messages,
+    hasMore: nextCursor != null,
+    nextCursor: nextCursor ?? undefined,
+    compactedAt,
+    ...(compaction ? { compaction } : {}),
+    compactions,
+    ...(idle ? { idle } : {}),
+    config,
+    turns: adapted.turns,
+    unsettledTurns: adapted.unsettled,
+    backgroundJobs: adapted.backgroundJobs,
+    ...(built.tailMessages.length > 0
+      ? {
+          ...(built.tailTurnId ? { tailTurnId: built.tailTurnId } : {}),
+          tailMessages: built.tailMessages,
+        }
+      : {}),
+  }
+}
+
+/** 客户端按轮切片（mcode 等无服务端按轮接口的 harness）。 */
+async function fetchClientTurnMessages(
+  serverId: string,
+  sessionId: string,
+  turnUserMessageId: string,
+  beforeCursor?: string,
+): Promise<TurnMessagesPage | null> {
+  const MAX_PAGES = 12
+  let cursor = beforeCursor
+  let collected: ApiMessageWithParts[] = []
+  let found = false
+  for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
+    const page = await nativeListMessages(serverId, {
+      sessionID: sessionId,
+      limit: 200,
+      cursor,
+    })
+    collected = [...page.messages, ...collected]
+    if (page.messages.some(message => message.info.id === turnUserMessageId)) {
+      found = true
+      break
+    }
+    if (!page.nextCursor) break
+    cursor = page.nextCursor
+  }
+  if (!found) return null
+  const start = collected.findIndex(message => message.info.id === turnUserMessageId)
+  if (start < 0) return null
+  const rest = collected.slice(start)
+  const nextUser = rest.findIndex((message, index) => index > 0 && message.info.role === 'user')
+  const turn = nextUser > 0 ? rest.slice(0, nextUser) : rest
+  return {
+    messages: turn.map(message => sanitizeMessageWithParts(message)),
+    nextCursor: undefined,
+  }
+}
+
+/** 客户端轮次大纲（mcode 原生 input-summaries）。 */
+async function fetchClientOutlineEntries(
+  serverId: string,
+  sessionId: string,
+  cursor?: string,
+  pages?: number,
+): Promise<OutlineEntriesPage | null> {
+  const adapter = getHarness(serverId)
+  if (!adapter.session.inputSummaries) return null
+  const res = await adapter.session.inputSummaries(serverId, {
+    sessionID: sessionId,
+    limit: Math.max(1, Math.min(pages ?? 20, 100)),
+    ...(cursor ? { before: cursor } : {}),
+  })
+  const summaries = Array.isArray(res.summaries) ? (res.summaries as Array<Record<string, unknown>>) : []
+  const entries: TurnOutlineEntry[] = []
+  for (const raw of summaries) {
+    const user = raw && typeof raw === 'object' ? (raw.user_input as Record<string, unknown> | undefined) : undefined
+    if (!user) continue
+    const messageId = typeof user.msg_id === 'string' ? user.msg_id : ''
+    const title = typeof user.content_head === 'string' ? user.content_head.trim() : ''
+    const createdAt = typeof user.timestamp === 'number' ? user.timestamp : 0
+    if (!messageId || !title) continue
+    entries.push({ messageId, title, createdAt })
+  }
+  const nextCursor = typeof res.next_cursor === 'string' ? res.next_cursor : undefined
+  return { entries, nextCursor }
 }
 
 /**
@@ -775,6 +1086,23 @@ export async function getSessionLightweightMessages(
   return sharedInflightRequest(
     key,
     async () => {
+      if (supportsClientTurnSummaries(target.serverId)) {
+        if (getHarnessId(target.serverId) === 'mcode') {
+          const bridge = await fetchBridgeSkeletonMessages(
+            target.serverId,
+            target.sessionId,
+            options?.cursor,
+            options?.pages,
+          )
+          if (bridge) return bridge
+        }
+        return fetchClientSkeletonMessages(
+          target.serverId,
+          target.sessionId,
+          options?.cursor,
+          options?.pages,
+        )
+      }
       // 走原生的 /api/session/{id}/message + X-Lightweight: skeleton，由主机 Agent
       // 在主机侧翻页并投影成骨架；v2 SDK 不便于读响应头，这里用裸 fetch。
       return fetchV2SkeletonMessages(target.serverId, target.sessionId, options?.cursor, options?.pages)
@@ -811,7 +1139,8 @@ async function fetchV2TurnMessages(
   )
   if (!ok) return null
   const projection = headers.get(LIGHTWEIGHT_HEADER) ?? ''
-  if (projection !== LIGHTWEIGHT_TURN) return null
+  const modern = headers.get(PROJECTION_HEADER) ?? ''
+  if (projection !== LIGHTWEIGHT_TURN && modern !== 'process') return null
   const page = adaptMessagePage(body)
   return {
     messages: page.messages,
@@ -835,6 +1164,9 @@ async function fetchV2OutlineEntries(
   cursor?: string,
   pages?: number,
 ): Promise<OutlineEntriesPage | null> {
+  if (supportsClientTurnSummaries(serverId)) {
+    return fetchClientOutlineEntries(serverId, sessionId, cursor, pages)
+  }
   const { ok, headers, body } = await fetchV2MessageJson(
     serverId,
     v2MessageUrl(serverId, sessionId, {
@@ -847,7 +1179,8 @@ async function fetchV2OutlineEntries(
   )
   if (!ok) return null
   const projection = headers.get(LIGHTWEIGHT_HEADER) ?? ''
-  if (projection !== LIGHTWEIGHT_OUTLINE) return null
+  const modern = headers.get(PROJECTION_HEADER) ?? ''
+  if (projection !== LIGHTWEIGHT_OUTLINE && modern !== 'meta') return null
   const root = body && typeof body === 'object' ? (body as { data?: unknown; cursor?: { next?: unknown } }) : undefined
   const data = Array.isArray(root?.data) ? root.data : []
   const entries: TurnOutlineEntry[] = []
@@ -893,11 +1226,31 @@ export async function getSessionTurnMessages(
 ): Promise<TurnMessagesPage | null> {
   const target = resolveSessionTarget(sessionId, serverId)
   const key = `turn:${target.serverId}:${target.sessionId}:${directoryCacheKey(directory)}:${turnUserMessageId}:${beforeCursor ?? ''}`
-  return sharedInflightRequest(
+  const page = await sharedInflightRequest(
     key,
-    () => fetchV2TurnMessages(target.serverId, target.sessionId, turnUserMessageId, beforeCursor),
+    async () => {
+      const result = supportsClientTurnSummaries(target.serverId)
+        ? await fetchClientTurnMessages(
+            target.serverId,
+            target.sessionId,
+            turnUserMessageId,
+            beforeCursor,
+          )
+        : await fetchV2TurnMessages(
+            target.serverId,
+            target.sessionId,
+            turnUserMessageId,
+            beforeCursor,
+          )
+      // 按轮请求本身就是能力判定：主机 Agent 认出 turn 档时会回 `X-Lightweight: turn`
+      // 与数据；只在拿到数据时记正结果。失败/超时不能写成「不支持」，否则本次会话
+      // 后续所有展开都会跳过按轮投影、退回更慢的分页路径。
+      if (result != null) rememberTurnSupport(target.serverId, true)
+      return result
+    },
     options?.signal,
   )
+  return page
 }
 
 /**
@@ -990,7 +1343,11 @@ export function encodeV2MessageCursor(
  * 按 v2 协议编码「取该消息更早一侧」的游标（{id,order,direction:next}）。
  * 供 hydrateTurn（展开被压缩轮次）等需要本地自造游标的场景调用。
  */
-export function encodeBeforeCursor(message: ApiMessageWithParts, _serverId?: string): string {
+export function encodeBeforeCursor(message: ApiMessageWithParts, serverId?: string): string {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  // mcode 的 before 游标就是消息 id（服务端 next_cursor 也是裸 id），
+  // 传入 OpenCode 的 base64 游标会被拒绝或拉到错误区间。
+  if (getHarnessId(sid) === 'mcode') return message.info.id
   return encodeV2MessageCursor(message, 'next')
 }
 
@@ -1373,19 +1730,23 @@ function resolveSwitchSkips(
   directory: string | undefined,
   agent: string | undefined,
   model: { providerID: string; modelID: string } | undefined,
+  variant: string | undefined,
 ): { skipAgentSwitch: boolean; skipModelSwitch: boolean } {
   const cached = peekSessionCache(sessionId, directory, serverId)
   if (!cached) {
     // 未命中：保守地照常切换，正确性优先
     return { skipAgentSwitch: false, skipModelSwitch: false }
   }
-  const currentModel = cached.model as { providerID?: string; id?: string; modelID?: string } | undefined
+  const currentModel = cached.model as
+    | { providerID?: string; id?: string; modelID?: string; variant?: string }
+    | undefined
   const sameAgent = !agent || !cached.agent || cached.agent === agent
   const sameModel =
     !model ||
     !currentModel?.providerID ||
     (currentModel.providerID === model.providerID &&
-      (currentModel.id ?? currentModel.modelID) === model.modelID)
+      (currentModel.id ?? currentModel.modelID) === model.modelID &&
+      (variant ?? '') === (currentModel.variant ?? ''))
   return { skipAgentSwitch: sameAgent, skipModelSwitch: sameModel }
 }
 
@@ -1400,6 +1761,7 @@ function rememberSessionAgentModel(
   directory: string | undefined,
   agent: string | undefined,
   model: { providerID: string; modelID: string } | undefined,
+  variant: string | undefined,
 ): void {
   const cached = peekSessionCache(sessionId, directory, serverId)
   if (!cached) return
@@ -1407,7 +1769,7 @@ function rememberSessionAgentModel(
   // 这里只动 agent/model 两个字段，其它字段（title/directory/time）保持原样。
   cached.agent = agent ?? cached.agent
   if (model) {
-    cached.model = { providerID: model.providerID, id: model.modelID } as ApiSession['model']
+    cached.model = { providerID: model.providerID, id: model.modelID, variant } as ApiSession['model']
   }
 }
 
@@ -1417,11 +1779,19 @@ function rememberSessionAgentModel(
 export async function sendMessage(params: SendMessageParams, serverId?: string): Promise<SendMessageResponse> {
   const target = resolveSessionTarget(params.sessionId, serverId)
   const built = buildPromptParams({ ...params, sessionId: target.sessionId }, target.serverId)
-  const skips = resolveSwitchSkips(target.serverId, target.sessionId, params.directory, built.agent, built.model)
+  const skips = resolveSwitchSkips(
+    target.serverId,
+    target.sessionId,
+    params.directory,
+    built.agent,
+    built.model,
+    built.variant,
+  )
   await nativePrompt(target.serverId, {
     sessionID: target.sessionId,
     parts: built.parts as never,
-    model: built.model,
+    model: built.model ? { ...built.model, variant: built.variant } : undefined,
+    variant: built.variant,
     agent: built.agent,
     messageID: built.messageID,
     delivery: params.delivery,
@@ -1436,11 +1806,19 @@ export async function sendMessage(params: SendMessageParams, serverId?: string):
 export async function sendMessageAsync(params: SendMessageParams, serverId?: string): Promise<void> {
   const target = resolveSessionTarget(params.sessionId, serverId)
   const built = buildPromptParams({ ...params, sessionId: target.sessionId }, target.serverId)
-  const skips = resolveSwitchSkips(target.serverId, target.sessionId, params.directory, built.agent, built.model)
+  const skips = resolveSwitchSkips(
+    target.serverId,
+    target.sessionId,
+    params.directory,
+    built.agent,
+    built.model,
+    built.variant,
+  )
   await nativePrompt(target.serverId, {
     sessionID: target.sessionId,
     parts: built.parts as never,
-    model: built.model,
+    model: built.model ? { ...built.model, variant: built.variant } : undefined,
+    variant: built.variant,
     agent: built.agent,
     messageID: built.messageID,
     delivery: params.delivery,
@@ -1450,5 +1828,12 @@ export async function sendMessageAsync(params: SendMessageParams, serverId?: str
   //
   // 这样下一轮发送能直接命中缓存、跳过 switch（省 1–2 次往返）；否则缓存过期后
   // 每轮都要重新 switch，远程主机下每次白付一个往返。
-  rememberSessionAgentModel(target.serverId, target.sessionId, params.directory, built.agent, built.model)
+  rememberSessionAgentModel(
+    target.serverId,
+    target.sessionId,
+    params.directory,
+    built.agent,
+    built.model,
+    built.variant,
+  )
 }

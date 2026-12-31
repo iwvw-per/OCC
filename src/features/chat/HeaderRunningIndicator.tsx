@@ -268,6 +268,7 @@ export const HeaderRunningIndicator = memo(function HeaderRunningIndicator({
         job={activeDetailJob}
         directory={directory}
         serverId={serverId}
+        sessionId={activeSessionId}
         onClose={() => setDetailJob(null)}
       />
 

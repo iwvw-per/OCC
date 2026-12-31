@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { keybindingStore, type KeybindingAction } from '../store/keybindingStore'
 import { paneLayoutStore, usePaneLayout } from '../store'
 import type { CommandItem } from '../components/CommandPalette'
+import { getHarnessCapabilities } from '../api/harness/registry'
 
 export interface PaletteCommandActions {
   openSettings: () => void
@@ -55,6 +56,7 @@ export function usePaletteCommands(
   const paneLayout = usePaneLayout()
 
   return useMemo(() => {
+    const capabilities = getHarnessCapabilities()
     const getShortcut = (action: KeybindingAction) => keybindingStore.getKey(action)
     const focusedPaneId = () => paneLayout.focusedPaneId ?? paneLayoutStore.getFocusedPaneId()
     const withPane = (fn: (paneId: string) => void) => () => {
@@ -62,7 +64,7 @@ export function usePaletteCommands(
       if (paneId) fn(paneId)
     }
 
-    return [
+    const commands: CommandItem[] = [
       // ── 通用 ──
       {
         id: 'openSettings',
@@ -275,5 +277,11 @@ export function usePaletteCommands(
         when: () => paneLayout.isSplit,
       },
     ]
+    return commands.filter(item => {
+      if (item.id === 'newTerminal' || item.id === 'toggleTerminal') return capabilities.pty
+      if (item.id === 'openAutomations') return capabilities.automations
+      if (item.id === 'openUsageStats') return capabilities.usageStats
+      return true
+    })
   }, [t, actions, session, pane, paneLayout.focusedPaneId, paneLayout.isSplit])
 }

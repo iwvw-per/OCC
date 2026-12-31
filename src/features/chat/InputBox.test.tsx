@@ -7,6 +7,7 @@ import type { Command } from '../../api/command'
 import type { Message } from '../../types/message'
 import { layoutStore } from '../../store/layoutStore'
 import { inputDraftStore } from '../../store/inputDraftStore'
+import { promptSuggestionStore } from '../../store/promptSuggestionStore'
 
 let slashCommands: Command[] = []
 let messagesMock: Message[] = []
@@ -920,5 +921,49 @@ describe('InputBox 引用来源', () => {
     })
     expect(screen.getByText(i18n.t('chat:quoteSource.fromLabel').replace('{{role}}', role))).toBeTruthy()
     expect(screen.getAllByRole('button', { name: i18n.t('chat:quoteSource.jump') })).toHaveLength(1)
+  })
+})
+
+describe('InputBox mcode 推荐回复', () => {
+  it('把建议显示为输入框内候选文字，按 Tab 填入并清除建议', async () => {
+    promptSuggestionStore.clearAll()
+    promptSuggestionStore.set('local::ses_1', {
+      sessionID: 'ses_1',
+      turnID: 'turn_1',
+      messageID: 'msg_1',
+      suggestion: '继续检查测试',
+    })
+    render(<InputBox paneId="pane-test" onSend={vi.fn()} sessionId="local::ses_1" />)
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(screen.getByTestId('composer-prompt-suggestion').textContent).toContain('继续检查测试')
+    expect(textarea.placeholder).toBe('')
+
+    fireEvent.keyDown(textarea, { key: 'Tab' })
+    await waitFor(() => {
+      expect(textarea.value).toBe('继续检查测试')
+      expect(promptSuggestionStore.get('local::ses_1')).toBeNull()
+      expect(screen.queryByTestId('composer-prompt-suggestion')).toBeNull()
+    })
+  })
+
+  it('输入框已有内容或会话运行中时不显示候选文字', () => {
+    promptSuggestionStore.clearAll()
+    promptSuggestionStore.set('local::ses_2', {
+      sessionID: 'ses_2',
+      turnID: 'turn_2',
+      messageID: 'msg_2',
+      suggestion: '下一步',
+    })
+    const { rerender } = render(
+      <InputBox paneId="pane-test" onSend={vi.fn()} sessionId="local::ses_2" isStreaming />,
+    )
+    expect(screen.queryByTestId('composer-prompt-suggestion')).toBeNull()
+
+    rerender(<InputBox paneId="pane-test" onSend={vi.fn()} sessionId="local::ses_2" />)
+    expect(screen.getByTestId('composer-prompt-suggestion')).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '手动输入' } })
+    expect(screen.queryByTestId('composer-prompt-suggestion')).toBeNull()
+    promptSuggestionStore.clearAll()
   })
 })

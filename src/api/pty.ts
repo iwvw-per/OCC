@@ -2,7 +2,7 @@
 // PTY API - 终端管理
 // ============================================
 
-import { getV2Client } from './sdkV2'
+import { getHarness } from './harness/registry'
 import {
   nativeListPtySessions,
   nativeCreatePtySession,
@@ -47,10 +47,11 @@ export async function listPtySessions(directory?: string, serverId?: string): Pr
 /**
  * 获取当前机器可用 shell 列表，用于 opencode config.shell 的候选项。
  */
-export async function listAvailableShells(_directory?: string, serverId?: string): Promise<ShellInfo[]> {
+export async function listAvailableShells(directory?: string, serverId?: string): Promise<ShellInfo[]> {
   const sid = serverId ?? serverStore.getActiveServerId()
-  const res = await getV2Client(sid).config.shells()
-  return res as unknown as ShellInfo[]
+  const listShells = getHarness(sid).pty.listShells
+  if (!listShells) return []
+  return listShells(sid, { directory })
 }
 
 /**

@@ -418,6 +418,7 @@ pub fn run() {
     #[cfg(not(target_os = "android"))]
     let builder = builder
         .manage(service::ServiceState::default())
+        .manage(commands::mcode::McodeBridgeState::default())
         .on_window_event(|window, event| {
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -526,6 +527,9 @@ pub fn run() {
             commands::opencode::stop_opencode_service,
             commands::opencode::get_service_started_by_us,
             commands::opencode::confirm_close_app,
+            commands::mcode::start_mcode_bridge,
+            commands::mcode::stop_mcode_bridge,
+            commands::mcode::check_mcode_bridge,
             commands::updater::updater_install,
             commands::credentials::credential_set,
             commands::credentials::credential_has,

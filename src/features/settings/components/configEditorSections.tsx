@@ -502,7 +502,7 @@ function ReferenceEditor({
           return (
             <div
               key={alias}
-              className="group flex items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover active:bg-selected"
+              className="group flex items-center gap-2 rounded-lg border border-edge-muted/80 bg-card/60 px-3 transition-colors hover:bg-hover/65 active:bg-selected"
             >
               <button
                 type="button"
@@ -535,7 +535,7 @@ function ReferenceEditor({
             setEntry(newAlias.trim(), '')
             setNewAlias('')
           }}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-ui-sm text-text-300 hover:bg-hover disabled:opacity-40"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-3 py-2 text-ui-sm text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40"
         >
           <PlusIcon size={13} />
           {tx('Add reference', '添加引用', lang)}
@@ -714,7 +714,7 @@ function PluginsHome({ config, setConfig, lang }: SectionProps) {
             return (
               <div
                 key={index}
-                className="group flex items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover active:bg-selected"
+                className="group flex items-center gap-2 rounded-lg border border-edge-muted/80 bg-card/60 px-3 transition-colors hover:bg-hover/65 active:bg-selected"
               >
                 <button
                   type="button"
@@ -746,7 +746,7 @@ function PluginsHome({ config, setConfig, lang }: SectionProps) {
       <button
         type="button"
         onClick={() => set([...list, ''])}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-ui-sm text-text-300 hover:bg-hover"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-3 py-1.5 text-ui-sm text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover"
       >
         <PlusIcon size={13} />
         {tx('Add plugin', '添加插件', lang)}
@@ -1111,7 +1111,7 @@ function PolicyEditor({ value, onChange, lang }: { value: unknown; onChange: (va
           {tx('No policies yet. Add one below.', '还没有策略，可在下方添加。', lang)}
         </div>
       )}
-      <div className="divide-y divide-border-200/35">
+      <div className="divide-y divide-edge-muted/75">
         {list.map((entry, index) => {
           const rec = isRecord(entry) ? entry : {}
           return (
@@ -1172,7 +1172,7 @@ function PolicyEditor({ value, onChange, lang }: { value: unknown; onChange: (va
       <button
         type="button"
         onClick={() => onChange([...list, { action: 'provider.use', effect: 'allow', resource: '' }])}
-        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong"
+        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-2.5 text-ui-caption font-medium text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover"
       >
         <PlusIcon size={13} />
         {tx('Add policy', '添加策略', lang)}
@@ -1351,7 +1351,7 @@ function AdvancedSection({ config, setConfig, lang }: SectionProps) {
   const rest = Object.entries(config as JsonRecord).filter(([key]) => !KNOWN_ROOT_KEYS.has(key))
   return (
     <SectionShell id="advanced" lang={lang}>
-      <div className="mb-3 space-y-2 rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm leading-relaxed text-warning-100">
+      <div className="mb-3 space-y-2 rounded-xl border border-warning-100/25 bg-warning-bg/50 px-3.5 py-3 text-ui-caption leading-relaxed text-warning-100">
         <div>
           {tx(
             'The official schema has additionalProperties=false. These fields are read-only by default.',
@@ -1363,7 +1363,7 @@ function AdvancedSection({ config, setConfig, lang }: SectionProps) {
           <button
             type="button"
             onClick={() => setEditingUnknown(true)}
-            className="rounded-md border border-warning-100/40 px-2 py-1 text-warning-100 transition-colors hover:bg-warning-100/10"
+            className="rounded-lg border border-warning-100/40 px-2.5 py-1 text-warning-100 transition-colors hover:bg-warning-100/10"
           >
             {tx('Edit anyway', '仍然编辑', lang)}
           </button>
@@ -1409,7 +1409,7 @@ function AdvancedSection({ config, setConfig, lang }: SectionProps) {
                 label={key}
                 desc={tx('Read-only unknown field.', '只读未知字段。', lang)}
                 control={
-                  <div className="truncate rounded-lg border border-edge bg-bg-100/40 px-3 py-2 font-mono text-ui-sm text-text-400">
+                  <div className="truncate rounded-lg border border-edge-muted/80 bg-bg-000/50 px-3 py-2 font-mono text-ui-sm text-text-400">
                     {previewValue(value, lang)}
                   </div>
                 }

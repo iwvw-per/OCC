@@ -35,7 +35,6 @@ vi.mock('./components/ServiceSettings', () => ({ ServiceSettings: () => null }))
 vi.mock('./components/ServersSettings', () => ({ ServersSettings: () => null }))
 vi.mock('./components/WorkspaceSettings', () => ({ WorkspaceSettings: () => null }))
 vi.mock('./components/ConfigSettings', () => ({ ConfigSettings: () => null }))
-vi.mock('./components/OpenCodeCapabilities', () => ({ OpenCodeCapabilities: () => null }))
 vi.mock('./SettingsSearch', () => ({ SettingsSearch: () => null }))
 
 const { SettingsSurface } = await import('./SettingsDialog')

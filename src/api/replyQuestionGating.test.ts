@@ -6,7 +6,7 @@ const { nativeReplyFormMock, nativeCancelFormMock, getActiveServerIdMock } = vi.
   getActiveServerIdMock: vi.fn(() => 'srv'),
 }))
 
-vi.mock('./v2NativeSession', () => ({
+vi.mock('./harness/opencode/session', () => ({
   nativeReplyForm: (...args: unknown[]) => nativeReplyFormMock(...args),
   nativeCancelForm: (...args: unknown[]) => nativeCancelFormMock(...args),
 }))

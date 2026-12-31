@@ -1,6 +1,17 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, IconButton, Switch, NativeTooltip, ConfirmDialog } from '../../../components/ui'
+import {
+  Button,
+  IconButton,
+  Switch,
+  NativeTooltip,
+  ConfirmDialog,
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from '../../../components/ui'
 import {
   TrashIcon,
   WifiIcon,
@@ -18,8 +29,9 @@ import { messageStore } from '../../../store'
 import { settingsFieldClass, SettingsSection } from './SettingsUI'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
-import type { ServerConfig, ServerHealth } from '../../../store/serverStore'
+import { serverStore, type ServerConfig, type ServerHealth } from '../../../store/serverStore'
 import { AiAgentAccountSettings, PreferencesSyncSettings } from './AiAgentAccountSettings'
+import { HarnessIcon, harnessFromProvider, harnessLabel } from '../../../components/HarnessIcon'
 
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/
 /** 显示名长度上限，避免列表项把右侧操作按钮挤穿 */
@@ -70,7 +82,7 @@ function ServerItem({
   isDragOver: boolean
   onSelect: () => void
   onDelete: () => void
-  onEdit: (updates: { name: string; url: string; username?: string; password?: string }) => void
+  onEdit: (updates: { name: string; url: string; username?: string; password?: string; backend?: 'opencode' | 'mcode' }) => void
   onCheckHealth: () => void
   onToggleEnabled: (enabled: boolean) => void
   onMoveUp: () => void
@@ -97,7 +109,7 @@ function ServerItem({
       case 'checking':
         return t('servers.checking')
       case 'online':
-        return `${t('servers.onlineLatency', { latency: health.latency })}${health.version ? ` · OpenCode v${health.version}` : ''}`
+        return `${t('servers.onlineLatency', { latency: health.latency })}${health.version ? ` · ${server.backend === 'mcode' ? 'MiniMax Code v' : 'OpenCode v'}${health.version}` : ''}`
       case 'unauthorized':
         return t('servers.invalidCredentials')
       case 'offline':
@@ -193,8 +205,11 @@ function ServerItem({
         >
           <div className="min-w-0">
             <NativeTooltip>
-              <div className="text-ui-base font-medium text-text-100 truncate" title={server.name}>
-                {server.name}
+              <div className="flex min-w-0 items-center gap-1.5 text-ui-base font-medium text-text-100">
+                <span className="truncate" title={server.name}>
+                  {server.name}
+                </span>
+                <HarnessIcon harness={server.aiagent?.provider ?? server.backend ?? 'opencode'} size={16} />
               </div>
             </NativeTooltip>
             <div className="text-ui-sm text-text-400 truncate font-mono flex items-center gap-1 mt-0.5 min-w-0">
@@ -283,16 +298,52 @@ function ServerItem({
 // Edit Server Form (inline)
 // ============================================
 
+
+function BackendSelect({
+  value,
+  onChange,
+}: {
+  value: 'opencode' | 'mcode'
+  onChange: (value: 'opencode' | 'mcode') => void
+}) {
+  const { t } = useTranslation(['settings'])
+  return (
+    <div>
+      <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.backend')}</label>
+      <Select value={value} onValueChange={next => onChange(next === 'mcode' ? 'mcode' : 'opencode')}>
+        <SelectTrigger className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="opencode">
+            <span className="inline-flex items-center gap-2">
+              <HarnessIcon harness="opencode" size={14} />
+              {t('servers.backendOpenCode')}
+            </span>
+          </SelectItem>
+          <SelectItem value="mcode">
+            <span className="inline-flex items-center gap-2">
+              <HarnessIcon harness="mcode" size={14} />
+              {t('servers.backendMcode')}
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
 function EditServerForm({
   server,
   onSave,
   onCancel,
 }: {
   server: ServerConfig
-  onSave: (updates: { name: string; url: string; username?: string; password?: string }) => void
+  onSave: (updates: { name: string; url: string; username?: string; password?: string; backend?: 'opencode' | 'mcode' }) => void
   onCancel: () => void
 }) {
   const { t } = useTranslation(['settings', 'common'])
+  const [backend, setBackend] = useState<'opencode' | 'mcode'>(server.backend === 'mcode' ? 'mcode' : 'opencode')
   const [name, setName] = useState(server.name)
   const [url, setUrl] = useState(server.url)
   const [username, setUsername] = useState(server.auth?.username || '')
@@ -300,6 +351,12 @@ function EditServerForm({
   const [showAuth, setShowAuth] = useState(!!server.auth?.password)
   const [error, setError] = useState('')
   const showHttpsIpWarning = isHttpsIpUrl(url)
+  const handleBackendChange = (next: 'opencode' | 'mcode') => {
+    setBackend(next)
+    if (!username || username === 'opencode' || username === 'mcode') {
+      setUsername(next === 'mcode' ? 'mcode' : 'opencode')
+    }
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -321,8 +378,9 @@ function EditServerForm({
     onSave({
       name: trimmedName,
       url: url.trim(),
-      username: password.trim() ? username.trim() || 'opencode' : undefined,
+      username: password.trim() ? username.trim() || (backend === 'mcode' ? 'mcode' : 'opencode') : undefined,
       password: password.trim() || undefined,
+      backend,
     })
   }
 
@@ -348,6 +406,7 @@ function EditServerForm({
           autoFocus
         />
       </div>
+      <BackendSelect value={backend} onChange={handleBackendChange} />
       <div>
         <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.url')}</label>
         <input
@@ -382,7 +441,7 @@ function EditServerForm({
                 setUsername(e.target.value)
                 setError('')
               }}
-              placeholder={t('servers.usernamePlaceholder')}
+              placeholder={backend === 'mcode' ? 'mcode' : t('servers.usernamePlaceholder')}
               className={inputCls}
             />
           </div>
@@ -429,16 +488,23 @@ function AddServerForm({
   onAdd,
   onCancel,
 }: {
-  onAdd: (name: string, url: string, username?: string, password?: string) => void
+  onAdd: (name: string, url: string, username?: string, password?: string, backend?: 'opencode' | 'mcode') => void
   onCancel: () => void
 }) {
   const { t } = useTranslation(['settings', 'common'])
+  const [backend, setBackend] = useState<'opencode' | 'mcode'>('opencode')
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showAuth, setShowAuth] = useState(false)
   const [error, setError] = useState('')
+  const handleBackendChange = (next: 'opencode' | 'mcode') => {
+    setBackend(next)
+    if (!username || username === 'opencode' || username === 'mcode') {
+      setUsername(next === 'mcode' ? 'mcode' : 'opencode')
+    }
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -461,8 +527,9 @@ function AddServerForm({
     onAdd(
       trimmedName,
       url.trim(),
-      password.trim() ? username.trim() || 'opencode' : undefined,
+      password.trim() ? username.trim() || (backend === 'mcode' ? 'mcode' : 'opencode') : undefined,
       password.trim() || undefined,
+      backend,
     )
   }
 
@@ -496,6 +563,7 @@ function AddServerForm({
           autoFocus
         />
       </div>
+      <BackendSelect value={backend} onChange={handleBackendChange} />
       <div>
         <label className="block text-ui-sm font-medium text-text-300 mb-1">{t('servers.url')}</label>
         <input
@@ -530,7 +598,7 @@ function AddServerForm({
                 setUsername(e.target.value)
                 setError('')
               }}
-              placeholder={t('servers.usernamePlaceholder')}
+              placeholder={backend === 'mcode' ? 'mcode' : t('servers.usernamePlaceholder')}
               className={inputCls}
             />
           </div>
@@ -587,6 +655,201 @@ function AddServerForm({
   )
 }
 
+type ConnectionGroup =
+  | { type: 'server'; key: string; server: ServerConfig }
+  | { type: 'aiagent'; key: string; hostKey: string; hostName: string; servers: ServerConfig[] }
+
+function AiAgentHostItem({
+  hostName,
+  servers,
+  activeServerId,
+  getHealth,
+  onSelect,
+  onCheckHealth,
+  onToggleEnabled,
+  canReorder,
+  canMoveUp,
+  canMoveDown,
+  isDragging,
+  isDragOver,
+  onMoveUp,
+  onMoveDown,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+}: {
+  hostName: string
+  servers: ServerConfig[]
+  activeServerId?: string
+  getHealth: (serverId: string) => ServerHealth | null | undefined
+  onSelect: (serverId: string) => void
+  onCheckHealth: (serverId: string) => void
+  onToggleEnabled: (serverId: string, enabled: boolean) => void
+  canReorder: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
+  isDragging: boolean
+  isDragOver: boolean
+  onMoveUp: () => void
+  onMoveDown: () => void
+  onDragStart: () => void
+  onDragOver: (e: React.DragEvent) => void
+  onDrop: (e: React.DragEvent) => void
+  onDragEnd: () => void
+}) {
+  const { t } = useTranslation(['settings', 'common'])
+  const preferredServerId = servers[0] ? serverStore.getPreferredServerForHost(servers[0].id) : undefined
+  const active =
+    servers.find(server => server.id === activeServerId) ??
+    servers.find(server => server.id === preferredServerId) ??
+    servers[0]
+  if (!active) return null
+  const health =
+    servers.map(server => getHealth(server.id)).find(item => item?.status === 'online') ??
+    getHealth(active.id) ??
+    null
+  const statusIcon = () => {
+    if (!health || health.status === 'checking') return <SpinnerIcon size={12} className="animate-spin text-text-400" />
+    if (health.status === 'online') return <WifiIcon size={12} className="text-success-100" />
+    if (health.status === 'unauthorized') return <KeyIcon size={12} className="text-warning-100" />
+    return <WifiOffIcon size={12} className="text-danger-100" />
+  }
+  const statusTitle = () => {
+    if (!health) return t('servers.checkHealth')
+    switch (health.status) {
+      case 'checking':
+        return t('servers.checking')
+      case 'online':
+        return `${t('servers.onlineLatency', { latency: health.latency })}${health.version ? ` · ${health.version}` : ''}`
+      case 'unauthorized':
+        return t('servers.invalidCredentials')
+      case 'offline':
+        return health.error || t('common:offline')
+      case 'error':
+        return health.error || t('common:error')
+      default:
+        return t('common:unknown')
+    }
+  }
+
+  // 同一主机上已登记的 harness 各显示一个图标（相同品牌只保留一个入口）
+  const harnessEntries: Array<{ server: ServerConfig; harness: string; label: string }> = []
+  const seenBrands = new Set<string>()
+  for (const server of servers) {
+    const provider = server.aiagent?.provider ?? server.backend ?? 'opencode'
+    const brand = harnessFromProvider(provider)
+    if (seenBrands.has(brand)) continue
+    seenBrands.add(brand)
+    harnessEntries.push({
+      server,
+      harness: provider,
+      label: server.aiagent?.providerLabel || harnessLabel(brand),
+    })
+  }
+
+  return (
+    <div
+      data-host-group
+      onClick={() => onSelect(active.id)}
+      draggable={canReorder}
+      onDragStart={canReorder ? onDragStart : undefined}
+      onDragOver={canReorder ? onDragOver : undefined}
+      onDrop={canReorder ? onDrop : undefined}
+      onDragEnd={canReorder ? onDragEnd : undefined}
+      data-haptic="light"
+      className={`group flex items-center gap-1.5 p-2.5 rounded-lg border transition-colors min-w-0
+        ${
+          isDragOver
+            ? 'border-accent-main-100 bg-accent-main-100/10'
+            : servers.some(server => server.id === activeServerId)
+              ? 'border-edge-strong bg-selected'
+              : 'border-edge hover:border-edge-strong hover:bg-hover active:bg-selected'
+        }
+        ${isDragging ? 'opacity-50' : ''}`}
+    >
+      {canReorder && (
+        <div className="shrink-0 flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
+          <span
+            className="hidden sm:inline-flex items-center text-text-500/80 cursor-grab active:cursor-grabbing"
+            aria-hidden="true"
+          >
+            <GripVerticalIcon size={13} />
+          </span>
+          <div className="flex flex-col">
+            <button
+              type="button"
+              data-compact=""
+              disabled={!canMoveUp}
+              onClick={e => {
+                e.stopPropagation()
+                onMoveUp()
+              }}
+              title={t('servers.moveUp', { name: hostName })}
+              aria-label={t('servers.moveUp', { name: hostName })}
+              className="inline-flex h-4 w-5 items-center justify-center rounded text-text-400 hover:bg-hover hover:text-text-100 disabled:opacity-30 disabled:pointer-events-none"
+            >
+              <ChevronUpIcon size={12} />
+            </button>
+            <button
+              type="button"
+              data-compact=""
+              disabled={!canMoveDown}
+              onClick={e => {
+                e.stopPropagation()
+                onMoveDown()
+              }}
+              title={t('servers.moveDown', { name: hostName })}
+              aria-label={t('servers.moveDown', { name: hostName })}
+              className="inline-flex h-4 w-5 items-center justify-center rounded text-text-400 hover:bg-hover hover:text-text-100 disabled:opacity-30 disabled:pointer-events-none"
+            >
+              <ChevronDownIcon size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-ui-base font-medium text-text-100" title={hostName}>
+            {hostName}
+          </span>
+          <span className="flex shrink-0 items-center gap-1" aria-label={harnessEntries.map(entry => entry.label).join(', ')}>
+            {harnessEntries.map(entry => (
+              <HarnessIcon
+                key={entry.server.id}
+                harness={entry.harness}
+                size={16}
+                className="opacity-75"
+              />
+            ))}
+          </span>
+        </div>
+      </div>
+      <div className="shrink-0 flex items-center gap-1.5">
+        <IconButton
+          size="sm"
+          onClick={e => {
+            e.stopPropagation()
+            for (const server of servers) onCheckHealth(server.id)
+          }}
+          title={statusTitle()}
+          aria-label={statusTitle()}
+        >
+          {statusIcon()}
+        </IconButton>
+        <Switch
+          checked={active.enabled !== false}
+          onCheckedChange={next => {
+            for (const server of servers) onToggleEnabled(server.id, next)
+          }}
+          onClick={e => e.stopPropagation()}
+          aria-label={t('servers.enableServer', { name: hostName })}
+        />
+      </div>
+    </div>
+  )
+}
+
 // ============================================
 // Tab: Servers
 // ============================================
@@ -612,25 +875,76 @@ export function ServersSettings() {
   } = useServerStore()
   const { restoreWorkspace, sessionId: routeSessionId, directory } = useRouter()
 
-  const handleDropOnServer = useCallback(
-    (targetId: string) => {
-      if (!draggingId || draggingId === targetId) {
+  const groupedConnections = useMemo<ConnectionGroup[]>(() => {
+    const groups: ConnectionGroup[] = []
+    const groupIndex = new Map<string, number>()
+    for (const server of servers) {
+      // 只展示 AI Agent 接入的主机，隐藏内置 Local 回退服务器
+      if (server.id === 'local') continue
+      const meta = server.aiagent
+      if (!meta) {
+        groups.push({ type: 'server', key: `server:${server.id}`, server })
+        continue
+      }
+      const hostKey = meta.hostId || meta.hostName || meta.label || server.id
+      const existing = groupIndex.get(hostKey)
+      if (existing !== undefined) {
+        const group = groups[existing]
+        if (group.type === 'aiagent') group.servers.push(server)
+        continue
+      }
+      groupIndex.set(hostKey, groups.length)
+      groups.push({
+        type: 'aiagent',
+        key: `aiagent:${hostKey}`,
+        hostKey,
+        hostName: meta.hostName || meta.label || server.name,
+        servers: [server],
+      })
+    }
+    return groups
+  }, [servers])
+
+  const flattenGroupServerIds = useCallback(
+    (groups: ConnectionGroup[]) =>
+      groups.flatMap(group =>
+        group.type === 'server' ? [group.server.id] : group.servers.map(server => server.id),
+      ),
+    [],
+  )
+
+  const handleDropOnGroup = useCallback(
+    (targetKey: string) => {
+      if (!draggingId || draggingId === targetKey) {
         setDraggingId(null)
         setDragOverId(null)
         return
       }
-      const ids = servers.map(s => s.id)
-      const fromIdx = ids.indexOf(draggingId)
-      const toIdx = ids.indexOf(targetId)
+      const fromIdx = groupedConnections.findIndex(group => group.key === draggingId)
+      const toIdx = groupedConnections.findIndex(group => group.key === targetKey)
       if (fromIdx !== -1 && toIdx !== -1) {
-        ids.splice(fromIdx, 1)
-        ids.splice(toIdx, 0, draggingId)
-        reorderServers(ids)
+        const nextGroups = [...groupedConnections]
+        const [moved] = nextGroups.splice(fromIdx, 1)
+        nextGroups.splice(toIdx, 0, moved)
+        reorderServers(flattenGroupServerIds(nextGroups))
       }
       setDraggingId(null)
       setDragOverId(null)
     },
-    [draggingId, reorderServers, servers],
+    [draggingId, groupedConnections, flattenGroupServerIds, reorderServers],
+  )
+
+  const handleMoveGroup = useCallback(
+    (groupKey: string, direction: 'up' | 'down') => {
+      const fromIdx = groupedConnections.findIndex(group => group.key === groupKey)
+      const toIdx = direction === 'up' ? fromIdx - 1 : fromIdx + 1
+      if (fromIdx === -1 || toIdx < 0 || toIdx >= groupedConnections.length) return
+      const nextGroups = [...groupedConnections]
+      const [moved] = nextGroups.splice(fromIdx, 1)
+      nextGroups.splice(toIdx, 0, moved)
+      reorderServers(flattenGroupServerIds(nextGroups))
+    },
+    [groupedConnections, flattenGroupServerIds, reorderServers],
   )
 
   useEffect(() => {
@@ -657,18 +971,13 @@ export function ServersSettings() {
     [activeServer?.id, checkHealth, routeSessionId, setActiveServer, restoreWorkspace, directory],
   )
 
+
   return (
     <>
-      {/* AI Agent 账号：登录第三方面板并同步实例，属于「接入来源」而非日常服务器配置。
-          标题与描述由本区块提供，AiAgentAccountSettings 只渲染内容，不再自带标题。 */}
-      <SettingsSection plain title={t('servers.aiAgentAccount')} description={t('servers.aiAgentAccountDesc')}>
-        <AiAgentAccountSettings />
-      </SettingsSection>
-
       <SettingsSection
         plain
-        title={t('servers.connections')}
-        description={t('servers.connectionsDesc')}
+        title={t('servers.aiAgentConnectionsTitle')}
+        description={t('servers.aiAgentConnectionsDesc')}
         actions={
           <div className="flex items-center gap-1.5">
             <Button
@@ -687,65 +996,110 @@ export function ServersSettings() {
           </div>
         }
       >
-        <div className="space-y-1.5">
-          {servers.map((s, idx) => (
-            <ServerItem
-              key={s.id}
-              server={s}
-              health={getHealth(s.id)}
-              isActive={activeServer?.id === s.id}
-              canReorder={servers.length > 1}
-              canMoveUp={idx > 0}
-              canMoveDown={idx < servers.length - 1}
-              isDragging={draggingId === s.id}
-              isDragOver={dragOverId === s.id && draggingId !== s.id}
-              onSelect={() => handleSelectServer(s.id)}
-              onDelete={() => removeServer(s.id)}
-              onEdit={updates => {
-                updateServer(s.id, {
-                  name: updates.name,
-                  url: updates.url,
-                  ...(updates.password
-                    ? { auth: { username: updates.username || 'opencode', password: updates.password } }
-                    : {}),
-                })
-                void checkHealth(s.id)
-              }}
-              onCheckHealth={() => void checkHealth(s.id)}
-              onToggleEnabled={next => setServerEnabled(s.id, next)}
-              onMoveUp={() => moveServer(s.id, 'up')}
-              onMoveDown={() => moveServer(s.id, 'down')}
-              onDragStart={() => setDraggingId(s.id)}
-              onDragOver={e => {
-                e.preventDefault()
-                if (dragOverId !== s.id) setDragOverId(s.id)
-              }}
-              onDrop={e => {
-                e.preventDefault()
-                handleDropOnServer(s.id)
-              }}
-              onDragEnd={() => {
-                setDraggingId(null)
-                setDragOverId(null)
-              }}
-            />
-          ))}
+        <div className="space-y-2.5">
+          <AiAgentAccountSettings />
+          <div className="space-y-1.5">
+            {groupedConnections.map((group, groupIdx) => {
+              const canReorder = groupedConnections.length > 1
+              const canMoveUp = groupIdx > 0
+              const canMoveDown = groupIdx < groupedConnections.length - 1
+              const isDragging = draggingId === group.key
+              const isDragOver = dragOverId === group.key && draggingId !== group.key
+              const supportsGroupMove = groupedConnections.some(item => item.type === 'aiagent')
+              const dragProps = {
+                canReorder,
+                canMoveUp,
+                canMoveDown,
+                isDragging,
+                isDragOver,
+                onDragStart: () => setDraggingId(group.key),
+                onDragOver: (e: React.DragEvent) => {
+                  e.preventDefault()
+                  if (dragOverId !== group.key) setDragOverId(group.key)
+                },
+                onDrop: (e: React.DragEvent) => {
+                  e.preventDefault()
+                  handleDropOnGroup(group.key)
+                },
+                onDragEnd: () => {
+                  setDraggingId(null)
+                  setDragOverId(null)
+                },
+              }
+              if (group.type === 'aiagent') {
+                return (
+                  <AiAgentHostItem
+                    key={group.key}
+                    hostName={group.hostName}
+                    servers={group.servers}
+                    activeServerId={activeServer?.id}
+                    getHealth={getHealth}
+                    onSelect={handleSelectServer}
+                    onCheckHealth={id => void checkHealth(id)}
+                    onToggleEnabled={(id, next) => setServerEnabled(id, next)}
+                    {...dragProps}
+                    onMoveUp={() => handleMoveGroup(group.key, 'up')}
+                    onMoveDown={() => handleMoveGroup(group.key, 'down')}
+                  />
+                )
+              }
+              const s = group.server
+              return (
+                <ServerItem
+                  key={group.key}
+                  server={s}
+                  health={getHealth(s.id)}
+                  isActive={activeServer?.id === s.id}
+                  canReorder={canReorder}
+                  canMoveUp={canMoveUp}
+                  canMoveDown={canMoveDown}
+                  isDragging={isDragging}
+                  isDragOver={isDragOver}
+                  onSelect={() => handleSelectServer(s.id)}
+                  onDelete={() => removeServer(s.id)}
+                  onEdit={updates => {
+                    updateServer(s.id, {
+                      name: updates.name,
+                      url: updates.url,
+                      backend: updates.backend === 'mcode' ? 'mcode' : undefined,
+                      ...(updates.password
+                        ? { auth: { username: updates.username || 'opencode', password: updates.password } }
+                        : {}),
+                    })
+                    void checkHealth(s.id)
+                  }}
+                  onCheckHealth={() => void checkHealth(s.id)}
+                  onToggleEnabled={next => setServerEnabled(s.id, next)}
+                  onMoveUp={() =>
+                    supportsGroupMove ? handleMoveGroup(group.key, 'up') : moveServer(s.id, 'up')
+                  }
+                  onMoveDown={() =>
+                    supportsGroupMove ? handleMoveGroup(group.key, 'down') : moveServer(s.id, 'down')
+                  }
+                  onDragStart={dragProps.onDragStart}
+                  onDragOver={dragProps.onDragOver}
+                  onDrop={dragProps.onDrop}
+                  onDragEnd={dragProps.onDragEnd}
+                />
+              )
+            })}
 
-          {addingServer && (
-            <AddServerForm
-              onAdd={(n, u, user, pass) => {
-                const auth = pass ? { username: user || 'opencode', password: pass } : undefined
-                const s = addServer({ name: n, url: u, auth })
-                setAddingServer(false)
-                void checkHealth(s.id)
-              }}
-              onCancel={() => setAddingServer(false)}
-            />
-          )}
+            {addingServer && (
+              <AddServerForm
+                onAdd={(n, u, user, pass, backend) => {
+                  const auth = pass ? { username: user || 'opencode', password: pass } : undefined
+                  const s = addServer({ name: n, url: u, auth, backend: backend === 'mcode' ? 'mcode' : undefined })
+                  setAddingServer(false)
+                  void checkHealth(s.id)
+                }}
+                onCancel={() => setAddingServer(false)}
+              />
+            )}
 
-          {servers.length === 0 && !addingServer && (
-            <div className="text-ui-base text-text-400 text-center py-8">{t('servers.noServersConfigured')}</div>
-          )}
+            {groupedConnections.length === 0 && !addingServer && (
+              <div className="text-ui-base text-text-400 text-center py-8">{t('servers.noServersConfigured')}</div>
+            )}
+          </div>
         </div>
       </SettingsSection>
 

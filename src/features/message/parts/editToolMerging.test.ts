@@ -18,6 +18,7 @@ describe('editToolMerging', () => {
   it('reads file paths from filePath or path inputs', () => {
     expect(getEditToolFilePath(editPart('a', { filePath: ' src/a.ts ' }))).toBe('src/a.ts')
     expect(getEditToolFilePath(editPart('b', { path: 'C:\\repo\\b.ts' }))).toBe('C:\\repo\\b.ts')
+    expect(getEditToolFilePath(editPart('b2', { file_path: ' src/b.ts ' }))).toBe('src/b.ts')
     expect(getEditToolFilePath(editPart('c', {}))).toBe('')
   })
 
@@ -27,6 +28,7 @@ describe('editToolMerging', () => {
 
   it('only merges completed edits with a target file', () => {
     expect(isMergeableEditTool(editPart('a', { filePath: 'src/a.ts' }))).toBe(true)
+    expect(isMergeableEditTool(editPart('a2', { file_path: 'src/a.ts' }))).toBe(true)
     expect(isMergeableEditTool(editPart('b', { filePath: 'src/a.ts' }, 'running'))).toBe(false)
     expect(isMergeableEditTool(editPart('c', { filePath: 'src/a.ts' }, 'error'))).toBe(false)
     expect(isMergeableEditTool(editPart('d', {}))).toBe(false)

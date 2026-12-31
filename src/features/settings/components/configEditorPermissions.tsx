@@ -46,7 +46,7 @@ export function PermissionEditor({ value, onChange, lang }: { value: unknown; on
 
   return (
     <div className="space-y-6">
-      <div className="flex min-w-0 items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-edge-muted/90 bg-card/75 px-4 py-3 shadow-inset-raised">
         <span className="min-w-0 flex-1 text-ui-base font-medium text-text-100">
           {tx('Apply one action to everything', '对所有工具应用同一动作', lang)}
         </span>
@@ -60,17 +60,17 @@ export function PermissionEditor({ value, onChange, lang }: { value: unknown; on
       </div>
 
       {!globalMode && (
-        <div className="flex flex-col gap-3.5">
+        <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
           {PERMISSION_TOOLS.map(({ tool, pattern, en, zh }) => {
             const current = record[tool]
             const isPatternMap = isRecord(current)
             const simple = typeof current === 'string' ? current : ''
             return (
-              <div key={tool}>
+              <div key={tool} className="px-4 py-3">
                 <div className="flex min-w-0 items-center justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-ui-base font-medium text-text-100">{tool}</div>
-                    <div data-setting-desc className="mt-0.5 text-ui-caption leading-relaxed text-text-300">{tx(en, zh, lang)}</div>
+                    <div data-setting-desc className="mt-0.5 text-ui-caption leading-relaxed text-text-400">{tx(en, zh, lang)}</div>
                   </div>
                   <div className="w-36 shrink-0">
                     <Select
@@ -91,7 +91,7 @@ export function PermissionEditor({ value, onChange, lang }: { value: unknown; on
                   </div>
                 </div>
                 {isPatternMap && (
-                  <div className="mt-2 pl-0.5">
+                  <div className="-mx-4 -mb-3 mt-3 border-t border-edge-muted/75">
                     <DrillRow
                       label="patterns"
                       desc={tx('Pattern-specific permission rules for this tool.', '该工具按 pattern 细分的权限规则。', lang)}
@@ -109,17 +109,17 @@ export function PermissionEditor({ value, onChange, lang }: { value: unknown; on
       {!globalMode && customTools.length > 0 && (
         <div>
           <GroupHeader text={tx('Custom tools', '自定义工具', lang)} count={customTools.length} />
-          <div className="flex flex-col gap-3.5">
+          <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
             {customTools.map(tool => {
               const current = record[tool]
               const isPatternMap = isRecord(current)
               const simple = typeof current === 'string' ? current : ''
               return (
-                <div key={tool}>
+                <div key={tool} className="px-4 py-3">
                   <div className="flex min-w-0 items-center justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-ui-base font-medium text-text-100">{tool}</div>
-                      <div data-setting-desc className="mt-0.5 text-ui-caption leading-relaxed text-text-300">
+                      <div data-setting-desc className="mt-0.5 text-ui-caption leading-relaxed text-text-400">
                         {tx('Custom tool permission key.', '自定义工具权限 key。', lang)}
                       </div>
                     </div>
@@ -135,7 +135,7 @@ export function PermissionEditor({ value, onChange, lang }: { value: unknown; on
                     </div>
                   </div>
                   {isPatternMap && (
-                    <div className="mt-2">
+                    <div className="-mx-4 -mb-3 mt-3 border-t border-edge-muted/75">
                       <DrillRow
                         label="patterns"
                         desc={tx('Pattern-specific permission rules for this custom tool.', '该自定义工具按 pattern 细分的权限规则。', lang)}
@@ -224,7 +224,7 @@ function PatternRules({ value, onChange, lang }: { value: JsonRecord; onChange: 
 export function PermissionsSection({ config, setConfig, lang }: SectionProps) {
   return (
     <SectionShell id="permissions" lang={lang}>
-      <p data-setting-desc className="mb-3 text-ui-sm leading-relaxed text-text-300">
+      <p data-setting-desc className="mb-3 text-ui-sm leading-relaxed text-text-400">
         {tx(
           'ask = prompt every time, allow = run without asking, deny = block. Pattern rules let you match specific commands or paths (e.g. "git push *").',
           'ask = 每次询问，allow = 直接放行，deny = 拒绝。pattern 规则可匹配具体命令或路径（如 "git push *"）。',
@@ -243,9 +243,9 @@ export function ToolToggleMap({ value, onChange }: { value: unknown; onChange: (
   return (
     <div className="space-y-3">
       {Object.entries(record).length > 0 && (
-        <div className="flex flex-col gap-3">
+        <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
           {Object.entries(record).map(([tool, enabled]) => (
-            <div key={tool} className="flex min-w-0 items-center justify-between gap-4">
+            <div key={tool} className="flex min-w-0 items-center justify-between gap-4 px-4 py-3">
               <span className="min-w-0 flex-1 truncate text-ui-base font-medium text-text-100">{tool}</span>
               <Toggle ariaLabel={tx(`Toggle ${tool}`, `切换 ${tool}`, lang)} enabled={Boolean(enabled)} onChange={() => onChange({ ...record, [tool]: !enabled })} />
             </div>
@@ -272,7 +272,7 @@ export function ToolToggleMap({ value, onChange }: { value: unknown; onChange: (
           <PlusIcon size={14} />
         </button>
       </div>
-      <div data-setting-desc className="text-ui-sm leading-relaxed text-text-300">
+      <div data-setting-desc className="text-ui-sm leading-relaxed text-text-400">
         {tx('Existing tool keys cannot be reliably deleted through the official merge API. Toggle them instead.', '官方 merge API 不能可靠删除已保存的 tool key。请改为切换启用状态。', lang)}
       </div>
     </div>

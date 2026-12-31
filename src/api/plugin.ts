@@ -5,8 +5,7 @@
 // 与设置页的 `plugins` 配置段不同：这里读的是服务端**实际加载结果**
 // （`plugin.list`），能看出某个插件是否加载失败。
 
-import { getV2Client } from './sdkV2'
-import { adaptPluginList } from './v2/plugin'
+import { getHarness } from './harness/registry'
 import { directoryCacheKey } from '../utils/directoryUtils'
 import { microCache, invalidateMicroCache } from '../utils/microCache'
 import { serverStore } from '../store/serverStore'
@@ -32,12 +31,7 @@ function pluginScopeKey(directory?: string, serverId?: string): string {
 export async function getPluginStatus(directory?: string, serverId?: string): Promise<PluginStatus[]> {
   const sid = serverId ?? serverStore.getActiveServerId()
   return microCache(pluginScopeKey(directory, serverId), async () => {
-    const client = getV2Client(sid)
-    const res = await client.plugin.list({
-      location: directory ? { directory } : undefined,
-    })
-    // v2 的列表接口统一是 { location, data } 信封；data 缺失时适配层返回空数组。
-    return adaptPluginList((res as { data?: unknown } | null | undefined)?.data)
+    return getHarness(sid).plugin.getStatus(sid, { directory })
   })
 }
 

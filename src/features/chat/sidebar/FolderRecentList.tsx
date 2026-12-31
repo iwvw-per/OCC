@@ -120,6 +120,8 @@ interface FolderRecentListProps {
   projects: FolderRecentProject[]
   /** 数据服务器（多服务器模式；缺省用活动服务器） */
   serverId?: string
+  /** 同一主机下的多个 harness 实例（合并会话列表，并在每条会话上标明所属 serverId） */
+  serverIds?: string[]
   /** 嵌套模式（多服务器服务器节点下）：外层负责滚动，本组件不设滚动容器/内边距 */
   embedded?: boolean
   currentDirectory?: string
@@ -165,6 +167,7 @@ interface PendingDeleteSession {
 export function FolderRecentList({
   projects,
   serverId,
+  serverIds,
   embedded = false,
   currentDirectory,
   selectedSessionId,
@@ -264,6 +267,7 @@ export function FolderRecentList({
       const statusDirectories = workspaceDirectoriesByProjectId?.get(project.id) ?? [project.worktree]
       const status = buildFolderStatus({
         serverId: statusServerId,
+        serverIds,
         directories: statusDirectories,
         busySessions: allBusySessions,
         notifications: allNotifications,
@@ -282,6 +286,7 @@ export function FolderRecentList({
     t,
     workspaceDirectoriesByProjectId,
     statusServerId,
+    serverIds,
   ])
 
   /**
@@ -305,9 +310,11 @@ export function FolderRecentList({
     for (const project of projects) {
       if (!expandedProjectIds.includes(project.id) || prev.includes(project.id)) continue
       const directories = workspaceDirectoriesByProjectId?.get(project.id) ?? [project.worktree]
-      notificationStore.markDirectoryNotificationsRead(statusServerId, directories, 'completed')
+      for (const targetServerId of new Set([statusServerId, ...(serverIds ?? [])])) {
+        notificationStore.markDirectoryNotificationsRead(targetServerId, directories, 'completed')
+      }
     }
-  }, [expandedProjectIds, projects, workspaceDirectoriesByProjectId, statusServerId, isDragging, search])
+  }, [expandedProjectIds, projects, workspaceDirectoriesByProjectId, statusServerId, serverIds, isDragging, search])
 
   return (
     <>
@@ -350,6 +357,7 @@ export function FolderRecentList({
                   key={project.id}
                   project={project}
                   serverId={serverId}
+                  serverIds={serverIds}
                   isExpanded={isExpanded}
                   search={search}
                   folderStatus={folderStatusByProjectId.get(project.id) ?? null}
@@ -493,6 +501,11 @@ function PinnedFolderSection({
               <div key={session.id}>
                 <SessionListItem
                   session={session}
+                  activeSessionKey={
+                    (session as ApiSession & { serverId?: string }).serverId
+                      ? makeSessionKey((session as ApiSession & { serverId: string }).serverId, session.id)
+                      : undefined
+                  }
                   isSelected={!!selectedSessionId && session.id === splitSessionKey(selectedSessionId).sessionId}
                   onSelect={() => onSelectSession(session)}
                   onRename={newTitle => onRenameSession(session, newTitle)}
@@ -587,6 +600,8 @@ interface FolderRecentSectionProps {
   project: FolderRecentProject
   /** 数据服务器（多服务器模式；缺省用活动服务器） */
   serverId?: string
+  /** 同一主机下的多个 harness 实例 */
+  serverIds?: string[]
   isExpanded: boolean
   /** 就地筛选：匹配项目名或会话标题/目录；无匹配的项目隐藏 */
   search?: string
@@ -628,6 +643,7 @@ interface FolderRecentSectionProps {
 function FolderRecentSection({
   project,
   serverId,
+  serverIds,
   isExpanded,
   search = '',
   folderStatus,
@@ -785,13 +801,23 @@ function FolderRecentSection({
     removeLocalSession,
   } = useSessions({
     // 有 workspace（git worktree）时聚合所有目录的会话，不区分分支层级；
-    // 否则退回单目录。
+    // 否则退回单目录。同一主机下的多个 harness 实例也合并到同一棵树。
     directories: hasWorkspaceTree ? workspaceDirectories : undefined,
     directory: project.worktree,
     pageSize: DIRECTORY_PAGE_SIZE,
     enabled: hasActivated,
     serverId,
+    serverIds,
   })
+  const resolveSessionServerId = useCallback(
+    (target: ApiSession) => {
+      const attached = (target as ApiSession & { serverId?: string }).serverId
+      if (attached) return attached
+      if (serverIds && serverIds.length === 1) return serverIds[0]
+      return serverId ?? serverStore.getActiveServerId()
+    },
+    [serverId, serverIds],
+  )
   const pinnedEntries = useSyncExternalStore(
     pinnedSessionsStore.subscribe,
     pinnedSessionsStore.getSnapshot,
@@ -846,11 +872,12 @@ function FolderRecentSection({
         body: t('sidebar.undoHint', { defaultValue: '5 秒内可撤销' }),
         execute: async () => {
           try {
-            await updateSession(session.id, { time: { archived: Date.now() } }, session.directory, serverId)
+            const sessionServerId = resolveSessionServerId(session)
+            await updateSession(session.id, { time: { archived: Date.now() } }, session.directory, sessionServerId)
             notificationStore.removeSessionNotifications(sessionId)
-            activeSessionStore.removeSession(makeSessionKey(serverId ?? serverStore.getActiveServerId(), sessionId))
+            activeSessionStore.removeSession(makeSessionKey(sessionServerId, sessionId))
             removeLocalSession(sessionId)
-            sessionListIndexStore.invalidateArchivedView(serverId ?? serverStore.getActiveServerId())
+            sessionListIndexStore.invalidateArchivedView(sessionServerId)
             await refresh()
             const currentSelectedSessionId = selectedSessionIdRef.current
             if (
@@ -865,7 +892,7 @@ function FolderRecentSection({
         },
       })
     },
-    [sessions, serverId, removeLocalSession, refresh, t],
+    [sessions, resolveSessionServerId, removeLocalSession, refresh, t],
   )
 
   const projectName =
@@ -950,25 +977,28 @@ function FolderRecentSection({
     cancelPrefetchTimer()
     prefetchTimerRef.current = window.setTimeout(() => {
       prefetchTimerRef.current = null
-      const targetServerId = serverId ?? serverStore.getActiveServerId()
+      const baseServerId = serverId ?? serverStore.getActiveServerId()
+      const targetServerIds = serverIds && serverIds.length > 0 ? serverIds : [baseServerId]
       const dirs = hasWorkspaceTree && workspaceDirectories ? workspaceDirectories : [project.worktree]
-      for (const rawDir of dirs) {
-        const dir = rawDir.replace(/\\/g, '/').replace(/\/$/, '')
-        const bucket = { serverId: targetServerId, directory: dir, view: 'active' as const, scope: 'sidebar' }
-        // 已有新鲜数据则跳过
-        if (sessionListIndexStore.getFetchedAt(bucket) > 1) continue
-        void getSessions({ roots: true, limit: DIRECTORY_PAGE_SIZE + 1, directory: dir }, serverId)
-          .then(list => {
-            sessionListIndexStore.seed(bucket, list, {
-              limit: DIRECTORY_PAGE_SIZE,
-              hasMore: list.length > DIRECTORY_PAGE_SIZE,
-              fresh: true,
+      for (const targetServerId of targetServerIds) {
+        for (const rawDir of dirs) {
+          const dir = rawDir.replace(/\\/g, '/').replace(/\/$/, '')
+          const bucket = { serverId: targetServerId, directory: dir, view: 'active' as const, scope: 'sidebar' }
+          // 已有新鲜数据则跳过
+          if (sessionListIndexStore.getFetchedAt(bucket) > 1) continue
+          void getSessions({ roots: true, limit: DIRECTORY_PAGE_SIZE + 1, directory: dir }, targetServerId)
+            .then(list => {
+              sessionListIndexStore.seed(bucket, list, {
+                limit: DIRECTORY_PAGE_SIZE,
+                hasMore: list.length > DIRECTORY_PAGE_SIZE,
+                fresh: true,
+              })
             })
-          })
-          .catch(() => {})
+            .catch(() => {})
+        }
       }
     }, PREFETCH_HOVER_DELAY_MS)
-  }, [cancelPrefetchTimer, isExpanded, hasActivated, project.worktree, serverId, hasWorkspaceTree, workspaceDirectories])
+  }, [cancelPrefetchTimer, isExpanded, hasActivated, project.worktree, serverId, serverIds, hasWorkspaceTree, workspaceDirectories])
 
   if (searchTerms.length > 0 && !projectMatchesSearch && filteredSessions.length === 0) return null
 
@@ -1343,7 +1373,7 @@ function FolderRecentSection({
                       <div key={session.id}>
                         <SessionListItem
                           session={session}
-                          activeSessionKey={serverId ? `${serverId}::${session.id}` : undefined}
+                          activeSessionKey={makeSessionKey(resolveSessionServerId(session), session.id)}
                           isSelected={
                             !!selectedSessionId && session.id === splitSessionKey(selectedSessionId).sessionId
                           }
@@ -1367,7 +1397,7 @@ function FolderRecentSection({
                           (expandedChildSessionIds?.has(session.id) || inlineChildSessions?.has(session.id)) && (
                             <SessionChildrenSlot
                               parentSession={session}
-                              serverId={serverId}
+                              serverId={resolveSessionServerId(session)}
                               selectedSessionId={selectedSessionId}
                               fetchAll={expandedChildSessionIds?.has(session.id)}
                               children={inlineChildSessions?.get(session.id)}

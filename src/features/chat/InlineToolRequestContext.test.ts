@@ -6,7 +6,7 @@ vi.mock('../../store', () => ({
   },
 }))
 
-import { findUnmatchedQuestions } from './InlineToolRequestContext'
+import { findUnmatchedPermissions, findUnmatchedQuestions } from './InlineToolRequestContext'
 import type { ApiQuestionRequest } from '../../api'
 
 function question(id: string, callID?: string, sessionID = 'session-1'): ApiQuestionRequest {
@@ -25,6 +25,32 @@ function toolPart(
 ): { type: string; sessionID: string; callID: string; tool: string; state: object } {
   return { type: 'tool', sessionID, callID, tool, state: {} }
 }
+
+describe('findUnmatchedPermissions', () => {
+  function permission(id: string, callID?: string, sessionID = 'session-1') {
+    return {
+      id,
+      sessionID,
+      permission: 'bash',
+      patterns: ['ls'],
+      metadata: {},
+      always: [],
+      tool: callID ? { messageID: 'm-1', callID } : undefined,
+    } as unknown as import('../../api').ApiPermissionRequest
+  }
+
+  it('keeps callID-less permission requests unmatched so inline mode renders a fallback card', () => {
+    const pending = [permission('p-1')]
+    const messages = [{ content: [toolPart('call-1', 'bash')] }]
+    expect(findUnmatchedPermissions(pending, messages).map(p => p.id)).toEqual(['p-1'])
+  })
+
+  it('does not duplicate a permission matched by callID', () => {
+    const pending = [permission('p-1', 'call-1')]
+    const messages = [{ content: [toolPart('call-1', 'bash')] }]
+    expect(findUnmatchedPermissions(pending, messages)).toEqual([])
+  })
+})
 
 describe('findUnmatchedQuestions', () => {
   it('returns nothing when every pending question matches a rendered tool part', () => {

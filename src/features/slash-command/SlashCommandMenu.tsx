@@ -20,6 +20,7 @@ import {
   HandIcon,
   LightbulbIcon,
   NewChatIcon,
+  PaperclipIcon,
   SearchIcon,
   SkillsIcon,
   StatsIcon,
@@ -32,6 +33,7 @@ import { NativeTooltip } from '../../components/ui'
 import { MenuHintBar } from '../chat/input/MenuHintBar'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 
 // ============================================
 // Types
@@ -91,8 +93,12 @@ interface SlashCommandMenuProps {
   isOpen: boolean
   query: string // "/" 之后的文本
   rootPath?: string // 用于 API 调用
+  serverId?: string // 当前会话所在服务器（多 harness 下命令列表按服务器隔离）
   onSelect: (command: Command) => void
   onClose: () => void
+  /** 是否在列表首项显示「上传附件」入口 */
+  showUploadAttachment?: boolean
+  onUploadAttachment?: () => void
 }
 
 // 暴露给父组件的方法
@@ -108,11 +114,14 @@ export interface SlashCommandMenuHandle {
 // ============================================
 
 export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandMenuProps>(function SlashCommandMenu(
-  { isOpen, query, rootPath, onSelect, onClose },
+  { isOpen, query, rootPath, serverId, onSelect, onClose, showUploadAttachment = false, onUploadAttachment },
   ref,
 ) {
   const { t } = useTranslation(['commands', 'common'])
   const isMobile = useIsMobile()
+  const { preferTouchUi } = useInputCapabilities()
+  // 触摸设备优先于屏幕宽度：横屏手机 / 平板没有键盘，也要走触摸布局并隐藏键盘态。
+  const touchUi = isMobile || preferTouchUi
   const [commands, setCommands] = useState<Command[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -139,6 +148,18 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
       if (frameId !== null) cancelAnimationFrame(frameId)
     }
   }, [shouldRender, isOpen])
+  const uploadLabel = t('slashCommand.uploadAttachment')
+  const uploadDescription = t('slashCommand.uploadAttachmentDesc')
+  const showUpload = useMemo(() => {
+    if (!isOpen || !showUploadAttachment || !onUploadAttachment) return false
+    const lowerQuery = query.toLowerCase()
+    if (lowerQuery === '') return true
+    return (
+      uploadLabel.toLowerCase().includes(lowerQuery) ||
+      uploadDescription.toLowerCase().includes(lowerQuery)
+    )
+  }, [isOpen, showUploadAttachment, onUploadAttachment, query, uploadLabel, uploadDescription])
+
   const filteredCommands = useMemo(() => {
     if (!isOpen) return []
 
@@ -164,14 +185,15 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         items: filteredCommands.filter(cmd => cmd.source === 'skill'),
       },
     ].filter(group => group.items.length > 0)
-    let offset = 0
+    let offset = showUpload ? 1 : 0
     return groups.map(group => {
       const startIndex = offset
       offset += group.items.length
       return { ...group, startIndex }
     })
-  }, [filteredCommands])
-  const activeIndex = filteredCommands.length === 0 ? 0 : Math.min(selectedIndex, filteredCommands.length - 1)
+  }, [filteredCommands, showUpload])
+  const entryCount = filteredCommands.length + (showUpload ? 1 : 0)
+  const activeIndex = entryCount === 0 ? 0 : Math.min(selectedIndex, entryCount - 1)
 
   // 动态计算菜单最大高度，防止在小屏幕上被 header 遮挡
   useLayoutEffect(() => {
@@ -249,7 +271,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
 
     // 先用缓存同步渲染：命中缓存时面板瞬间出现，不再闪「加载中」。
     // 缓存里的旧数据可能缺刚装的 skill，随后静默刷新补上。
-    const cached = getCachedCommands(rootPath)
+    const cached = getCachedCommands(rootPath, serverId)
     if (cached) {
       // 缓存同步渲染是刻意选择：命中缓存时面板瞬间出现，不闪「加载中」。
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -267,7 +289,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
       // 已有缓存时不显示 loading：这是后台刷新，不该让用户看到加载态
       if (!cached) setLoading(true)
 
-      getCommands(rootPath)
+      getCommands(rootPath, serverId)
         .then(cmds => {
           if (requestId !== requestIdRef.current) return
           setCommands(cmds)
@@ -287,7 +309,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     })
 
     return () => cancelAnimationFrame(frameId)
-  }, [isOpen, rootPath])
+  }, [isOpen, rootPath, serverId])
 
   // query 变化时重置选中项
   useEffect(() => {
@@ -333,27 +355,40 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
     () => ({
       moveUp: () => {
         keyboardNavRef.current = true
-        setSelectedIndex(prev => (prev <= 0 ? filteredCommands.length - 1 : prev - 1))
+        setSelectedIndex(prev => (prev <= 0 ? Math.max(0, entryCount - 1) : prev - 1))
       },
       moveDown: () => {
         keyboardNavRef.current = true
-        setSelectedIndex(prev => (prev >= filteredCommands.length - 1 ? 0 : prev + 1))
+        setSelectedIndex(prev => (prev >= entryCount - 1 ? 0 : prev + 1))
       },
       selectCurrent: () => {
-        const selected = filteredCommands[activeIndex]
+        if (showUpload && activeIndex === 0) {
+          onUploadAttachment?.()
+          return
+        }
+        const commandOffset = showUpload ? 1 : 0
+        const selected = filteredCommands[activeIndex - commandOffset]
         if (selected) {
           onSelect(selected)
         }
       },
-      getSelectedCommand: () => filteredCommands[activeIndex] || null,
+      getSelectedCommand: () => {
+        if (showUpload && activeIndex === 0) return null
+        return filteredCommands[activeIndex - (showUpload ? 1 : 0)] || null
+      },
     }),
-    [filteredCommands, activeIndex, onSelect],
+    [filteredCommands, activeIndex, entryCount, onSelect, onUploadAttachment, showUpload],
   )
 
-  // 点击外部关闭
+  // 点击外部关闭。
+  // 加号按钮是菜单的开关，pointerdown 若先于 click 触发关闭，React 重渲染后
+  // click 看到的就是关闭态并立刻重新打开，表现为「怎么点都关不掉」。
+  // 因此跳过开关自身的 pointerdown，把开合完全交给它的 click 处理。
   useEffect(() => {
     const handleClickOutside = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Element | null
+      if (target?.closest('[data-slash-command-trigger]')) return
+      if (menuRef.current && !menuRef.current.contains(target)) {
         onClose()
       }
     }
@@ -383,7 +418,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
           : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
         maxHeight: dynamicMaxHeight
           ? `${dynamicMaxHeight}px`
-          : isMobile
+          : touchUi
             ? 'min(360px, 52dvh)'
             : 'min(520px, calc(100dvh - 10rem))',
       }}
@@ -400,9 +435,48 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
         />
         {/* Items List — 底部留出提示条高度，最后一项不被浮层压住 */}
         <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 p-1.5 pb-9">
+          {showUpload && (
+            <NativeTooltip>
+              <button
+                type="button"
+                data-slash-index={0}
+                title={uploadDescription}
+                className={
+                  touchUi
+                    ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors text-text-200 active:bg-selected`
+                    : `w-full shrink-0 px-3 py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors ${
+                        activeIndex === 0
+                          ? 'bg-selected text-text-100 shadow-inset-edge'
+                          : 'text-text-200 hover:bg-hover'
+                      }`
+                }
+                onClick={() => onUploadAttachment?.()}
+                onPointerEnter={() => {
+                  keyboardNavRef.current = false
+                  setSelectedIndex(0)
+                }}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="flex size-6 shrink-0 items-center justify-center text-tool-read"
+                    aria-hidden="true"
+                  >
+                    <PaperclipIcon size={15} />
+                  </span>
+                  <span className="text-ui-base font-medium flex-shrink-0 leading-5 whitespace-nowrap text-text-100">
+                    {uploadLabel}
+                  </span>
+                </span>
+                <div className={touchUi ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
+                  <div className="text-ui-caption text-text-400 truncate">{uploadDescription}</div>
+                </div>
+              </button>
+            </NativeTooltip>
+          )}
+
           {loading && <div className="px-2 py-4 text-center text-ui-base text-text-400">{t('common:loading')}</div>}
 
-          {!loading && filteredCommands.length === 0 && (
+          {!loading && entryCount === 0 && (
             <div className="px-2 py-4 text-center text-ui-base text-text-400">
               {query ? t('slashCommand.noMatchingCommands') : t('slashCommand.noCommandsAvailable')}
             </div>
@@ -413,7 +487,7 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
               key={group.key}
               role="group"
               aria-label={t(group.labelKey)}
-              className="mt-1 flex flex-col gap-0.5 first:mt-0"
+              className="mt-1 flex shrink-0 flex-col gap-0.5 first:mt-0"
             >
               <div className="px-3 pb-0.5 pt-1 text-ui-xs font-medium tracking-wide text-text-500">
                 {t(group.labelKey)}
@@ -436,11 +510,9 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
                       data-slash-index={index}
                       title={cmd.description}
                       className={
-                        isMobile
-                          ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
-                              index === activeIndex ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
-                            }`
-                          : `w-full px-3 py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors ${
+                        touchUi
+                          ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors text-text-200 active:bg-selected`
+                          : `w-full shrink-0 px-3 py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors ${
                               // 选中态只用中性底 + 提亮文字，不再染强调色：
                               // 命令名本身已用 text-text-100，选中时再上色会让「当前高亮」
                               // 和「可执行动作」两种语义混在一起，视觉上过重。
@@ -461,12 +533,12 @@ export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandM
                           {cmd.name}
                         </span>
                       </span>
-                      <div className={isMobile ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
+                      <div className={touchUi ? 'w-full min-w-0' : 'flex-1 min-w-0'}>
                         {cmd.description && (
                           <div className="text-ui-caption text-text-400 truncate">{cmd.description}</div>
                         )}
                       </div>
-                      {!isMobile && cmd.keybind && (
+                      {!touchUi && cmd.keybind && (
                         <span className="text-ui-caption text-text-500 font-mono flex-shrink-0">{cmd.keybind}</span>
                       )}
                     </button>

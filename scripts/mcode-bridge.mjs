@@ -1,0 +1,954 @@
+#!/usr/bin/env node
+// ============================================
+// mcode-bridge — 把 MiniMax Code app-server 的 stdio JSON-RPC 暴露成本机 HTTP/SSE
+// ============================================
+//
+// MiniMax Code 的 `mcode app-server --stdio` 用 JSON-RPC 2.0 通信，桌面端数据面
+// 通过 `desktopService/transport` 帧转发 HTTP 路由。它的 stdio 无法被浏览器或
+// API Monitor 主机 Agent 的 TCP 隧道直接访问，因此这里起一个只监听本机的 HTTP
+// 转发桥：
+//
+//   客户端 / AM Agent 网关 ──HTTP/SSE──> 本进程 ──JSON-RPC──> mcode app-server
+//
+// - `/minimax-desktop/api/v1/...` 原样映射到 app-server 的 DesktopService 路由；
+// - `/api/info` 提供 OCC 健康检查需要的 `{ version }`；
+// - 流式响应（SSE / 消息流）逐块写出，支持 `stream-credit` 流控与客户端断连 abort。
+//
+// 用法：
+//   MCODE_BIN=/path/to/mcode node scripts/mcode-bridge.mjs --port 4097 \
+//     --data-dir /path/to/data --workspace /path/to/repo
+
+import http from 'node:http'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { readFile, writeFile, rename } from 'node:fs/promises'
+import path from 'node:path'
+import process from 'node:process'
+
+function parseArgs(argv) {
+  const args = {}
+  for (let i = 0; i < argv.length; i++) {
+    const key = argv[i]
+    if (!key.startsWith('--')) continue
+    const name = key.slice(2)
+    const next = argv[i + 1]
+    if (next === undefined || next.startsWith('--')) {
+      args[name] = 'true'
+    } else {
+      args[name] = next
+      i++
+    }
+  }
+  return args
+}
+
+const cli = parseArgs(process.argv.slice(2))
+const HOST = cli.host || process.env.MCODE_BRIDGE_HOST || '127.0.0.1'
+const PORT = Number(cli.port || process.env.MCODE_BRIDGE_PORT || 4097)
+const BIN = cli.bin || process.env.MCODE_BIN || 'mcode'
+const DATA_DIR = cli['data-dir'] || process.env.MINIMAX_DATA_DIR || ''
+const WORKSPACE = cli.workspace || process.env.MCODE_WORKSPACE || process.cwd()
+const PROFILE = cli.profile || process.env.MINIMAX_PROFILE || ''
+const BRIDGE_TOKEN = cli.token || process.env.MCODE_BRIDGE_TOKEN || ''
+
+const MAX_BODY_BYTES = 8 * 1024 * 1024
+const STREAM_WINDOW = 16
+
+/** @type {Map<string, {res: http.ServerResponse, headersSent: boolean, closed: boolean}>} */
+const pending = new Map()
+let rpc = null
+let rpcReady = null
+let appVersion = ''
+let nextRpcId = 1
+let restartTimer = null
+let shuttingDown = false
+
+function log(...args) {
+  process.stderr.write(`[mcode-bridge] ${args.join(' ')}\n`)
+}
+
+function sendRpc(message) {
+  if (!rpc || !rpc.stdin?.writable) throw new Error('mcode app-server is not running')
+  rpc.stdin.write(`${JSON.stringify(message)}\n`)
+}
+
+function sendDesktopFrame(frame) {
+  sendRpc({
+    jsonrpc: '2.0',
+    method: 'desktopService/transport',
+    params: { frame },
+  })
+}
+
+function decodeChunkPayload(payload) {
+  if (typeof payload === 'string') return Buffer.from(payload)
+  if (payload && typeof payload === 'object' && typeof payload.data === 'string') {
+    if (payload.encoding === 'base64') return Buffer.from(payload.data, 'base64')
+    return Buffer.from(payload.data)
+  }
+  return Buffer.alloc(0)
+}
+
+function startAppServer() {
+  rpcReady = new Promise((resolve, reject) => {
+    // npm 在 Windows 上生成的是 mcode.cmd shim；Node 不能可靠地直接
+    // spawn .cmd，因此允许 MCODE_BIN 指向真实 JS 入口（cli.js），用当前
+    // node 解释器执行。Linux 上指向可执行 symlink/二进制仍走原路径。
+    const binIsScript = /\.(?:[cm]?js)$/i.test(BIN)
+    const command = binIsScript ? process.execPath : BIN
+    const args = [
+      ...(binIsScript ? [BIN] : []),
+      'app-server',
+      '--stdio',
+      '--workspace',
+      WORKSPACE,
+    ]
+    if (DATA_DIR) args.push('--data-dir', DATA_DIR)
+    const child = spawn(command, args, {
+      cwd: WORKSPACE,
+      env: {
+        ...process.env,
+        MCODE_OFFLINE: process.env.MCODE_OFFLINE || '1',
+        MCODE_DISABLE_TELEMETRY: process.env.MCODE_DISABLE_TELEMETRY || '1',
+        ...(PROFILE ? { MINIMAX_PROFILE: PROFILE } : {}),
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    rpc = child
+    let buffer = ''
+    let initialized = false
+    let initError = null
+
+    const handleLine = line => {
+      const trimmed = line.trim()
+      if (!trimmed) return
+      let msg
+      try {
+        msg = JSON.parse(trimmed)
+      } catch {
+        log('non-json stdout:', trimmed.slice(0, 200))
+        return
+      }
+      if (msg.id === 1 && !msg.method) {
+        if (msg.error) {
+          initError = new Error(msg.error.message || 'mcode initialize failed')
+          reject(initError)
+          return
+        }
+        initialized = true
+        appVersion = msg.result?.serverInfo?.version || msg.result?.hostIdentity?.version || '0.0.0'
+        try {
+          sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} })
+        } catch (err) {
+          initError = err
+          reject(err)
+          return
+        }
+        resolve(msg.result)
+        return
+      }
+      if (msg.method === 'desktopService/transport' && msg.params?.frame) {
+        handleFrame(msg.params.frame)
+        return
+      }
+      if (msg.method === 'account/updated' || msg.method === 'account/login/completed') {
+        log(`account notification: ${msg.method}`)
+      }
+    }
+
+    child.stdout.on('data', chunk => {
+      buffer += chunk.toString('utf8')
+      let idx
+      while ((idx = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, idx)
+        buffer = buffer.slice(idx + 1)
+        handleLine(line)
+      }
+    })
+    child.stderr.on('data', chunk => {
+      const text = chunk.toString('utf8')
+      if (!text.includes('readiness') && !text.includes('auth-lease')) {
+        process.stderr.write(`[mcode] ${text}`)
+      }
+    })
+    child.on('error', err => {
+      initError = err
+      reject(err)
+      failAllPending(`mcode spawn failed: ${err.message}`)
+      scheduleRestart()
+    })
+    child.on('exit', (code, signal) => {
+      log(`app-server exited code=${code} signal=${signal}`)
+      if (rpc === child) rpc = null
+      failAllPending(`mcode app-server exited (code=${code ?? 'null'})`)
+      if (!initialized && !initError) reject(new Error('mcode app-server exited before initialize'))
+      if (!shuttingDown) scheduleRestart()
+    })
+
+    // 发送 initialize 握手：协议版本与桌面端一致（app-server protocol 1, transport 2）
+    const init = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: 1,
+        clientInfo: { name: 'occ-mcode-bridge', version: '1.0.0' },
+        capabilities: {
+          desktopService: {
+            transportProtocolVersion: 2,
+            binaryPayloadEncodings: ['base64'],
+          },
+        },
+      },
+    }
+    child.stdin.write(`${JSON.stringify(init)}\n`)
+  })
+  return rpcReady
+}
+
+function scheduleRestart() {
+  if (shuttingDown || restartTimer) return
+  restartTimer = setTimeout(() => {
+    restartTimer = null
+    log('restarting app-server...')
+    startAppServer().catch(err => {
+      log('restart failed:', err.message)
+      scheduleRestart()
+    })
+  }, 1000)
+}
+
+function failAllPending(message) {
+  for (const [id, entry] of pending) {
+    pending.delete(id)
+    clearSseKeepalive(entry)
+    if (!entry.headersSent) {
+      writeJson(entry.res, 502, { error: 'mcode_unavailable', message })
+    } else {
+      entry.res.end()
+    }
+  }
+}
+
+// SSE 长连接在工具等待期间可能几十秒没有任何帧；反向代理按读超时会把它
+// 当成僵尸连接切断，前端就会停在旧快照。定期发注释帧保活（EventSource /
+// 前端解析都会忽略 `:` 开头的行）。
+const SSE_KEEPALIVE_MS = 15000
+
+function isEventStreamHeaders(headers) {
+  for (const [name, value] of Object.entries(headers || {})) {
+    if (name.toLowerCase() === 'content-type' && String(value).toLowerCase().includes('text/event-stream')) {
+      return true
+    }
+  }
+  return false
+}
+
+function ensureSseKeepalive(entry, headers) {
+  if (entry.sseKeepaliveTimer || !isEventStreamHeaders(headers)) return
+  entry.sseKeepaliveTimer = setInterval(() => {
+    if (entry.closed || entry.res.writableEnded) {
+      clearSseKeepalive(entry)
+      return
+    }
+    try {
+      entry.res.write(': keepalive\n\n')
+    } catch {
+      clearSseKeepalive(entry)
+    }
+  }, SSE_KEEPALIVE_MS)
+  entry.sseKeepaliveTimer.unref?.()
+}
+
+function clearSseKeepalive(entry) {
+  if (entry.sseKeepaliveTimer) {
+    clearInterval(entry.sseKeepaliveTimer)
+    entry.sseKeepaliveTimer = null
+  }
+}
+
+function handleFrame(frame) {
+  const entry = pending.get(frame.id)
+  if (!entry || entry.closed) {
+    // 客户端已断开：对仍在推送的流回 abort 帧，让上游释放资源
+    if (frame.type === 'response-start' || frame.type === 'stream-chunk') {
+      try {
+        sendDesktopFrame({ type: 'abort', id: frame.id, reason: 'client_closed' })
+      } catch {
+        // ignore
+      }
+    }
+    return
+  }
+  if (frame.type === 'response-start') {
+    if (!entry.headersSent) {
+      const headers = { ...(frame.headers || {}) }
+      delete headers['content-length']
+      delete headers['transfer-encoding']
+      delete headers.connection
+      const status = frame.status || 200
+      try {
+        entry.res.writeHead(status, { ...corsHeaders(), ...headers })
+        entry.res.flushHeaders?.()
+        entry.headersSent = true
+        ensureSseKeepalive(entry, headers)
+      } catch (err) {
+        entry.closed = true
+        pending.delete(frame.id)
+        clearSseKeepalive(entry)
+      }
+    }
+  } else if (frame.type === 'stream-chunk') {
+    if (!entry.headersSent) {
+      entry.res.writeHead(200, { ...corsHeaders(), 'content-type': 'application/octet-stream' })
+      entry.res.flushHeaders?.()
+      entry.headersSent = true
+    }
+    const data = decodeChunkPayload(frame.payload)
+    if (data.length > 0) entry.res.write(data)
+    // 流控：每消费一帧补一个 credit，避免超过默认窗口 16 后上游停发
+    try {
+      sendDesktopFrame({ type: 'stream-credit', id: frame.id, credits: 1 })
+    } catch {
+      // ignore
+    }
+  } else if (frame.type === 'stream-done') {
+    entry.closed = true
+    pending.delete(frame.id)
+    clearSseKeepalive(entry)
+    if (!entry.headersSent) {
+      entry.res.writeHead(200, corsHeaders())
+    }
+    entry.res.end()
+  } else if (frame.type === 'stream-error') {
+    entry.closed = true
+    pending.delete(frame.id)
+    clearSseKeepalive(entry)
+    if (!entry.headersSent) {
+      writeJson(entry.res, 502, {
+        error: frame.code || 'mcode_stream_error',
+        message: frame.message || 'mcode stream failed',
+      })
+    } else {
+      entry.res.end()
+    }
+  }
+}
+
+function corsHeaders() {
+  return {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'authorization, content-type, accept, x-requested-with, x-lightweight',
+    'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'cache-control': 'no-cache',
+  }
+}
+
+function writeJson(res, status, body) {
+  if (res.writableEnded) return
+  res.writeHead(status, { ...corsHeaders(), 'content-type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(body))
+}
+
+async function readBody(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY_BYTES) throw new Error('request body too large')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+// ============================================
+// mcode permission.json 全局规则读写
+// ============================================
+//
+// mcode app-server 只暴露了 /permission/mode 与待处理审批路由，没有开放全局规则
+// 的读写；但 mcode 运行时每次检查权限都会重新读取 dataDir/permission.json，
+// 因此在这里补齐与 mcode 本地运行时一致的 GET /permission/rules 与
+// POST /permission/update，供 OCC 的权限管理器按 harness 统一管理规则。
+
+const PERMISSION_BEHAVIORS = ['allow', 'deny', 'ask']
+const PATH_ACTIONS = ['read', 'write', 'delete', 'execute', 'network']
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function permissionStorePath() {
+  return DATA_DIR ? path.join(DATA_DIR, 'permission.json') : ''
+}
+
+function inferMatcher(pattern) {
+  if (!pattern) return { kind: 'tool' }
+  const isPath = /^(\/|~\/|\.\/|\.\.\/|[A-Za-z]:[\\/]|\\\\)/.test(pattern)
+  return isPath
+    ? { kind: 'path', pattern, actions: [...PATH_ACTIONS] }
+    : { kind: 'command', pattern }
+}
+
+function normalizeRuleObject(rule) {
+  const r = isRecord(rule) ? rule : {}
+  const tool =
+    typeof r.tool_name === 'string'
+      ? r.tool_name
+      : typeof r.toolName === 'string'
+        ? r.toolName
+        : ''
+  if (!tool) throw new Error('Permission rule requires tool_name')
+  const matcher = r.matcher
+  if (isRecord(matcher)) {
+    if (matcher.kind === 'tool') return { tool_name: tool, matcher: { kind: 'tool' } }
+    if (matcher.kind === 'command') {
+      return { tool_name: tool, matcher: { kind: 'command', pattern: String(matcher.pattern ?? '') } }
+    }
+    if (matcher.kind === 'path') {
+      const actions =
+        Array.isArray(matcher.actions) && matcher.actions.length > 0
+          ? matcher.actions.filter(action => typeof action === 'string')
+          : [...PATH_ACTIONS]
+      return {
+        tool_name: tool,
+        matcher: { kind: 'path', pattern: String(matcher.pattern ?? ''), actions },
+      }
+    }
+  }
+  const content =
+    typeof r.rule_content === 'string'
+      ? r.rule_content
+      : typeof r.ruleContent === 'string'
+        ? r.ruleContent
+        : ''
+  return { tool_name: tool, matcher: inferMatcher(content) }
+}
+
+function legacyRuleToV2(entry) {
+  if (typeof entry !== 'string') return normalizeRuleObject(entry)
+  const open = entry.indexOf('(')
+  const close = entry.lastIndexOf(')')
+  if (open <= 0 || close <= open) {
+    return { tool_name: entry, matcher: { kind: 'tool' } }
+  }
+  const tool = entry.slice(0, open)
+  const pattern = entry.slice(open + 1, close)
+  return { tool_name: tool, matcher: inferMatcher(pattern) }
+}
+
+async function readPermissionStore() {
+  const file = permissionStorePath()
+  if (!file) throw new Error('permission store unavailable (missing --data-dir)')
+  let text
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return { version: 2, allow: [], deny: [], ask: [] }
+    throw err
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('permission.json is not valid JSON')
+  }
+  if (!isRecord(parsed)) throw new Error('permission.json must be an object')
+  const store = { version: 2, allow: [], deny: [], ask: [] }
+  for (const behavior of PERMISSION_BEHAVIORS) {
+    const rows = Array.isArray(parsed[behavior]) ? parsed[behavior] : []
+    store[behavior] = rows.map(legacyRuleToV2)
+  }
+  return store
+}
+
+async function writePermissionStore(store) {
+  const file = permissionStorePath()
+  if (!file) throw new Error('permission store unavailable (missing --data-dir)')
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`
+  await writeFile(tmp, `${JSON.stringify(store, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+  await rename(tmp, file)
+}
+
+function permissionRuleKey(behavior, rule) {
+  return JSON.stringify({ behavior, tool: rule.tool_name, matcher: rule.matcher })
+}
+
+function permissionRuleToResponse(behavior, rule) {
+  const matcher = rule.matcher
+  const pattern = matcher && matcher.kind !== 'tool' ? matcher.pattern : undefined
+  return {
+    source: 'global',
+    destination: 'global',
+    behavior,
+    ruleBehavior: behavior,
+    toolName: rule.tool_name,
+    tool_name: rule.tool_name,
+    ...(pattern ? { ruleContent: pattern } : {}),
+    matcher,
+  }
+}
+
+async function handlePermissionStoreRoute(req, res, pathname) {
+  if (pathname === '/minimax-desktop/api/v1/permission/rules' && req.method === 'GET') {
+    try {
+      const store = await readPermissionStore()
+      const rules = PERMISSION_BEHAVIORS.flatMap(behavior =>
+        store[behavior].map(rule => permissionRuleToResponse(behavior, rule)),
+      )
+      writeJson(res, 200, { rules })
+    } catch (err) {
+      writeJson(res, 500, { error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+
+  if (pathname === '/minimax-desktop/api/v1/permission/update' && req.method === 'POST') {
+    try {
+      const raw = await readBody(req)
+      const body = raw.length > 0 ? JSON.parse(raw.toString('utf8')) : {}
+      const type = body?.type
+      if (type !== 'addRules' && type !== 'removeRules' && type !== 'replaceRules') {
+        throw new Error('Invalid permission update type')
+      }
+      if (body?.source !== 'global' || body?.destination !== 'global') {
+        throw new Error('Only global permission rules can be updated')
+      }
+      const behavior = body?.behavior
+      if (!PERMISSION_BEHAVIORS.includes(behavior)) throw new Error('Invalid permission behavior')
+      const rows = Array.isArray(body?.rules) ? body.rules : []
+      if (rows.length === 0) throw new Error('Permission update requires at least one rule')
+      const normalized = rows.map(normalizeRuleObject)
+      const store = await readPermissionStore()
+      const keyOf = rule => permissionRuleKey(behavior, rule)
+      if (type === 'replaceRules') {
+        store[behavior] = normalized
+      } else if (type === 'addRules') {
+        const keys = new Set(store[behavior].map(keyOf))
+        for (const rule of normalized) {
+          const key = keyOf(rule)
+          if (keys.has(key)) continue
+          keys.add(key)
+          store[behavior].push(rule)
+        }
+      } else {
+        const removeKeys = new Set(normalized.map(keyOf))
+        store[behavior] = store[behavior].filter(rule => !removeKeys.has(keyOf(rule)))
+      }
+      await writePermissionStore(store)
+      writeJson(res, 200, { success: true })
+    } catch (err) {
+      writeJson(res, 400, { error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+
+  return false
+}
+
+function waitReady() {
+  if (!rpcReady) rpcReady = startAppServer()
+  return rpcReady
+}
+
+// ============================================
+// timeline 路由（共享核心 + mcode dataDir 文件存储）
+// ============================================
+//
+// mcode app-server 没有自定义 RPC / 插件存储，因此由 bridge 直接承载
+// timeline 的读写：核心逻辑复用 `plugins/timeline/*.ts`（与 OpenCode 插件
+// 同一份校验 / 进度 / 提示词），数据落在 `${DATA_DIR}/timeline/`。
+//
+// 部署时 bridge 与 `plugins/timeline/` 同级复制到 `/opt/mcode-bridge/`；
+// 仓库内直接从 `scripts/` 上一级解析。
+
+const TIMELINE_PREFIX = '/minimax-desktop/api/v1/timeline'
+
+function resolveTimelineCoreDir() {
+  const local = new URL('./plugins/timeline/', import.meta.url)
+  if (existsSync(new URL('core.ts', local))) return local
+  const parent = new URL('../plugins/timeline/', import.meta.url)
+  if (existsSync(new URL('core.ts', parent))) return parent
+  return null
+}
+
+let timelineModulesPromise = null
+
+function loadTimelineModules() {
+  if (!timelineModulesPromise) {
+    timelineModulesPromise = (async () => {
+      if (!DATA_DIR) throw new Error('timeline store unavailable (missing --data-dir)')
+      const dir = resolveTimelineCoreDir()
+      if (!dir) throw new Error('timeline core not found next to bridge')
+      const [core, fileStorage] = await Promise.all([
+        import(new URL('core.ts', dir).href),
+        import(new URL('fileStorage.ts', dir).href),
+      ])
+      const storage = fileStorage.fileStorageForDataDir(DATA_DIR)
+      const repository = {
+        storage,
+        notify: async () => {},
+        config: () => core.readConfig(storage),
+      }
+      return { core, storage, repository }
+    })()
+  }
+  return timelineModulesPromise
+}
+
+async function readJsonBody(req) {
+  const raw = await readBody(req)
+  if (raw.length === 0) return {}
+  const parsed = JSON.parse(raw.toString('utf8'))
+  if (!isRecord(parsed)) throw new Error('request body must be a JSON object')
+  return parsed
+}
+
+function timelineSessionID(body) {
+  const value = body?.sessionID ?? body?.session_id
+  return typeof value === 'string' ? value : ''
+}
+
+function isTimelineValidationError(error) {
+  return error instanceof Error && error.name === 'TreeError'
+}
+
+async function handleTimelineRoute(req, res, url) {
+  const pathname = url.pathname
+  if (pathname !== TIMELINE_PREFIX && !pathname.startsWith(`${TIMELINE_PREFIX}/`)) return false
+  const action = pathname.slice(TIMELINE_PREFIX.length).replace(/^\/+/, '')
+  const method = req.method || 'GET'
+
+  try {
+    const { core, storage, repository } = await loadTimelineModules()
+
+    if (action === 'get' && method === 'GET') {
+      const sessionID = url.searchParams.get('session_id') || url.searchParams.get('sessionID') || ''
+      if (!sessionID) {
+        writeJson(res, 400, { error: 'session_id is required' })
+        return true
+      }
+      const view = await core.readView(repository, sessionID)
+      const empty = view.trees.length === 0 && view.reports.length === 0 && view.annotations.length === 0
+      writeJson(res, 200, empty ? null : view)
+      return true
+    }
+
+    if (action === 'list' && method === 'GET') {
+      const sessionID = url.searchParams.get('session_id') || url.searchParams.get('sessionID') || ''
+      if (!sessionID) {
+        writeJson(res, 400, { error: 'session_id is required' })
+        return true
+      }
+      writeJson(res, 200, await core.readView(repository, sessionID))
+      return true
+    }
+
+    if (action === 'config' && method === 'GET') {
+      writeJson(res, 200, await core.readConfig(storage))
+      return true
+    }
+
+    if (action === 'config' && (method === 'PUT' || method === 'POST')) {
+      const body = await readJsonBody(req)
+      const next = core.normalizeConfig(body)
+      const invalid = core.validateConfig(next)
+      if (invalid !== null) {
+        writeJson(res, 409, { error: invalid })
+        return true
+      }
+      await core.writeConfig(storage, next)
+      writeJson(res, 200, next)
+      return true
+    }
+
+    if (action === 'control' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const sessionID = timelineSessionID(body)
+      const result = await core.requestControl(repository, {
+        sessionID,
+        ...(typeof body.tree === 'string' ? { tree: body.tree } : {}),
+        ...(typeof body.task === 'string' ? { task: body.task } : {}),
+        action: body.action === 'resume' ? 'resume' : 'pause',
+        ...(typeof body.note === 'string' ? { note: body.note } : {}),
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    if (action === 'priority' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const priority =
+        body.priority === null || body.priority === undefined
+          ? null
+          : core.isPriority(body.priority)
+            ? body.priority
+            : '__invalid__'
+      if (priority === '__invalid__') {
+        writeJson(res, 409, { error: 'priority must be P0, P1, P2, P3 or null' })
+        return true
+      }
+      const result = await core.setPriority(repository, {
+        sessionID: timelineSessionID(body),
+        ...(typeof body.tree === 'string' ? { tree: body.tree } : {}),
+        task: typeof body.task === 'string' ? body.task : '',
+        priority,
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    if (action === 'complete' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const result = await core.completeTask(repository, {
+        sessionID: timelineSessionID(body),
+        ...(typeof body.tree === 'string' ? { tree: body.tree } : {}),
+        task: typeof body.task === 'string' ? body.task : '',
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    if (action === 'annotate' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const result = await core.annotate(repository, {
+        sessionID: timelineSessionID(body),
+        ...(typeof body.tree === 'string' ? { tree: body.tree } : {}),
+        ...(typeof body.task === 'string' ? { task: body.task } : {}),
+        ...(typeof body.report === 'string' ? { report: body.report } : {}),
+        text: typeof body.text === 'string' ? body.text : '',
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    if (action === 'reply' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const result = await core.replyAnnotation(repository, {
+        sessionID: timelineSessionID(body),
+        annotation: typeof body.annotation === 'string' ? body.annotation : '',
+        text: typeof body.text === 'string' ? body.text : '',
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    if (action === 'report' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const result = await core.saveReport(repository, {
+        sessionID: timelineSessionID(body),
+        level: Number(body.level) || 0,
+        start: Number(body.start),
+        end: Number(body.end),
+        summary: typeof body.summary === 'string' ? body.summary : '',
+        ...(body.source === 'no-activity' ? { source: 'no-activity' } : {}),
+        ...(typeof body.toolCount === 'number' ? { toolCount: body.toolCount } : {}),
+        ...(typeof body.covered === 'number' ? { covered: body.covered } : {}),
+        ...(Array.isArray(body.children) ? { children: body.children.filter(item => typeof item === 'string') } : {}),
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    if (action === 'cleanup' && (method === 'POST' || method === 'DELETE')) {
+      const body = method === 'DELETE' ? {} : await readJsonBody(req)
+      const sessionID =
+        (method === 'DELETE' ? url.searchParams.get('session_id') || url.searchParams.get('sessionID') : '') ||
+        timelineSessionID(body)
+      if (!sessionID) {
+        writeJson(res, 400, { error: 'session_id is required' })
+        return true
+      }
+      await core.removeTimeline(storage, sessionID)
+      writeJson(res, 200, { success: true })
+      return true
+    }
+
+    writeJson(res, 404, { error: 'timeline_route_not_found' })
+    return true
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (isTimelineValidationError(error)) {
+      writeJson(res, 409, { error: message })
+      return true
+    }
+    if (error instanceof SyntaxError) {
+      writeJson(res, 400, { error: 'invalid JSON body' })
+      return true
+    }
+    log('timeline route failed:', message)
+    writeJson(res, 500, { error: message })
+    return true
+  }
+}
+
+async function handleHttp(req, res) {
+  const url = new URL(req.url || '/', 'http://127.0.0.1')
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, corsHeaders())
+    res.end()
+    return
+  }
+  if (BRIDGE_TOKEN) {
+    // SSE（EventSource）不能自定义请求头，OCC 或网关可能以 ?token= 透传
+    const tokenQuery = url.searchParams.get('token') || url.searchParams.get('bridge_token') || ''
+    const auth = String(req.headers.authorization || '')
+    let authorized = auth === `Bearer ${BRIDGE_TOKEN}` || tokenQuery === BRIDGE_TOKEN
+    // OCC 服务器设置只暴露用户名/密码（Basic），允许把 BRIDGE_TOKEN 填到密码栏
+    if (!authorized && auth.startsWith('Basic ')) {
+      try {
+        const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8')
+        const password = decoded.slice(decoded.indexOf(':') + 1)
+        if (password === BRIDGE_TOKEN) authorized = true
+      } catch {
+        // ignore malformed basic auth
+      }
+    }
+    if (!authorized) {
+      writeJson(res, 401, { error: 'unauthorized' })
+      return
+    }
+  }
+
+  const pathname = url.pathname
+
+  if (pathname === '/healthz' || pathname === '/api/info') {
+    try {
+      await waitReady()
+    } catch (err) {
+      writeJson(res, 503, { error: err instanceof Error ? err.message : String(err) })
+      return
+    }
+    writeJson(res, 200, {
+      version: appVersion,
+      backend: 'mcode',
+      app: 'mcode',
+      workspaceDir: WORKSPACE,
+      status: 'ok',
+    })
+    return
+  }
+
+  if (await handlePermissionStoreRoute(req, res, pathname)) return
+  if (await handleTimelineRoute(req, res, url)) return
+
+  if (!pathname.startsWith('/minimax-desktop/') && !pathname.startsWith('/api/')) {
+    writeJson(res, 404, { error: 'not_found' })
+    return
+  }
+
+  let bodyBuffer
+  try {
+    bodyBuffer = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req)
+  } catch (err) {
+    writeJson(res, 413, { error: err instanceof Error ? err.message : String(err) })
+    return
+  }
+
+  try {
+    await waitReady()
+  } catch (err) {
+    writeJson(res, 503, {
+      error: 'mcode_unavailable',
+      message: err instanceof Error ? err.message : String(err),
+    })
+    return
+  }
+
+  const headers = {}
+  for (const name of ['accept', 'content-type']) {
+    const value = req.headers[name]
+    if (typeof value === 'string' && value) headers[name] = value
+  }
+  if (!headers.accept) headers.accept = 'application/json, text/event-stream'
+
+  const frame = {
+    type: 'request',
+    id: randomUUID(),
+    method: req.method || 'GET',
+    url: `${pathname}${url.search}`,
+    headers,
+    streamWindow: STREAM_WINDOW,
+  }
+  if (bodyBuffer && bodyBuffer.length > 0) {
+    const contentType = String(req.headers['content-type'] || '')
+    if (contentType.includes('application/json')) {
+      frame.body = bodyBuffer.toString('utf8')
+    } else {
+      frame.body = { encoding: 'base64', data: bodyBuffer.toString('base64') }
+    }
+  }
+
+  const entry = { res, headersSent: false, closed: false }
+  pending.set(frame.id, entry)
+
+  const cleanup = () => {
+    if (entry.closed) return
+    entry.closed = true
+    pending.delete(frame.id)
+    clearSseKeepalive(entry)
+    try {
+      sendDesktopFrame({ type: 'abort', id: frame.id, reason: 'client_closed' })
+    } catch {
+      // ignore
+    }
+  }
+  res.on('close', cleanup)
+  res.on('error', cleanup)
+
+  try {
+    sendDesktopFrame(frame)
+  } catch (err) {
+    pending.delete(frame.id)
+    writeJson(res, 502, { error: 'mcode_unavailable', message: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+const server = http.createServer((req, res) => {
+  handleHttp(req, res).catch(err => {
+    log('request failed:', err instanceof Error ? err.stack || err.message : String(err))
+    if (!res.headersSent) writeJson(res, 500, { error: 'internal_error', message: String(err) })
+    else if (!res.writableEnded) res.end()
+  })
+})
+
+function shutdown() {
+  shuttingDown = true
+  if (restartTimer) clearTimeout(restartTimer)
+  server.close()
+  if (rpc) {
+    try {
+      rpc.kill('SIGTERM')
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      try {
+        rpc?.kill('SIGKILL')
+      } catch {
+        // ignore
+      }
+      process.exit(0)
+    }, 2000).unref()
+  } else {
+    process.exit(0)
+  }
+}
+
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
+
+waitReady()
+  .then(() => {
+    server.listen(PORT, HOST, () => {
+      log(`listening on http://${HOST}:${PORT} (mcode ${appVersion})`)
+    })
+  })
+  .catch(err => {
+    log('initial app-server start failed:', err instanceof Error ? err.message : String(err))
+    // 仍然监听端口：后续请求返回 503，并等待自动重启恢复
+    if (!restartTimer) scheduleRestart()
+    server.listen(PORT, HOST, () => {
+      log(`listening on http://${HOST}:${PORT} (app-server unavailable, retrying)`)
+    })
+  })

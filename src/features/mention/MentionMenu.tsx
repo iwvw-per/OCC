@@ -21,6 +21,7 @@ import { NativeTooltip } from '../../components/ui'
 import { MenuHintBar } from '../chat/input/MenuHintBar'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import type { MentionType, MentionItem } from './types'
 import { getFileName, toAbsolutePath, normalizePath } from './utils'
 
@@ -60,6 +61,8 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
 ) {
   const { t } = useTranslation(['commands', 'common'])
   const isMobile = useIsMobile()
+  const { preferTouchUi } = useInputCapabilities()
+  const touchUi = isMobile || preferTouchUi
   const [items, setItems] = useState<MentionItem[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -414,7 +417,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         transition: isVisible
           ? 'opacity 180ms var(--motion-popup-easing), transform 180ms var(--motion-popup-easing), border-radius 180ms var(--motion-popup-easing)'
           : 'opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1), border-radius 120ms cubic-bezier(0.4, 0, 1, 1)',
-        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : isMobile ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
+        maxHeight: dynamicMaxHeight ? `${dynamicMaxHeight}px` : touchUi ? 'min(360px, 52dvh)' : 'min(520px, calc(100dvh - 10rem))',
       }}
     >
       <div className="flex-1 min-h-0 flex flex-col bg-input border border-input-border/80 rounded-composer overflow-hidden relative">
@@ -441,7 +444,9 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
         {currentPath !== '.' && (
           <NativeTooltip>
             <button
-              className="w-full px-3 py-2 md:py-1.5 flex items-center gap-2 text-left rounded-2xl transition-colors text-text-300 hover:bg-hover mb-0.5"
+              className={`w-full shrink-0 px-3 py-2 flex items-center gap-2 text-left rounded-2xl transition-colors text-text-300 hover:bg-hover mb-0.5 ${
+                touchUi ? '' : 'md:py-1.5'
+              }`}
               onClick={() => {
                 if (onNavigate) {
                   const pathParts = normalizePath(currentPath).split('/')
@@ -469,11 +474,9 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
             <button
               key={`${item.type}-${item.value}`}
               className={
-                isMobile
-                  ? `w-full min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors ${
-                      isActive ? 'bg-selected text-text-100' : 'text-text-200 active:bg-selected'
-                    }`
-                  : `w-full px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
+                touchUi
+                  ? `w-full shrink-0 min-h-11 px-3 py-2 flex flex-col items-start justify-center gap-0.5 text-left rounded-xl transition-colors text-text-200 active:bg-selected`
+                  : `w-full shrink-0 px-3 py-1.5 flex items-center gap-3 text-left rounded-2xl transition-colors ${
                       // 与斜杠菜单同一选中态：中性底 + 细内描边，不用强调色
                       isActive
                         ? 'bg-selected text-text-100 shadow-inset-edge'
@@ -502,7 +505,7 @@ export const MentionMenu = forwardRef<MentionMenuHandle, MentionMenuProps>(funct
                   「文件: package.json / package.json」两行完全重复。目录越深
                   路径才越有意义（如 src/components/Button.tsx）。
                 */}
-                {item.relativePath && item.type !== 'agent' && !isMobile && item.relativePath !== item.displayName && (
+                {item.relativePath && item.type !== 'agent' && !touchUi && item.relativePath !== item.displayName && (
                   <div className="text-ui-caption text-text-400 truncate ml-[calc(2ch+0.375rem)]">
                     {item.relativePath}
                   </div>

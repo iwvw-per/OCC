@@ -27,6 +27,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { useCaptureEscape } from '../../hooks/useCaptureEscape'
 import { useBackClose } from '../../hooks/useBackClose'
 import { useServerStore } from '../../hooks/useServerStore'
+import { getHarnessCapabilities } from '../../api/harness/registry'
 import { serverStore } from '../../store/serverStore'
 import type { SurfaceId } from '../../store/surfaceStore'
 import { openSurface } from '../../store/surfaceStore'
@@ -64,6 +65,13 @@ export function SurfacePage({
   const isMobile = useIsMobile()
   const { servers, activeServer, setActiveServer } = useServerStore()
   const serverId = activeServer?.id ?? serverStore.getActiveServerId()
+  const capabilities = getHarnessCapabilities(serverId)
+  const visibleSurfaces = SURFACES.filter(surface => {
+    if (surface.id === 'automations') return capabilities.automations
+    if (surface.id === 'backgroundJobs') return capabilities.backgroundJobs
+    if (surface.id === 'usage') return capabilities.usageStats
+    return true
+  })
 
   // Esc 关闭承载页(实现见 useCaptureEscape:必须挂 window 捕获阶段,
   // 否则会被全局快捷键层在 document 捕获阶段吞掉)。
@@ -76,11 +84,14 @@ export function SurfacePage({
 
   if (!active) return null
 
-  const current = SURFACES.find(surface => surface.id === active) ?? SURFACES[0]
+  const effectiveActive = visibleSurfaces.some(surface => surface.id === active)
+    ? active
+    : visibleSurfaces[0]?.id ?? active
+  const current = visibleSurfaces.find(surface => surface.id === effectiveActive) ?? visibleSurfaces[0] ?? SURFACES[0]
   const visibleServers = servers.filter(server => server.enabled !== false)
 
   const renderItem = (surface: SurfaceDescriptor, compact: boolean) => {
-    const selected = surface.id === active
+    const selected = surface.id === effectiveActive
     return (
       <button
         key={surface.id}
@@ -88,7 +99,7 @@ export function SurfacePage({
         data-compact
         aria-current={selected ? 'page' : undefined}
         onClick={() => {
-          if (surface.id !== active) openSurface(surface.id)
+          if (surface.id !== effectiveActive) openSurface(surface.id)
         }}
         className={cn(
           'flex items-center rounded-lg text-ui-sm font-medium cursor-default-ui transition-[background-color,color,box-shadow] duration-150',
@@ -121,7 +132,7 @@ export function SurfacePage({
             {t('surface.title')}
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2.5 flex flex-col gap-0.5">
-            {SURFACES.map(surface => renderItem(surface, false))}
+            {visibleSurfaces.map(surface => renderItem(surface, false))}
           </div>
         </nav>
       ) : null}
@@ -166,18 +177,18 @@ export function SurfacePage({
 
         {isMobile ? (
           <div className="shrink-0 flex items-center gap-1.5 px-3 py-2 border-b border-edge-muted overflow-x-auto scrollbar-none">
-            {SURFACES.map(surface => renderItem(surface, true))}
+            {visibleSurfaces.map(surface => renderItem(surface, true))}
           </div>
         ) : null}
 
         <div className="flex-1 min-h-0 overflow-hidden" key={serverId}>
-          {active === 'automations' ? (
+          {effectiveActive === 'automations' ? (
             <AutomationsSurface
               serverId={serverId}
               defaultDirectory={automationsDirectory}
               defaultSessionId={automationsSessionId}
             />
-          ) : active === 'usage' ? (
+          ) : effectiveActive === 'usage' ? (
             <UsageStatsSurface serverId={serverId} />
           ) : (
             <BackgroundTasksSurface serverId={serverId} />

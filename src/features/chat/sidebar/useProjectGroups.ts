@@ -18,7 +18,6 @@ import {
 import {
   getDirectoryName,
   isSameDirectory,
-  isSystemNoiseDirectory,
   makeProjectExpandKey,
   normalizeForComparison,
   normalizeToForwardSlash,
@@ -92,6 +91,30 @@ export interface UseProjectGroupsOptions {
   currentDirectory?: string
 }
 
+/**
+ * 组合侧栏项目行：已保存项目（去根路径） + 当前路由目录兜底。
+ * 不接受服务器 pathInfo/worktree：那是服务进程 cwd，与 harness 绑定，不能进入
+ * 主机共享的项目列表。
+ */
+export function composeSidebarProjects(
+  folderProjectGroups: ProjectItem[],
+  currentDirectory: string | undefined,
+  currentProject: ProjectItem,
+  hiddenProjectSet: Set<string>,
+): ProjectItem[] {
+  const list: ProjectItem[] = folderProjectGroups.filter(
+    project => normalizeToForwardSlash(project.worktree || '') !== '',
+  )
+  if (currentDirectory && !list.some(project => isSameDirectory(project.worktree, currentProject.worktree))) {
+    list.push({ ...currentProject, canReorder: false })
+  }
+  return list.filter(project => {
+    const worktree = normalizeForComparison(project.worktree)
+    const id = normalizeForComparison(project.id)
+    return !hiddenProjectSet.has(worktree) && !hiddenProjectSet.has(id)
+  })
+}
+
 export interface UseProjectGroupsResult {
   folderProjects: ProjectItem[]
   /** 只在「已保存项目」里的目录；不存在的派生项目可据此判断能否移除 */
@@ -118,7 +141,7 @@ export function useProjectGroups({
   currentDirectory,
 }: UseProjectGroupsOptions): UseProjectGroupsResult {
   const { t } = useTranslation(['chat', 'common'])
-  const { savedDirectories, pathInfo, recentProjects } = useDirectory()
+  const { savedDirectories, recentProjects } = useDirectory()
   // 用户主动隐藏的派生项目（服务器当前 worktree 自动置顶的那类）。
   // get() 返回 store 内部引用，只有 commit 时才变，满足 useSyncExternalStore 的稳定性要求。
   const hiddenProjectPaths = useSyncExternalStore(
@@ -245,43 +268,15 @@ export function useProjectGroups({
     }
   }, [currentDirectory, folderProjectGroups, gitWorkspaceCatalog, globalProject, normalizedCurrentDirectory])
 
-  // 当前激活项目 = 服务器当前 worktree（pathInfo）。仅当是真实项目目录时自动置顶；
-  // 根 worktree 与系统服务默认 cwd（如 C:/Windows/system32）不展示。
-  const serverCurrentProject = useMemo<ProjectItem | null>(() => {
-    const raw = pathInfo?.worktree
-    if (!raw) return null
-    const worktree = normalizeToForwardSlash(raw)
-    if (!worktree || isSystemNoiseDirectory(worktree)) return null
-    return {
-      id: worktree,
-      worktree,
-      name: getDirectoryName(worktree) || worktree,
-      canReorder: false,
-      isDerived: true,
-    }
-  }, [pathInfo])
-
-  const folderProjects = useMemo<ProjectItem[]>(() => {
-    const list: ProjectItem[] = []
-    const nonRootGroups = folderProjectGroups.filter(project => normalizeToForwardSlash(project.worktree || '') !== '')
-    if (
-      serverCurrentProject &&
-      !nonRootGroups.some(project => isSameDirectory(project.worktree, serverCurrentProject.worktree))
-    ) {
-      list.push(serverCurrentProject)
-    }
-    list.push(...nonRootGroups)
-    if (currentDirectory && !list.some(project => isSameDirectory(project.worktree, currentProject.worktree))) {
-      list.push({ ...currentProject, canReorder: false })
-    }
-    // 不展示「全局」文件夹：全局把所有会话堆在一起条目多且卡，用户只按项目打开会话。
-    // 也不展示用户主动隐藏的目录（服务器当前 worktree 那类删不掉的派生项目）。
-    return list.filter(project => {
-      const worktree = normalizeForComparison(project.worktree)
-      const id = normalizeForComparison(project.id)
-      return !hiddenProjectSet.has(worktree) && !hiddenProjectSet.has(id)
-    })
-  }, [serverCurrentProject, folderProjectGroups, currentDirectory, currentProject, hiddenProjectSet])
+  // 侧栏项目列表只来自用户显式保存的 savedDirectories。不要再把服务器
+  // pathInfo.worktree 自动发现成一个派生项目：那是服务进程 cwd（例如 OC 的
+  // /opt/api-monitor-agent 与 mcode 的 workspaceDir 不同），会让同一主机切换
+  // harness 后项目列表凭空多出/少掉一项。临时目录在发出第一条消息时由
+  // ChatPane 调 registerDirectory 显式登记。
+  const folderProjects = useMemo<ProjectItem[]>(
+    () => composeSidebarProjects(folderProjectGroups, currentDirectory, currentProject, hiddenProjectSet),
+    [folderProjectGroups, currentDirectory, currentProject, hiddenProjectSet],
+  )
 
   const hideProjectDirectory = useCallback((directory: string) => {
     persistHideProject(directory)

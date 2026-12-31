@@ -159,14 +159,11 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
             {runningJobs.map(job => {
               const stopping = stoppingIds.has(job.id)
               return (
-                <div
-                  key={job.id}
-                  className="flex min-w-0 items-center gap-1 rounded-md pr-0.5 transition-colors hover:bg-hover/70"
-                >
+                <div key={job.id} className="flex min-w-0 items-center gap-0.5">
                   <button
                     type="button"
                     onClick={() => setDetailJob(job)}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-hover/70 active:bg-selected"
                     title={job.title}
                   >
                     <span className="size-1.5 shrink-0 rounded-full bg-info-100" aria-hidden="true" />
@@ -176,7 +173,7 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
                     type="button"
                     onClick={() => void handleStop(job.id)}
                     disabled={stopping}
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-danger-100 active:bg-selected disabled:opacity-50"
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-danger-100/12 hover:text-danger-100 active:bg-danger-100/20 disabled:opacity-50"
                     title={t('backgroundShells.stop', { defaultValue: '停止' })}
                     aria-label={t('backgroundShells.stop', { defaultValue: '停止' })}
                   >
@@ -193,6 +190,7 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
         job={activeDetailJob}
         directory={directory}
         serverId={serverId}
+        sessionId={sessionId}
         onClose={() => setDetailJob(null)}
       />
     </>

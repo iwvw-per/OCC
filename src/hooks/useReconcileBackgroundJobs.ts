@@ -17,7 +17,7 @@
 // 触发时机与 shell 校正一致：挂载 / 会话切换 / 页面重新可见 / 任务表变化。
 // 不轮询 —— 启停都有 `experimental.job.updated` 实时事件。
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { listBackgroundJobs, type BackgroundJob } from '../api/opencodeFeatures'
 import { backgroundJobStore, useLiveBackgroundJobs } from '../store/backgroundJobStore'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
@@ -58,6 +58,16 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
   })()
 
   const reconciledKeyRef = useRef<string | null>(null)
+  /** 上一次服务端明确返回仍在运行的 job id，用于避免权威回写后重复拉取 */
+  const [verifiedRunning, setVerifiedRunning] = useState<Set<string>>(() => new Set())
+  const unverifiedRunningSignature = (() => {
+    if (live.size === 0) return ''
+    const parts: string[] = []
+    for (const [id, job] of live) {
+      if (job.status === 'running' && !verifiedRunning.has(id)) parts.push(id)
+    }
+    return parts.sort().join(',')
+  })()
 
   useEffect(() => {
     if (!sessionId) return
@@ -77,16 +87,25 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
         return
       }
       if (cancelled) return
+      const running = new Map<string, { at: number; title?: string }>()
+      const present = new Set<string>()
       for (const job of jobs) {
         // 服务端已按 sessionID 过滤;仍兜底收窄一次,兼容不带该参数的旧实现
         if (job.sessionID && job.sessionID !== rawSessionId) continue
         const id = typeof job.id === 'string' ? job.id : ''
         const status = toLiveStatus(job.status)
         if (!id || !status) continue
+        present.add(id)
         const started = job.time && typeof job.time === 'object' ? (job.time as { started?: unknown }).started : undefined
         const completed =
           job.time && typeof job.time === 'object' ? (job.time as { completed?: unknown }).completed : undefined
         const title = jobTitle(job)
+        if (status === 'running') {
+          running.set(id, {
+            at: typeof started === 'number' ? started : Date.now(),
+            ...(title ? { title } : {}),
+          })
+        }
         backgroundJobStore.applyAuthoritativeJob(sessionId, {
           id,
           status,
@@ -94,12 +113,22 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
           ...(title ? { title } : {}),
         })
       }
+      // 服务端 Job registry 是权威快照：仍在本地表里 running、但不在快照里的条目
+      // 说明已经结束（或从未是真实后台任务），必须收敛为完成，否则断线/漏事件
+      // 后会永久残留「后台命令 N 条运行中」。
+      const candidates = [...live.entries()]
+        .filter(([, job]) => job.status === 'running')
+        .map(([id]) => id)
+      if (candidates.length > 0) {
+        backgroundJobStore.reconcileRunning(sessionId, running, candidates, present)
+      }
+      setVerifiedRunning(new Set(running.keys()))
     }
 
     const sessionScope = `${serverId ?? ''}\0${sessionId}`
     const isNewSession = reconciledKeyRef.current !== sessionScope
-    // 首次进入会话或出现新的非权威条目时触发校正；权威回写把 unverifiedSignature 清空时不重复请求
-    if (isNewSession || unverifiedSignature !== '') {
+    // 首次进入会话、出现新的非权威条目、或出现未被服务端确认过的 running 条目时触发校正
+    if (isNewSession || unverifiedSignature !== '' || unverifiedRunningSignature !== '') {
       reconciledKeyRef.current = sessionScope
       void run()
     }
@@ -112,5 +141,5 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       cancelled = true
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [sessionId, serverId, unverifiedSignature])
+  }, [sessionId, serverId, live, unverifiedSignature, unverifiedRunningSignature])
 }

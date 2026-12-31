@@ -53,7 +53,7 @@ function ProvidersHome({ config, setConfig, lang, providerCatalog }: ProviderVie
         {configured.length === 0 ? (
           <EmptyHint text={tx('No custom providers. Add one below or pick from Available.', '没有自定义渠道。可在下方添加，或从可配置里选。', lang)} />
         ) : (
-          <div className="divide-y divide-border-200/35">
+          <div className="overflow-hidden rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
             {configured.map(id => {
               const pv = getObject(providerMap, id)
               const modelCount = Object.keys(getObject(pv, 'models')).length
@@ -62,7 +62,7 @@ function ProvidersHome({ config, setConfig, lang, providerCatalog }: ProviderVie
                   key={id}
                   type="button"
                   onClick={() => openProvider(id)}
-                  className="group grid w-full grid-cols-[minmax(0,1fr)_auto_14px] items-center gap-3 py-3 text-left"
+                  className="group grid w-full grid-cols-[minmax(0,1fr)_auto_14px] items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover/65 active:bg-selected"
                 >
                   <span className="min-w-0 truncate text-ui-caption font-medium text-text-100">{id}</span>
                   <span className="shrink-0 truncate text-ui-sm text-text-400">
@@ -96,7 +96,7 @@ function ProvidersHome({ config, setConfig, lang, providerCatalog }: ProviderVie
               addProvider(newProvider.trim())
               setNewProvider('')
             }}
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-edge px-2.5 text-ui-caption font-medium text-text-100 transition-colors hover:border-edge-strong disabled:opacity-40"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-2.5 text-ui-caption font-medium text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40"
           >
             <PlusIcon size={14} />
             {tx('Add', '添加', lang)}
@@ -119,7 +119,7 @@ function ProvidersHome({ config, setConfig, lang, providerCatalog }: ProviderVie
           placeholder={tx('search providers…', '搜索渠道…', lang)}
           className={`${fieldClass} mb-2`}
         />
-        <div className="max-h-72 divide-y divide-border-200/25 overflow-y-auto custom-scrollbar">
+        <div className="max-h-72 overflow-y-auto custom-scrollbar rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
           {available
             .filter(id => !availQuery || id.toLowerCase().includes(availQuery.toLowerCase()))
             .slice(0, 80)
@@ -128,7 +128,7 @@ function ProvidersHome({ config, setConfig, lang, providerCatalog }: ProviderVie
                 key={id}
                 type="button"
                 onClick={() => addProvider(id)}
-                className="flex w-full items-center justify-between gap-3 py-2.5 text-left"
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-hover/65 active:bg-selected"
               >
                 <span className="min-w-0 truncate text-ui-caption text-text-200">{id}</span>
                 <PlusIcon size={14} className="shrink-0 text-text-300" />
@@ -278,7 +278,7 @@ function ProviderModels({
   return (
     <div className="space-y-3">
       <input value={query} onChange={event => setQuery(event.target.value)} placeholder={tx('search models…', '搜索模型…', lang)} className={fieldClass} />
-      <div className="max-h-[440px] divide-y divide-border-200/35 overflow-y-auto custom-scrollbar">
+      <div className="max-h-[440px] overflow-y-auto custom-scrollbar rounded-xl border border-edge-muted/90 bg-card/75 shadow-inset-raised divide-y divide-edge-muted/75">
         {filtered.length === 0 && <EmptyHint text={tx('No models. Add one below.', '没有模型，可在下方添加。', lang)} />}
         {filtered.map(id => {
           const isConfigured = hasOwn(configuredModels, id)
@@ -287,7 +287,7 @@ function ProviderModels({
               key={id}
               type="button"
               onClick={() => openModel(id)}
-              className="group grid w-full grid-cols-[minmax(0,1fr)_auto_14px] items-center gap-3 py-3 text-left"
+              className="group grid w-full grid-cols-[minmax(0,1fr)_auto_14px] items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover/65 active:bg-selected"
             >
               <span className="min-w-0 truncate text-ui-caption font-medium text-text-100">{id}</span>
               <span className={`shrink-0 text-ui-sm ${isConfigured ? 'text-text-300' : 'text-text-400'}`}>
@@ -391,7 +391,7 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
       control: (
         <div className="space-y-3">
           {costMissing.length > 0 && (
-            <div className="rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
+            <div className="rounded-lg border border-warning-100/25 bg-warning-bg/50 px-3 py-2 text-ui-caption leading-relaxed text-warning-100">
               {tx(`Required: ${costMissing.join(', ')}`, `必填：${costMissing.join(', ')}`, lang)}
             </div>
           )}
@@ -403,10 +403,10 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
             </label>
           ))}
           </div>
-          <div className="rounded-lg border border-edge p-2">
+          <div className="rounded-xl border border-edge-muted/80 bg-tint-subtle/60 p-3">
             <div className="mb-2 text-ui-sm font-medium text-text-400">context_over_200k</div>
             {contextOverMissing.length > 0 && (
-              <div className="mb-2 rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
+              <div className="mb-2 rounded-lg border border-warning-100/25 bg-warning-bg/50 px-3 py-2 text-ui-caption leading-relaxed text-warning-100">
                 {tx(`Required when used: ${contextOverMissing.join(', ')}`, `使用时必填：${contextOverMissing.join(', ')}`, lang)}
               </div>
             )}
@@ -430,7 +430,7 @@ function ModelEditor({ value, onChange, lang }: { value: JsonRecord; onChange: (
       control: (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {limitMissing.length > 0 && (
-            <div className="sm:col-span-3 rounded-md border border-warning-100/25 bg-warning-bg/60 px-3 py-2 text-ui-sm text-warning-100">
+            <div className="sm:col-span-3 rounded-lg border border-warning-100/25 bg-warning-bg/50 px-3 py-2 text-ui-caption leading-relaxed text-warning-100">
               {tx(`Required: ${limitMissing.join(', ')}`, `必填：${limitMissing.join(', ')}`, lang)}
             </div>
           )}
@@ -530,7 +530,7 @@ function ModelVariantsEditor({ value, onChange, lang }: { value: unknown; onChan
       )}
       <div className="flex min-w-0 gap-2">
         <input value={newName} onChange={event => setNewName(event.target.value)} placeholder={tx('variant name', 'variant 名称', lang)} className={`${fieldClass} min-w-0 flex-1 font-mono`} />
-        <button type="button" disabled={!newName.trim() || hasOwn(rec, newName.trim())} onClick={() => { onChange({ ...rec, [newName.trim()]: { disabled: false } }); setNewName('') }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-ui-sm text-text-300 hover:bg-hover disabled:opacity-40">
+        <button type="button" disabled={!newName.trim() || hasOwn(rec, newName.trim())} onClick={() => { onChange({ ...rec, [newName.trim()]: { disabled: false } }); setNewName('') }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-edge-muted/90 bg-tint px-3 py-2 text-ui-sm text-text-200 shadow-inset-highlight transition-colors hover:border-edge hover:bg-hover disabled:opacity-40">
           <PlusIcon size={13} />
           {tx('Add', '添加', lang)}
         </button>
@@ -549,10 +549,10 @@ function MultiToggle({ options, value, onChange }: { options: string[]; value: s
             key={option}
             type="button"
             onClick={() => onChange(active ? value.filter(v => v !== option) : [...value, option])}
-            className={`rounded-md border px-2.5 py-1 text-ui-sm transition-colors duration-150 ${
+            className={`rounded-lg border px-2.5 py-1 text-ui-caption transition-colors duration-150 ${
               active
-                ? 'border-accent-main-100/20 bg-accent-main-100/10 text-accent-main-100'
-                : 'border-edge text-text-400 hover:bg-hover'
+                ? 'border-accent-main-100/25 bg-selected text-accent-main-100 shadow-inset-raised'
+                : 'border-edge-muted/90 bg-tint-subtle text-text-400 hover:bg-hover hover:text-text-200'
             }`}
           >
             {option}

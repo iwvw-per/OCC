@@ -290,10 +290,14 @@ export function Dialog({
     <div
       data-modal-backdrop=""
       data-shown={shown ? 'true' : 'false'}
-      className="fixed inset-0"
+      className={`fixed inset-0 ${isMobileSheet ? 'sheet-backdrop' : ''}`}
       style={{
         zIndex: LAYER_DIALOG,
-        backgroundColor: shown ? 'hsl(var(--always-black) / 0.24)' : 'hsl(var(--always-black) / 0)',
+        backgroundColor: shown
+          ? isMobileSheet
+            ? 'hsl(var(--always-black) / 0.38)'
+            : 'hsl(var(--always-black) / 0.24)'
+          : 'hsl(var(--always-black) / 0)',
         transition: shown
           ? 'background-color 190ms var(--motion-popup-easing)'
           : 'background-color 120ms cubic-bezier(0.4, 0, 1, 1)',

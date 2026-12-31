@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useInputCapabilities } from '../../../hooks/useInputCapabilities'
 import { cn } from '../../../utils/cn'
 
 interface MenuHintBarProps {
@@ -24,6 +25,9 @@ interface MenuHintBarProps {
  */
 export function MenuHintBar({ confirmLabel = 'enterRun', trailing, className }: MenuHintBarProps) {
   const { t } = useTranslation('common')
+  const { preferTouchUi } = useInputCapabilities()
+  // 触摸端（含横屏/平板等宽屏触摸设备）没有物理键盘，不显示 ↑↓/Enter/Esc 提示。
+  if (preferTouchUi) return null
 
   return (
     <div

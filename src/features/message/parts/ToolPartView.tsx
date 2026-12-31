@@ -17,6 +17,7 @@ import { abortSession } from '../../../api'
 import { makeSessionKey, splitSessionKey } from '../../../utils/sessionKey'
 import { useTheme } from '../../../hooks/useTheme'
 import { formatToolName, formatDuration } from '../../../utils/formatUtils'
+import { getToolNameLocaleKey } from '../tools/toolIdentity'
 import { useUiDisclosureState } from '../../../utils/uiDisclosureState'
 import {
   useInlineToolRequests,
@@ -40,6 +41,7 @@ import { MessageExpandPanel } from '../messageExpand'
 import { useMessageExpandRender } from '../messageExpandShared'
 import { getToolDisplayName } from './toolDisplayName'
 import { getToolTitle } from './toolTitle'
+import { isQuestionToolName } from '../tools/toolIdentity'
 
 // ============================================
 // ToolPartView - 单个工具调用
@@ -84,10 +86,10 @@ export const ToolPartView = memo(function ToolPartView({
   // part.tool 就是真实工具名（已由数据库实测确认）。个别 MCP 代理工具会显式
   // 提供 displayName，仅在存在时才覆盖。
   const toolDisplayName = getToolDisplayName(part) ?? toolName
-  const formattedToolName =
-    toolDisplayName.toLowerCase() === 'question' || toolDisplayName.toLowerCase() === 'ask'
-      ? t('toolNames.question', { defaultValue: formatToolName(toolDisplayName) })
-      : formatToolName(toolDisplayName)
+  const toolNameLocaleKey = getToolNameLocaleKey(toolDisplayName)
+  const formattedToolName = toolNameLocaleKey
+    ? t(toolNameLocaleKey, { defaultValue: formatToolName(toolDisplayName) })
+    : formatToolName(toolDisplayName)
   /**
    * 参数胶囊的文案。
    *
@@ -671,10 +673,10 @@ export const ToolPartView = memo(function ToolPartView({
 // ============================================
 
 /** 用户需要阅读/交互的工具 */
-const READABLE_TOOL_PATTERNS = /bash|\bsh\b|cmd|terminal|shell|write|save|edit|replace|patch|todo|question|ask/i
+const READABLE_TOOL_PATTERN = /bash|\bsh\b|cmd|terminal|shell|write|save|edit|replace|patch|todo/i
 
 function isReadableTool(toolName: string): boolean {
-  return READABLE_TOOL_PATTERNS.test(toolName.toLowerCase())
+  return READABLE_TOOL_PATTERN.test(toolName.toLowerCase()) || isQuestionToolName(toolName)
 }
 
 /** 从 diff 数据计算 diffStats（当 metadata 没给 diffStats 时用） */

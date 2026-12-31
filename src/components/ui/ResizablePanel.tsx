@@ -299,7 +299,7 @@ export const ResizablePanel = memo(function ResizablePanel({
         {overlayBackdrop && (
           <div
             className={`
-              fixed left-0 right-0 bg-[hsl(var(--always-black)/0.4)] backdrop-blur-[2px] z-[99]
+              fixed left-0 right-0 sheet-backdrop z-[99]
               transition-opacity duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)]
               ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
             `}

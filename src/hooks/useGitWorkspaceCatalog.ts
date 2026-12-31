@@ -58,6 +58,8 @@ export function useGitWorkspaceCatalog(directories: string[], serverId?: string)
   const mountedRef = useRef(true)
   const versionRef = useRef(0)
   const catalogRef = useRef<GitWorkspaceCatalog>(new Map())
+  /** 当前 state 归属的服务器：切换主机时旧主机的目录目录/根路径不能显示在新主机下 */
+  const catalogServerRef = useRef<string | undefined>(undefined)
 
   const setCatalogState = useCallback((nextCatalog: GitWorkspaceCatalog) => {
     catalogRef.current = nextCatalog
@@ -102,8 +104,14 @@ export function useGitWorkspaceCatalog(directories: string[], serverId?: string)
       return
     }
 
+    // 归属校验：serverId 变化后旧主机的目录/根路径不能继续参与新主机的分组。
+    // 旧 catalog 里的目录只保留「仍属于当前目录列表」且同主机的条目；否则清空。
+    const sameServer = catalogServerRef.current === serverId
+    const previousCatalog = sameServer ? catalogRef.current : new Map()
+    catalogServerRef.current = serverId
+    if (!sameServer) setCatalogState(new Map())
+
     setIsLoading(true)
-    const previousCatalog = catalogRef.current
 
     try {
       /**
@@ -272,6 +280,8 @@ export function useGitWorkspaceCatalog(directories: string[], serverId?: string)
         })
       }
 
+      if (!mountedRef.current || version !== versionRef.current || catalogServerRef.current !== serverId) return
+
       setCatalogState(nextCatalog)
     } finally {
       if (mountedRef.current && version === versionRef.current) {
@@ -279,6 +289,14 @@ export function useGitWorkspaceCatalog(directories: string[], serverId?: string)
       }
     }
   }, [directoriesKey, serverId, setCatalogState])
+
+  useEffect(() => {
+    if (catalogServerRef.current !== serverId) {
+      catalogServerRef.current = serverId
+      catalogRef.current = new Map()
+      setCatalog(new Map())
+    }
+  }, [serverId])
 
   useEffect(() => {
     mountedRef.current = true

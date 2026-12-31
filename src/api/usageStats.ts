@@ -20,6 +20,8 @@
 import { getUnifiedFetch } from '../store/serverStore'
 import { getNormalizedApiBaseUrl, readApiErrorMessage } from './http'
 import { buildHeaders } from './sdk'
+import { getHarnessId } from './harness/registry'
+import { getMcodeUsageStats } from './harness/mcode/usageStats'
 
 export interface UsageStatsTokenUsage {
   input?: number
@@ -95,6 +97,9 @@ export function isUsageStatsUnsupported(error: unknown): boolean {
 }
 
 export async function getUsageStats(query: UsageStatsQuery = {}, serverId?: string): Promise<UsageStatsInfo> {
+  if (getHarnessId(serverId) === 'mcode') {
+    return getMcodeUsageStats(serverId, query)
+  }
   const params = new URLSearchParams()
   if (query.from !== undefined) params.set('from', String(query.from))
   if (query.to !== undefined) params.set('to', String(query.to))

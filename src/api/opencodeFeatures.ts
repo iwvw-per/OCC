@@ -9,6 +9,7 @@
 import { getUnifiedFetch } from '../store/serverStore'
 import { getNormalizedApiBaseUrl, readApiErrorMessage } from './http'
 import { buildHeaders } from './sdk'
+import { getHarness } from './harness/registry'
 
 export class FeatureRequestError extends Error {
   readonly status: number
@@ -184,6 +185,8 @@ export function listBackgroundJobs(
   sessionID?: string,
   options: { descendants?: boolean } = {},
 ): Promise<BackgroundJob[]> {
+  const jobs = getHarness(serverId).jobs
+  if (jobs) return jobs.list(serverId, { sessionID }) as Promise<BackgroundJob[]>
   const params = new URLSearchParams()
   if (sessionID) {
     params.set('sessionID', sessionID)
@@ -193,8 +196,10 @@ export function listBackgroundJobs(
   return request<BackgroundJob[]>(serverId, 'GET', `/api/experimental/job${query ? `?${query}` : ''}`)
 }
 
-export function cancelBackgroundJob(id: string, serverId?: string): Promise<void> {
-  return request<void>(serverId, 'POST', `/api/experimental/job/${encodeURIComponent(id)}/cancel`)
+export async function cancelBackgroundJob(id: string, serverId?: string): Promise<void> {
+  const jobs = getHarness(serverId).jobs
+  if (jobs) return jobs.cancel(serverId, id)
+  await request<void>(serverId, 'POST', `/api/experimental/job/${encodeURIComponent(id)}/cancel`)
 }
 
 // ---- 产物 ------------------------------------------------------------------

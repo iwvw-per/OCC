@@ -9,8 +9,9 @@
 // - 会话列表有 30s TTL 缓存兜底（切回最近访问过的主机秒出）
 // ============================================
 
-import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { useServerStore } from '../../../hooks/useServerStore'
+import { serverStore } from '../../../store/serverStore'
 import { NativeTooltip } from '../../../components/ui'
 import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
@@ -24,7 +25,23 @@ import {
 export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
   const { servers, activeServer, setActiveServer } = useServerStore()
   const activeId = activeServer?.id ?? null
-  const visibleServers = servers.filter(server => server.enabled !== false)
+  const activeHostKey = activeId ? serverStore.getHostKey(activeId) : null
+  const hostGroups = useMemo(() => {
+    const groups: Array<{ key: string; serverId: string; name: string }> = []
+    const seen = new Set<string>()
+    for (const server of servers) {
+      if (server.enabled === false || server.id === 'local') continue
+      const key = serverStore.getHostKey(server.id)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const sameHost = key === activeHostKey
+      const serverId = sameHost && activeId ? activeId : serverStore.getPreferredServerForHost(server.id)
+      groups.push({ key, serverId, name: serverStore.getHostDisplayName(serverId) })
+    }
+    return groups
+    // activeId/servers 变化时需要重新选择当前主机对应的 harness 实例
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [servers, activeId, activeHostKey])
   const collapsed = useSyncExternalStore(
     subscribeHostMetricsCollapsed,
     getHostMetricsCollapsed,
@@ -33,7 +50,9 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
 
   const handleSelect = useCallback(
     (id: string) => {
-      if (id !== activeId) {
+      const targetHostKey = serverStore.getHostKey(id)
+      const currentHostKey = activeId ? serverStore.getHostKey(activeId) : null
+      if (targetHostKey !== currentHostKey) {
         // 切到别的主机：只切主机，尊重用户当前的折叠/展开偏好，不强行弹出资源监控
         setActiveServer(id)
         return
@@ -51,7 +70,7 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
 
   // 当前主机按钮同时承担资源监控的折叠开关，因此只要有一台主机就显示这一行
   // （此前是「多于一台才显示」，只有单机时按钮不出现，就没法折叠了）。
-  if (visibleServers.length === 0) return null
+  if (hostGroups.length === 0) return null
 
   return (
     <div className="shrink-0 px-2 py-1.5">
@@ -65,12 +84,12 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
           aria-label="主机切换"
           className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto bg-tint p-1"
         >
-          {visibleServers.map(server => (
+          {hostGroups.map(group => (
             <HostQuickHostRow
-              key={server.id}
-              serverId={server.id}
-              name={server.name}
-              isActive={server.id === activeId}
+              key={group.key}
+              serverId={group.serverId}
+              name={group.name}
+              isActive={group.key === activeHostKey}
               metricsExpanded={!collapsed}
               onSelect={handleSelect}
             />
@@ -97,7 +116,9 @@ function HostQuickHostRow({
 }) {
   const state = useServerConnectionState(serverId)
   const { getHealth } = useServerStore()
-  const health = getHealth(serverId)
+  const hostServers = serverStore.getHostServers(serverId)
+  const health =
+    hostServers.map(server => getHealth(server.id)).find(item => item?.status === 'online') ?? getHealth(serverId)
   return (
     <NativeTooltip>
       <button

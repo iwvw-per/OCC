@@ -109,6 +109,11 @@
     "taskActive": "Running subtask",
     "taskFailed_one": "{{count}} subtask failed",
     "taskFailed_other": "{{count}} subtasks failed",
+    "backgroundDone_one": "Background task actions {{count}}",
+    "backgroundDone_other": "Background task actions {{count}}",
+    "backgroundActive": "Reading background task",
+    "backgroundFailed_one": "{{count}} background task action failed",
+    "backgroundFailed_other": "{{count}} background task actions failed",
     "todoDone": "Updated tasks",
     "todoActive": "Updating tasks",
     "todoFailed": "Task update failed",
@@ -215,6 +220,11 @@
     "interrupted": "This turn was interrupted, so there is no final reply."
   },
   "toolNames": {
-    "question": "Question"
+    "question": "Question",
+    "edit": "Edit",
+    "write": "Write",
+    "taskOutput": "Read background output",
+    "taskStop": "Stop background task",
+    "taskQuery": "Query background task"
   }
 }

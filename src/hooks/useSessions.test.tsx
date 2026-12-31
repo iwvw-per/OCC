@@ -112,8 +112,9 @@ describe('useSessions', () => {
         roots: true,
         limit: 21,
         directory: '/workspace/demo',
+        search: undefined,
       },
-      undefined,
+      'local',
     )
   })
 
@@ -133,7 +134,7 @@ describe('useSessions', () => {
       await result.current.remove('session-1')
     })
 
-    expect(deleteSessionMock).toHaveBeenCalledWith('session-1', '/workspace/demo', undefined)
+    expect(deleteSessionMock).toHaveBeenCalledWith('session-1', '/workspace/demo', 'local')
   })
 
   it('reflects realtime created sessions routed into the index', async () => {
@@ -494,7 +495,7 @@ describe('useSessions', () => {
       for (const dir of DIRS) {
         expect(getSessionsMock).toHaveBeenCalledWith(
           expect.objectContaining({ directory: dir, limit: 21 }),
-          undefined,
+          'local',
         )
       }
       // 合并后按锚点时间倒序

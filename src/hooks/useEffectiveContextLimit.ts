@@ -23,12 +23,22 @@ import {
   subscribeObservedWindow,
 } from '../utils/contextWindowObservation'
 
-export function useEffectiveContextLimit(model: ModelInfo | undefined, serverId?: string): number {
+export function useEffectiveContextLimit(
+  model: ModelInfo | undefined,
+  serverId?: string,
+  observedContextWindow?: number,
+): number {
   // 观测变化时触发重渲染（version 只是变更标记）
   useSyncExternalStore(subscribeObservedWindow, observedWindowVersion, observedWindowVersion)
 
   if (!model) return 0
-  const declared = effectiveContextWindow(model)
+  const effectiveDeclared = effectiveContextWindow(model)
+  const declared =
+    effectiveDeclared > 0
+      ? effectiveDeclared
+      : typeof observedContextWindow === 'number' && observedContextWindow > 0
+        ? observedContextWindow
+        : 0
   const key = contextWindowKey(serverId, model.providerId, model.id)
   return resolveContextWindow(declared, key)
 }

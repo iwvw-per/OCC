@@ -33,15 +33,22 @@ vi.mock('../mention', () => ({
 }))
 
 vi.mock('../slash-command', () => ({
-  SlashCommandMenu: () => null,
+  SlashCommandMenu: ({
+    isOpen,
+    onUploadAttachment,
+  }: {
+    isOpen: boolean
+    onUploadAttachment?: () => void
+  }) =>
+    isOpen && onUploadAttachment ? (
+      <button type="button" onClick={onUploadAttachment}>
+        upload attachment
+      </button>
+    ) : null,
 }))
 
 vi.mock('./input/InputToolbar', () => ({
-  InputToolbar: ({ onFilesSelected }: { onFilesSelected: (files: File[]) => void }) => (
-    <button type="button" onClick={() => onFilesSelected(selectedFiles)}>
-      attach file
-    </button>
-  ),
+  InputToolbar: () => null,
 }))
 
 vi.mock('./input/InputFooter', () => ({
@@ -73,10 +80,11 @@ describe('InputBox attachment handling', () => {
     selectedFiles = []
   })
 
-  it('accepts files whose mime is inferred from the filename extension', async () => {
+  it('uploads files through the slash menu upload item', async () => {
     selectedFiles = [new File(['image'], 'photo.png')]
+    const inputClickSpy = vi.spyOn(HTMLInputElement.prototype, 'click')
 
-    render(
+    const { container } = render(
       <InputBox
         paneId="pane-test"
         onSend={vi.fn()}
@@ -84,7 +92,15 @@ describe('InputBox attachment handling', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'attach file' }))
+    const textarea = screen.getByTestId('composer-input')
+    fireEvent.change(textarea, { target: { value: '/', selectionStart: 1 } })
+    fireEvent.click(screen.getByRole('button', { name: 'upload attachment' }))
+    expect(inputClickSpy).toHaveBeenCalledTimes(1)
+    inputClickSpy.mockRestore()
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    const file = selectedFiles[0]
+    fireEvent.change(input, { target: { files: [file] } })
 
     await waitFor(() => {
       expect(screen.getByTestId('attachment-count')).toHaveTextContent('1')

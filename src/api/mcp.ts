@@ -2,7 +2,7 @@
 // MCP API - Model Context Protocol 服务器管理
 // ============================================
 
-import { getV2Client } from './sdkV2'
+import { getHarness } from './harness/registry'
 import { nativeGetMcpStatus } from './v2NativeAgent'
 import { directoryCacheKey } from '../utils/directoryUtils'
 import { microCache, invalidateMicroCache } from '../utils/microCache'
@@ -52,12 +52,8 @@ function invalidateMcpStatus(directory?: string, serverId?: string): void {
  */
 export async function addMcpServer(name: string, config: McpServerConfig, directory?: string): Promise<void> {
   const sid = serverStore.getActiveServerId()
-  await getV2Client(sid).mcp.add({
-    server: name,
-    config: config as never,
-    location: directory ? { directory } : undefined,
-  })
-  invalidateMcpStatus(directory)
+  await getHarness(sid).mcp.add(sid, { name, config, directory })
+  invalidateMcpStatus(directory, sid)
 }
 
 /**
@@ -65,8 +61,8 @@ export async function addMcpServer(name: string, config: McpServerConfig, direct
  */
 export async function connectMcpServer(name: string, directory?: string): Promise<void> {
   const sid = serverStore.getActiveServerId()
-  await getV2Client(sid).mcp.connect({ server: name, location: directory ? { directory } : undefined })
-  invalidateMcpStatus(directory)
+  await getHarness(sid).mcp.connect(sid, { name, directory })
+  invalidateMcpStatus(directory, sid)
 }
 
 /**
@@ -74,21 +70,55 @@ export async function connectMcpServer(name: string, directory?: string): Promis
  */
 export async function disconnectMcpServer(name: string, directory?: string): Promise<void> {
   const sid = serverStore.getActiveServerId()
-  await getV2Client(sid).mcp.disconnect({ server: name, location: directory ? { directory } : undefined })
-  invalidateMcpStatus(directory)
+  await getHarness(sid).mcp.disconnect(sid, { name, directory })
+  invalidateMcpStatus(directory, sid)
 }
 
 /**
  * 开始 MCP 认证流程
  */
-export async function startMcpAuth(_name: string, _directory?: string): Promise<{ url: string }> {
-  // v2 用 Integration OAuth 取代 mcp OAuth 流程，无直接对应；面板有失败兜底。
-  return { url: '' }
+export async function startMcpAuth(name: string, directory?: string, serverId?: string): Promise<{ url: string }> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  return getHarness(sid).mcp.startAuth(sid, { name, directory })
 }
 
 /**
  * 启动完整的 OAuth 认证流程
  */
-export async function authenticateMcp(_name: string, _directory?: string): Promise<void> {
-  // 同 startMcpAuth：v2 无 mcp OAuth 流程，安全 no-op。
+export async function authenticateMcp(name: string, directory?: string, serverId?: string): Promise<void> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  await getHarness(sid).mcp.authenticate(sid, { name, directory })
+}
+
+export async function syncMcpRuntime(serverId?: string): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.syncRuntime
+  if (!fn) return {}
+  const result = await fn(sid)
+  invalidateMcpStatus(undefined, sid)
+  return result
+}
+
+export async function getMcpRuntimeSyncStatus(serverId?: string): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.runtimeSyncStatus
+  if (!fn) return {}
+  return fn(sid)
+}
+
+export async function testMcpServer(name: string, serverId?: string): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.testServer
+  if (!fn) throw new Error('MCP server test is not supported by this harness')
+  return fn(sid, name)
+}
+
+export async function callMcpRuntimeTool(
+  input: { server: string; tool: string; argumentsJSON?: string },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.callTool
+  if (!fn) throw new Error('MCP runtime tool call is not supported by this harness')
+  return fn(sid, input)
 }

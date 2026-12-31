@@ -3,7 +3,7 @@
 // 基于 @opencode-ai/sdk: /session 相关接口
 // ============================================
 
-import { getV2Client } from './sdkV2'
+import { getHarness } from './harness/registry'
 import {
   nativeListSessions,
   nativeGetSession,
@@ -98,8 +98,12 @@ export async function getSessionDiff(
   _messageId?: string,
 ): Promise<FileDiff[]> {
   const target = resolveSessionTarget(sessionId, serverId)
-  const client = getV2Client(target.serverId)
-  const res = await client.session.diff({ sessionID: target.sessionId })
+  const adapter = getHarness(target.serverId)
+  if (!adapter.session.diff) return []
+  const res = await adapter.session.diff(target.serverId, {
+    sessionID: target.sessionId,
+    directory: _directory,
+  })
   return normalizeFileDiffs(res as unknown as FileDiff[])
 }
 
@@ -117,6 +121,12 @@ function isUserMessage(message: ApiMessageWithParts): message is ApiMessageWithP
  * 整个工作区相关的文件 part，大项目里一次请求可能非常大（issue #157）。
  */
 export async function getLastTurnDiff(sessionId: string, directory?: string, serverId?: string): Promise<FileDiff[]> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const turnDiff = getHarness(target.serverId).session.turnDiff
+  if (turnDiff) {
+    const diffs = await turnDiff(target.serverId, { sessionID: target.sessionId, directory })
+    return normalizeFileDiffs(diffs as unknown as FileDiff[])
+  }
   const [session, messages] = await Promise.all([
     getSession(sessionId, directory, serverId),
     // project:false —— 本轮 diff 依赖 summary.diffs，不能用消息流的裁剪投影
@@ -535,4 +545,163 @@ export async function getSessionTodos(sessionId: string, directory?: string, ser
   void directory
   void serverId
   return []
+}
+
+// ============================================
+// mcode 扩展能力：输入摘要 / 来源 / 建议 / 回退预览 / turn-diff
+// ============================================
+
+function sessionExtras(serverId: string | undefined) {
+  return getHarness(serverId).session
+}
+
+export async function listSessionInputSummaries(
+  sessionId: string,
+  input: { limit?: number; before?: string } = {},
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).inputSummaries
+  if (!fn) throw new Error('input summaries are not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function getSessionPeekContext(
+  sessionId: string,
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).peekContext
+  if (!fn) throw new Error('peek context is not supported by this harness')
+  return fn(target.serverId, target.sessionId)
+}
+
+export async function listSessionSources(
+  sessionId: string,
+  input: { limit?: number; before?: string } = {},
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).sources
+  if (!fn) throw new Error('session sources are not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function getSessionSourceDetail(
+  sessionId: string,
+  input: { messageID: string; toolCallID: string },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).sourceDetail
+  if (!fn) throw new Error('session source detail is not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function listSessionFiles(
+  sessionId: string,
+  input: { limit?: number; cursor?: string } = {},
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).files
+  if (!fn) throw new Error('session files are not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function getPromptSuggestion(
+  sessionId: string,
+  turnID: string,
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).promptSuggestion
+  if (!fn) throw new Error('prompt suggestion is not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, turnID })
+}
+
+export async function cancelPromptSuggestion(
+  sessionId: string,
+  turnID: string,
+  serverId?: string,
+): Promise<boolean> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).cancelPromptSuggestion
+  if (!fn) return false
+  return fn(target.serverId, { sessionID: target.sessionId, turnID })
+}
+
+export async function listTaskSuggestions(sessionId: string, serverId?: string): Promise<unknown[]> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).taskSuggestions
+  if (!fn) return []
+  return fn(target.serverId, target.sessionId)
+}
+
+export async function updateTaskSuggestion(
+  sessionId: string,
+  input: {
+    id: string
+    revision: number
+    action: string
+    title?: string
+    summary?: string
+    context?: unknown
+  },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).updateTaskSuggestion
+  if (!fn) throw new Error('task suggestions are not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function previewSessionRewind(
+  sessionId: string,
+  userMessageID: string,
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).rewindPreview
+  if (!fn) throw new Error('rewind preview is not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, userMessageID })
+}
+
+export async function revertSessionTurnDiff(
+  sessionId: string,
+  input: { changeSetID?: string; assistantMessageID?: string },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).revertTurnDiff
+  if (!fn) throw new Error('turn-diff revert is not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function reapplySessionTurnDiff(
+  sessionId: string,
+  input: { changeSetID?: string; assistantMessageID?: string; turnID?: string },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).reapplyTurnDiff
+  if (!fn) throw new Error('turn-diff reapply is not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
+}
+
+export async function updateSessionQueueItem(
+  sessionId: string,
+  input: {
+    itemID: string
+    content?: string
+    model?: Record<string, unknown>
+    attachments?: unknown[]
+    expiresAt?: number
+  },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).updateQueueItem
+  if (!fn) throw new Error('queue item update is not supported by this harness')
+  return fn(target.serverId, { sessionID: target.sessionId, ...input })
 }

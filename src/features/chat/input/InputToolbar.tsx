@@ -1,26 +1,25 @@
-import { useRef, useCallback, useMemo } from 'react'
-import { logger } from '../../../utils/logger'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PaperclipIcon } from '../../../components/Icons'
-import { IconButton, AnimatedPresence } from '../../../components/ui'
+import { CheckIcon, PlusIcon, ShieldIcon } from '../../../components/Icons'
+import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui'
+import { HarnessIcon } from '../../../components/HarnessIcon'
 import { ModelSelector, type ModelSelectorHandle } from '../ModelSelector'
 import { ContextUsageRing } from '../ContextUsageRing'
-import { useChatViewport } from '../chatViewport'
-import { isTauri, isTauriMobile, extToMime } from '../../../utils/tauri'
-import type { ModelInfo, FileCapabilities } from '../../../api'
+import { useIsMobile } from '../../../hooks'
+import { useInputCapabilities } from '../../../hooks/useInputCapabilities'
+import { cn } from '../../../utils/cn'
+import { interactive } from '../../../utils/interaction'
+import type { ModelInfo } from '../../../api'
 
 interface InputToolbarProps {
   variants?: string[]
   selectedVariant?: string
   onVariantChange?: (variant: string | undefined) => void
 
-  fileCapabilities?: FileCapabilities
-  onFilesSelected: (files: File[]) => void
-
-  /** 发送中：禁用选择器与附件，避免中途改模型/添附件 */
+  /** 发送中：禁用选择器与入口，避免中途改模型/打开菜单 */
   isSending?: boolean
 
-  // Model selection（移动端显示在工具栏）
+  // Model selection（工具栏右侧入口，与上下文圆环并排）
   models?: ModelInfo[]
   selectedModelKey?: string | null
   onModelChange?: (modelKey: string, model: ModelInfo) => void
@@ -41,18 +40,27 @@ interface InputToolbarProps {
   contextLimit?: number
   /** 当前 pane 绑定的服务器 id（压缩阈值按服务器读写配置） */
   serverId?: string
+  /** 新建对话时可选的主机 harness 列表 */
+  harnessOptions?: Array<{ serverId: string; harness: string; label: string }>
+  onHarnessChange?: (serverId: string) => void
+  /** 左侧加号入口：打开斜杠命令框 */
+  slashMenuOpen?: boolean
+  onToggleSlashMenu?: () => void
   /** 触发会话上下文压缩（/compact） */
   onCompact?: () => void
   /** 压缩按钮禁用态（流式生成/禁用输入时） */
   compactDisabled?: boolean
+  /** 当前 harness 是否支持权限管理器 */
+  showPermissionManager?: boolean
+  permissionManagerOpen?: boolean
+  permissionMode?: string
+  onTogglePermissionManager?: () => void
 }
 
 export function InputToolbar({
   variants = [],
   selectedVariant,
   onVariantChange,
-  fileCapabilities,
-  onFilesSelected,
   isSending = false,
   models = [],
   selectedModelKey = null,
@@ -68,137 +76,46 @@ export function InputToolbar({
   showContextRing = false,
   contextLimit = 0,
   serverId,
+  harnessOptions,
+  onHarnessChange,
+  slashMenuOpen = false,
+  onToggleSlashMenu,
   onCompact,
   compactDisabled = false,
+  showPermissionManager = false,
+  permissionManagerOpen = false,
+  permissionMode,
+  onTogglePermissionManager,
 }: InputToolbarProps) {
   const { t } = useTranslation(['chat', 'common'])
-  const { presentation } = useChatViewport()
-  const isCompact = presentation.isCompact
-  const useBrowserFileInput = !isTauri() || isTauriMobile()
-
-  // 根据模型能力计算支持的文件类型
-  //
-  // text 缺省为 true：文本类附件不依赖模型的多模态能力（服务端内联成文本），
-  // 且「大段文本→作为附件」依赖它。旧调用方不传时行为与现在一致。
-  const caps = fileCapabilities ?? { image: false, pdf: false, audio: false, video: false, text: true }
-  const supportsAnyFile = caps.image || caps.pdf || caps.audio || caps.video || caps.text === true
+  const isMobile = useIsMobile()
+  const { preferTouchUi } = useInputCapabilities()
+  // 触摸设备（含横屏手机 / 平板）都隐藏 harness 图标，不只按屏幕宽度判断。
+  const touchUi = isMobile || preferTouchUi
   const controlsDisabled = isSending
+  const [harnessOpen, setHarnessOpen] = useState(false)
 
-  // 动态构建 HTML accept 和 Tauri filter
-  const { acceptString, tauriFilters } = useMemo(() => {
-    const accept: string[] = []
-    const extensions: string[] = []
-    const filterNames: string[] = []
+  const currentHarness = useMemo(() => {
+    if (!harnessOptions || harnessOptions.length === 0) return undefined
+    return harnessOptions.find(option => option.serverId === serverId) ?? harnessOptions[0]
+  }, [harnessOptions, serverId])
+  const showHarnessPicker = Boolean(harnessOptions && harnessOptions.length > 1 && onHarnessChange && currentHarness)
+  const harnessTitle = currentHarness?.label ?? t('inputToolbar.harness')
 
-    if (caps.image) {
-      accept.push('image/*')
-      extensions.push('png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg')
-      filterNames.push(t('inputToolbar.filterImages'))
-    }
-    if (caps.pdf) {
-      accept.push('application/pdf')
-      extensions.push('pdf')
-      filterNames.push(t('inputToolbar.filterPdf'))
-    }
-    if (caps.audio) {
-      accept.push('audio/*')
-      extensions.push('mp3', 'wav', 'ogg', 'flac', 'aac', 'm4a')
-      filterNames.push(t('inputToolbar.filterAudio'))
-    }
-    if (caps.video) {
-      accept.push('video/*')
-      extensions.push('mp4', 'webm', 'mov', 'avi', 'mkv')
-      filterNames.push(t('inputToolbar.filterVideo'))
-    }
-    if (caps.text !== false) {
-      // 文本类：浏览器 accept 用 text/* + 常见 application 文本类型；
-      // Tauri 原生选择框只能按扩展名，这里列常用的一组。
-      accept.push('text/*', 'application/json', 'application/xml', 'application/x-yaml')
-      extensions.push(
-        'txt',
-        'md',
-        'markdown',
-        'csv',
-        'json',
-        'log',
-        'yaml',
-        'yml',
-        'xml',
-        'html',
-        'css',
-        'js',
-        'ts',
-        'py',
-        'java',
-        'go',
-        'rs',
-        'sh',
-        'sql',
-        'ini',
-        'toml',
-      )
-      filterNames.push(t('inputToolbar.filterText'))
-    }
-
-    return {
-      acceptString: accept.join(','),
-      tauriFilters: extensions.length > 0 ? [{ name: filterNames.join(' / '), extensions }] : [],
-    }
-  }, [caps.image, caps.pdf, caps.audio, caps.video, caps.text, t])
-  // Refs
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const handleFileClick = useCallback(async () => {
-    if (useBrowserFileInput) {
-      fileInputRef.current?.click()
-      return
-    }
-
-    try {
-      const [{ open }, { readFile }] = await Promise.all([
-        import('@tauri-apps/plugin-dialog'),
-        import('@tauri-apps/plugin-fs'),
-      ])
-
-      const selected = await open({
-        multiple: true,
-        filters: tauriFilters,
-        fileAccessMode: 'copy',
-      })
-
-      if (!selected) return
-
-      const paths = Array.isArray(selected) ? selected : [selected]
-      if (paths.length === 0) return
-
-      const files: File[] = []
-      for (const path of paths) {
-        const fileName = path.split(/[\\/]/).pop() || 'file'
-        const ext = fileName.split('.').pop()?.toLowerCase() || ''
-        const mime = extToMime(ext)
-
-        const data = await readFile(path)
-        const file = new File([data], fileName, { type: mime })
-        files.push(file)
-      }
-
-      if (files.length > 0) {
-        onFilesSelected(files)
-      }
-    } catch (err) {
-      logger.warn('[InputToolbar] File picker error:', err)
-    }
-  }, [onFilesSelected, tauriFilters, useBrowserFileInput])
+  const handleSelectHarness = useCallback(
+    (nextServerId: string) => {
+      onHarnessChange?.(nextServerId)
+      setHarnessOpen(false)
+    },
+    [onHarnessChange],
+  )
 
   return (
     // 右侧留出 ChatFab 的位置（FAB 绝对定位在输入框右下角）。用 .input-toolbar
     // 计算留白：right + FAB 尺寸 + 8px 间隙，触屏下 FAB 放大也自动跟随。
-    <div className="input-toolbar flex items-center justify-between pl-2 pb-2 relative">
-      {/* Left side: model + thinking level (merged into one menu) */}
-      <div className={`flex items-center min-w-0 ${isCompact ? 'gap-1' : 'gap-2'}`}>
-        {/* Model Selector — 工具栏第一个入口（桌面 + 移动端）
-            宽度内容自适应:按模型名长度撑开,过长由控件内部截断,
-            不再占满整行,右侧操作区保持独立 */}
+    <div className="input-toolbar flex items-center justify-between gap-1 pl-2 pb-2 relative">
+      {/* 左侧：模型选择器；桌面端追加 harness 图标（触摸设备隐藏）。 */}
+      <div className="flex items-center min-w-0 gap-1">
         {onModelChange && (
           <div className="min-w-0">
             <ModelSelector
@@ -215,18 +132,96 @@ export function InputToolbar({
               onVariantChange={onVariantChange}
               onMenuOpenChange={onModelMenuOpenChange}
               onRequestModels={onRequestModels}
+              fallbackContextLimit={contextLimit}
               error={modelsError}
               allModelsHidden={allModelsHidden}
               onShowAllModels={onShowAllModels}
-                    />
+            />
           </div>
         )}
+
+        {!touchUi &&
+          (showHarnessPicker && currentHarness ? (
+            <Popover open={harnessOpen} onOpenChange={setHarnessOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  data-harness-selector
+                  data-icon-button
+                  aria-expanded={harnessOpen}
+                  aria-label={`${t('inputToolbar.harness')}: ${currentHarness.label}`}
+                  title={currentHarness.label}
+                  className={cn(
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected',
+                    interactive.subtle,
+                  )}
+                >
+                  <HarnessIcon harness={currentHarness.harness} size={15} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                side="top"
+                className="w-56 rounded-xl border border-popover-border bg-menu p-1.5 shadow-floating"
+              >
+                {harnessOptions?.map(option => {
+                  const selected = option.serverId === currentHarness.serverId
+                  return (
+                    <button
+                      key={option.serverId}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => handleSelectHarness(option.serverId)}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-caption text-text-200',
+                        interactive.row,
+                      )}
+                    >
+                      <HarnessIcon harness={option.harness} size={14} />
+                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                      {selected && <CheckIcon className="size-3.5 shrink-0 text-success-100" />}
+                    </button>
+                  )
+                })}
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <span
+              data-harness-selector
+              data-icon-button
+              title={harnessTitle}
+              aria-label={harnessTitle}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400"
+            >
+              <HarnessIcon harness={currentHarness?.harness} serverId={serverId} size={15} />
+            </span>
+          ))}
       </div>
 
-      {/* Action Buttons — 发送 / 停止已移出，由右下角的 ChatFab 承担（同一图标形变）。
-          这里放置上下文圆环与附件按钮，同为 28px 控件，圆角取 rounded-composer-control(13px)，
-          与展开态输入框(22px)按「22 − 9px 间距」同心。 */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* 右侧：权限 → 上下文圆环 → 附件/命令入口（加号）；发送/停止由最右侧 ChatFab 承担。 */}
+      <div className="flex items-center shrink-0 gap-1">
+        {showPermissionManager && onTogglePermissionManager && (
+          <button
+            type="button"
+            data-permission-manager-trigger
+            data-icon-button
+            title={t('inputToolbar.permissionManager')}
+            aria-label={t('inputToolbar.permissionManager')}
+            aria-expanded={permissionManagerOpen}
+            onClick={onTogglePermissionManager}
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors',
+              permissionManagerOpen
+                ? 'bg-selected text-text-100'
+                : 'text-text-400 hover:bg-hover hover:text-text-100',
+              interactive.subtle,
+            )}
+          >
+            <ShieldIcon size={15} fill={permissionMode === 'allowAll' ? 'currentColor' : 'none'} />
+          </button>
+        )}
+
         {showContextRing && (
           <ContextUsageRing
             contextLimit={contextLimit}
@@ -235,32 +230,26 @@ export function InputToolbar({
             compactDisabled={compactDisabled}
           />
         )}
-        <AnimatedPresence show={supportsAnyFile}>
-          <>
-            {/* 浏览器模式下的隐藏文件输入 */}
-            {useBrowserFileInput && (
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={acceptString}
-                multiple
-                className="hidden"
-                onChange={e => {
-                  onFilesSelected(Array.from(e.target.files ?? []))
-                  e.currentTarget.value = ''
-                }}
-              />
+
+        {onToggleSlashMenu && (
+          <button
+            type="button"
+            data-slash-command-trigger
+            data-icon-button
+            aria-label={t('inputToolbar.openCommands')}
+            title={t('inputToolbar.openCommands')}
+            aria-expanded={slashMenuOpen}
+            disabled={controlsDisabled}
+            onClick={onToggleSlashMenu}
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors disabled:pointer-events-none disabled:opacity-40',
+              slashMenuOpen ? 'bg-selected text-text-100' : 'text-text-400 hover:text-text-100',
+              interactive.subtle,
             )}
-            <IconButton
-              aria-label={t('inputToolbar.attachFile')}
-              disabled={controlsDisabled}
-              onClick={handleFileClick}
-              className="h-7 w-7 rounded-composer-control text-text-400 hover:text-text-100"
-            >
-              <PaperclipIcon size={15} />
-            </IconButton>
-          </>
-        </AnimatedPresence>
+          >
+            <PlusIcon size={15} />
+          </button>
+        )}
       </div>
     </div>
   )

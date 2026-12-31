@@ -22,6 +22,7 @@ import { useAppShell } from './hooks/useAppShell'
 import { sessionAutoResumeStore, type AutoResumeItem } from './store/sessionAutoResumeStore'
 import { sendMessageAsync } from './api/message'
 import { usePaletteCommands, type PaletteCommandActions } from './hooks/usePaletteCommands'
+import { getHarnessCapabilities } from './api/harness/registry'
 import { useUnifiedSearchCommands } from './hooks/useUnifiedSearchCommands'
 import {
   layoutStore,
@@ -226,13 +227,15 @@ function App() {
     () => serverStore.getActiveServerId(),
     () => serverStore.getActiveServerId(),
   )
+  // 同一主机内切换 harness 不视为换主机：工作区按主机键保存与恢复
+  const activeHostKey = serverStore.getHostKey(activeServerId)
 
   // ── 每主机工作区快照 ──
   // 让「主机」成为顶层上下文：每台主机各记住自己当前打开的会话与目录，
   // 切主机时整体切换、切回来恢复。避免旧主机的会话/项目泄漏到新主机。
-  // 用 ref 追踪「最近一次已知的 active server」，以便在 server-switch 时
+  // 用 ref 追踪「最近一次已知的活动主机」，以便在 server-switch 时
   // 判断「刚刚离开的是哪台」并把它的工作区先存下来。
-  const lastActiveServerRef = useRef<string | null>(null)
+  const lastActiveHostRef = useRef<string | null>(null)
   const workspaceRef = useRef<{ sessionKey: string | null; directory: string | undefined }>({
     sessionKey: null,
     directory: undefined,
@@ -244,21 +247,21 @@ function App() {
 
   useEffect(() => {
     // 首次挂载：只记录当前主机，不做切换
-    if (lastActiveServerRef.current === null) {
-      lastActiveServerRef.current = activeServerId
+    if (lastActiveHostRef.current === null) {
+      lastActiveHostRef.current = activeHostKey
       return
     }
-    if (lastActiveServerRef.current === activeServerId) return
+    if (lastActiveHostRef.current === activeHostKey) return
 
-    const previousServer = lastActiveServerRef.current
+    const previousHost = lastActiveHostRef.current
     // 1) 快照刚离开的主机（它的会话与目录）
-    hostWorkspaceStore.set(previousServer, workspaceRef.current)
-    lastActiveServerRef.current = activeServerId
+    hostWorkspaceStore.set(previousHost, workspaceRef.current)
+    lastActiveHostRef.current = activeHostKey
 
     // 2) 恢复目标主机的快照：有会话则打开，无则回它的 home
-    const target = hostWorkspaceStore.get(activeServerId)
+    const target = hostWorkspaceStore.get(activeHostKey)
     restoreWorkspace(activeServerId, target.sessionKey, target.directory)
-  }, [activeServerId, restoreWorkspace])
+  }, [activeHostKey, activeServerId, restoreWorkspace])
 
   // URL -> focused pane session
   useEffect(() => {
@@ -335,13 +338,15 @@ function App() {
   )
 
   const navigatePaneHome = useCallback(
-    (paneId: string) => {
+    (paneId: string, targetServerId?: string) => {
       paneLayoutStore.focusPane(paneId)
       paneLayoutStore.setPaneSession(paneId, null)
       // 多服务器模式：进入 home（新建对话）时切到焦点服务器。
       // 切到不同服务器：server-switch 会清掉 currentDirectory/目录参数（新服务器不一定有旧目录）；
-      // 同一服务器内新建：保留当前工作区目录
-      const focusedServerId = multiServerStore.getFocusedServerId()
+      // 同一服务器内新建：保留当前工作区目录。
+      // targetServerId 用于新建对话时在主机内切换 harness，保留当前项目目录。
+      const focusedServerId = targetServerId ?? multiServerStore.getFocusedServerId()
+      if (targetServerId) multiServerStore.setFocusedServerId(targetServerId)
       if (serverStore.getActiveServerId() !== focusedServerId) {
         serverStore.setActiveServer(focusedServerId)
       }
@@ -617,6 +622,7 @@ function App() {
   const { show: showCommandPalette, close: closeCommandPalette } = dialogs.commandPalette
 
   const handleNewTerminal = useCallback(async () => {
+    if (!getHarnessCapabilities().pty) return
     try {
       const pty = await createPtySession({ cwd: focusedDirectory }, focusedDirectory)
       const tab: TerminalTab = {

@@ -2,7 +2,7 @@
 // Config API - 配置管理
 // ============================================
 
-import { getV2Client } from './sdkV2'
+import { getHarness } from './harness/registry'
 import {
   nativeGetConfig,
   nativeGetConfigEntries,
@@ -19,16 +19,16 @@ import type { ProvidersResponse } from '../types/api/model'
 /**
  * 获取当前配置
  */
-export async function getConfig(directory?: string): Promise<Config> {
-  const sid = serverStore.getActiveServerId()
+export async function getConfig(directory?: string, serverId?: string): Promise<Config> {
+  const sid = serverId ?? serverStore.getActiveServerId()
   return nativeGetConfig(sid, { directory }) as Config
 }
 
 /**
  * 获取用户全局配置（官方桌面设置写入的配置源）
  */
-export async function getGlobalConfig(): Promise<Config> {
-  const sid = serverStore.getActiveServerId()
+export async function getGlobalConfig(serverId?: string): Promise<Config> {
+  const sid = serverId ?? serverStore.getActiveServerId()
   return nativeGetConfig(sid, {}) as Config
 }
 
@@ -55,8 +55,8 @@ export async function getGlobalConfig(): Promise<Config> {
  * @param snapshot 编辑后的生效配置
  * @returns 写入的文件路径
  */
-export async function saveConfig(original: Config, snapshot: Config): Promise<{ path: string }> {
-  const sid = serverStore.getActiveServerId()
+export async function saveConfig(original: Config, snapshot: Config, serverId?: string): Promise<{ path: string }> {
+  const sid = serverId ?? serverStore.getActiveServerId()
   const patch = createMergePatch(original, snapshot)
   // 没有任何改动：不发写请求，也不 reload（reload 会重建所有 location，代价不小）
   if (Object.keys(patch).length === 0) {
@@ -66,7 +66,7 @@ export async function saveConfig(original: Config, snapshot: Config): Promise<{ 
   // shell 交给原生端点：它是唯一被 config.update 支持的字段，且服务端知道该写哪份文档。
   // 从 patch 里摘掉，避免同一字段既走 PATCH 又走文件写入。
   const { shell, ...rest } = patch
-  if (shell !== undefined) await getV2Client(sid).config.update({ shell: shell as string | null })
+  if (shell !== undefined) await getHarness(sid).config.updateShell?.(sid, shell as string | null)
 
   if (Object.keys(rest).length === 0) return { path: '' }
 
@@ -89,7 +89,7 @@ export async function saveConfig(original: Config, snapshot: Config): Promise<{ 
 /**
  * 获取 provider 配置列表
  */
-export async function getProviderConfigs(directory?: string): Promise<ProvidersResponse> {
-  const sid = serverStore.getActiveServerId()
+export async function getProviderConfigs(directory?: string, serverId?: string): Promise<ProvidersResponse> {
+  const sid = serverId ?? serverStore.getActiveServerId()
   return nativeGetProviders(sid, { directory })
 }

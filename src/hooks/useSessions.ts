@@ -40,6 +40,8 @@ interface UseSessionsOptions {
   enabled?: boolean
   /** 指定服务器（缺省用活动服务器）。多服务器模式下每个服务器一个实例 */
   serverId?: string
+  /** 同一主机下的多个 harness 实例：合并它们的会话，每条结果带 serverId 标明归属 */
+  serverIds?: string[]
 }
 
 interface UseSessionsResult {
@@ -80,8 +82,16 @@ type SearchState = {
 const EMPTY_SESSIONS: ApiSession[] = []
 
 export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult {
-  const { pageSize = 20, initialSearch = '', rootsOnly = true, directory, directories, enabled = true, serverId } =
-    options
+  const {
+    pageSize = 20,
+    initialSearch = '',
+    rootsOnly = true,
+    directory,
+    directories,
+    enabled = true,
+    serverId,
+    serverIds,
+  } = options
 
   // 标准化 directory 路径 (移除末尾斜杠，统一正斜杠)
   const normalizedDirectory = directory ? directory.replace(/\\/g, '/').replace(/\/$/, '') : undefined
@@ -96,7 +106,10 @@ export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult
     () => (directoriesKey ? directoriesKey.split('\u0001') : null),
     [directoriesKey],
   )
-  const isAggregate = normalizedDirectories !== null
+  const serverIdsKey =
+    serverIds && serverIds.length > 0
+      ? Array.from(new Set(serverIds.filter(Boolean))).join('\u0001')
+      : ''
 
   const [search, setSearch] = useState(initialSearch)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
@@ -111,45 +124,49 @@ export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult
     () => serverStore.getActiveServerId(),
   )
   const resolvedServerId = serverId ?? activeServerId
+  const resolvedServerIds = useMemo(
+    () => (serverIdsKey ? serverIdsKey.split('\u0001') : [resolvedServerId]),
+    [serverIdsKey, resolvedServerId],
+  )
+  const multiServer = resolvedServerIds.length > 1
   const searching = search !== ''
   // 搜索态不进索引：索引用「无 search」的桶
   const indexable = enabled && !searching && isIndexableQuery({ search })
 
-  /** 索引桶：服务器 + 目录 + 活跃视图（本 hook 只查活跃列表）。
-   *  scope 固定 'sidebar'：侧栏列表按 pageSize 分页，与上下条导航（30 条）分开存，
-   *  否则两者会互相覆盖 loadedLimit。 */
-  // 聚合模式：为每个目录各建一个真实桶（SSE 按 directory 路由才能落到正确桶），
-  // 读取侧再把各桶快照合并；单目录模式保持原单桶不变。
-  const bucket: SessionListBucketKey = {
+  const targetDirectories = useMemo(
+    () => normalizedDirectories ?? [normalizedDirectory],
+    [normalizedDirectories, normalizedDirectory],
+  )
+  type SessionScopeSpec = { serverId: string; directory: string | undefined; bucket: SessionListBucketKey }
+  const scopeSpecs = useMemo<SessionScopeSpec[]>(
+    () =>
+      resolvedServerIds.flatMap(sid =>
+        targetDirectories.map(dir => ({
+          serverId: sid,
+          directory: dir,
+          bucket: { serverId: sid, directory: dir, view: 'active' as const, scope: 'sidebar' as const },
+        })),
+      ),
+    [resolvedServerIds, targetDirectories],
+  )
+  const isAggregate = scopeSpecs.length > 1
+  const bucket = scopeSpecs[0]?.bucket ?? {
     serverId: resolvedServerId,
     directory: normalizedDirectory,
     view: 'active',
     scope: 'sidebar',
   }
-  const directoryBuckets = useMemo<SessionListBucketKey[]>(() => {
-    if (!isAggregate || !normalizedDirectories) return []
-    return normalizedDirectories.map(dir => ({
-      serverId: resolvedServerId,
-      directory: dir,
-      view: 'active' as const,
-      scope: 'sidebar',
-    }))
-  }, [isAggregate, normalizedDirectories, resolvedServerId])
-  const bucketIdKey = `${resolvedServerId}\u0000${isAggregate ? directoriesKey : (normalizedDirectory ?? '')}`
+  const bucketIdKey = `${resolvedServerIds.join(',')}\u0000${
+    isAggregate ? [...targetDirectories].sort().join('\u0001') : (normalizedDirectory ?? '')
+  }\u0000${targetDirectories.length}`
 
-  // 全局版本订阅：任何桶变化都触发重算（聚合需要感知所有目录桶）。
-  // 细粒度快照:订阅仍是全局的(emit 通知所有订阅者),但快照取「本组件关心的
-  // 桶」的内容版本。侧栏 N 个文件夹各有一个 useSessions;若快照取全局 version,
-  // 每次 emit 都会让所有 section 重渲染一次(展开全部 → O(N²))。取本桶版本后,
-  // 没变化的桶 React 会直接跳过重渲染。
+  // 全局版本订阅：任何桶变化都触发重算（聚合需要感知所有目录/服务器桶）。
   const bucketRevision = useCallback(() => {
     if (!isAggregate) return sessionListIndexStore.getRevision(bucket)
-    // 用「按位置的指纹」而不是求和:桶版本在桶被淘汰 / 重建时会回到 0,求和可能
-    // 相互抵消而返回同一个值 → useSyncExternalStore 误判无变化、漏重渲。
-    return directoryBuckets.map(dirBucket => sessionListIndexStore.getRevision(dirBucket)).join(':')
-    // bucket / directoryBuckets 每帧新建,用稳定键代替
+    return scopeSpecs.map(spec => sessionListIndexStore.getRevision(spec.bucket)).join(':')
+    // scopeSpecs 每帧新建，用稳定键代替
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAggregate, directoryBuckets, bucketIdKey])
+  }, [isAggregate, scopeSpecs, bucketIdKey])
 
   const indexVersion = useSyncExternalStore(
     cb => sessionListIndexStore.subscribe(cb),
@@ -159,31 +176,36 @@ export function useSessions(options: UseSessionsOptions = {}): UseSessionsResult
 
   // 索引快照（同步、引用稳定）：这是「切回旧主机首帧即有内容」的关键。
   // 搜索态返回空，由 searchState 接管。
-  // 聚合模式：合并各目录桶（按 loadedLimit 切片）去重后按锚点排序，结果随版本稳定。
+  // 聚合模式：合并各作用域桶（按 loadedLimit 切片）去重后按锚点排序。
   const indexSessions = useMemo(() => {
     if (!indexable) return EMPTY_SESSIONS
     if (!isAggregate) return sessionListIndexStore.getSnapshot(bucket)
     const seen = new Set<string>()
     const merged: ApiSession[] = []
-    for (const dirBucket of directoryBuckets) {
-      const limit = sessionListIndexStore.getLoadedLimit(dirBucket) || pageSize
-      for (const session of sessionListIndexStore.getSnapshot(dirBucket).slice(0, limit)) {
-        if (seen.has(session.id)) continue
-        seen.add(session.id)
-        merged.push(session)
+    for (const spec of scopeSpecs) {
+      const limit = sessionListIndexStore.getLoadedLimit(spec.bucket) || pageSize
+      for (const session of sessionListIndexStore.getSnapshot(spec.bucket).slice(0, limit)) {
+        const key = multiServer ? `${spec.serverId}::${session.id}` : session.id
+        if (seen.has(key)) continue
+        seen.add(key)
+        merged.push(
+          multiServer
+            ? ({ ...session, serverId: spec.serverId } as ApiSession & { serverId?: string })
+            : session,
+        )
       }
     }
     return sortSessionsByAnchor(merged)
     // bucket 每帧新建，用 bucketIdKey 代替；indexVersion 覆盖内容变化
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [indexable, isAggregate, directoryBuckets, bucketIdKey, indexVersion, pageSize])
+  }, [indexable, isAggregate, scopeSpecs, bucketIdKey, indexVersion, pageSize, multiServer])
 
   const hasIndexContent = useMemo(() => {
     if (!indexable) return false
     if (!isAggregate) return sessionListIndexStore.has(bucket)
-    return directoryBuckets.some(dirBucket => sessionListIndexStore.has(dirBucket))
+    return scopeSpecs.some(spec => sessionListIndexStore.has(spec.bucket))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [indexable, isAggregate, directoryBuckets, bucketIdKey, indexVersion])
+  }, [indexable, isAggregate, scopeSpecs, bucketIdKey, indexVersion])
   const hasIndexContentRef = useRef(hasIndexContent)
   hasIndexContentRef.current = hasIndexContent
 
@@ -237,99 +259,67 @@ try {
           // 「刚好这么多」和「还有更多」——会话数正好等于 pageSize 时会多出一个
           // 点了没反应的「展开更多会话」按钮（取回同样条数后 hasMore 立刻变 false）。
           const requestedLimit = currentLimitRef.current
-          let data: ApiSession[]
-          let hasMore: boolean
-          // 聚合模式：记录每个目录各自的列表，写回各自桶（SSE 按目录路由才一致）
-          let perDirectoryLists: { bucket: SessionListBucketKey; list: ApiSession[] }[] | null = null
           // D2：记录请求发出前的成员版本。回包时若桶成员已变（期间 SSE 新增/删除
           // 会话），说明这份响应已过时，直接丢弃，避免抹掉期间到达的增量。
-          const expectedMembership = sessionListIndexStore.getMembershipRevision(bucket)
-          const expectedPerDirectory =
-            isAggregate && normalizedDirectories
-              ? normalizedDirectories.map(dir =>
-                  sessionListIndexStore.getMembershipRevision({
-                    serverId: resolvedServerId,
-                    directory: dir,
-                    view: 'active',
-                    scope: 'sidebar',
-                  }),
-                )
-              : null
-          if (isAggregate && normalizedDirectories) {
-            // 聚合：每个目录并发拉取，非搜索态每个目录一返回就立刻写回各自桶（先到先上屏），
-            // 不再被最慢的 worktree 拖住整组项目的渲染。
-            const perDirectory = await Promise.all(
-              normalizedDirectories.map((dir, i) =>
-                getSessions(
-                  { roots: rootsOnly, limit: requestedLimit + 1, directory: dir, ...queryParams },
-                  serverId,
-                )
-                  .then(list => {
-                    if (!isSearch && requestId === requestIdRef.current) {
-                      sessionListIndexStore.replace(
-                        { serverId: resolvedServerId, directory: dir, view: 'active', scope: 'sidebar' },
-                        list,
-                        {
-                          limit: requestedLimit,
-                          hasMore: list.length > requestedLimit,
-                          expectedMembershipRevision: expectedPerDirectory?.[i],
-                        },
-                      )
-                    }
-                    return list
-                  })
-                  .catch(() => [] as ApiSession[]),
-              ),
-            )
-            const seen = new Set<string>()
-            const merged: ApiSession[] = []
-            let anyHasMore = false
-            perDirectoryLists = isSearch ? null : []
-            normalizedDirectories.forEach((_dir, i) => {
-              const list = perDirectory[i]
-              if (list.length > requestedLimit) anyHasMore = true
-              for (const session of list) {
-                if (seen.has(session.id)) continue
-                seen.add(session.id)
-                merged.push(session)
-              }
-            })
-            data = merged
-            hasMore = anyHasMore
-          } else {
-            data = await getSessions(
-              {
-                roots: rootsOnly,
-                limit: requestedLimit + 1,
-                directory: normalizedDirectory,
-                ...queryParams,
-              },
-              serverId,
-            )
-            hasMore = data.length > requestedLimit
+          const expectedMemberships = scopeSpecs.map(spec =>
+            sessionListIndexStore.getMembershipRevision(spec.bucket),
+          )
+          const perScope = await Promise.all(
+            scopeSpecs.map((spec, i) =>
+              getSessions(
+                {
+                  roots: rootsOnly,
+                  limit: requestedLimit + 1,
+                  directory: spec.directory,
+                  ...queryParams,
+                },
+                spec.serverId,
+              )
+                .then(list => {
+                  if (list.length > 0 && list[0].directory) {
+                    autoDetectPathStyle(list[0].directory, spec.serverId)
+                  }
+                  if (!isSearch && requestId === requestIdRef.current) {
+                    sessionListIndexStore.replace(spec.bucket, list, {
+                      limit: requestedLimit,
+                      hasMore: list.length > requestedLimit,
+                      expectedMembershipRevision: expectedMemberships[i],
+                    })
+                  }
+                  return { spec, list }
+                })
+                .catch(err => {
+                  if (scopeSpecs.length === 1) throw err
+                  return { spec, list: [] as ApiSession[] }
+                }),
+            ),
+          )
+          const seen = new Set<string>()
+          const merged: ApiSession[] = []
+          let anyHasMore = false
+          for (const { spec, list } of perScope) {
+            if (list.length > requestedLimit) anyHasMore = true
+            for (const session of list) {
+              const key = multiServer ? `${spec.serverId}::${session.id}` : session.id
+              if (seen.has(key)) continue
+              seen.add(key)
+              merged.push(
+                multiServer
+                  ? ({ ...session, serverId: spec.serverId } as ApiSession & { serverId?: string })
+                  : session,
+              )
+            }
           }
+          const data = merged
+          const hasMore = anyHasMore
 
           // 检查是否是最新的请求
           if (requestId !== requestIdRef.current) return
 
-          if (data.length > 0 && data[0].directory) {
-            // 按服务器记录路径风格（多服务器连接不同操作系统时互不干扰）
-            autoDetectPathStyle(data[0].directory, serverId)
-          }
-
           if (isSearch) {
             setSearchState({ sessions: sortSessionsByAnchor(data.slice(0, requestedLimit)), isLoading: false, error: null, hasMore })
-          } else if (perDirectoryLists) {
-            // 聚合模式下各目录已在各自返回时流式写入 sessionListIndexStore
-            setListError(null)
           } else {
-            // 索引存全量页数据（含多取的那条），由读取侧按 loadedLimit 切片
-            sessionListIndexStore.replace(bucket, data, {
-              limit: requestedLimit,
-              hasMore,
-              expectedMembershipRevision: expectedMembership,
-            })
-            // 拉取成功：清掉失败态（列表有内容后错误不再展示）
+            // 各作用域桶已在各自返回时写入 sessionListIndexStore
             setListError(null)
           }
         } catch (e) {
@@ -346,7 +336,9 @@ try {
               setSearchState({ sessions: EMPTY_SESSIONS, isLoading: false, error, hasMore: false })
             } else if (!silent) {
               // 非静默且索引为空才留下空列表；索引有内容时保留旧数据
-              sessionListIndexStore.replace(bucket, [], { limit: 0, hasMore: false })
+              for (const spec of scopeSpecs) {
+                sessionListIndexStore.replace(spec.bucket, [], { limit: 0, hasMore: false })
+              }
               setListError(error)
             }
           }
@@ -367,7 +359,7 @@ try {
     // hasIndexContent 走 ref 读取：避免流式回包或 seed() 把 hasIndexContent 从 false 翻成 true
     // 时重建 fetchSessions、重触发初始化 effect 并取消其它 worktree 的在途请求。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rootsOnly, normalizedDirectory, normalizedDirectories, enabled, serverId, bucketIdKey],
+    [rootsOnly, normalizedDirectory, normalizedDirectories, enabled, serverId, serverIdsKey, bucketIdKey],
   )
 
   fetchSessionsRef.current = fetchSessions
@@ -396,7 +388,7 @@ try {
       }
       // 索引有内容：先上屏，再按需后台刷新（陈旧才拉）。
       // 直接读 store（而非闭包里的 memo），避免 setTimeout 期间内容已到达却仍判空。
-      const buckets = isAggregate ? directoryBuckets : [bucket]
+      const buckets = scopeSpecs.map(spec => spec.bucket)
       const hasContent = buckets.some(b => sessionListIndexStore.has(b))
       if (hasContent) {
         setIsLoading(false)
@@ -442,11 +434,7 @@ try {
         ? normalizedDirectories.some(dir => matchesDirectory(session, dir))
         : matchesDirectory(session, normalizedDirectory)
 
-    const subscribe = serverId
-      ? (cb: Parameters<typeof subscribeToServerEvents>[1]) => subscribeToServerEvents(serverId, cb)
-      : subscribeToEvents
-
-    const unsubscribe = subscribe({
+    const callbacks: Parameters<typeof subscribeToEvents>[0] = {
       onSessionCreated: session => {
         if (isEphemeralSession(session.id)) return
         if (session.parentID) return
@@ -485,10 +473,14 @@ try {
           fetchSessionsRef.current({ search: searchRef.current || undefined, skipCache: true, silent: true }),
         )
       },
-    })
+    }
 
-    return unsubscribe
-  }, [enabled, normalizedDirectory, normalizedDirectories, pageSize, serverId])
+    if (serverId || serverIdsKey) {
+      const unsubscribes = resolvedServerIds.map(id => subscribeToServerEvents(id, callbacks))
+      return () => unsubscribes.forEach(unsubscribe => unsubscribe())
+    }
+    return subscribeToEvents(callbacks)
+  }, [enabled, normalizedDirectory, normalizedDirectories, pageSize, serverId, serverIdsKey, resolvedServerIds])
 
   // 切服务器：不在此清索引。索引按 serverId 分桶，新服务器的桶要么有内容
   // （切回旧主机即时出）要么为空（走上面的初始加载）。旧服务器的桶保留复用。
@@ -507,9 +499,7 @@ try {
 
   const hasMore = searching
     ? searchState.hasMore
-    : isAggregate
-      ? directoryBuckets.some(dirBucket => sessionListIndexStore.getHasMore(dirBucket))
-      : sessionListIndexStore.getHasMore(bucket)
+    : scopeSpecs.some(spec => sessionListIndexStore.getHasMore(spec.bucket))
 
   // 加载更多：递增 limit 重新拉取完整列表
   const loadMore = useCallback(async () => {
@@ -536,24 +526,28 @@ try {
   // 创建新会话
   const create = useCallback(
     async (title?: string) => {
+      const createdServerId = serverId ?? resolvedServerIds[0]
       const newSession = await createSession(
         {
           title,
           directory: normalizedDirectory,
         },
-        serverId,
+        createdServerId,
       )
 
       if (searchRef.current) {
         void fetchSessionsRef.current({ search: searchRef.current || undefined })
-      } else if (isAggregate && normalizedDirectories) {
-        // D14：聚合模式读取侧按 directoryBuckets 合并，且每个桶要求 directory 一致。
-        // 新会话落到它自身 directory 对应的桶（服务端可能把它归到任一 worktree）。
+      } else if (isAggregate) {
+        // 聚合模式：新会话落到它自身目录与服务器的桶（服务端可能把它归到任一 worktree）。
         const targetDir = normalizeForComparison(newSession.directory)
-        const targetBucket =
-          directoryBuckets.find(b => normalizeForComparison(b.directory) === targetDir) ?? null
-        if (targetBucket) {
-          sessionListIndexStore.upsert(targetBucket, newSession)
+        const targetSpec =
+          scopeSpecs.find(
+            spec => spec.serverId === createdServerId && normalizeForComparison(spec.directory) === targetDir,
+          ) ??
+          scopeSpecs.find(spec => spec.serverId === createdServerId) ??
+          (scopeSpecs.length === 1 ? scopeSpecs[0] : undefined)
+        if (targetSpec) {
+          sessionListIndexStore.upsert(targetSpec.bucket, newSession)
         } else {
           // 目录不在聚合集合内：刷新列表，避免新会话不可见
           void fetchSessionsRef.current({ search: undefined, skipCache: true, silent: true })
@@ -565,25 +559,25 @@ try {
       return newSession
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [normalizedDirectory, normalizedDirectories, isAggregate, directoryBuckets, serverId, bucketIdKey],
+    [normalizedDirectory, normalizedDirectories, isAggregate, scopeSpecs, resolvedServerIds, serverId, bucketIdKey],
   )
 
   // 删除会话
   const remove = useCallback(
     async (sessionId: string) => {
-      await deleteSession(sessionId, normalizedDirectory, serverId)
+      await deleteSession(sessionId, normalizedDirectory, serverId ?? resolvedServerIds[0])
       pinnedSessionsStore.unpin(sessionId)
       if (searchRef.current) {
         setSearchState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== sessionId) }))
       } else if (isAggregate) {
-        // D13：聚合模式会话可能落在任一个目录桶，逐个移除并记墓碑
-        for (const dirBucket of directoryBuckets) sessionListIndexStore.remove(dirBucket, sessionId)
+        // 聚合模式会话可能落在任一个目录/服务器桶，逐个移除并记墓碑
+        for (const spec of scopeSpecs) sessionListIndexStore.remove(spec.bucket, sessionId)
       } else {
         sessionListIndexStore.remove(bucket, sessionId)
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [normalizedDirectory, isAggregate, directoryBuckets, serverId, bucketIdKey],
+    [normalizedDirectory, isAggregate, scopeSpecs, resolvedServerIds, serverId, bucketIdKey],
   )
 
   const patchLocalSession = useCallback(
@@ -595,15 +589,15 @@ try {
         }))
         return
       }
-      // 聚合模式：会话可能落在任一个目录桶，逐个尝试（命中即改）
+      // 聚合模式：会话可能落在任一个目录/服务器桶，逐个尝试（命中即改）
       if (isAggregate) {
-        for (const dirBucket of directoryBuckets) sessionListIndexStore.patch(dirBucket, sessionId, patch)
+        for (const spec of scopeSpecs) sessionListIndexStore.patch(spec.bucket, sessionId, patch)
         return
       }
       sessionListIndexStore.patch(bucket, sessionId, patch)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bucketIdKey, isAggregate, directoryBuckets],
+    [bucketIdKey, isAggregate, scopeSpecs],
   )
 
   const removeLocalSession = useCallback(
@@ -613,13 +607,13 @@ try {
         return
       }
       if (isAggregate) {
-        for (const dirBucket of directoryBuckets) sessionListIndexStore.remove(dirBucket, sessionId)
+        for (const spec of scopeSpecs) sessionListIndexStore.remove(spec.bucket, sessionId)
         return
       }
       sessionListIndexStore.remove(bucket, sessionId)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bucketIdKey, isAggregate, directoryBuckets],
+    [bucketIdKey, isAggregate, scopeSpecs],
   )
 
   return {

@@ -10,9 +10,11 @@
 // 目录重新出现时自动恢复显示，误判也不会造成数据丢失。
 // 探测失败（网络抖动、服务器不支持）一律视为存在，避免误隐藏。
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { probeDirectory } from '../api'
 import { normalizeToForwardSlash } from '../utils'
+
+const EMPTY_MISSING: Set<string> = new Set()
 
 const CACHE_TTL_MS = 60_000
 
@@ -37,7 +39,23 @@ function readCached(serverId: string, directory: string): boolean | null | undef
  * 调用方据此过滤侧栏项目行即可。
  */
 export function useMissingDirectories(directories: string[], serverId?: string): Set<string> {
-  const [missing, setMissing] = useState<Set<string>>(() => new Set())
+  const [state, setState] = useState<{ serverId?: string; missing: Set<string> }>({
+    serverId,
+    missing: new Set(),
+  })
+  // 主机切换后旧主机的 missing 结果必须立刻丢弃：路径在不同主机上含义不同，
+  // 不能拿 A 的「不存在」去隐藏 B 的项目行，也不能继续显示 A 的旧结论。
+  const missing = state.serverId === serverId ? state.missing : EMPTY_MISSING
+  const setMissing = useCallback(
+    (updater: (prev: Set<string>) => Set<string>) => {
+      setState(prev => {
+        const base = prev.serverId === serverId ? prev.missing : EMPTY_MISSING
+        const next = updater(base)
+        return next === base ? prev : { serverId, missing: next }
+      })
+    },
+    [serverId],
+  )
 
   const normalized = useMemo(() => {
     const set = new Set<string>()
@@ -111,7 +129,7 @@ export function useMissingDirectories(directories: string[], serverId?: string):
     }
     // key 覆盖 normalized 的内容变化；serverId 变化需重探。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, serverId])
+  }, [key, serverId, setMissing])
 
   return missing
 }

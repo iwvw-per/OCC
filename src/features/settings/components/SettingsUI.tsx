@@ -266,9 +266,13 @@ export interface SettingsSectionProps {
  * 卡片内的一行：给非 SettingRow / SettingField 的自定义内容用。
  * 与那两者保持相同的内边距与分隔线，使卡片内各行对齐。
  */
-export function SettingsCardRow({ children, className }: { children: React.ReactNode; className?: string }) {
+export function SettingsCardRow({
+  children,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('border-t border-edge-muted/75 px-4 py-3 first:border-t-0', className)}>
+    <div className={cn('border-t border-edge-muted/75 px-4 py-3 first:border-t-0', className)} {...props}>
       {children}
     </div>
   )

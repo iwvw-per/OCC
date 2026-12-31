@@ -9,6 +9,19 @@
 // ============================================
 
 import { getV2Client } from './sdkV2'
+import { getHarness } from './harness/registry'
+import { parseMcodeGlobalEventSse, parseMcodeGlobalEvent, mcodeGlobalEventToGlobalEvent, mcodeStreamFrameToGlobalEvents } from './harness/mcode/events'
+import { parseMcodeBackgroundTaskUpdate, nativeGetMcodeBackgroundTask, mcodeBackgroundTaskToGlobalEvent } from './harness/mcode/backgroundTasks'
+import {
+  parseMcodeQueueUpdate,
+  nativeGetMcodeQueueItem,
+  rememberMcodeQueueInboxID,
+  resolveMcodeQueueInboxID,
+  forgetMcodeQueueInboxID,
+} from './harness/mcode/queue'
+import { onMcodeSessionStream } from './harness/mcode/streamBus'
+import { withMcodeStreamScope } from './harness/mcode/streamScope'
+import { buildHeaders, getApiRequestGeneration, trackedFetch } from './sdk'
 import { v2EventToGlobalEvent } from './v2/events'
 import { toolResultMetadata } from './v2/adapt'
 import { SeqGapTracker, durableOf } from './seqGap'
@@ -33,6 +46,7 @@ import type {
   SessionUsagePayload,
   SessionViewedPayload,
   InboxEnqueuedPayload,
+  PromptSuggestionPayload,
 } from '../types/api/event'
 import { EventTypes } from '../types/api/event'
 
@@ -360,6 +374,11 @@ function connectServer(serverId: string) {
   // 注册生命周期监听器（首次连接时）
   registerLifecycleListeners()
 
+  if (getHarness(serverId).events.transport === 'mcode') {
+    connectViaMcode(conn)
+    return
+  }
+
   // 事件流走 @opencode/client 的 event.subscribe()（AsyncIterable）。
   // 事件流：v2 是唯一受支持的协议。
   connectViaV2(conn)
@@ -508,6 +527,267 @@ function connectViaV2(conn: ServerConnection) {
       }
 
       if (import.meta.env.DEV) logger.warn(`[SSE/v2] ${serverId} error:`, errorMsg)
+      updateConnectionState(serverId, { state: 'error', error: errorMsg })
+      conn.subscribers.forEach(cb => cb.onError?.(error instanceof Error ? error : new Error(errorMsg)))
+      scheduleReconnect(conn)
+    }
+  })()
+}
+
+// ============================================
+// mcode event stream (via fetch + SSE `/minimax-desktop/api/v1/events`)
+// ============================================
+
+async function* readSseEvents(response: Response, signal?: AbortSignal): AsyncGenerator<string> {
+  const reader = response.body?.getReader()
+  if (!reader) return
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let dataLines: string[] = []
+  const flush = (): string | null => {
+    if (dataLines.length === 0) return null
+    const data = dataLines.join('\n')
+    dataLines = []
+    return data
+  }
+  try {
+    while (true) {
+      if (signal?.aborted) break
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let idx
+      // SSE 事件以空行分隔
+      while ((idx = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, idx).replace(/\r$/, '')
+        buffer = buffer.slice(idx + 1)
+        if (line === '') {
+          const data = flush()
+          if (data != null) yield data
+          continue
+        }
+        if (line.startsWith(':')) continue
+        if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).replace(/^ /, ''))
+        }
+      }
+    }
+    const tail = flush()
+    if (tail != null) yield tail
+  } finally {
+    try {
+      await reader.cancel()
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function fetchMcodeSse(
+  serverId: string,
+  path: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  const generation = getApiRequestGeneration()
+  const base = serverStore.getServerBaseUrl(serverId).replace(/\/+$/, '')
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    ...buildHeaders(serverId),
+  }
+  // 每次连接使用独立 stream scope，避免与 API Monitor / 桌面端 / 其它标签页的
+  // `/events` 订阅互相 supersede（同一个 scope 下新连接会 abort 旧连接）。
+  const scopedPath = withMcodeStreamScope(path)
+  return trackedFetch(`${base}${scopedPath}`, { method: 'GET', headers, signal }, generation)
+}
+
+function connectViaMcode(conn: ServerConnection) {
+  conn.controller = new AbortController()
+  conn.connectStartedAt = Date.now()
+  const myGeneration = conn.generation
+  const serverId = conn.serverId
+  let connected = false
+
+  const clearConnectTimer = () => {
+    if (conn.connectTimer) {
+      clearTimeout(conn.connectTimer)
+      conn.connectTimer = null
+    }
+  }
+
+  const markConnected = (hasEvent: boolean) => {
+    if (connected || myGeneration !== conn.generation) return
+    connected = true
+    clearConnectTimer()
+    finalizeConnectionAttempt(conn, myGeneration)
+    conn.lastActivityAt = Date.now()
+    updateConnectionState(serverId, { state: 'connected', reconnectAttempt: 0, error: undefined })
+    resetHeartbeat(conn, !hasEvent)
+    const reason = serverSwitchFlags.get(serverId) ? ('server-switch' as const) : ('network' as const)
+    serverSwitchFlags.delete(serverId)
+    broadcastReconnected(conn, reason)
+  }
+
+  conn.connectTimer = setTimeout(() => {
+    if (connected || myGeneration !== conn.generation) return
+    logger.warn(`[SSE/mcode] ${serverId} connect timeout (${CONNECT_TIMEOUT_MS / 1000}s), reconnecting...`)
+    conn.generation++
+    teardownConnectionTransport(conn)
+    updateConnectionState(serverId, { state: 'disconnected', error: 'Connect timeout' })
+    scheduleReconnect(conn)
+  }, CONNECT_TIMEOUT_MS)
+
+  ;(async () => {
+    try {
+      const response = await fetchMcodeSse(
+        serverId,
+        '/minimax-desktop/api/v1/events',
+        conn.controller!.signal,
+      )
+      if (!response.ok) throw new Error(`mcode events failed: HTTP ${response.status}`)
+      markConnected(false)
+      for await (const data of readSseEvents(response, conn.controller?.signal)) {
+        if (myGeneration !== conn.generation) break
+        touchConnection(conn)
+        const raw = parseMcodeGlobalEventSse(data)
+        if (!raw) continue
+        if (raw.kind === 'heartbeat') continue
+        resetHeartbeat(conn)
+        const taskUpdate = parseMcodeBackgroundTaskUpdate(raw)
+        if (taskUpdate) {
+          const generation = myGeneration
+          void (async () => {
+            try {
+              const task = await nativeGetMcodeBackgroundTask(serverId, taskUpdate.sessionID, taskUpdate.taskID)
+              if (!task || generation !== myGeneration || myGeneration !== conn.generation) return
+              const evt = mcodeBackgroundTaskToGlobalEvent(task, taskUpdate.sessionID)
+              if (evt) broadcastEvent(conn, evt)
+            } catch {
+              // 任务详情回查失败不影响主事件流
+            }
+          })()
+          continue
+        }
+        const queueUpdate = parseMcodeQueueUpdate(raw)
+        if (queueUpdate) {
+          const generation = myGeneration
+          const inboxID = queueUpdate.clientRequestID ?? resolveMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
+          if (queueUpdate.status === 'queued') {
+            if (queueUpdate.clientRequestID) {
+              rememberMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID, queueUpdate.clientRequestID)
+            }
+            void (async () => {
+              const item = await nativeGetMcodeQueueItem(serverId, queueUpdate.sessionID, queueUpdate.itemID)
+              if (generation !== myGeneration || myGeneration !== conn.generation) return
+              broadcastEvent(conn, {
+                directory: '',
+                payload: {
+                  type: EventTypes.SESSION_INBOX_ENQUEUED,
+                  properties: {
+                    sessionID: queueUpdate.sessionID,
+                    inboxID,
+                    created: item?.createdAt ?? Date.now(),
+                    text: item?.content ?? '',
+                  },
+                },
+              } as unknown as GlobalEvent)
+            })()
+            continue
+          }
+          if (queueUpdate.status === 'accepted' || queueUpdate.status === 'injected' || queueUpdate.status === 'claimed' || queueUpdate.status === 'delivered') {
+            forgetMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
+            broadcastEvent(conn, {
+              directory: '',
+              payload: {
+                type: EventTypes.SESSION_INBOX_DELIVERED,
+                properties: { sessionID: queueUpdate.sessionID, inboxID },
+              },
+            } as unknown as GlobalEvent)
+            continue
+          }
+          forgetMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
+          broadcastEvent(conn, {
+            directory: '',
+            payload: {
+              type: EventTypes.MESSAGE_REMOVED,
+              properties: { sessionID: queueUpdate.sessionID, messageID: inboxID },
+            },
+          } as unknown as GlobalEvent)
+          continue
+        }
+        const parsedEvent = parseMcodeGlobalEvent(raw)
+        if (
+          parsedEvent &&
+          (parsedEvent.type === 'session.created' ||
+            parsedEvent.type === 'session.model_updated' ||
+            parsedEvent.type === 'session.workspace_updated' ||
+            parsedEvent.type === 'session.visibility_updated')
+        ) {
+          const sid =
+            typeof parsedEvent.payload.sessionId === 'string'
+              ? parsedEvent.payload.sessionId
+              : typeof parsedEvent.payload.session_id === 'string'
+                ? parsedEvent.payload.session_id
+                : ''
+          if (sid) {
+            const generation = myGeneration
+            const isCreated = parsedEvent.type === 'session.created'
+            void (async () => {
+              try {
+                const { nativeGetSession } = await import('./harness/mcode/native')
+                const session = await nativeGetSession(serverId, sid)
+                if (generation !== myGeneration || myGeneration !== conn.generation) return
+                const visibility = (session.metadata as { mcode?: { visibility?: unknown } } | undefined)?.mcode
+                  ?.visibility
+                if (!session.parentID && visibility === 'hidden') {
+                  if (parsedEvent.type === 'session.visibility_updated') {
+                    broadcastEvent(conn, {
+                      directory: session.directory ?? '',
+                      payload: { type: EventTypes.SESSION_DELETED, properties: { sessionID: sid } },
+                    } as unknown as GlobalEvent)
+                  }
+                  return
+                }
+                broadcastEvent(conn, {
+                  directory: session.directory ?? '',
+                  payload: {
+                    type: isCreated ? EventTypes.SESSION_CREATED : EventTypes.SESSION_UPDATED,
+                    properties: { info: session },
+                  },
+                } as unknown as GlobalEvent)
+              } catch {
+                if (generation !== myGeneration || myGeneration !== conn.generation) return
+                const fallback = mcodeGlobalEventToGlobalEvent(raw)
+                if (fallback) broadcastEvent(conn, fallback)
+              }
+            })()
+            continue
+          }
+        }
+        const globalEvent = mcodeGlobalEventToGlobalEvent(raw)
+        if (globalEvent) broadcastEvent(conn, globalEvent)
+      }
+      if (myGeneration === conn.generation) {
+        clearConnectTimer()
+        if (conn.heartbeatTimer) {
+          clearTimeout(conn.heartbeatTimer)
+          conn.heartbeatTimer = null
+        }
+        finalizeConnectionAttempt(conn, myGeneration)
+        updateConnectionState(serverId, { state: 'disconnected' })
+        scheduleReconnect(conn)
+      }
+    } catch (error) {
+      if (myGeneration === conn.generation) {
+        clearConnectTimer()
+        if (conn.heartbeatTimer) {
+          clearTimeout(conn.heartbeatTimer)
+          conn.heartbeatTimer = null
+        }
+      }
+      if (!finalizeConnectionAttempt(conn, myGeneration)) return
+      if (error instanceof Error && error.name === 'AbortError') return
+      const errorMsg = error instanceof Error ? error.message : String(error)
+      if (import.meta.env.DEV) logger.warn(`[SSE/mcode] ${serverId} error:`, errorMsg)
       updateConnectionState(serverId, { state: 'error', error: errorMsg })
       conn.subscribers.forEach(cb => cb.onError?.(error instanceof Error ? error : new Error(errorMsg)))
       scheduleReconnect(conn)
@@ -885,9 +1165,28 @@ function checkSeqGap(conn: ServerConnection, raw: unknown): boolean {
 
 function broadcastEvent(conn: ServerConnection, globalEvent: GlobalEvent) {
   conn.subscribers.forEach(callbacks => {
-    handleEventForSubscriber(globalEvent.payload, callbacks)
+    try {
+      handleEventForSubscriber(globalEvent.payload, callbacks)
+    } catch (error) {
+      // 单个订阅者异常不能打断事件流（mcode 消息流靠广播把帧送进 store）
+      logger.warn('[SSE] subscriber handler failed:', error)
+    }
   })
 }
+
+// mcode 单会话消息流帧 → 广播给全局事件订阅者
+onMcodeSessionStream((serverId, sessionID, frames, directory) => {
+  const conn = connections.get(serverId)
+  if (!conn) return
+  for (const frame of frames) {
+    try {
+      const events = mcodeStreamFrameToGlobalEvents(frame, sessionID, directory ?? '')
+      for (const evt of events) broadcastEvent(conn, evt)
+    } catch (error) {
+      logger.warn('[SSE/mcode] frame mapping failed:', error)
+    }
+  }
+})
 
 function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: EventCallbacks) {
   const eventType = payload.type as string
@@ -1001,6 +1300,13 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     const props = (payload as { properties?: SessionViewedPayload }).properties
     if (props && typeof props.sessionID === 'string' && typeof props.idle === 'number') {
       callbacks.onSessionViewed?.(props)
+    }
+    return
+  }
+  if ((payload.type as string) === EventTypes.SESSION_PROMPT_SUGGESTION) {
+    const props = (payload as { properties?: PromptSuggestionPayload }).properties
+    if (props && typeof props.sessionID === 'string' && typeof props.suggestion === 'string' && props.suggestion.trim()) {
+      callbacks.onPromptSuggestion?.(props)
     }
     return
   }
