@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.32] - 2027-01-01
+
+- feat(chat): show harness picker beside project pill on mobile welcome (dc3ec832)
+- fix(desktop): avoid mutable borrow in mcode bridge start guard (48b3c5d1)
+
 ## [v2.4.31] - 2026-12-31
 
 - fix: address review findings for mcode integration (05f5c00d)
