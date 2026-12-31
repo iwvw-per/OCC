@@ -15,7 +15,8 @@
 // 不再需要白名单过滤。旧服务端没有该端点时静默降级（保留消息推导）。
 //
 // 触发时机与 shell 校正一致：挂载 / 会话切换 / 页面重新可见 / 任务表变化。
-// 不轮询 —— 启停都有 `experimental.job.updated` 实时事件。
+// 另外在存在 running 任务时低频轮询一次：移动端切后台或隧道抖动可能丢掉
+// `experimental.job.updated`，只靠事件会让已完成的任务永久停在「后台命令运行中」。
 
 import { useEffect, useRef, useState } from 'react'
 import { listBackgroundJobs, type BackgroundJob } from '../api/opencodeFeatures'
@@ -39,8 +40,16 @@ function jobTitle(job: BackgroundJob): string | undefined {
   )
 }
 
+export const BACKGROUND_JOB_RECONCILE_INTERVAL_MS = 15_000
+
 export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: string): void {
   const live = useLiveBackgroundJobs(sessionId)
+  const hasRunningJobs = (() => {
+    for (const job of live.values()) {
+      if (job.status === 'running') return true
+    }
+    return false
+  })()
 
   /**
    * 仅追踪「非权威来源（骨架/历史推导）」的任务签名：
@@ -137,13 +146,21 @@ export function useReconcileBackgroundJobs(sessionId: string | null, serverId?: 
       void run()
     }
 
+    // 有任务在跑时低频对账，兜住丢失的实时终态事件；没有 running 任务就立即停表
+    const pollTimer = hasRunningJobs
+      ? window.setInterval(() => {
+          void run()
+        }, BACKGROUND_JOB_RECONCILE_INTERVAL_MS)
+      : null
+
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void run()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
+      if (pollTimer != null) window.clearInterval(pollTimer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [sessionId, serverId, unverifiedSignature, unverifiedRunningSignature])
+  }, [sessionId, serverId, unverifiedSignature, unverifiedRunningSignature, hasRunningJobs])
 }

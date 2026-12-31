@@ -154,6 +154,32 @@ describe('后台任务状态：权威来源可以纠正历史推导', () => {
     expect(backgroundJobStore.getSnapshot(SID).get('sh_2')?.status).toBe('completed')
   })
 
+  it('never resurrects an authoritative terminal job from a stale running snapshot or event', () => {
+    backgroundJobStore.set(SID, {
+      id: 'sh_final',
+      status: 'completed',
+      at: 3000,
+      authoritative: true,
+    })
+
+    // 迟到的 shell.list / job.list 旧响应或重复事件都带 running，不能把终态翻回去
+    backgroundJobStore.set(SID, {
+      id: 'sh_final',
+      status: 'running',
+      at: 1000,
+      authoritative: true,
+    })
+    backgroundJobStore.applyAuthoritativeJob(SID, {
+      id: 'sh_final',
+      status: 'running',
+      at: 1000,
+      title: 'build',
+    })
+    backgroundJobStore.reconcileRunning(SID, new Map([['sh_final', { at: 1000 }]]), [])
+
+    expect(backgroundJobStore.getSnapshot(SID).get('sh_final')?.status).toBe('completed')
+  })
+
   it('marks history-derived jobs as non-authoritative', () => {
     const jobs = collectBackgroundJobs([toolMessage('a1', 1000, 'sh_3', 'sleep 100')])
     expect(jobs).toHaveLength(1)

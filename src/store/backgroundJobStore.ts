@@ -111,6 +111,15 @@ class BackgroundJobStore {
     }
     const existing = jobs.get(job.id)
     /**
+     * 权威终态不能被迟到的 running 快照/事件翻回去。
+     *
+     * 典型竞态：`job.list` / `shell.list` 请求发出时任务还在跑，响应回来前任务
+     * 已经结束并收到 `job.updated` / `shell.exited`；若旧响应把状态写回 running，
+     * 已完成的任务就会一直卡在「后台命令 1 条运行中」，直到下次手动刷新。
+     * 非权威终态（历史推导的 completed）仍允许被权威 running 纠正。
+     */
+    if (existing && existing.authoritative && existing.status !== 'running' && job.status === 'running') return
+    /**
      * 与已有条目合并,而不是整条覆盖。
      *
      * 权威来源(Job registry / `experimental.job.updated`)只带
@@ -185,7 +194,8 @@ class BackgroundJobStore {
       const existingIsFinal = existing.status !== 'running'
       const incomingIsRunning = job.status === 'running'
       if (existingIsFinal && incomingIsRunning) {
-        if (existing.authoritative && !job.authoritative) return
+        // 权威终态视为盖棺定论：不允许任何迟到的 running 事件（含权威来源的旧响应）翻回
+        if (existing.authoritative) return
       }
       // 同状态、同标题、同退出码、同输出摘要、同归属消息的重复写入不必通知
       if (
@@ -259,6 +269,8 @@ class BackgroundJobStore {
     let changed = false
     for (const [id, info] of runningIds) {
       const existing = jobs.get(id)
+      // 同 applyAuthoritativeJob：shell.list 可能是任务结束前的旧快照，不能把权威终态翻回 running
+      if (existing && existing.authoritative && existing.status !== 'running') continue
       const next: LiveBackgroundJob = {
         id,
         status: 'running',
