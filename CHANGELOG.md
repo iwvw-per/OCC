@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.31] - 2026-12-31
+
+- fix: address review findings for mcode integration (05f5c00d)
+- feat: adapt OCC for mcode harness and layered session loading (e83a65a8)
+
 ## [v2.4.30] - 2026-12-30
 
 - fix(models): keep known models across transient partial refreshes (50773931)
