@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.4.36] - 2027-01-01
+
+- fix(sync): reconcile mcode messages across devices on turn transitions (dd760254)
+  - mcode 另一台设备发起轮次时，桌面/手机端在开始与结束节点回拉权威快照；本端没有本地流时 idle 强制对账，修复手机端看不到其它端最终回复与多端对话不同步
+  - mcode 断线重连后直接强制回拉当前会话消息，不依赖可能滞后的会话时间戳
+
 ## [v2.4.35] - 2027-01-01
 
 - fix(background-jobs): reconcile missed completions and prevent stale running state (e2d0231b)
