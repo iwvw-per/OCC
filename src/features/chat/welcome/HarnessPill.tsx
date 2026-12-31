@@ -43,13 +43,13 @@ export function HarnessPill({ active, options, value, onChange }: HarnessPillPro
           aria-expanded={effectiveOpen}
           aria-label={`${t('inputToolbar.harness')}: ${current.label}`}
           className={cn(
-            'pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-composer px-2.5 py-1 text-ui-caption font-medium text-text-300 transition-[opacity,background-color] duration-150 hover:bg-hover active:bg-selected',
+            'pointer-events-auto inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-composer px-2.5 py-1 text-ui-caption font-medium text-text-300 transition-[opacity,background-color] duration-150 hover:bg-hover active:bg-selected',
             interactive.focusRingCompact,
             !active && 'opacity-0 pointer-events-none',
           )}
         >
           <HarnessIcon harness={current.harness} size={14} />
-          <span className="max-w-[180px] truncate">{current.label}</span>
+          <span className="min-w-0 max-w-[180px] truncate">{current.label}</span>
           <ChevronDownIcon
             className={cn('size-3 shrink-0 opacity-70 transition-transform', effectiveOpen && 'rotate-180')}
           />

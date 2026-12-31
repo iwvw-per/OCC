@@ -8,6 +8,9 @@ import type { ReactNode, RefObject } from 'react'
 import { Trans } from 'react-i18next'
 import { InputBox, type InputBoxProps } from './InputBox'
 import { WelcomeHero, WelcomeProjectPill } from './welcome/WelcomeHero'
+import { HarnessPill } from './welcome/HarnessPill'
+import { useIsMobile } from '../../hooks/useIsMobile'
+import { useInputCapabilities } from '../../hooks/useInputCapabilities'
 import { chatContentMaxWidthStyle } from './contentWidth'
 
 export interface PaneInputDockProps {
@@ -67,7 +70,17 @@ export function PaneInputDock({
   dockOverlay,
   dockOverlayOpen,
 }: PaneInputDockProps) {
+  const { preferTouchUi } = useInputCapabilities()
+  // 与 InputToolbar 的隐藏条件保持一致：移动端/触摸设备的工具栏不显示 harness 图标，
+  // 欢迎页改由项目角标右侧的 HarnessPill 提供选择入口。
+  const touchUi = useIsMobile() || preferTouchUi
   const showWelcomeProjectPill = !showCompactShell && welcomeHeroActive
+  const welcomeHarnessOptions = inputBoxProps.harnessOptions ?? []
+  const showWelcomeHarnessPill =
+    showWelcomeProjectPill &&
+    touchUi &&
+    welcomeHarnessOptions.length > 1 &&
+    Boolean(inputBoxProps.onHarnessChange)
   const welcomeProjectPill = showWelcomeProjectPill ? (
     <WelcomeProjectPill
       active={welcomeHeroActive}
@@ -77,8 +90,19 @@ export function PaneInputDock({
       onAddProject={onWelcomeAddProject}
     />
   ) : null
+  const welcomeHarnessPill = showWelcomeHarnessPill ? (
+    <HarnessPill
+      active={welcomeHeroActive}
+      options={welcomeHarnessOptions}
+      value={inputBoxProps.serverId}
+      onChange={inputBoxProps.onHarnessChange!}
+    />
+  ) : null
   const welcomeAccessory = welcomeProjectPill ? (
-    <div className="flex min-w-0 items-center gap-1.5">{welcomeProjectPill}</div>
+    <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-1.5">
+      {welcomeProjectPill}
+      {welcomeHarnessPill}
+    </div>
   ) : null
   const accessory =
     topAccessory && welcomeAccessory ? (
