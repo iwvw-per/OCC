@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.33] - 2027-01-01
+
+- fix(sidebar): group git worktree projects with host storage server under mcode
+  - 修复活动 harness 切到 mcode 后，同一仓库的 worktree 被拆成两个项目行并重复展示同一批会话
+
 ## [v2.4.32] - 2027-01-01
 
 - feat(chat): show harness picker beside project pill on mobile welcome (dc3ec832)

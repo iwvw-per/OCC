@@ -144,6 +144,11 @@ export function useProjectGroups({
   currentDirectory,
 }: UseProjectGroupsOptions): UseProjectGroupsResult {
   const expandStorageServerId = storageServerId ?? activeServerId
+  // 项目目录、git workspace 分组属于主机共享数据。同一主机同时挂着 OpenCode 和
+  // mcode 时，活动 server 可能切到 mcode；mcode 的 /projects 不带 vcs，且 worktree
+  // 查询返回的 root 不一定是真实仓库根，会让同一仓库的 worktree 裂成两个项目行。
+  // 固定用主机稳定实例（优先 OpenCode）拉 git 目录元数据，切换 harness 不改变分组。
+  const catalogServerId = storageServerId ?? activeServerId
   const { t } = useTranslation(['chat', 'common'])
   const { savedDirectories, recentProjects } = useDirectory()
   // 用户主动隐藏的派生项目（服务器当前 worktree 自动置顶的那类）。
@@ -168,13 +173,13 @@ export function useProjectGroups({
       ),
     [savedDirectories, currentDirectory],
   )
-  const { catalog: gitWorkspaceCatalog } = useGitWorkspaceCatalog(catalogDirectories, activeServerId)
+  const { catalog: gitWorkspaceCatalog } = useGitWorkspaceCatalog(catalogDirectories, catalogServerId)
 
   // 已保存目录里磁盘上已不存在的（项目整体迁移后留下的旧路径）：只从侧栏隐藏，
   // 不删存储 —— 目录若重新出现会自动恢复显示，误判也不会丢用户配置。
   const missingDirectories = useMissingDirectories(
     savedDirectories.map(directory => directory.path),
-    activeServerId,
+    catalogServerId,
   )
   const visibleSavedDirectories = useMemo(
     () => savedDirectories.filter(directory => !missingDirectories.has(normalizeToForwardSlash(directory.path))),
