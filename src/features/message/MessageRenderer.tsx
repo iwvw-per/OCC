@@ -396,7 +396,10 @@ export function ProcessCollapseBlock({
 
   const shouldExpand = isActive || forceExpanded
   const wasAutoExpandedRef = useRef(shouldExpand)
-  useEffect(() => {
+  // 用 layout effect 对齐展开态：缓存里可能留着上一轮自动收起后的 false，
+  // 而首帧 isActive/forceExpanded 已是 true；等普通 effect 再展开会先在屏幕上
+  // 画出一帧折叠态（打开会话 / 回前台时表现为「先折叠再展开」）。
+  useLayoutEffect(() => {
     const prev = wasAutoExpandedRef.current
     wasAutoExpandedRef.current = shouldExpand
 

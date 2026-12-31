@@ -128,6 +128,24 @@ describe('isSessionRunning：统一判据', () => {
     ).toBe(false)
   })
 
+  it('trusts mcode server busy even when the snapshot assistant looks settled', () => {
+    // mcode 快照的 assistant 都带 completed=timestamp，运行中的轮次也像已定稿；
+    // 服务端 busy 是权威，回前台刷新快照时不能因此把最后一轮判成已结束。
+    expect(
+      isSessionRunning({
+        serverRunning: true,
+        serverRunningLive: false,
+        trustServerSnapshot: true,
+        localStreaming: false,
+        lastAssistant: {
+          isStreaming: false,
+          info: { time: { created: 5, completed: 5 }, finish: 'toolUse' },
+          content: [{ type: 'text', text: '正在处理' }],
+        },
+      }),
+    ).toBe(true)
+  })
+
   it('stays running when live server busy arrives after a settled stop for a new segment', () => {
     expect(
       isSessionRunning({

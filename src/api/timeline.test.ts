@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeTimelineState, TIMELINE_RPC_ID } from './timeline'
+import { isTimelineUnavailableError, normalizeTimelineState, TIMELINE_RPC_ID } from './timeline'
+import { PluginRpcError } from './pluginRpc'
 
 describe('normalizeTimelineState', () => {
   it('空值收敛成空状态', () => {
@@ -66,5 +67,21 @@ describe('normalizeTimelineState', () => {
 describe('TIMELINE_RPC_ID', () => {
   it('与插件注册的 id 一致', () => {
     expect(TIMELINE_RPC_ID).toBe('timeline')
+  })
+})
+
+describe('isTimelineUnavailableError', () => {
+  it('把 404 与 mcode bridge 缺少时间线核心/参数的 500 归为不可用', () => {
+    expect(isTimelineUnavailableError(new PluginRpcError('missing', 404, true))).toBe(true)
+    expect(
+      isTimelineUnavailableError(Object.assign(new Error('timeline core not found next to bridge'), { status: 500 })),
+    ).toBe(true)
+    expect(
+      isTimelineUnavailableError(Object.assign(new Error('timeline store unavailable (missing --data-dir)'), { status: 500 })),
+    ).toBe(true)
+  })
+
+  it('普通 500 仍视为瞬时错误', () => {
+    expect(isTimelineUnavailableError(Object.assign(new Error('internal error'), { status: 500 }))).toBe(false)
   })
 })

@@ -18,6 +18,24 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { messageStore } from '../store/messageStore'
 import { activeSessionStore, useSessionActiveEntry } from '../store/activeSessionStore'
 import { isContinuationAssistantStep, messageCompletedAt } from '../store/messagePartMerge'
+import { getHarnessId } from '../api/harness/registry'
+import { sessionKeyToServerId } from '../utils/sessionKey'
+
+/**
+ * mcode 快照里的每条 assistant 都由适配层补了 `completed = timestamp`
+ * （mcode 持久化消息本身没有耗时字段），所以运行中的轮次在快照里也长得像
+ * 「已定稿」。它的服务端状态 `status_type` 由 mcode 自己维护、空闲即归零，
+ * 不像 opencode 的 `/session/active` 会残留 running，因此对 mcode 必须直接
+ * 采信服务端 busy：否则打开会话 / 回前台刷新快照的瞬间，最后一条消息会被
+ * 误判成已结束而先折叠，等实时状态回来才展开。
+ */
+function serverSnapshotIsAuthoritative(sessionKey: string): boolean {
+  try {
+    return getHarnessId(sessionKeyToServerId(sessionKey)) === 'mcode'
+  } catch {
+    return false
+  }
+}
 
 /**
  * 纯函数版本：给定三路信号，判断这一轮是否仍在进行。
@@ -29,6 +47,8 @@ import { isContinuationAssistantStep, messageCompletedAt } from '../store/messag
 export function isSessionRunning(input: {
   serverRunning?: boolean
   serverRunningLive?: boolean
+  /** 服务端快照本身就是权威运行态（mcode），不因末条 assistant 看似定稿而否定 */
+  trustServerSnapshot?: boolean
   localStreaming?: boolean
   /** 末条消息是否为 user（新一轮已发出、但本轮 assistant 尚未落盘，此时 lastAssistant 属于上一轮） */
   hasPendingUserTurn?: boolean
@@ -40,7 +60,8 @@ export function isSessionRunning(input: {
     content?: ReadonlyArray<{ type?: string; text?: string; synthetic?: boolean; state?: { status?: string } }>
   } | null
 }): boolean {
-  const { serverRunning, serverRunningLive, localStreaming, hasPendingUserTurn, lastAssistant } = input
+  const { serverRunning, serverRunningLive, trustServerSnapshot, localStreaming, hasPendingUserTurn, lastAssistant } =
+    input
   /**
    * 服务端说在跑 → 在跑（快照可能比本地旧，优先级最高）。
    *
@@ -73,7 +94,7 @@ export function isSessionRunning(input: {
     !lastAssistantHasLiveTool(lastAssistant) &&
     // tool-calls / tool_calls / 无最终文本的纯工具步表示模型还要继续跑，别拿它当「服务端残留」
     !isContinuationAssistantStep(lastAssistant)
-  if (serverRunning) return Boolean(serverRunningLive) || !hasSettledAssistant
+  if (serverRunning) return Boolean(trustServerSnapshot) || Boolean(serverRunningLive) || !hasSettledAssistant
   if (!lastAssistant || hasPendingUserTurn) return Boolean(localStreaming)
   /**
    * 有 assistant 时以**消息本身是否定稿**为准。
@@ -126,6 +147,7 @@ export function readSessionRunning(sessionKey: string | null | undefined): boole
   return isSessionRunning({
     serverRunning,
     serverRunningLive,
+    trustServerSnapshot: serverSnapshotIsAuthoritative(sessionKey),
     localStreaming: state.isStreaming,
     hasPendingUserTurn,
     lastAssistant: lastAssistant as Parameters<typeof isSessionRunning>[0]['lastAssistant'],
@@ -144,6 +166,7 @@ export function useSessionRunning(sessionId: string | null | undefined): boolean
     sessionId && entry && entry.source !== 'pending' && (entry.status.type === 'busy' || entry.status.type === 'retry'),
   )
   const serverRunningLive = serverRunning && entry?.serverStatusLive === true
+  const trustServerSnapshot = sessionId ? serverSnapshotIsAuthoritative(sessionId) : false
 
   const subscribe = useCallback((cb: () => void) => messageStore.subscribeSession(sessionId ?? '', cb), [sessionId])
   const getSnapshot = useCallback(() => {
@@ -155,12 +178,13 @@ export function useSessionRunning(sessionId: string | null | undefined): boolean
     const running = isSessionRunning({
       serverRunning,
       serverRunningLive,
+      trustServerSnapshot,
       localStreaming: state.isStreaming,
       hasPendingUserTurn,
       lastAssistant: lastAssistant as Parameters<typeof isSessionRunning>[0]['lastAssistant'],
     })
     return `${version}:${running ? 1 : 0}`
-  }, [sessionId, serverRunning, serverRunningLive])
+  }, [sessionId, serverRunning, serverRunningLive, trustServerSnapshot])
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   return snapshot.endsWith(':1')

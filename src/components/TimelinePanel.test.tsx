@@ -13,6 +13,8 @@ vi.mock('react-i18next', () => ({
         'workStatus.timeline.installPromptCopy': '复制安装指令',
         'workStatus.timeline.installPromptCopied': '已复制',
         'workStatus.timeline.installPrompt': '请安装 opencode.timeline 插件',
+        'workStatus.timeline.mcodeUnavailableHint': '未检测到 mcode bridge 的 Timeline 支持',
+        'workStatus.timeline.mcodeInstallPrompt': '请在本机安装/更新 OCC Timeline 并验证 mcode bridge',
         'workStatus.timeline.emptyTitle': '本次会话还没有任务树',
         'workStatus.timeline.loading': '正在读取任务树…',
         'workStatus.timeline.progress': '进度',
@@ -40,6 +42,12 @@ const RPC = vi.hoisted(() => ({ getSessionTimeline: vi.fn() }))
 vi.mock('../api/timeline', async () => {
   const actual = await vi.importActual<typeof import('../api/timeline')>('../api/timeline')
   return { ...actual, getSessionTimeline: RPC.getSessionTimeline }
+})
+
+const HARNESS = vi.hoisted(() => ({ id: 'opencode' as 'opencode' | 'mcode' }))
+vi.mock('../api/harness/registry', async () => {
+  const actual = await vi.importActual<typeof import('../api/harness/registry')>('../api/harness/registry')
+  return { ...actual, getHarnessId: () => HARNESS.id }
 })
 
 const SERVER = 'server-a'
@@ -73,6 +81,7 @@ function tree(tasks: TimelineTask[]): TimelineTree {
 }
 
 beforeEach(() => {
+  HARNESS.id = 'opencode'
   timelineStore.reset()
   RPC.getSessionTimeline.mockReset()
   CLIPBOARD.copyTextToClipboard.mockReset()
@@ -97,6 +106,20 @@ describe('TimelinePanel', () => {
       expect(CLIPBOARD.copyTextToClipboard).toHaveBeenCalledWith('请安装 opencode.timeline 插件'),
     )
     await waitFor(() => expect(screen.getByText('已复制')).toBeDefined())
+  })
+
+  it('mcode 不可用时复制 mcode bridge 专用的 Agent 安装指令', async () => {
+    HARNESS.id = 'mcode'
+    const { PluginRpcError } = await import('../api/pluginRpc')
+    RPC.getSessionTimeline.mockRejectedValue(new PluginRpcError('timeline core not found next to bridge', 500, true))
+    CLIPBOARD.copyTextToClipboard.mockResolvedValue(undefined)
+    render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
+    await waitFor(() => expect(screen.getByText('未检测到 mcode bridge 的 Timeline 支持')).toBeDefined())
+    expect(screen.getByText('请在本机安装/更新 OCC Timeline 并验证 mcode bridge')).toBeDefined()
+    fireEvent.click(screen.getByText('复制安装指令'))
+    await waitFor(() =>
+      expect(CLIPBOARD.copyTextToClipboard).toHaveBeenCalledWith('请在本机安装/更新 OCC Timeline 并验证 mcode bridge'),
+    )
   })
 
   it('没有任务树时给出空态', async () => {

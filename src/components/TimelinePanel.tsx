@@ -39,6 +39,8 @@ import {
 } from '../api/timeline'
 import type { TimelineConfig } from '../api/timeline'
 import { PluginRpcError } from '../api/pluginRpc'
+import { getHarnessId } from '../api/harness/registry'
+import type { HarnessId } from '../api/harness/types'
 import { timelineStore, useTimeline } from '../store/timelineStore'
 import { makeSessionKey, sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import { cn } from '../utils/cn'
@@ -106,9 +108,11 @@ function StatusChip({ status, className }: { status: TimelineTaskStatus; classNa
   )
 }
 
-function TimelineInstallGuide() {
+function TimelineInstallGuide({ harness }: { harness: HarnessId }) {
   const { t } = useTranslation('chat')
-  const prompt = t('workStatus.timeline.installPrompt')
+  const prompt = t(
+    harness === 'mcode' ? 'workStatus.timeline.mcodeInstallPrompt' : 'workStatus.timeline.installPrompt',
+  )
   const [copied, setCopied] = useState(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -589,6 +593,7 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
     () => (sessionId ? makeSessionKey(resolvedServerId ?? '', rawSessionId) : ''),
     [sessionId, resolvedServerId, rawSessionId],
   )
+  const harness = useMemo(() => getHarnessId(resolvedServerId), [resolvedServerId])
   const entry = useTimeline(sessionKey)
   const [tab, setTab] = useState<'tasks' | 'reports'>('tasks')
   const [collapsed, setCollapsed] = useState<Record<string, string[]>>({})
@@ -702,9 +707,15 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
       <div className="flex h-full flex-col items-center overflow-y-auto px-5 py-4 text-center">
         <div className="my-auto flex w-full flex-col items-center gap-2">
           <p className="text-ui-sm text-text-300">{t('workStatus.timeline.unavailableTitle')}</p>
-          <p className="text-ui-caption text-text-500">{t('workStatus.timeline.unavailableHint')}</p>
+          <p className="text-ui-caption text-text-500">
+            {t(
+              harness === 'mcode'
+                ? 'workStatus.timeline.mcodeUnavailableHint'
+                : 'workStatus.timeline.unavailableHint',
+            )}
+          </p>
           {entry.error && <p className="break-all font-mono text-ui-xs text-text-500">{entry.error}</p>}
-          <TimelineInstallGuide />
+          <TimelineInstallGuide harness={harness} />
         </div>
       </div>
     )

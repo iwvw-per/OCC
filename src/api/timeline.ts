@@ -301,6 +301,19 @@ function requireTimeline(serverId?: string): HarnessTimelineCapability {
  * 把不同 harness 的「能力不可用」错误收敛成 `PluginRpcError(unavailable=true)`，
  * UI 的可用性判断和降级逻辑保持原样（只有真正不可用才标记 available=false）。
  */
+export function isTimelineUnavailableError(error: unknown): boolean {
+  if (error instanceof PluginRpcError) return error.unavailable
+  const status =
+    error && typeof error === 'object' && typeof (error as { status?: unknown }).status === 'number'
+      ? (error as { status: number }).status
+      : 0
+  if (status === 404 || status === 400 || status === 403) return true
+  const message = error instanceof Error ? error.message : ''
+  // mcode bridge 缺少 plugins/timeline 或启动参数没有 --data-dir 时返回 500，
+  // 语义同样是「时间线未安装/未配置」，不能当成瞬时网络错误让面板一直转圈。
+  return status === 500 && /timeline (core not found|store unavailable|route not found)/i.test(message)
+}
+
 async function runTimeline<T>(
   serverId: string | undefined,
   run: (capability: HarnessTimelineCapability) => Promise<T>,
@@ -309,12 +322,13 @@ async function runTimeline<T>(
   try {
     return await run(capability)
   } catch (error) {
-    if (error instanceof PluginRpcError) throw error
-    const status =
-      error && typeof error === 'object' && typeof (error as { status?: unknown }).status === 'number'
-        ? (error as { status: number }).status
-        : 0
-    if (status === 404 || status === 400 || status === 403) {
+    if (isTimelineUnavailableError(error)) {
+      const status =
+        error instanceof PluginRpcError
+          ? error.status
+          : error && typeof error === 'object' && typeof (error as { status?: unknown }).status === 'number'
+            ? (error as { status: number }).status
+            : 0
       throw new PluginRpcError(error instanceof Error ? error.message : 'timeline unavailable', status, true)
     }
     throw error
