@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.34] - 2027-01-01
+
+- fix(mcode): show Windows sessions whose workspace_dir mixes slash styles
+  - Windows 上新建 mcode 会话发送规范化反斜杠路径，会话列表按路径语义比较并跨游标补页，修复新会话不出现在侧栏
+
 ## [v2.4.33] - 2027-01-01
 
 - fix(sidebar): group git worktree projects with host storage server under mcode

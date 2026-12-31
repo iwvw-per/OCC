@@ -22,6 +22,7 @@ import { serverStore } from '../../../store/serverStore'
 import { markEphemeralSession, unmarkEphemeralSession } from '../../../utils/ephemeralSessions'
 import { resolveMcodeQueueInboxID, resolveMcodeQueueItemID } from './queue'
 import { rec, str, list, num } from '../../v2/adapt'
+import { isSameDirectory } from '../../../utils/directoryUtils'
 import type { ApiSession, ApiMessageWithParts, ApiAgent } from '../../types'
 import type {
   HarnessPermissionAction,
@@ -36,6 +37,13 @@ import type { McpServerConfig } from '../../../types/api/mcp'
 
 function workspaceOf(directory?: string): string {
   return directory || ''
+}
+
+/** Windows 盘符路径统一成反斜杠，避免 mcode 按字符串精确匹配 workspace_dir 时漏会话。 */
+function canonicalMcWorkspaceDir(directory?: string): string {
+  const ws = workspaceOf(directory)
+  if (/^[A-Za-z]:[\\/]/.test(ws)) return ws.replace(/\//g, '\\').replace(/\\+$/, '') || ws
+  return ws
 }
 
 function clientRequestId(): string {
@@ -63,26 +71,40 @@ export async function nativeListSessions(
   } = {},
 ): Promise<{ sessions: ApiSession[]; nextCursor?: string; prevCursor?: string }> {
   const ws = workspaceOf(input.directory)
+  const targetLimit = Math.max(1, input.limit ?? 50)
   const params = new URLSearchParams()
-  params.set('limit', String(input.limit ?? 50))
-  if (input.cursor) params.set('cursor', input.cursor)
-  if (ws) params.set('workspace_dirs', ws)
+  params.set('limit', String(targetLimit))
   if (input.search) params.set('keyword', input.search)
   params.set('include_archived', 'true')
-  const res = await mcodeRequest<Record<string, unknown>>(
-    serverId,
-    mcodeApi(`/session/search?${params.toString()}`),
-  )
-  const sessions = list(res.sessions).map(adaptMcodeSession)
-  // 按目录过滤（服务端可能返回所有工作区）
-  const filtered = ws
-    ? sessions.filter(s => !s.directory || s.directory === ws)
-    : sessions
-  const roots = input.rootsOnly ? filtered.filter(s => !s.parentID) : filtered
-  const byParent = input.parentID ? filtered.filter(s => s.parentID === input.parentID) : roots
+  // 不在服务端带 workspace_dirs：mcode 对 Windows 路径按原始字符串精确匹配，
+  // 同一目录若混入正斜杠（如 E:/Code/参考 与 E:\Code\参考）会被服务端过滤掉。
+  // 改为取回后在本地按路径语义比较，并按游标补页直到凑够当前目录的会话。
+  const sessions: ApiSession[] = []
+  const seen = new Set<string>()
+  let cursor = input.cursor
+  let nextCursor: string | undefined
+  for (let page = 0; page < 20; page += 1) {
+    if (cursor) params.set('cursor', cursor)
+    else params.delete('cursor')
+    const res = await mcodeRequest<Record<string, unknown>>(
+      serverId,
+      mcodeApi(`/session/search?${params.toString()}`),
+    )
+    for (const session of list(res.sessions).map(adaptMcodeSession)) {
+      if (!session.id || seen.has(session.id)) continue
+      if (ws && session.directory && !isSameDirectory(session.directory, ws)) continue
+      seen.add(session.id)
+      sessions.push(session)
+    }
+    nextCursor = str(res.next_cursor) ?? str(res.nextCursor)
+    if (sessions.length >= targetLimit || !nextCursor) break
+    cursor = nextCursor
+  }
+  const roots = input.rootsOnly ? sessions.filter(s => !s.parentID) : sessions
+  const byParent = input.parentID ? sessions.filter(s => s.parentID === input.parentID) : roots
   return {
-    sessions: byParent,
-    nextCursor: str(res.next_cursor) ?? str(res.nextCursor),
+    sessions: byParent.slice(0, targetLimit),
+    nextCursor,
   }
 }
 
@@ -101,7 +123,7 @@ export async function nativeCreateSession(
   const agent = MCODE_DEFAULT_AGENT
   const body: Record<string, unknown> = {
     title: input.title,
-    workspace_dir: workspaceOf(input.directory),
+    workspace_dir: canonicalMcWorkspaceDir(input.directory),
   }
   if (input.parentID) body.parent_session_id = input.parentID
   const res = await mcodeRequest<Record<string, unknown>>(

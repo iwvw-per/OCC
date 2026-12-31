@@ -23,7 +23,45 @@ describe('mcode native session adapters', () => {
     })
     const result = await nativeListSessions('mcode-server', { directory: '/repo', limit: 10 })
     expect(requestMock).toHaveBeenCalledWith('mcode-server', expect.stringContaining('/session/search?'))
+    expect(requestMock).toHaveBeenCalledWith(
+      'mcode-server',
+      expect.not.stringContaining('workspace_dirs='),
+    )
     expect(result.sessions.map(s => s.id)).toEqual(['mvs_1'])
+  })
+
+  it('matches Windows workspace sessions across slash styles and paginates past other workspaces', async () => {
+    const { nativeListSessions } = await import('./native')
+    requestMock
+      .mockResolvedValueOnce({
+        sessions: [
+          { session_id: 'mvs_other', agent_name: 'mavis', title: 'o', workspace_dir: 'E:\\Code\\Other', created_at: 1, updated_at: 4 },
+        ],
+        next_cursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({
+        sessions: [
+          { session_id: 'mvs_new', agent_name: 'mavis', title: '安装 Timeline', workspace_dir: 'E:/Code/参考', created_at: 3, updated_at: 3 },
+          { session_id: 'mvs_old', agent_name: 'mavis', title: '旧会话', workspace_dir: 'E:\\Code\\参考', created_at: 2, updated_at: 2 },
+        ],
+      })
+    const result = await nativeListSessions('mcode-server', { directory: 'E:\\Code\\参考', limit: 10 })
+    expect(requestMock).toHaveBeenCalledTimes(2)
+    expect(result.sessions.map(s => s.id)).toEqual(['mvs_new', 'mvs_old'])
+  })
+
+  it('normalizes Windows workspace_dir to backslashes when creating a session', async () => {
+    const { nativeCreateSession } = await import('./native')
+    requestMock.mockResolvedValue({ session: { session_id: 'mvs_win', agent_name: 'mavis', title: 'win' } })
+    await nativeCreateSession('mcode-server', { directory: 'E:/Code/参考', title: 'win' })
+    expect(requestMock).toHaveBeenCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/agent/mavis/session',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({ workspace_dir: 'E:\\Code\\参考' }),
+      }),
+    )
   })
 
   it('creates a session under the default mavis agent', async () => {
