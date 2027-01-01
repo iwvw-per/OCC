@@ -139,7 +139,7 @@ describe('LivePatchBridge', () => {
         finish: 'stop',
       }),
     )
-    // background-task 触发新轮 + notice
+    // background-task 只记 Notice，不打断当前处理轮
     state = applyAll(
       state,
       bridge.handleMessageUpdated('srv::s1', {
@@ -153,7 +153,7 @@ describe('LivePatchBridge', () => {
       }),
     )
 
-    expect(state.snapshot.turns).toHaveLength(3)
+    expect(state.snapshot.turns).toHaveLength(2)
     const goalTurn = state.snapshot.turns[1]!
     expect(goalTurn.user).toBeUndefined()
     expect(goalTurn.segments[0]!.trigger).toMatchObject({
@@ -162,10 +162,19 @@ describe('LivePatchBridge', () => {
       label: '目标模式',
       placement: 'user',
     })
-    const bgTurn = state.snapshot.turns[2]!
-    expect(bgTurn.user).toBeUndefined()
-    expect(bgTurn.segments[0]!.trigger).toMatchObject({ kind: 'background-task', noticeId: 'bg1' })
     expect(state.snapshot.notices.some(notice => notice.kind === 'background-task' && notice.id === 'bg1')).toBe(true)
+
+    // 后台任务唤醒的新 turnId 续跑仍归入当前轮
+    state = applyAll(
+      state,
+      bridge.handleMessageUpdated('srv::s1', {
+        id: 'a3',
+        role: 'assistant',
+        turnId: 'turn_after_bg',
+        finish: 'stop',
+      }),
+    )
+    expect(state.snapshot.turns).toHaveLength(2)
   })
 
   it('assistant turnId 变化时切出隐藏续跑轮；同一 turnId 复用', () => {

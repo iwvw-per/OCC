@@ -144,6 +144,23 @@ describe('buildMcodeTurnEntries', () => {
     })
   })
 
+  it('does not split turns on background-task receipts and merges their continuation', () => {
+    const raw = [
+      userMsg('u1', 'turn_1', '跑构建'),
+      assistantMsg('a1', 'turn_1', '构建通过'),
+      { ...userMsg('bg1', '', 'Background task succeeded', { source: 'background-task' }), turn_id: undefined },
+      assistantMsg('a2', 'turn_task_delivery_1', '收尾完成', { source: 'background-task' }),
+      userMsg('u2', 'turn_2', '下一问', { timestamp: 5000 }),
+      assistantMsg('a3', 'turn_2', '好', { timestamp: 6000 }),
+    ]
+    const result = buildMcodeTurnEntries(raw, 20)
+    expect(result.entries).toHaveLength(2)
+    expect(result.entries[0].id).toBe('u1')
+    expect(result.entries[0].replies.map(r => r.text)).toEqual(['构建通过', '收尾完成'])
+    expect(result.entries[1].id).toBe('u2')
+    expect(countMcodeTurns(raw)).toBe(2)
+  })
+
   it('slices by turn count and returns the raw anchor cursor of the oldest kept turn', () => {
     const raw = [
       userMsg('u1', 'turn_1', 'q1', { timestamp: 1000 }),

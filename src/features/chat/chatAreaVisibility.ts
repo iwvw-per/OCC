@@ -1,6 +1,7 @@
 import type { Message, Content } from '../../types/message'
 import {
   hasRenderableContent,
+  isBackgroundTaskNotice,
   isHumanUserMessage,
   isTriggerMessage,
   isTurnBoundaryMessage,
@@ -10,10 +11,11 @@ import {
 
 function messageHasContent(message: Message): boolean {
   // mcode 非人类 user 消息若不携带可识别触发元数据，仍不进入对话流；
-  // 可识别触发（thread-goal/background-task/cron 等）作为独立处理块边界显示。
+  // mcode 非人类 user 消息若不携带可识别触发元数据，仍不进入对话流；
+  // 可识别触发（thread-goal/cron 等）作为独立处理块边界显示；后台任务回执
+  // 只进后台任务面板，不在前台消息流里占位。
   if (message.info.role === 'user' && !isHumanUserMessage(message.info) && !isTriggerMessage(message.info)) return false
-  // 触发型消息：即使正文是 synthetic 文本或为空（只有 triggerTitle），也要可见。
-  if (isTriggerMessage(message.info)) return true
+  if (isTriggerMessage(message.info)) return !isBackgroundTaskNotice(message.info)
   const hasRenderable = hasRenderableContent(message)
   /**
    * 有错误的助手消息始终可见（展示错误信息）。

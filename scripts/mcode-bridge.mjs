@@ -986,21 +986,30 @@ function countMcodeTurns(rawMessages) {
   let count = 0
   let currentTurnId = ''
   let hasGroup = false
+  let pendingBackgroundContinuation = false
   for (const raw of msgs) {
     if (!isRecord(raw) || isCompactionMessage(raw)) continue
     const role = raw.role
     const turnId = typeof raw.turn_id === 'string' ? raw.turn_id : ''
+    const source = typeof raw.source === 'string' ? raw.source : ''
     if (role === 'user') {
+      if (source === 'background-task') {
+        pendingBackgroundContinuation = true
+        continue
+      }
       count += 1
       currentTurnId = turnId
       hasGroup = true
+      pendingBackgroundContinuation = false
     } else if (role === 'assistant') {
-      if (!hasGroup || (turnId && currentTurnId && turnId !== currentTurnId)) {
+      const isBackgroundContinuation = pendingBackgroundContinuation || source === 'background-task'
+      if (!hasGroup || (turnId && currentTurnId && turnId !== currentTurnId && !isBackgroundContinuation)) {
         count += 1
         currentTurnId = turnId
         hasGroup = true
-      } else if (turnId && !currentTurnId) {
-        currentTurnId = turnId
+      } else {
+        if (isBackgroundContinuation) pendingBackgroundContinuation = false
+        if (turnId && (!currentTurnId || isBackgroundContinuation)) currentTurnId = turnId
       }
     }
   }
@@ -1012,6 +1021,7 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
   const groups = []
   const compactionEntries = []
   let current = null
+  let pendingBackgroundContinuation = false
   for (let order = 0; order < msgs.length; order += 1) {
     const raw = msgs[order]
     if (!isRecord(raw)) continue
@@ -1034,31 +1044,41 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
     }
     const role = raw.role
     const turnId = typeof raw.turn_id === 'string' ? raw.turn_id : ''
+    const source = typeof raw.source === 'string' ? raw.source : ''
     if (role === 'user') {
+      // 后台任务完成回执不单独成轮、也不显示在前台；它唤醒的后续 assistant
+      // 仍归入当前处理过程。
+      if (source === 'background-task') {
+        pendingBackgroundContinuation = true
+        continue
+      }
       current = {
         user: raw,
         synthetic: false,
         assistants: [],
         anchorId: typeof raw.msg_id === 'string' ? raw.msg_id : '',
         turnId,
-        source: typeof raw.source === 'string' ? raw.source : '',
+        source,
         order,
       }
       groups.push(current)
+      pendingBackgroundContinuation = false
     } else if (role === 'assistant') {
-      if (!current || (turnId && current.turnId && turnId !== current.turnId)) {
+      const isBackgroundContinuation = pendingBackgroundContinuation || source === 'background-task'
+      if (!current || (turnId && current.turnId && turnId !== current.turnId && !isBackgroundContinuation)) {
         current = {
           user: null,
           synthetic: true,
           assistants: [raw],
           anchorId: typeof raw.msg_id === 'string' ? raw.msg_id : '',
           turnId,
-          source: typeof raw.source === 'string' ? raw.source : '',
+          source,
           order,
         }
         groups.push(current)
       } else {
-        if (turnId && !current.turnId) current.turnId = turnId
+        if (isBackgroundContinuation) pendingBackgroundContinuation = false
+        if (turnId && (!current.turnId || isBackgroundContinuation)) current.turnId = turnId
         current.assistants.push(raw)
       }
     }

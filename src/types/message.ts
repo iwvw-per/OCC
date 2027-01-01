@@ -350,15 +350,26 @@ export function isHumanUserMessage(info: MessageInfo): info is UserMessageInfo {
  * 包括目标模式续跑（mcode thread-goal / OpenCode synthetic goal）、自动化任务、
  * 后台任务回执（mcode background-task / OpenCode synthetic shell|subagent）。
  */
+/**
+ * 后台任务完成回执（shell / subagent / background-task）。
+ *
+ * 它不是人类输入，也不应该打断当前处理过程或占用前台消息流；只用于后台
+ * 任务面板和轮次内续跑归并。
+ */
+export function isBackgroundTaskNotice(info: MessageInfo): boolean {
+  return info.triggerKind === 'background-task' || info.triggerPlacement === 'notice'
+}
+
 export function isTriggerMessage(info: MessageInfo): boolean {
   return info.triggerKind != null
 }
 
 /**
- * 是否开启新的处理块（人类用户提问，或触发型消息）。
- * 轮次切分、耗时统计、最新助手判定都用这个判定。
+ * 是否开启新的处理块（人类用户提问，或用户侧触发型消息）。
+ * 后台任务回执不切轮次，继续归入当前处理过程。
  */
 export function isTurnBoundaryMessage(info: MessageInfo): boolean {
+  if (isBackgroundTaskNotice(info)) return false
   return isHumanUserMessage(info) || isTriggerMessage(info)
 }
 

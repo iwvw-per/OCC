@@ -112,7 +112,7 @@ describe('多轮触发另开处理块', () => {
     expect((shells[0].finalMessages ?? []).map(m => m.info.id)).toEqual(['a1f'])
   })
 
-  it('后台任务回执作为 notice 处理块边界', () => {
+  it('后台任务回执不打断处理过程，也不在前台时间线显示', () => {
     const messages: Message[] = [
       humanUser('u1', '跑构建'),
       assistant('a1', [text('a1', '已启动'), tool('a1', 'c1')], 'tool-calls'),
@@ -124,8 +124,25 @@ describe('多轮触发另开处理块', () => {
 
     const timeline = buildProcessTimeline(messages, base)
     const shells = timeline.filter(item => item.kind === 'process-shell')
-    expect(shells.map(s => s.key)).toEqual(['process-shell:u1', 'process-shell:n1'])
-    expect(shells[1].userMessageId).toBe('n1')
+    expect(shells.map(s => s.key)).toEqual(['process-shell:u1'])
+    expect(timeline.some(item => item.kind === 'message' && item.message.info.id === 'n1')).toBe(false)
+    expect((shells[0].finalMessages ?? []).map(m => m.info.id)).toContain('a2f')
+  })
+
+  it('mcode 后台任务唤醒的新 turnId 续跑并入当前处理块', () => {
+    const messages: Message[] = [
+      humanUser('u1', '跑构建'),
+      assistant('a1', [text('a1', '已启动'), tool('a1', 'c1')], 'tool-calls', { turnId: 'turn_1' }),
+      triggerUser('n1', '构建完成', 'background-task', 'notice'),
+      assistant('a2', [text('a2', '收尾完成')], 'stop', { turnId: 'turn_task_delivery_1' }),
+    ]
+    // 后台任务续跑 assistant 带 mcodeSource
+    ;(messages[3]!.info as { mcodeSource?: string }).mcodeSource = 'background-task'
+
+    const timeline = buildProcessTimeline(messages, base)
+    const shells = timeline.filter(item => item.kind === 'process-shell')
+    expect(shells.map(s => s.key)).toEqual(['process-shell:u1'])
+    expect((shells[0].finalMessages ?? []).map(m => m.info.id)).toEqual(['a2'])
   })
 
   it('mcode 隐藏续跑（没有可见 user 消息，但 turnId 变化）也另开处理块', () => {
@@ -176,6 +193,12 @@ describe('触发消息可见性与工具链合并', () => {
     })
     const entries = buildVisibleMessageEntries([humanUser('u1', '开始'), trigger])
     expect(entries.map(e => e.message.info.id)).toEqual(['u1', 'g1'])
+  })
+
+  it('后台任务回执不进入前台可见消息列表', () => {
+    const notice = triggerUser('n1', '构建完成', 'background-task', 'notice')
+    const entries = buildVisibleMessageEntries([humanUser('u1', '开始'), notice])
+    expect(entries.map(e => e.message.info.id)).toEqual(['u1'])
   })
 
   it('不同 turnId 的助手消息不会被并入上一轮工具链', () => {

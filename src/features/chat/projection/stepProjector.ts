@@ -260,8 +260,8 @@ function pushTriggerRow(
   segment: ResolvedSegment,
 ): void {
   const trigger = segment.trigger
-  if (trigger.kind === 'user') return
-  const messageId = trigger.kind === 'background-task' ? trigger.noticeId : trigger.messageId
+  if (trigger.kind === 'user' || trigger.kind === 'background-task') return
+  const messageId = trigger.messageId
   rows.push({
     key: `turn:${turnId}:segment:${segment.segmentId}:trigger:${messageId}`,
     kind: 'trigger',
@@ -432,6 +432,8 @@ export function projectSnapshotRows(
   })
 
   for (const notice of snapshot.notices) {
+    // 后台任务回执不在前台消息流显示，只在后台任务面板/工作状态中呈现。
+    if (notice.kind === 'background-task') continue
     const turnId = `notice:${notice.id}`
     const row: NoticeRowModel = {
       key: `notice:${notice.kind}:${notice.id}`,

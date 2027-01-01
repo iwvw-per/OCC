@@ -70,6 +70,7 @@ interface SessionBridgeState {
   turnId?: string
   segmentId?: string
   turnSettled?: boolean
+  pendingBackgroundContinuation?: boolean
   stepByMessageId: Map<string, { stepId: string; ordinal: number }>
   stepIds: Set<string>
   knownParts: Map<string, string>
@@ -271,6 +272,11 @@ export class LivePatchBridge {
         if (notice) patches.push(this.envelope(sessionKey, { type: 'notice.added', sessionId: info!.sessionID ?? sessionKey, notice }) as ConversationPatch)
       }
     } else if (info?.turnId && info.turnId !== state.turnId) {
+      if (state.pendingBackgroundContinuation) {
+        // 后台任务唤醒的续跑沿用当前处理轮，不另开折叠块。
+        state.pendingBackgroundContinuation = false
+        return patches
+      }
       // 明确的新 turnId：结束旧句柄并开启新轮
       state.turnId = undefined
       state.segmentId = undefined
@@ -328,6 +334,14 @@ export class LivePatchBridge {
         state.turnId = undefined
         state.segmentId = undefined
         return this.ensureTurnAndSegment(sessionKey, info)
+      }
+      // 后台任务回执不打断当前处理轮：只记 Notice 并标记后续续跑归并到当前轮。
+      if (trigger?.kind === 'background-task') {
+        state.pendingBackgroundContinuation = true
+        const notice = backgroundTaskFromInfo(info)
+        return notice
+          ? [this.envelope(sessionKey, { type: 'notice.added', sessionId: info.sessionID ?? sessionKey, notice })]
+          : []
       }
       // 触发消息：若当前有活动轮且来自同 turnId，视为同轮；否则另开独立轮（§14）
       if (state.turnId && info.turnId && info.turnId === state.turnId) {

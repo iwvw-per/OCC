@@ -12,7 +12,13 @@
 // - 所有锚点带单调 orderKey（原始消息下标）。
 
 import type { Message, AssistantMessageInfo, ToolContent } from '../../types/message'
-import { getMessageText, isHumanUserMessage, isTriggerMessage, type MessageInfo } from '../../types/message'
+import {
+  getMessageText,
+  isBackgroundTaskNotice,
+  isHumanUserMessage,
+  isTriggerMessage,
+  type MessageInfo,
+} from '../../types/message'
 import { toUIMessage } from '../../utils/messageConversion'
 import { adaptMcodeMessage } from '../harness/mcode/adapt'
 import { adaptMessage } from '../v2/message'
@@ -342,6 +348,7 @@ export function normalizeMessagesToSnapshot(
   const groups: MessageGroup[] = []
   const notices: CanonicalNotice[] = []
   let current: MessageGroup | null = null
+  let pendingBackgroundContinuation = false
 
   const pushCurrent = () => {
     if (current) groups.push(current)
@@ -354,8 +361,19 @@ export function normalizeMessagesToSnapshot(
     const role = info.role
     const orderKey = index
 
+    if (isTriggerMessage(info) && isBackgroundTaskNotice(info)) {
+      // 后台任务回执只保留 Notice 数据，不作为前台处理块边界。
+      const derived = segmentTriggerForBoundary(message)
+      if (derived.notice) {
+        notices.push({ ...derived.notice, anchor: { orderKey } })
+      }
+      pendingBackgroundContinuation = true
+      continue
+    }
+
     if (isTriggerMessage(info) || isHumanUserMessage(info)) {
       pushCurrent()
+      pendingBackgroundContinuation = false
       const group: MessageGroup = {
         boundary: message,
         messages: [message],
@@ -406,6 +424,16 @@ export function normalizeMessagesToSnapshot(
       continue
     }
     if (turnId && current.turnId && turnId !== current.turnId) {
+      const isBackgroundContinuation =
+        pendingBackgroundContinuation ||
+        (info as { mcodeSource?: string }).mcodeSource === 'background-task'
+      if (isBackgroundContinuation) {
+        pendingBackgroundContinuation = false
+        current.turnId = turnId
+        current.messages.push(message)
+        current.assistants.push(message)
+        continue
+      }
       // 后端轮次切换但无可见边界消息（隐藏续跑）：切出独立处理块
       pushCurrent()
       const meta = classifyTriggerSource((info as { mcodeSource?: string }).mcodeSource)

@@ -1,6 +1,7 @@
 import type { Message, ToolPart } from '../../types/message'
 import {
   isAbortedMessage,
+  isBackgroundTaskNotice,
   isTurnBoundaryMessage,
   isVisibleReasoningContent,
   isVisibleTextContent,
@@ -539,6 +540,8 @@ export function buildProcessTimeline(
       current = { user: message, assistants: [], turnId: message.info.turnId }
       continue
     }
+    // 后台任务回执不显示在前台、也不切分当前处理过程。
+    if (isBackgroundTaskNotice(message.info)) continue
     if (message.info.role !== 'assistant') continue
     // 过滤完全没有任何有效内容/统计/错误的非流式空 assistant 消息，
     // 防止网络中转导致的幽灵空消息污染时间线并被装入过程壳
@@ -551,11 +554,18 @@ export function buildProcessTimeline(
       continue
     }
     // 后端轮次发生变化但没有可见触发消息（mcode 隐藏续跑）：切出独立处理块，
-    // 而不是把续跑回复附加在上一轮最终回答后面。
-    if (turnId && current.turnId && turnId !== current.turnId) {
+    // 而不是把续跑回复附加在上一轮最终回答后面。后台任务唤醒的续跑属于同一
+    // 处理过程，不另开折叠块。
+    const isBackgroundContinuation =
+      (message.info as { mcodeSource?: string }).mcodeSource === 'background-task' ||
+      isBackgroundTaskNotice(message.info)
+    if (turnId && current.turnId && turnId !== current.turnId && !isBackgroundContinuation) {
       turns.push(current)
       current = { user: null, assistants: [message], turnId }
       continue
+    }
+    if (isBackgroundContinuation && turnId && current.turnId && turnId !== current.turnId) {
+      current.turnId = turnId
     }
     if (turnId && !current.turnId) current.turnId = turnId
     current.assistants.push(message)

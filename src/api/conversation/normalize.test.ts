@@ -219,7 +219,7 @@ describe('normalizeMessagesToSnapshot', () => {
     expect(snapshot.turns.map(t => t.anchor?.orderKey)).toEqual([0, 2])
   })
 
-  it('mcode 后台任务回执转 Notice + background-task 段，不进用户消息', () => {
+  it('mcode 后台任务回执只保留 Notice，不打断当前轮', () => {
     const snapshot = normalizeMessagesToSnapshot(
       [
         user('u1', '跑构建'),
@@ -240,14 +240,9 @@ describe('normalizeMessagesToSnapshot', () => {
       ],
       's',
     )
-    expect(snapshot.turns).toHaveLength(2)
-    expect(snapshot.turns[1]!.user).toBeUndefined()
-    expect(snapshot.turns[1]!.segments[0]!.trigger).toEqual({
-      kind: 'background-task',
-      noticeId: 'bg1',
-      taskIds: ['bg_1'],
-      tasks: [{ taskId: 'bg_1', name: 'x', status: 'succeeded' }],
-    })
+    expect(snapshot.turns).toHaveLength(1)
+    expect(snapshot.turns[0]!.user?.text).toBe('跑构建')
+    expect(snapshot.turns[0]!.segments[0]!.steps.map(step => step.id)).toEqual(['a1', 'a2'])
     expect(snapshot.notices).toHaveLength(1)
     expect(snapshot.notices[0]).toMatchObject({
       kind: 'background-task',

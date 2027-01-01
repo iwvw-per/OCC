@@ -95,7 +95,7 @@ describe('RowViews', () => {
     rowNodes.forEach(node => expect(node.getAttribute('data-row-key')).toBeTruthy())
   })
 
-  it('触发块与系统通知行、length 截断标记', () => {
+  it('触发块、后台任务通知不进入前台与 length 截断标记', () => {
     const goalTurn: CanonicalTurn = {
       id: 'turn-2',
       ordinal: 0,
@@ -136,8 +136,8 @@ describe('RowViews', () => {
     expect(container.querySelector('[data-row-kind="trigger"]')).toBeTruthy()
     expect(screen.getByText('目标模式')).toBeTruthy()
     expect(screen.getByText('继续执行目标')).toBeTruthy()
-    expect(container.querySelector('[data-row-kind="notice"]')).toBeTruthy()
-    expect(screen.getByText('构建完成')).toBeTruthy()
+    expect(container.querySelector('[data-row-kind="notice"]')).toBeNull()
+    expect(screen.queryByText('构建完成')).toBeNull()
     expect(container.querySelector('[data-truncated="true"]')).toBeTruthy()
     expect(container.querySelector('[data-row-kind="footer"]')?.textContent).toContain('1 步')
   })

@@ -71,6 +71,10 @@ describe('消息语义判定', () => {
     const trigger = userInfo('thread-goal', 'goal')
     expect(isTriggerMessage(trigger)).toBe(true)
     expect(isTurnBoundaryMessage(trigger)).toBe(true)
+    // 后台任务回执不切轮次，也不在前台显示
+    const background = userInfo('background-task', 'background-task')
+    expect(isTriggerMessage(background)).toBe(true)
+    expect(isTurnBoundaryMessage(background)).toBe(false)
     expect(isTurnBoundaryMessage(userInfo('background-task'))).toBe(false)
   })
 })
