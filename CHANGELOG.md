@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.39] - 2027-01-01
+
+- fix(chat): hydrate continuation turns with full process messages (0388da1c)
+
 ## [v2.4.38] - 2027-01-01
 
 - fix(chat): load full skeleton history first screen and split mcode goal turns (7bbf8826)
