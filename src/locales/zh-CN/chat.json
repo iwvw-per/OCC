@@ -748,6 +748,7 @@
     },
     "mcodeSession": {
       "summary": "{{turns}} 轮 · {{sources}} 来源",
+      "summaryTurns": "{{turns}} 轮",
       "peekContext": "当前上下文",
       "sourcedTurns": "引用轮次",
       "memoryStatus": "记忆状态",

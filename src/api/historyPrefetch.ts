@@ -1,11 +1,15 @@
 import type { ApiMessageWithParts } from './types'
 import type { SkeletonTurnRecord } from './turnSkeleton'
+import type { CompactionMarker, CompactionRow } from './v2/message'
 
 export interface PrefetchedHistoryPage {
   fromCursor: string
   messages: ApiMessageWithParts[]
   turns?: Map<string, SkeletonTurnRecord>
   nextCursor?: string
+  compactedAt?: number
+  compaction?: CompactionMarker
+  compactions?: CompactionRow[]
 }
 
 const MAX_PREFETCH_SESSIONS = 64

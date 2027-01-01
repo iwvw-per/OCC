@@ -1270,6 +1270,42 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
     expect(replaced?.[2]).toHaveLength(3)
   })
 
+  it('续跑合成轮展开时用原始锚点跳过按轮接口，并用下一轮原始锚点做 before', async () => {
+    peekTurnSupportMock.mockReturnValue(true)
+    messageStoreMock.getSessionState.mockReturnValue({
+      messages: [
+        { info: { id: 'a2-continuation', role: 'user', time: { created: 2000 } }, content: [], isCompressed: true },
+        {
+          info: { id: 'reply_cont', role: 'assistant', time: { created: 2100, completed: 2100 } },
+          content: [],
+          isCompressed: true,
+        },
+        { info: { id: 'a3-continuation', role: 'user', time: { created: 4000 } }, content: [], isCompressed: true },
+      ],
+      directory: '/w',
+    })
+    getSessionTurnPageMock.mockResolvedValue({
+      messages: [assistantMsg('a2', 2000)],
+      nextCursor: undefined,
+      hasMore: false,
+    })
+
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
+    await act(async () => {})
+    getSessionTurnPageMock.mockClear()
+    getSessionTurnMessagesMock.mockClear()
+
+    await act(async () => {
+      await result.current.hydrateTurn('a2-continuation')
+    })
+
+    expect(getSessionTurnMessagesMock).not.toHaveBeenCalled()
+    const call = getSessionTurnPageMock.mock.calls.find(c => c[1] === 200)
+    expect(call?.[2]).toBe('cursor:a3')
+    const merged = messageStoreMock.hydrateMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }> | undefined
+    expect(merged?.map(m => m.info.id)).toEqual(['a2'])
+  })
+
   it('旧 Agent 路径超过 200 条时用 nextCursor 续翻直到找到本轮 user', async () => {
     const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
     await act(async () => {})

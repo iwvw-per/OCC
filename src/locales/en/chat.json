@@ -748,6 +748,7 @@
     },
     "mcodeSession": {
       "summary": "{{turns}} turns · {{sources}} sources",
+      "summaryTurns": "{{turns}} turns",
       "peekContext": "Current context",
       "sourcedTurns": "Sourced turns",
       "memoryStatus": "Memory status",

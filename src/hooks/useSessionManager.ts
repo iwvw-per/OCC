@@ -867,6 +867,9 @@ export function useSessionManager({
                     messages: older.messages,
                     turns: older.turns,
                     nextCursor,
+                    compactedAt: older.compactedAt,
+                    compaction: older.compaction,
+                    compactions: older.compactions,
                   })
                   prefetchedPages += 1
                   if (older.messages.length > 0) {
@@ -1201,7 +1204,16 @@ export function useSessionManager({
             const prepend = prefetched.messages
               .filter(m => !existing.has(m.info.id))
               .sort((a, b) => (a.info.time?.created ?? 0) - (b.info.time?.created ?? 0))
-            messageStore.prependMessages(sid, prepend, prefetched.nextCursor != null, prefetched.nextCursor)
+            const prefetchOptions = {
+              ...(prefetched.compactedAt != null ? { compactedAt: prefetched.compactedAt } : {}),
+              ...(prefetched.compaction ? { compaction: prefetched.compaction } : {}),
+              ...(prefetched.compactions ? { compactions: prefetched.compactions } : {}),
+            }
+            if (Object.keys(prefetchOptions).length > 0) {
+              messageStore.prependMessages(sid, prepend, prefetched.nextCursor != null, prefetched.nextCursor, prefetchOptions)
+            } else {
+              messageStore.prependMessages(sid, prepend, prefetched.nextCursor != null, prefetched.nextCursor)
+            }
             if (prefetched.turns && prefetched.turns.size > 0) {
               messageStore.mergeTurnSkeleton(sid, prefetched.turns)
             }
@@ -1217,7 +1229,16 @@ export function useSessionManager({
           const prepend = older.messages
             .filter(m => !existing.has(m.info.id))
             .sort((a, b) => (a.info.time?.created ?? 0) - (b.info.time?.created ?? 0))
-          messageStore.prependMessages(sid, prepend, older.nextCursor != null, older.nextCursor)
+          const olderOptions = {
+            ...(older.compactedAt != null ? { compactedAt: older.compactedAt } : {}),
+            ...(older.compaction ? { compaction: older.compaction } : {}),
+            ...(older.compactions ? { compactions: older.compactions } : {}),
+          }
+          if (Object.keys(olderOptions).length > 0) {
+            messageStore.prependMessages(sid, prepend, older.nextCursor != null, older.nextCursor, olderOptions)
+          } else {
+            messageStore.prependMessages(sid, prepend, older.nextCursor != null, older.nextCursor)
+          }
           if (older.turns && older.turns.size > 0) {
             messageStore.mergeTurnSkeleton(sid, older.turns)
           }
@@ -1401,8 +1422,19 @@ export function useSessionManager({
         const dir = state.directory || directoryRef.current
         const serverId = sessionKeyToServerId(sessionId)
         const nextTurnUser = endIndex < messages.length ? messages[endIndex] : undefined
+        /**
+         * 续跑轮的合成 user 消息 id 是 `${首条原始消息id}-continuation`，
+         * 不是上游真实存在的消息 id。向上游取数据时要用去掉后缀的原始锚点，
+         * 否则 mcode 会忽略无效 before 游标，从最新消息重新拉取。
+         */
+        const resolveTurnAnchorId = (id: string): string =>
+          id.endsWith('-continuation') ? id.slice(0, -'-continuation'.length) : id
+        const nextTurnAnchorId = nextTurnUser ? resolveTurnAnchorId(nextTurnUser.info.id) : undefined
         const before = nextTurnUser
-          ? encodeBeforeCursor({ info: nextTurnUser.info, parts: [] } as ApiMessageWithParts, serverId)
+          ? encodeBeforeCursor(
+              { info: { ...nextTurnUser.info, id: nextTurnAnchorId! }, parts: [] } as ApiMessageWithParts,
+              serverId,
+            )
           : undefined
 
         /**
@@ -1429,7 +1461,8 @@ export function useSessionManager({
             assistantOfTurn.every(m => m.isCompressed) &&
             assistantOfTurn.every(m => !m.content.some(part => part.type === 'tool')))
         const requestLimit = LIGHTWEIGHT_MESSAGE_LIMIT
-        const anchorId = turnMessages[0].info.id
+        const anchorId = resolveTurnAnchorId(turnUserMessageId)
+        const isContinuationTurn = turnUserMessageId.endsWith('-continuation')
 
         let usable: ApiMessageWithParts[] = []
         let usedProjectedTurn = false
@@ -1444,7 +1477,7 @@ export function useSessionManager({
         if (usable.length === 0) {
         // 按轮拉取本身就是 Capability 判定，无需再单独 probe 一次。
         const turnSupported = peekTurnSupport(serverId)
-        if (turnSupported === true) {
+        if (turnSupported === true && !isContinuationTurn) {
           try {
             const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
             if (turnPage && turnPage.messages.length > 0) {
@@ -1457,7 +1490,7 @@ export function useSessionManager({
           } catch {
             // 新档位失败时回退到普通分页，避免展开入口直接报错
           }
-        } else if (turnSupported === undefined) {
+        } else if (turnSupported === undefined && !isContinuationTurn) {
           // 未探测过（极端情况）：直接尝试按轮请求，结果会写回能力缓存（成功/不支持）。
           try {
             const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
@@ -1488,7 +1521,7 @@ export function useSessionManager({
               pageCursor = page.nextCursor
             }
 
-            const nextTurnId = nextTurnUser?.info.id
+            const nextTurnId = nextTurnAnchorId
             const anchorIndex = collected.findIndex(m => m.info.id === anchorId)
             if (anchorIndex >= 0) {
               const nextIndex = nextTurnId ? collected.findIndex(m => m.info.id === nextTurnId) : -1

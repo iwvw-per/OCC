@@ -18,6 +18,7 @@
 
 import { useEffect } from 'react'
 import { listRunningShells } from '../api/shell'
+import { getHarnessId } from '../api/harness/registry'
 import { backgroundJobStore, useLiveBackgroundJobs } from '../store/backgroundJobStore'
 import { sessionKeyToSessionId } from '../utils/sessionKey'
 
@@ -48,6 +49,8 @@ export function useReconcileRunningShells(
 
   useEffect(() => {
     if (!sessionId) return
+    // mcode 没有 `/api/shell` 路由，调用只会得到 404；其任务状态由任务表与 SSE 维护。
+    if (getHarnessId(serverId) === 'mcode') return
     let cancelled = false
 
     const run = async () => {

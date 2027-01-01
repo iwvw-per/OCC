@@ -859,32 +859,200 @@ async function callDesktopJson(method, requestPath) {
  * 只从本机 app-server 读消息并聚合出「用户提问 + 最终回复 + 过程计数」，
  * 过程正文与工具输出不经过桥传给浏览器。返回形状与主机 Agent 的 summary
  * 投影一致（data 为 turn DTO 列表），OCC 复用同一套骨架适配器。
+ *
+ * 分组规则与 OCC 前端 `buildTurnSummariesFromMessages` 对齐：
+ * - `role === 'user'` 开启新轮；
+ * - assistant 的 `turn_id` 与当前轮不同（goal / 自动化续跑没有可见 user 消息）
+ *   时合成一个触发型 user DTO 开启新轮；
+ * - compaction 记录独立成 `{type:'compaction'}` 条目并按时间归并。
  */
+const MCODE_TRIGGER_META = {
+  'thread-goal': { kind: 'goal', placement: 'user', label: '目标模式' },
+  goal: { kind: 'goal', placement: 'user', label: '目标模式' },
+  'background-task': { kind: 'background-task', placement: 'notice', label: '后台任务' },
+  shell: { kind: 'background-task', placement: 'notice', label: '后台任务' },
+  subagent: { kind: 'background-task', placement: 'notice', label: '子代理' },
+  cron: { kind: 'automation', placement: 'user', label: '自动化任务' },
+  automation: { kind: 'automation', placement: 'user', label: '自动化任务' },
+  task: { kind: 'automation', placement: 'user', label: '后台任务' },
+  team: { kind: 'agent', placement: 'user', label: 'Agent 代发' },
+  'team-engine': { kind: 'agent', placement: 'user', label: 'Agent 代发' },
+  questionnaire: { kind: 'agent', placement: 'user', label: 'Agent 代发' },
+  communication: { kind: 'agent', placement: 'user', label: 'Agent 代发' },
+  'turn-continuation': { kind: 'agent', placement: 'user', label: '续跑' },
+  'conversation-mutation': { kind: 'agent', placement: 'user', label: 'Agent 代发' },
+}
+
+function mcodeTriggerMeta(source) {
+  const raw = typeof source === 'string' ? source.trim() : ''
+  if (!raw) return null
+  const key = raw.toLowerCase()
+  const direct = MCODE_TRIGGER_META[key]
+  if (direct) return { ...direct }
+  if (key.startsWith('team')) return { kind: 'agent', placement: 'user', label: 'Agent 代发' }
+  return null
+}
+
+/** compaction 消息（`kind:'compaction'` 或 `compaction-…` id）不是普通助手消息。 */
+function isCompactionMessage(raw) {
+  if (!isRecord(raw)) return false
+  if (raw.kind === 'compaction') return true
+  const id = typeof raw.msg_id === 'string' ? raw.msg_id : ''
+  return id.startsWith('compaction-')
+}
+
+function mcodeShortText(text, max = 120) {
+  const first = String(text || '').trim().split(/\r?\n/).find(Boolean) || ''
+  return first.length > max ? `${first.slice(0, max)}…` : first
+}
+
+function mcodeUserTriggerFields(meta, source, text, continuation) {
+  if (!meta) return {}
+  let triggerTitle = meta.label
+  if (meta.kind === 'goal') {
+    if (continuation) triggerTitle = '目标模式续跑'
+    else {
+      const match = String(text || '').match(/<untrusted_objective>\s*([\s\S]*?)\s*<\/untrusted_objective>/i)
+      const objective = match && match[1] ? mcodeShortText(match[1]) : mcodeShortText(text)
+      triggerTitle = objective || '目标模式'
+    }
+  }
+  return {
+    triggerKind: meta.kind,
+    triggerLabel: meta.label,
+    triggerPlacement: meta.placement,
+    triggerTitle,
+    ...(source ? { mcodeSource: source } : {}),
+  }
+}
+
+/** 按 user 消息与 turn_id 变化统计轮数（与 buildMcodeTurnEntries 分组同口径）。 */
+function countMcodeTurns(rawMessages) {
+  const msgs = Array.isArray(rawMessages) ? rawMessages : []
+  let count = 0
+  let currentTurnId = ''
+  let hasGroup = false
+  for (const raw of msgs) {
+    if (!isRecord(raw) || isCompactionMessage(raw)) continue
+    const role = raw.role
+    const turnId = typeof raw.turn_id === 'string' ? raw.turn_id : ''
+    if (role === 'user') {
+      count += 1
+      currentTurnId = turnId
+      hasGroup = true
+    } else if (role === 'assistant') {
+      if (!hasGroup || (turnId && currentTurnId && turnId !== currentTurnId)) {
+        count += 1
+        currentTurnId = turnId
+        hasGroup = true
+      } else if (turnId && !currentTurnId) {
+        currentTurnId = turnId
+      }
+    }
+  }
+  return count
+}
+
 function buildMcodeTurnEntries(rawMessages, targetTurns) {
   const msgs = Array.isArray(rawMessages) ? rawMessages : []
   const groups = []
+  const compactionEntries = []
   let current = null
-  for (const raw of msgs) {
+  for (let order = 0; order < msgs.length; order += 1) {
+    const raw = msgs[order]
     if (!isRecord(raw)) continue
+    if (isCompactionMessage(raw)) {
+      const id = typeof raw.msg_id === 'string' ? raw.msg_id : ''
+      const created = Number(raw.timestamp) || 0
+      if (id) {
+        compactionEntries.push({
+          order,
+          entry: {
+            type: 'compaction',
+            id,
+            time: { created },
+            status: 'completed',
+            summaryChars: 0,
+          },
+        })
+      }
+      continue
+    }
     const role = raw.role
+    const turnId = typeof raw.turn_id === 'string' ? raw.turn_id : ''
     if (role === 'user') {
-      current = { user: raw, assistants: [] }
+      current = {
+        user: raw,
+        synthetic: false,
+        assistants: [],
+        anchorId: typeof raw.msg_id === 'string' ? raw.msg_id : '',
+        turnId,
+        source: typeof raw.source === 'string' ? raw.source : '',
+        order,
+      }
       groups.push(current)
-    } else if (role === 'assistant' && current) {
-      current.assistants.push(raw)
+    } else if (role === 'assistant') {
+      if (!current || (turnId && current.turnId && turnId !== current.turnId)) {
+        current = {
+          user: null,
+          synthetic: true,
+          assistants: [raw],
+          anchorId: typeof raw.msg_id === 'string' ? raw.msg_id : '',
+          turnId,
+          source: typeof raw.source === 'string' ? raw.source : '',
+          order,
+        }
+        groups.push(current)
+      } else {
+        if (turnId && !current.turnId) current.turnId = turnId
+        current.assistants.push(raw)
+      }
     }
   }
-  const entries = []
+
+  const items = []
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index]
+    const firstAssistant = group.assistants[0]
     const user = group.user
-    const userId = typeof user.msg_id === 'string' ? user.msg_id : ''
-    if (!userId) continue
-    const created = Number(user.timestamp) || 0
+    let userId
+    let userSource
+    let userText
+    let files = []
+    let created
+    let anchorId
+    if (group.synthetic) {
+      const firstId = firstAssistant && typeof firstAssistant.msg_id === 'string' ? firstAssistant.msg_id : ''
+      userId = firstId ? `${firstId}-continuation` : `continuation-${index}`
+      userSource = group.source
+      userText = ''
+      created = firstAssistant ? Number(firstAssistant.timestamp) || 0 : 0
+      anchorId = firstId || group.anchorId
+    } else {
+      if (!user) continue
+      userId = typeof user.msg_id === 'string' ? user.msg_id : ''
+      if (!userId) continue
+      userSource = typeof user.source === 'string' ? user.source : ''
+      userText = typeof user.msg_content === 'string' ? user.msg_content : ''
+      created = Number(user.timestamp) || 0
+      anchorId = userId
+      files = (Array.isArray(user.attachments) ? user.attachments : [])
+        .map(att => {
+          if (!isRecord(att)) return null
+          const meta = isRecord(att.meta) ? att.meta : {}
+          const name = typeof meta.file_name === 'string' ? meta.file_name : typeof att.file_name === 'string' ? att.file_name : undefined
+          const mime = typeof meta.mime_type === 'string' ? meta.mime_type : undefined
+          if (!name && !mime) return null
+          return { ...(mime ? { mime } : {}), ...(name ? { name } : {}), source: { type: 'inline' } }
+        })
+        .filter(Boolean)
+    }
+
     let reasoningCount = 0
     let stepCount = 0
     let completed = 0
-    for (const a of group.assistants) {
+    const assistants = group.assistants
+    for (const a of assistants) {
       if (typeof a.thinking_content === 'string' && a.thinking_content.trim()) reasoningCount += 1
       stepCount += Array.isArray(a.tool_calls) ? a.tool_calls.length : 0
       const ts = Number(a.timestamp) || 0
@@ -896,11 +1064,11 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
     // 与 adaptMcodeMessage 的 parts 顺序一致：正文后面还会追加 tool part，
     // 所以带工具调用的消息不算「以正文收尾」。
     const endsWithVisibleText = a => hasVisibleText(a) && (!Array.isArray(a.tool_calls) || a.tool_calls.length === 0)
-    const finishes = group.assistants.filter(a => {
+    const finishes = assistants.filter(a => {
       const f = finishOf(a)
       return f === 'stop' || f === 'length'
     })
-    const interrupted = group.assistants.some(a => {
+    const interrupted = assistants.some(a => {
       const f = finishOf(a)
       return f === 'aborted' || f === 'abort' || f === 'interrupted' || f === 'cancelled' || f === 'canceled'
     })
@@ -909,54 +1077,79 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
       candidates = finishes
     } else if (interrupted) {
       let lastTextIndex = -1
-      for (let ai = group.assistants.length - 1; ai >= 0; ai -= 1) {
-        if (endsWithVisibleText(group.assistants[ai])) {
+      for (let ai = assistants.length - 1; ai >= 0; ai -= 1) {
+        if (endsWithVisibleText(assistants[ai])) {
           lastTextIndex = ai
           break
         }
       }
-      candidates = lastTextIndex >= 0 ? [group.assistants[lastTextIndex]] : []
+      candidates = lastTextIndex >= 0 ? [assistants[lastTextIndex]] : []
     } else {
-      const noFinish = group.assistants.filter(a => !finishOf(a) && endsWithVisibleText(a))
+      const noFinish = assistants.filter(a => !finishOf(a) && endsWithVisibleText(a))
       candidates = noFinish.length > 0
         ? noFinish
-        : group.assistants.filter(a => {
+        : assistants.filter(a => {
             const f = finishOf(a)
             if (f && f !== 'stop' && f !== 'length') return false
             return endsWithVisibleText(a)
           })
     }
-    const lastAssistant = group.assistants[group.assistants.length - 1]
+    const lastAssistant = assistants[assistants.length - 1]
     const lastFinish = lastAssistant ? finishOf(lastAssistant) : ''
     const isLastGroup = index === groups.length - 1
     const settled = !isLastGroup || Boolean(lastFinish && lastFinish !== 'tooluse' && lastFinish !== 'tool_calls' && lastFinish !== 'tool-calls')
     const replies = candidates
       .map(a => ({ text: visibleTextOf(a), messageID: String(a.msg_id || ''), ordinal: 0 }))
       .filter(r => r.text.trim().length > 0)
-    const files = (Array.isArray(user.attachments) ? user.attachments : [])
-      .map(att => {
-        if (!isRecord(att)) return null
-        const meta = isRecord(att.meta) ? att.meta : {}
-        const name = typeof meta.file_name === 'string' ? meta.file_name : typeof att.file_name === 'string' ? att.file_name : undefined
-        const mime = typeof meta.mime_type === 'string' ? meta.mime_type : undefined
-        if (!name && !mime) return null
-        return { ...(mime ? { mime } : {}), ...(name ? { name } : {}), source: { type: 'inline' } }
-      })
-      .filter(Boolean)
-    entries.push({
+
+    const meta =
+      mcodeTriggerMeta(userSource) ??
+      (group.synthetic ? { kind: 'system', placement: 'notice', label: '续跑' } : null)
+    const triggerFields = meta
+      ? mcodeUserTriggerFields(meta, userSource, userText, group.synthetic)
+      : {}
+    const entry = {
       type: 'turn',
       id: userId,
       time: { created },
-      user: { text: typeof user.msg_content === 'string' ? user.msg_content : '', files },
+      user: {
+        text: userText,
+        files,
+        ...triggerFields,
+        ...(group.turnId ? { turnId: group.turnId } : {}),
+      },
       replies,
       stats: { reasoningCount, stepCount },
       ...(completed > created ? { durationMs: completed - created } : {}),
       settled,
       ...(interrupted ? { interrupted: true } : {}),
-    })
+    }
+    items.push({ order: group.order, isTurn: true, anchorId, entry })
   }
-  if (entries.length <= targetTurns) return { entries, droppedOlder: false }
-  return { entries: entries.slice(entries.length - targetTurns), droppedOlder: true }
+  for (const compaction of compactionEntries) {
+    items.push({ order: compaction.order, isTurn: false, anchorId: '', entry: compaction.entry })
+  }
+  items.sort((a, b) => {
+    const ta = Number(a.entry.time && a.entry.time.created) || 0
+    const tb = Number(b.entry.time && b.entry.time.created) || 0
+    return ta - tb || a.order - b.order
+  })
+
+  const limit = Math.max(1, Number(targetTurns) || 1)
+  const turnItems = items.filter(item => item.isTurn)
+  const droppedOlder = turnItems.length > limit
+  const keptTurns = droppedOlder ? turnItems.slice(turnItems.length - limit) : turnItems
+  const oldestKeptTurn = keptTurns[0]
+  let keptItems = items
+  if (droppedOlder && oldestKeptTurn) {
+    const startIndex = items.indexOf(oldestKeptTurn)
+    if (startIndex > 0) keptItems = items.slice(startIndex)
+  }
+  return {
+    entries: keptItems.map(item => item.entry),
+    droppedOlder,
+    oldestAnchor: oldestKeptTurn ? oldestKeptTurn.anchorId : '',
+  }
 }
 
 async function handleOcSummaryRoute(req, res, url, pathname) {
@@ -988,14 +1181,12 @@ async function handleOcSummaryRoute(req, res, url, pathname) {
       const page = Array.isArray(payload.messages) ? payload.messages : []
       collected = [...page, ...collected]
       serverNext = typeof payload.next_cursor === 'string' ? payload.next_cursor : ''
-      const userCount = collected.reduce((count, m) => count + (isRecord(m) && m.role === 'user' ? 1 : 0), 0)
       // 多取一轮以覆盖可能被页边界切开的旧轮次；取够后丢弃不完整/多余的旧轮。
-      if (userCount >= targetTurns + 1 || !serverNext || page.length === 0) break
+      if (countMcodeTurns(collected) >= targetTurns + 1 || !serverNext || page.length === 0) break
       cursor = serverNext
     }
-    const { entries, droppedOlder } = buildMcodeTurnEntries(collected, targetTurns)
-    const oldestKept = entries[0]
-    const oldestKeptId = oldestKept && typeof oldestKept.id === 'string' ? oldestKept.id : ''
+    const { entries, droppedOlder, oldestAnchor } = buildMcodeTurnEntries(collected, targetTurns)
+    const oldestKeptId = oldestAnchor || ''
     const firstCollectedId = isRecord(collected[0]) && typeof collected[0].msg_id === 'string'
       ? collected[0].msg_id
       : ''
@@ -1168,20 +1359,24 @@ function shutdown() {
   }
 }
 
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)
+if (process.env.MCODE_BRIDGE_NO_SERVE !== '1') {
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
 
-waitReady()
-  .then(() => {
-    server.listen(PORT, HOST, () => {
-      log(`listening on http://${HOST}:${PORT} (mcode ${appVersion})`)
+  waitReady()
+    .then(() => {
+      server.listen(PORT, HOST, () => {
+        log(`listening on http://${HOST}:${PORT} (mcode ${appVersion})`)
+      })
     })
-  })
-  .catch(err => {
-    log('initial app-server start failed:', err instanceof Error ? err.message : String(err))
-    // 仍然监听端口：后续请求返回 503，并等待自动重启恢复
-    if (!restartTimer) scheduleRestart()
-    server.listen(PORT, HOST, () => {
-      log(`listening on http://${HOST}:${PORT} (app-server unavailable, retrying)`)
+    .catch(err => {
+      log('initial app-server start failed:', err instanceof Error ? err.message : String(err))
+      // 仍然监听端口：后续请求返回 503，并等待自动重启恢复
+      if (!restartTimer) scheduleRestart()
+      server.listen(PORT, HOST, () => {
+        log(`listening on http://${HOST}:${PORT} (app-server unavailable, retrying)`)
+      })
     })
-  })
+}
+
+export { buildMcodeTurnEntries, countMcodeTurns, isCompactionMessage, mcodeTriggerMeta }

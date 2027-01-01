@@ -31,6 +31,18 @@ describe('useReconcileRunningShells', () => {
     expect(backgroundJobStore.getSnapshot('srv::s1').get('job-1')?.status).toBe('running')
   })
 
+  it('skips shell reconciliation entirely for mcode hosts', async () => {
+    const { serverStore } = await import('../store/serverStore')
+    const spy = vi.spyOn(serverStore, 'getServerBackend').mockReturnValue('mcode')
+    try {
+      render(<Harness sessionId="srv::s1" />)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(listRunningShells).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('marks jobs completed when the shell snapshot is an authoritative empty list', async () => {
     vi.mocked(listRunningShells).mockResolvedValue([])
     backgroundJobStore.set('srv::s1', { id: 'job-1', status: 'running', at: 100, title: 'npm test' } as never)

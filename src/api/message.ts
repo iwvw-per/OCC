@@ -844,6 +844,11 @@ export function resetLightweightInflight(): void {
   resetSingleFlight()
 }
 
+/** 首屏无游标时一次拉满（bridge 单页上限 20 轮），并循环翻到游标耗尽。 */
+const BRIDGE_SUMMARY_PAGE_LIMIT = 20
+/** 首屏最多翻页数（≈160 轮）；防超大旧会话把首屏拖成无界加载。 */
+const BRIDGE_SUMMARY_MAX_PAGES = 8
+
 /** mcode-bridge 服务端 summary 投影：只返回轮次摘要，过程正文不传给浏览器。 */
 async function fetchBridgeSkeletonMessages(
   serverId: string,
@@ -853,38 +858,55 @@ async function fetchBridgeSkeletonMessages(
 ): Promise<LightweightMessages | null> {
   if (mcodeBridgeSummarySupport.get(serverId) === false) return null
   const base = serverStore.getServerBaseUrl(serverId).replace(/\/$/, '')
-  const query = new URLSearchParams({ occ_summary: '1', limit: String(Math.max(1, Math.min(pages ?? 3, 20))) })
-  if (cursor) query.set('before', cursor)
-  const url = `${base}${mcodeApi(`/session/${encodeURIComponent(sessionId)}/message`)}?${query.toString()}`
   const { getUnifiedFetch } = await import('../store/serverStore')
   const fetchImpl = await getUnifiedFetch()
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(createTimeoutError('mcode summary request timed out')), RAW_FETCH_TIMEOUT_MS)
-  try {
-    const res = await fetchImpl(url, {
-      headers: { ...buildHeaders(serverId), Accept: 'application/json' },
-      signal: controller.signal,
-    })
-    if (!res.ok) {
-      void res.body?.cancel().catch(() => {})
-      // 只有明确的「端点/参数不支持」才钉死能力；5xx/401/429 等可恢复错误下次仍可重试。
-      if (res.status === 400 || res.status === 404 || res.status === 501) {
-        mcodeBridgeSummarySupport.set(serverId, false)
+
+  const fetchPage = async (
+    beforeCursor: string | undefined,
+    limit: number,
+  ): Promise<{ data: unknown[]; nextCursor?: string } | null> => {
+    const query = new URLSearchParams({ occ_summary: '1', limit: String(limit) })
+    if (beforeCursor) query.set('before', beforeCursor)
+    const url = `${base}${mcodeApi(`/session/${encodeURIComponent(sessionId)}/message`)}?${query.toString()}`
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(createTimeoutError('mcode summary request timed out')), RAW_FETCH_TIMEOUT_MS)
+    try {
+      const res = await fetchImpl(url, {
+        headers: { ...buildHeaders(serverId), Accept: 'application/json' },
+        signal: controller.signal,
+      })
+      if (!res.ok) {
+        void res.body?.cancel().catch(() => {})
+        // 只有明确的「端点/参数不支持」才钉死能力；5xx/401/429 等可恢复错误下次仍可重试。
+        if (res.status === 400 || res.status === 404 || res.status === 501) {
+          mcodeBridgeSummarySupport.set(serverId, false)
+        }
+        return null
       }
+      const text = await readResponseText(res, controller.signal)
+      const body: unknown = JSON.parse(text)
+      const root = body && typeof body === 'object' ? (body as { data?: unknown; cursor?: { next?: unknown }; messages?: unknown }) : undefined
+      // 旧 bridge 不识别 occ_summary，会把原始消息透传回来；据此标记不支持并回退。
+      if (!root || !Array.isArray(root.data) || 'messages' in (root as object)) {
+        mcodeBridgeSummarySupport.set(serverId, false)
+        return null
+      }
+      mcodeBridgeSummarySupport.set(serverId, true)
+      return {
+        data: root.data,
+        nextCursor: typeof root.cursor?.next === 'string' ? root.cursor.next : undefined,
+      }
+    } catch {
+      // 网络/超时失败不钉死能力，下次仍可重试
       return null
+    } finally {
+      clearTimeout(timeoutId)
     }
-    const text = await readResponseText(res, controller.signal)
-    const body: unknown = JSON.parse(text)
-    const root = body && typeof body === 'object' ? (body as { data?: unknown; cursor?: { next?: unknown }; messages?: unknown }) : undefined
-    // 旧 bridge 不识别 occ_summary，会把原始消息透传回来；据此标记不支持并回退。
-    if (!root || !Array.isArray(root.data) || 'messages' in (root as object)) {
-      mcodeBridgeSummarySupport.set(serverId, false)
-      return null
-    }
-    mcodeBridgeSummarySupport.set(serverId, true)
-    const adapted = adaptTurnSkeleton(root.data)
+  }
+
+  const buildResult = (data: unknown[], nextCursor: string | undefined): LightweightMessages => {
+    const adapted = adaptTurnSkeleton(data)
     const page = adaptMessagePage({ data: adapted.raw, cursor: {} })
-    const nextCursor = typeof root.cursor?.next === 'string' ? root.cursor.next : undefined
     return {
       messages: page.messages,
       hasMore: nextCursor != null,
@@ -898,12 +920,31 @@ async function fetchBridgeSkeletonMessages(
       unsettledTurns: adapted.unsettled,
       backgroundJobs: adapted.backgroundJobs,
     }
-  } catch {
-    // 网络/超时失败不钉死能力，下次仍可重试
-    return null
-  } finally {
-    clearTimeout(timeoutId)
   }
+
+  // 带游标（loadMoreHistory / prefetch）或显式 pages：保持单页语义不变。
+  if (cursor || pages != null) {
+    const page = await fetchPage(cursor, Math.max(1, Math.min(pages ?? 3, BRIDGE_SUMMARY_PAGE_LIMIT)))
+    if (!page) return null
+    return buildResult(page.data, page.nextCursor)
+  }
+
+  // 首屏：反复取更早的摘要页，直到游标耗尽或达到页数上限，旧页拼在前面。
+  let merged: unknown[] = []
+  let nextCursor: string | undefined
+  let previousCursor = ''
+  for (let pageIndex = 0; pageIndex < BRIDGE_SUMMARY_MAX_PAGES; pageIndex += 1) {
+    const page = await fetchPage(nextCursor, BRIDGE_SUMMARY_PAGE_LIMIT)
+    if (!page) {
+      if (pageIndex === 0) return null
+      break
+    }
+    merged = [...page.data, ...merged]
+    nextCursor = page.nextCursor
+    if (!nextCursor || nextCursor === previousCursor || page.data.length === 0) break
+    previousCursor = nextCursor
+  }
+  return buildResult(merged, nextCursor)
 }
 
 /**

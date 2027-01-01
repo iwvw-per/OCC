@@ -964,10 +964,11 @@ export const WorkStatusMcodeSessionSection = memo(function WorkStatusMcodeSessio
       id="mcodeSession"
       title={t('workStatus.section.mcodeSession')}
       icon={<UsageIcon size={13} />}
-      summary={t('workStatus.mcodeSession.summary', {
-        turns: summaries.length,
-        sources: sourceCount,
-      })}
+      summary={
+        sourceCount > 0
+          ? t('workStatus.mcodeSession.summary', { turns: summaries.length, sources: sourceCount })
+          : t('workStatus.mcodeSession.summaryTurns', { turns: summaries.length })
+      }
     >
       <WorkStatusRows>
         {peekContext ? (
