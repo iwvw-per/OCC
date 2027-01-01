@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.40] - 2027-01-01
+
+- perf(session): drop raw history fetch from mcode usage backfill and load first screen in one summary request (7825f007)
+
 ## [v2.4.39] - 2027-01-01
 
 - fix(chat): hydrate continuation turns with full process messages (0388da1c)
