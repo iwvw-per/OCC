@@ -36,6 +36,7 @@ import { useFolderProjectDrop } from './useFolderProjectDrop'
 import { FolderProjectDropOverlay } from './FolderProjectDropOverlay'
 import {
   ensureModelsLoaded,
+  refreshModels,
   useChatSession,
   useModels,
   useModelSelection,
@@ -1851,7 +1852,7 @@ export const ChatPane = memo(function ChatPane({
               for (const name of hiddenProviderNames) modelVisibilityStore.setProviderVisible(name, true, paneServerId)
               modelVisibilityStore.setManyVisible(models, true, paneServerId)
             },
-            onRefreshModels: () => ensureModelsLoaded(paneServerId, effectiveDirectory || undefined),
+            onRefreshModels: () => refreshModels(paneServerId),
             modelSelectorRef,
             rootPath: effectiveDirectory,
             sessionId: routeSessionId,

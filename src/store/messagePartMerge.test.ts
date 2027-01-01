@@ -9,6 +9,8 @@ import {
   messageIsIncomplete,
   shouldPreserveLiveParts,
   isServerPartId,
+  isToolCallsFinish,
+  isContinuationAssistantStep,
 } from './messagePartMerge'
 import type { Part } from '../types/message'
 
@@ -198,5 +200,29 @@ describe('mergeToolPart', () => {
     const a = toolPart('call_1', 'read', 'running')
     const b = toolPart('call_2', 'write', 'completed')
     expect(mergeToolPart(a, b)).toBe(b)
+  })
+})
+
+describe('mcode finish_reason compatibility', () => {
+  it('recognizes mcode camelCase toolUse as a tool-call continuation finish', () => {
+    expect(isToolCallsFinish('toolUse')).toBe(true)
+    expect(isToolCallsFinish('tooluse')).toBe(true)
+    expect(isToolCallsFinish('tool-calls')).toBe(true)
+    expect(isToolCallsFinish('stop')).toBe(false)
+  })
+
+  it('treats a toolUse assistant step as a continuation step', () => {
+    expect(
+      isContinuationAssistantStep({
+        info: { finish: 'toolUse' },
+        content: [{ type: 'text', text: '过程说明', synthetic: false }],
+      }),
+    ).toBe(true)
+    expect(
+      isContinuationAssistantStep({
+        info: { finish: 'stop' },
+        content: [{ type: 'text', text: '最终回答', synthetic: false }],
+      }),
+    ).toBe(false)
   })
 })

@@ -197,6 +197,28 @@ describe('aiagent account integration', () => {
     expect(serverStore.getActiveServerId()).toBe('aiagent:inst_live')
   })
 
+  it('surfaces non-Error transport rejections from Tauri fetch', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw 'invalid args `clientConfig` for command `fetch`: missing required key clientConfig'
+      }),
+    )
+    const { login } = await import('./aiagent')
+    const failure = await login('panel.example.com', 'salen', 'secret-pass-1').catch(err => err)
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toContain('invalid args `clientConfig`')
+  })
+
+  it('formats unknown errors with a readable message', async () => {
+    const { aiAgentErrorMessage } = await import('./aiagent')
+    expect(aiAgentErrorMessage(new Error('invalid credentials'), '兜底')).toBe('invalid credentials')
+    expect(aiAgentErrorMessage('transport failed', '兜底')).toBe('transport failed')
+    expect(aiAgentErrorMessage({ message: 'plugin error' }, '兜底')).toBe('plugin error')
+    expect(aiAgentErrorMessage('   ', '兜底')).toBe('兜底')
+    expect(aiAgentErrorMessage(undefined, '兜底')).toBe('兜底')
+  })
+
   it('clears account servers on logout', async () => {
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ success: true, data: { token: 'tok-abc' } }), {

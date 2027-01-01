@@ -549,4 +549,117 @@ describe('useModels 拉取与重试', () => {
     expect(syncKnownModelsMock).toHaveBeenCalledTimes(1)
     expect(syncKnownModelsMock.mock.calls[0][0].map((m: typeof MODEL) => m.id)).toEqual(['m1', 'm2'])
   })
+
+  it('页面可见时按间隔自动后台刷新已加载的模型列表', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    const { useModels } = await import('./useModels')
+    // 完成首拉与首拉后 2s 的复验，避免与轮询计时互相干扰
+    await vi.advanceTimersByTimeAsync(2_000)
+    getActiveModelsMock.mockClear()
+
+    const { unmount } = renderHook(() => useModels('local'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(getActiveModelsMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29_000)
+    })
+    expect(getActiveModelsMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+    expect(getActiveModelsMock).toHaveBeenCalledWith(undefined, 'local', { force: true })
+    unmount()
+  })
+
+  it('窗口聚焦对已加载列表做陈旧复验，阈值内不触发', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    const { useModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(2_000)
+    getActiveModelsMock.mockClear()
+
+    const { unmount } = renderHook(() => useModels('local'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(getActiveModelsMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+    expect(getActiveModelsMock).toHaveBeenCalledWith(undefined, 'local', { force: true })
+    unmount()
+  })
+
+  it('模型元数据变化时更新列表，元数据无变化时跳过状态更新', async () => {
+    const BASE = {
+      ...MODEL,
+      family: '',
+      contextLimit: 1000,
+      inputLimit: 0,
+      outputLimit: 100,
+      supportsReasoning: false,
+      supportsImages: false,
+      supportsPdf: false,
+      supportsAudio: false,
+      supportsVideo: false,
+      supportsToolcall: true,
+      variants: [],
+    }
+    getActiveModelsMock.mockResolvedValue([BASE])
+    const { useModels, refreshModels } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(2_000)
+    const { result, unmount } = renderHook(() => useModels('local'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.models[0].supportsImages).toBe(false)
+
+    const UPDATED = { ...BASE, name: 'M1 Vision', supportsImages: true, contextLimit: 2000 }
+    getActiveModelsMock.mockResolvedValueOnce([UPDATED])
+    await act(async () => {
+      await refreshModels('local')
+    })
+    expect(result.current.models[0].name).toBe('M1 Vision')
+    expect(result.current.models[0].supportsImages).toBe(true)
+    expect(result.current.models[0].contextLimit).toBe(2000)
+
+    const beforeRef = result.current.models
+    getActiveModelsMock.mockResolvedValue([UPDATED])
+    await act(async () => {
+      await refreshModels('local')
+    })
+    // 元数据签名一致时不重建数组、不通知订阅者
+    expect(result.current.models).toBe(beforeRef)
+    unmount()
+  })
+
+  it('refreshModelsDebounced 在窗口内合并多次事件只刷新一次', async () => {
+    getActiveModelsMock.mockResolvedValue([MODEL])
+    const { refreshModelsDebounced } = await import('./useModels')
+    await vi.advanceTimersByTimeAsync(2_000)
+    getActiveModelsMock.mockClear()
+
+    refreshModelsDebounced('local', 500)
+    refreshModelsDebounced('local', 500)
+    refreshModelsDebounced('local', 500)
+    await vi.advanceTimersByTimeAsync(499)
+    expect(getActiveModelsMock).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(getActiveModelsMock).toHaveBeenCalledTimes(1)
+    expect(getActiveModelsMock).toHaveBeenCalledWith(undefined, 'local', { force: true })
+  })
 })

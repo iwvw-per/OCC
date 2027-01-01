@@ -229,6 +229,11 @@ vi.mock('../api/harness/registry', async () => {
   }
 })
 
+const MCODE_STREAM = vi.hoisted(() => ({ active: false }))
+vi.mock('../api/harness/mcode/native', () => ({
+  isMcodeLocalStreamActive: () => MCODE_STREAM.active,
+}))
+
 vi.mock('../store/activeSessionStore', () => ({
   activeSessionStore: activeSessionStoreMock,
 }))
@@ -298,6 +303,7 @@ describe('useGlobalEvents', () => {
     autoApproveStoreMock.claimAutoReply.mockReset()
     autoApproveStoreMock.releaseAutoReply.mockReset()
     HARNESS.mcodeServerId = ''
+    MCODE_STREAM.active = false
     Object.values(activeSessionStoreMock).forEach(value => {
       if (typeof value === 'function' && 'mockClear' in value) value.mockClear()
     })
@@ -1626,6 +1632,82 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
 
     expect(onSessionIncomplete).toHaveBeenCalledWith('local::mcode-ses', true)
     unregister()
+  })
+
+  it('reloads mcode idle after a grace delay when the local stream only delivered a toolUse step (final reply lost)', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    HARNESS.mcodeServerId = 'local'
+    MCODE_STREAM.active = true
+    vi.mocked(messageStore.getSessionState).mockImplementation((key: string) =>
+      key === 'local::mcode-lost'
+        ? ({
+            isStreaming: false,
+            messages: [
+              { info: { id: 'u1', role: 'user', time: { created: 1 } }, content: [] },
+              { info: { id: 'a1', role: 'assistant', finish: 'toolUse', time: { created: 2 } }, content: [] },
+            ],
+          } as never)
+        : undefined,
+    )
+    const onSessionIncomplete = vi.fn()
+    const unregister = registerSessionConsumer('mcode-pane', 'local::mcode-lost', { onSessionIncomplete })
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({
+      sessionID: 'mcode-lost',
+      timestamp: 1_700_000_001_000,
+      outcome: 'succeeded',
+    })
+
+    // 本地流在 idle 时仍活跃：先不立刻回拉，留时间给最终帧落地
+    expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-lost', true)
+    // 宽限期后末条仍停在 toolUse → 判定最终回复帧丢失，触发强制快照回拉
+    await waitFor(() => expect(onSessionIncomplete).toHaveBeenCalledWith('local::mcode-lost', true), {
+      timeout: 1500,
+    })
+    unregister()
+    vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
+  })
+
+  it('does not reload mcode idle when local finished with a terminal stop', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    HARNESS.mcodeServerId = 'local'
+    MCODE_STREAM.active = true
+    vi.mocked(messageStore.getSessionState).mockImplementation((key: string) =>
+      key === 'local::mcode-complete'
+        ? ({
+            isStreaming: false,
+            messages: [
+              { info: { id: 'u1', role: 'user', time: { created: 1 } }, content: [] },
+              { info: { id: 'a1', role: 'assistant', finish: 'stop', time: { created: 2 } }, content: [] },
+            ],
+          } as never)
+        : undefined,
+    )
+    const onSessionIncomplete = vi.fn()
+    const unregister = registerSessionConsumer('mcode-pane', 'local::mcode-complete', { onSessionIncomplete })
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({
+      sessionID: 'mcode-complete',
+      timestamp: 1_700_000_001_000,
+      outcome: 'succeeded',
+    })
+
+    await new Promise(resolve => setTimeout(resolve, 650))
+    expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-complete', true)
+    unregister()
+    vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
   })
 
   it('silently settles a shutdown interruption so durable resume does not report completion', async () => {

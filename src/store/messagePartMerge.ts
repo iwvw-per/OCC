@@ -165,10 +165,16 @@ export interface ContinuationAssistantLike {
   content?: ReadonlyArray<{ type?: string; text?: string; synthetic?: boolean }>
 }
 
-/** Whether a finish reason explicitly indicates continuing tool execution (`tool-calls` / `tool_calls`). */
+/**
+ * Whether a finish reason explicitly indicates continuing tool execution.
+ *
+ * OpenCode 用 `tool-calls` / `tool_calls`；mcode 的持久化消息用 camelCase
+ * `toolUse`（小写后是 `tooluse`）。少认这一种，mcode 工具循环的换步空档就会
+ * 被判成「已结束」，界面闪成 Worked 后再展开。
+ */
 export function isToolCallsFinish(finish: string | undefined): boolean {
   const normalized = finish?.trim().toLowerCase()
-  return normalized === 'tool-calls' || normalized === 'tool_calls'
+  return normalized === 'tool-calls' || normalized === 'tool_calls' || normalized === 'tooluse'
 }
 
 /**
@@ -177,7 +183,7 @@ export function isToolCallsFinish(finish: string | undefined): boolean {
  */
 export function isContinuationAssistantStep(message: ContinuationAssistantLike): boolean {
   const finish = message.info?.finish?.trim().toLowerCase()
-  if (finish === 'tool-calls' || finish === 'tool_calls') return true
+  if (finish === 'tool-calls' || finish === 'tool_calls' || finish === 'tooluse') return true
   if (message.info?.error != null || finish === 'stop' || finish === 'error') return false
 
   const content = message.content ?? []

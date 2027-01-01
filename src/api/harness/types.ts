@@ -238,6 +238,8 @@ export interface HarnessPermissionRule {
   pattern?: string
   matcherKind?: 'tool' | 'command' | 'path' | string
   actions?: string[]
+  /** 规则作用域；缺省 global */
+  scope?: 'global' | 'project'
 }
 
 export interface HarnessPermissionRuleInput {
@@ -246,6 +248,7 @@ export interface HarnessPermissionRuleInput {
   pattern?: string
   matcherKind?: 'tool' | 'command' | 'path'
   actions?: string[]
+  scope?: 'global' | 'project'
 }
 
 export interface HarnessPermissionPolicy {

@@ -13,6 +13,9 @@ import {
   adaptMcodeModels,
   adaptMcodeProviders,
   extractMcodeMessageUsage,
+  canonicalMcodeWorkspacePath,
+  mcodeWorkspaceProjectKey,
+  baseNameOfMcodePath,
   MCODE_DEFAULT_AGENT,
 } from './adapt'
 import { parseMcodeSessionStreamChunk, isMcodeStreamTerminalFrame } from './events'
@@ -41,9 +44,7 @@ function workspaceOf(directory?: string): string {
 
 /** Windows 盘符路径统一成反斜杠，避免 mcode 按字符串精确匹配 workspace_dir 时漏会话。 */
 function canonicalMcWorkspaceDir(directory?: string): string {
-  const ws = workspaceOf(directory)
-  if (/^[A-Za-z]:[\\/]/.test(ws)) return ws.replace(/\//g, '\\').replace(/\\+$/, '') || ws
-  return ws
+  return canonicalMcodeWorkspacePath(workspaceOf(directory))
 }
 
 function clientRequestId(): string {
@@ -90,7 +91,18 @@ export async function nativeListSessions(
       serverId,
       mcodeApi(`/session/search?${params.toString()}`),
     )
-    for (const session of list(res.sessions).map(adaptMcodeSession)) {
+    // /session/search 会同时返回 session → project key 的权威映射，直接用它填 projectID。
+    const projectBySession = new Map<string, string>()
+    for (const rawProject of list(res.session_projects)) {
+      const p = rec(rawProject)
+      const sid = str(p.session_id) ?? str(p.sessionId) ?? ''
+      const key = str(p.project_key) ?? str(p.projectKey) ?? ''
+      if (sid && key) projectBySession.set(sid, key)
+    }
+    for (const rawSession of list(res.sessions)) {
+      const rawRecord = rec(rawSession)
+      const rawID = str(rawRecord.session_id) ?? str(rawRecord.sessionId) ?? str(rawRecord.id) ?? ''
+      const session = adaptMcodeSession(rawSession, rawID ? projectBySession.get(rawID) : undefined)
       if (!session.id || seen.has(session.id)) continue
       if (ws && session.directory && !isSameDirectory(session.directory, ws)) continue
       seen.add(session.id)
@@ -450,18 +462,33 @@ export async function nativeReorderMcodeQueue(
 }
 
 export async function nativeGetSessionContext(serverId: string | undefined, sessionID: string): Promise<unknown[]> {
-  const [messagesRes, usageRes] = await Promise.all([
-    mcodeRequest<Record<string, unknown>>(
+  const usageRes = await mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/session/${encodeURIComponent(sessionID)}/usage`),
+  ).catch(() => null)
+  // 逐页向前翻到会话起点（最多 10 页 / 2000 条），避免长会话早期用量快照被 limit=200 截掉
+  const rawMessagesAll: unknown[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < 10; page += 1) {
+    const params = new URLSearchParams({ limit: '200' })
+    if (cursor) params.set('before', cursor)
+    const pageRes = await mcodeRequest<Record<string, unknown>>(
       serverId,
-      mcodeApi(`/session/${encodeURIComponent(sessionID)}/message?limit=200`),
-    ).catch(() => ({ messages: [] })),
-    mcodeRequest<Record<string, unknown>>(
-      serverId,
-      mcodeApi(`/session/${encodeURIComponent(sessionID)}/usage`),
-    ).catch(() => null),
-  ])
+      mcodeApi(`/session/${encodeURIComponent(sessionID)}/message?${params.toString()}`),
+    ).catch((): Record<string, unknown> => ({ messages: [] }))
+    const pageMessages = list(pageRes.messages)
+    rawMessagesAll.push(...pageMessages)
+    const nextCursor = str(pageRes.next_cursor) ?? str(pageRes.nextCursor)
+    if (!nextCursor || pageMessages.length === 0) break
+    cursor = nextCursor
+  }
+  rawMessagesAll.sort((a, b) => {
+    const left = rec(a)
+    const right = rec(b)
+    return (num(left.timestamp) ?? num(left.created_at) ?? 0) - (num(right.timestamp) ?? num(right.created_at) ?? 0)
+  })
   const snapshots: unknown[] = []
-  for (const raw of list(messagesRes.messages)) {
+  for (const raw of rawMessagesAll) {
     const m = rec(raw)
     if (str(m.role) !== 'assistant') continue
     const id = str(m.msg_id) ?? str(m.msgId) ?? ''
@@ -846,12 +873,11 @@ async function runMcodeObserver(serverId: string, sessionID: string, slot: Mcode
     let finished = false
     let ok = false
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      })
+      const response = await trackedFetch(
+        url,
+        { method: 'POST', headers, body: JSON.stringify(payload), signal: controller.signal },
+        generation,
+      )
       if (response.ok && response.body) {
         ok = true
         failures = 0
@@ -888,8 +914,13 @@ async function runMcodeObserver(serverId: string, sessionID: string, slot: Mcode
             if (line.startsWith(':')) continue
             if (line.startsWith('data:')) emitData(line.slice(5).trim())
           }
+          // 收到终态帧后立即结束读取，避免服务端保持连接时 observer 卡在 read() 上
+          if (finished) {
+            void reader.cancel().catch(() => {})
+            break
+          }
         }
-        if (buffer.startsWith('data:')) emitData(buffer.slice(5).trim())
+        if (!finished && buffer.startsWith('data:')) emitData(buffer.slice(5).trim())
       } else {
         // 会话已结束或不存在时 resume 不会给流，直接退出等待下次订阅。
         if (response.status === 404) return
@@ -1079,8 +1110,13 @@ async function readMcodeMessageStreamLoop(
             if (line.startsWith(':')) continue
             if (line.startsWith('data:')) emitData(line.slice(5).trim())
           }
+          // 终态已在当前批帧里应用；主动结束读取，不再等服务端关闭连接
+          if (finished) {
+            void reader.cancel().catch(() => {})
+            break
+          }
         }
-        if (buffer.startsWith('data:')) emitData(buffer.slice(5).trim())
+        if (!finished && buffer.startsWith('data:')) emitData(buffer.slice(5).trim())
       }
     } catch (error) {
       if (generation !== getApiRequestGeneration()) {
@@ -1203,15 +1239,17 @@ export async function nativeListMessages(
     .filter((m): m is ApiMessageWithParts => m != null)
   const hasMore = res.has_more === true || res.hasMore === true
   const lastCompaction = compactions[compactions.length - 1]
+  // live 实测：next_cursor = 本页最老消息 id（下一页的 before 游标），
+  // last_msg_id = 本页最新消息 id。绝不能拿 last_msg_id 当游标，否则下一页原地死循环。
   const nextCursor =
     str(res.next_cursor) ??
     str(res.nextCursor) ??
     (hasMore
-      ? str(res.last_msg_id) ??
-        str(res.lastMsgId) ??
-        str(rec(rawMessages[0]).msg_id) ??
+      ? str(rec(rawMessages[0]).msg_id) ??
         str(rec(rawMessages[0]).msgId) ??
-        messages[0]?.info.id
+        rawMessages.length > 0
+          ? messages[0]?.info.id
+          : undefined
       : undefined)
   return {
     messages,
@@ -1421,17 +1459,14 @@ export async function nativeGetGitInfo(
 ): Promise<Record<string, unknown>> {
   const workspace = workspaceOfInput(input.directory)
   const params = new URLSearchParams({ workspace })
-  let meta: Record<string, unknown> = {}
-  let metadataOk = false
-  try {
-    meta = await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi(`/file/git/metadata?${params.toString()}`))
-    metadataOk = true
-  } catch {
-    meta = {}
-  }
+  // 请求失败必须向上抛：以前 catch 后返回 provider undefined，与「目录不是 git 仓库」不可区分。
+  const meta = await mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/file/git/metadata?${params.toString()}`),
+  )
   const branch = str(meta.branch) ?? str(meta.current) ?? ''
   return {
-    provider: metadataOk && meta.is_git_repo !== false ? 'git' : undefined,
+    provider: meta.is_git_repo !== false ? 'git' : undefined,
     branch,
     default_branch: str(meta.default_branch) ?? str(meta.defaultBranch) ?? branch,
     ahead: num(meta.ahead) ?? 0,
@@ -1448,9 +1483,12 @@ export async function nativeGetGitDiff(
 ): Promise<ReturnType<typeof adaptMcodeDiffs>> {
   const workspace = workspaceOfInput(input.directory)
   const params = new URLSearchParams({ workspace, scope: 'all' })
-  // mcode 只提供工作区 diff（HEAD → 工作树）；没有 branch/committed 基线 diff 端点，
-  // 前端请求 branch 时退回同一份工作区 diff，避免打 /file/git/changes 触发 400。
-  void input.mode
+  // mcode 只提供工作区 diff（HEAD → 工作树）；没有 branch/committed 基线 diff 端点。
+  // 其它 mode 只能降级为工作区 diff，但要打出明确警告，别让上层误以为拿到了 branch diff。
+  const normalizedMode = (input.mode ?? '').toLowerCase()
+  if (normalizedMode && !['worktree', 'working', 'all', 'workspace'].includes(normalizedMode)) {
+    console.warn(`[mcode] git diff mode "${input.mode}" unsupported; falling back to workspace diff`)
+  }
   const res = await mcodeRequest<Record<string, unknown>>(
     serverId,
     mcodeApi(`/file/diffs?${params.toString()}`),
@@ -1477,7 +1515,7 @@ export async function nativeCreateWorktree(
 ): Promise<Record<string, unknown> | null> {
   const workspace = workspaceOfInput(input.directory)
   const options: Record<string, unknown> = {}
-  const dirName = input.name ?? (input.directoryPath ? input.directoryPath.split('/').filter(Boolean).pop() : undefined)
+  const dirName = input.name ?? (input.directoryPath ? baseNameOfMcodePath(input.directoryPath) || undefined : undefined)
   if (dirName) options.dir_name = dirName
   if (input.branch) options.branch = input.branch
   if (input.from) options.base = input.from
@@ -1490,7 +1528,7 @@ export async function nativeCreateWorktree(
   const branch = str(res.branch) ?? input.branch ?? ''
   if (!directory) return null
   return {
-    name: input.name ?? (directory.split('/').filter(Boolean).pop() || branch || directory),
+    name: input.name ?? (baseNameOfMcodePath(directory) || branch || directory),
     ...(branch ? { branch } : {}),
     directory,
   }
@@ -1499,6 +1537,44 @@ export async function nativeCreateWorktree(
 export async function nativeGetGitGraph(serverId: string | undefined, input: { directory?: string }): Promise<unknown> {
   const params = new URLSearchParams({ workspace: workspaceOfInput(input.directory) })
   return mcodeRequest(serverId, mcodeApi(`/file/git/graph?${params.toString()}`))
+}
+
+/** 解析目录对应的 mcode 项目（/projects 按路径语义匹配）；未命中时用 workspace:<canonical> 兜底。 */
+export async function nativeResolveMcodeProject(
+  serverId: string | undefined,
+  directory?: string,
+): Promise<{ id: string; directory: string; name: string }> {
+  let workspace = workspaceOfInput(directory)
+  if (!workspace) {
+    try {
+      const info = await mcodeRequest<Record<string, unknown>>(serverId, '/api/info')
+      workspace = str(info.workspaceDir) ?? str(info.workspace_dir) ?? ''
+    } catch {
+      // ignore: 使用空目录兜底
+    }
+  }
+  if (workspace) {
+    try {
+      const projects = adaptMcodeProjects(await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/projects')))
+      const matched = projects.find(project => project.worktree && isSameDirectory(project.worktree, workspace))
+      if (matched) {
+        const projectDirectory = canonicalMcodeWorkspacePath(matched.worktree || workspace)
+        return {
+          id: matched.id,
+          directory: projectDirectory,
+          name: matched.name || baseNameOfMcodePath(projectDirectory) || 'mcode',
+        }
+      }
+    } catch {
+      // /projects 不可用时退回由目录推导 key
+    }
+  }
+  const canonical = canonicalMcodeWorkspacePath(workspace)
+  return {
+    id: mcodeWorkspaceProjectKey(workspace),
+    directory: canonical || workspace,
+    name: baseNameOfMcodePath(canonical || workspace) || 'mcode',
+  }
 }
 
 export async function nativeGetProjectsList(
@@ -1518,48 +1594,95 @@ export async function nativeGetProjectSessions(
   serverId: string | undefined,
   input: { directory?: string } = {},
 ): Promise<ApiSession[]> {
-  const params = new URLSearchParams()
-  if (input.directory) params.set('workspace_dir', input.directory)
-  const query = params.toString()
-  const res = await mcodeRequest<Record<string, unknown>>(
-    serverId,
-    mcodeApi(`/project/sessions${query ? `?${query}` : ''}`),
-  )
-  return adaptMcodeProjectSessions(res)
+  // mcode 按 workspace_dir 原始字符串精确匹配；历史会话混用正反斜杠，两种写法都要查并去重。
+  const variants = new Set<string>()
+  if (input.directory) {
+    variants.add(input.directory)
+    variants.add(input.directory.replace(/\\/g, '/'))
+    variants.add(input.directory.replace(/\//g, '\\'))
+    variants.add(canonicalMcWorkspaceDir(input.directory))
+  }
+  const byId = new Map<string, ApiSession>()
+  for (const directoryVariant of variants.size > 0 ? variants : new Set([''])) {
+    const params = new URLSearchParams()
+    if (directoryVariant) params.set('workspace_dir', directoryVariant)
+    const query = params.toString()
+    const res = await mcodeRequest<Record<string, unknown>>(
+      serverId,
+      mcodeApi(`/project/sessions${query ? `?${query}` : ''}`),
+    )
+    for (const session of adaptMcodeProjectSessions(res)) {
+      if (session.id && !byId.has(session.id)) byId.set(session.id, session)
+    }
+    if (variants.size === 0) break
+  }
+  return [...byId.values()]
+}
+
+interface CachedPermissionAgent {
+  agentName: string
+  at: number
+}
+
+const permissionAgentByRequest = new Map<string, CachedPermissionAgent>()
+const PERMISSION_AGENT_TTL_MS = 30 * 60_000
+const PERMISSION_AGENT_MAX = 200
+
+function scopedRequestKey(serverId: string | undefined, requestId: string): string {
+  return `${serverId ?? ''}\0${requestId}`
+}
+
+function rememberPermissionAgent(serverId: string | undefined, requestId: string, agentName: string): void {
+  if (!requestId || !agentName) return
+  const key = scopedRequestKey(serverId, requestId)
+  if (permissionAgentByRequest.has(key)) permissionAgentByRequest.delete(key)
+  permissionAgentByRequest.set(key, { agentName, at: Date.now() })
+  while (permissionAgentByRequest.size > PERMISSION_AGENT_MAX) {
+    const oldest = permissionAgentByRequest.keys().next().value
+    if (oldest === undefined) break
+    permissionAgentByRequest.delete(oldest)
+  }
+}
+
+function lookupPermissionAgent(serverId: string | undefined, requestId: string): string {
+  const key = scopedRequestKey(serverId, requestId)
+  const cached = permissionAgentByRequest.get(key)
+  if (!cached) return ''
+  if (Date.now() - cached.at > PERMISSION_AGENT_TTL_MS) {
+    permissionAgentByRequest.delete(key)
+    return ''
+  }
+  return cached.agentName
 }
 
 export async function nativeGetPermissionRequests(serverId: string | undefined): Promise<ReturnType<typeof adaptMcodePermissionRequests>> {
   const res = await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/permission/requests'))
-  return adaptMcodePermissionRequests(res)
+  const adapted = adaptMcodePermissionRequests(res)
+  for (const request of adapted) {
+    const agentName = str(rec(request.metadata).agentName) ?? ''
+    if (agentName) rememberPermissionAgent(serverId, request.id, agentName)
+  }
+  return adapted
 }
 
 export async function nativeReplyPermissionRequest(
   serverId: string | undefined,
   input: { requestId: string; reply: 'allowOnce' | 'allowAlways' | 'deny'; message?: string; agentName?: string; sessionID?: string },
 ): Promise<boolean> {
-  let agent = input.agentName
+  let agent = input.agentName || lookupPermissionAgent(serverId, input.requestId)
   if (!agent && input.sessionID) {
-    try {
-      const info = await mcodeRequest<Record<string, unknown>>(
-        serverId,
-        mcodeApi(`/session/${encodeURIComponent(input.sessionID)}`),
-      )
-      const session = rec(info.session ?? info)
-      agent = str(session.agent_name) ?? str(session.agentName)
-    } catch {
-      // ignore
-    }
+    agent = await resolveAgentForSession(serverId, input.sessionID)
   }
   if (!agent) {
     try {
-      const pending = await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/permission/requests'))
-      const found = adaptMcodePermissionRequests(pending).find(p => p.id === input.requestId)
-      agent = str(rec(found?.metadata).agentName)
+      const pending = await nativeGetPermissionRequests(serverId)
+      const found = pending.find(p => p.id === input.requestId)
+      agent = str(rec(found?.metadata).agentName) ?? ''
     } catch {
       // ignore
     }
   }
-  agent = agent || MCODE_DEFAULT_AGENT
+  if (!agent) throw new Error(`mcode permission request agent not found: ${input.requestId}`)
   // mcode 的 PermissionReply 是数字枚举：AllowOnce=0 / AllowAlways=1 / Deny=2。
   const replyCode = input.reply === 'allowAlways' ? 1 : input.reply === 'deny' ? 2 : 0
   await mcodeRequest(
@@ -1655,7 +1778,9 @@ function adaptMcodePermissionRules(raw: unknown): HarnessPermissionRule[] {
     const actions = Array.isArray(matcher.actions)
       ? matcher.actions.map(value => (typeof value === 'string' ? value : '')).filter(Boolean)
       : undefined
-    const id = JSON.stringify({ action, tool, matcherKind, pattern: pattern ?? '', actions: actions ?? [] })
+    const scope: 'global' | 'project' =
+      str(r.source) === 'project' || str(r.destination) === 'project' ? 'project' : 'global'
+    const id = JSON.stringify({ action, tool, matcherKind, pattern: pattern ?? '', actions: actions ?? [], scope })
     return [
       {
         id,
@@ -1664,6 +1789,7 @@ function adaptMcodePermissionRules(raw: unknown): HarnessPermissionRule[] {
         ...(pattern ? { pattern } : {}),
         matcherKind,
         ...(actions && actions.length > 0 ? { actions } : {}),
+        ...(scope === 'project' ? { scope } : {}),
       },
     ]
   })
@@ -1699,12 +1825,13 @@ export async function nativeAddPermissionRule(
   const tool = input.tool.trim()
   if (!tool) throw new Error('Permission rule requires a tool name')
   const matcher = buildMcodeMatcher(input.matcherKind, input.pattern, input.actions)
+  const scope = input.scope === 'project' ? 'project' : 'global'
   await mcodeRequest(serverId, mcodeApi('/permission/update'), {
     method: 'POST',
     body: {
       type: 'addRules',
-      source: 'global',
-      destination: 'global',
+      source: scope,
+      destination: scope,
       behavior: input.action,
       rules: [{ tool_name: tool, matcher }],
     },
@@ -1716,30 +1843,65 @@ export async function nativeRemovePermissionRule(
   rule: HarnessPermissionRule,
 ): Promise<void> {
   const matcher = buildMcodeMatcher(rule.matcherKind, rule.pattern, rule.actions)
+  const scope = rule.scope === 'project' ? 'project' : 'global'
   await mcodeRequest(serverId, mcodeApi('/permission/update'), {
     method: 'POST',
     body: {
       type: 'removeRules',
-      source: 'global',
-      destination: 'global',
+      source: scope,
+      destination: scope,
       behavior: rule.action,
       rules: [{ tool_name: rule.tool, matcher }],
     },
   })
 }
 
-const pendingQuestionnaireRaw = new Map<string, Record<string, unknown>>()
+interface CachedQuestionnaire {
+  raw: Record<string, unknown>
+  at: number
+}
+
+const pendingQuestionnaireRaw = new Map<string, CachedQuestionnaire>()
+const QUESTIONNAIRE_CACHE_TTL_MS = 30 * 60_000
+const QUESTIONNAIRE_CACHE_MAX = 200
+
+function rememberQuestionnaire(serverId: string | undefined, requestId: string, raw: Record<string, unknown>): void {
+  if (!requestId) return
+  const key = scopedRequestKey(serverId, requestId)
+  if (pendingQuestionnaireRaw.has(key)) pendingQuestionnaireRaw.delete(key)
+  pendingQuestionnaireRaw.set(key, { raw, at: Date.now() })
+  while (pendingQuestionnaireRaw.size > QUESTIONNAIRE_CACHE_MAX) {
+    const oldest = pendingQuestionnaireRaw.keys().next().value
+    if (oldest === undefined) break
+    pendingQuestionnaireRaw.delete(oldest)
+  }
+}
+
+function lookupQuestionnaire(serverId: string | undefined, requestId: string): Record<string, unknown> | undefined {
+  const key = scopedRequestKey(serverId, requestId)
+  const cached = pendingQuestionnaireRaw.get(key)
+  if (!cached) return undefined
+  if (Date.now() - cached.at > QUESTIONNAIRE_CACHE_TTL_MS) {
+    pendingQuestionnaireRaw.delete(key)
+    return undefined
+  }
+  return cached.raw
+}
+
+function forgetQuestionnaire(serverId: string | undefined, requestId: string): void {
+  pendingQuestionnaireRaw.delete(scopedRequestKey(serverId, requestId))
+}
 
 export async function nativeListQuestionnaires(serverId: string | undefined): Promise<ReturnType<typeof adaptMcodeQuestionRequests>> {
   const res = await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/questionnaire/pending'))
   const adapted = adaptMcodeQuestionRequests(res)
-  for (const request of adapted) pendingQuestionnaireRaw.set(request.id, request.mcode)
+  for (const request of adapted) rememberQuestionnaire(serverId, request.id, request.mcode)
   return adapted
 }
 
 async function resolveAgentForSession(serverId: string | undefined, sessionID: string, requestId?: string): Promise<string> {
   if (requestId) {
-    const cached = pendingQuestionnaireRaw.get(requestId)
+    const cached = lookupQuestionnaire(serverId, requestId)
     const requester = rec(cached?.requester)
     const fromCache = str(requester.agentName) ?? str(requester.agent_name) ?? str(cached?.agentName) ?? str(cached?.agent_name)
     if (fromCache) return fromCache
@@ -1757,7 +1919,7 @@ async function resolveAgentForSession(serverId: string | undefined, sessionID: s
       // ignore
     }
   }
-  return MCODE_DEFAULT_AGENT
+  return ''
 }
 
 export async function nativeReplyQuestionnaire(
@@ -1769,10 +1931,10 @@ export async function nativeReplyQuestionnaire(
     fields: Array<{ key: string; type: string }>
   },
 ): Promise<boolean> {
-  let raw = pendingQuestionnaireRaw.get(input.requestId)
+  let raw = lookupQuestionnaire(serverId, input.requestId)
   if (!raw) {
     await nativeListQuestionnaires(serverId).catch(() => [])
-    raw = pendingQuestionnaireRaw.get(input.requestId)
+    raw = lookupQuestionnaire(serverId, input.requestId)
   }
   if (!raw) throw new Error(`mcode questionnaire not found: ${input.requestId}`)
   const steps = list(raw.steps)
@@ -1801,6 +1963,7 @@ export async function nativeReplyQuestionnaire(
     }
   })
   const agent = await resolveAgentForSession(serverId, input.sessionID, input.requestId)
+  if (!agent) throw new Error(`mcode questionnaire agent not found: ${input.requestId}`)
   const schemaVersion = num(raw.schemaVersion) ?? num(raw.schema_version) ?? 2
   await mcodeRequest(
     serverId,
@@ -1810,7 +1973,7 @@ export async function nativeReplyQuestionnaire(
       body: { schema_version: schemaVersion, answers: questionnaireAnswers },
     },
   )
-  pendingQuestionnaireRaw.delete(input.requestId)
+  forgetQuestionnaire(serverId, input.requestId)
   return true
 }
 
@@ -1819,12 +1982,13 @@ export async function nativeDismissQuestionnaire(
   input: { requestId: string; sessionID?: string },
 ): Promise<boolean> {
   const agent = await resolveAgentForSession(serverId, input.sessionID ?? '', input.requestId)
+  if (!agent) throw new Error(`mcode questionnaire agent not found: ${input.requestId}`)
   await mcodeRequest(
     serverId,
     mcodeApi(`/agent/${encodeURIComponent(agent)}/questionnaire/${encodeURIComponent(input.requestId)}/dismiss`),
     { method: 'POST', body: {} },
   )
-  pendingQuestionnaireRaw.delete(input.requestId)
+  forgetQuestionnaire(serverId, input.requestId)
   return true
 }
 

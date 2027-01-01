@@ -417,4 +417,22 @@ describe('ModelSelector', () => {
 
     expect(onRequestModels).not.toHaveBeenCalled()
   })
+
+  it('shows a refresh button after models load and only calls onRequestModels on click', () => {
+    const onRequestModels = vi.fn()
+    render(
+      <ModelSelector
+        models={MODELS}
+        selectedModelKey={'openai:gpt-4.1'}
+        onSelect={vi.fn()}
+        onRequestModels={onRequestModels}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^GPT-4\.1/ }))
+    expect(onRequestModels).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }))
+    expect(onRequestModels).toHaveBeenCalledTimes(1)
+  })
 })

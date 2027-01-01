@@ -11,6 +11,7 @@ import {
   updateMcodeProvider,
   type McodeModelProvider,
 } from '../../../api/modelProviders'
+import { refreshModels } from '../../../hooks/useModels'
 import { settingsFieldClass, SettingsCardRow, SettingsSection } from './SettingsUI'
 
 interface McodeProvidersSectionProps {
@@ -62,6 +63,7 @@ export function McodeProvidersSection({ serverId }: McodeProvidersSectionProps) 
         await action()
         if (successMessage) setMessage(successMessage)
         await reload()
+        void refreshModels(serverId)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -116,6 +118,7 @@ export function McodeProvidersSection({ serverId }: McodeProvidersSectionProps) 
       setShowAdd(false)
       setMessage(t('mcodeProviders.created'))
       await reload()
+      void refreshModels(serverId)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {

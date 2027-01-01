@@ -67,7 +67,7 @@ interface ModelSelectorProps {
   onMenuOpenChange?: (open: boolean) => void
   /** 当前会话观测到的上下文窗口，用于模型自身未声明 contextLimit 时展示 */
   fallbackContextLimit?: number
-  /** 菜单打开且当前没有任何模型时触发一次补拉（断网 / 后台回来等场景） */
+  /** 拉取/刷新模型列表：空列表打开菜单时自动补拉，非空时用于菜单底部的手动刷新 */
   onRequestModels?: () => void | Promise<unknown>
   /** 最近一次拉取失败的错误信息（用于区分拉取失败与真空列表） */
   error?: string | null
@@ -824,6 +824,20 @@ export const ModelSelector = memo(
                 <div className="p-1.5">{endpointRow}</div>
                 <div className="mx-1.5 h-px bg-edge-muted/60" />
                 {modelList}
+                {visibleModels.length > 0 && onRequestModels && (
+                  <>
+                    <div className="mx-1.5 h-px bg-edge-muted/60" />
+                    <div className="p-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void onRequestModels()}
+                        className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md px-2 text-ui-caption text-text-300 transition-colors duration-100 hover:bg-hover active:bg-selected"
+                      >
+                        {t('modelSelector.refreshModels')}
+                      </button>
+                    </div>
+                  </>
+                )}
                 {thoughtSection && (
                   <>
                     <div className="mx-1.5 h-px bg-edge-muted/60" />

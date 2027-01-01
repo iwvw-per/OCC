@@ -15,16 +15,65 @@ import { rec, str, num, list } from '../../v2/adapt'
 export const MCODE_DEFAULT_AGENT = 'mavis'
 export const MCODE_LOCAL_PROJECT_ID = 'mcode-workspace'
 
-/** mcode 会话状态数字枚举（idle=0, started=1, error=2, aborted=3），归一为前端状态标记 */
+/** 去掉尾部斜杠并统一盘符路径的反斜杠写法（与 mcode 的 workspace 项目 key 对齐）。 */
+export function canonicalMcodeWorkspacePath(directory: string | undefined | null): string {
+  const trimmed = (directory ?? '').trim()
+  if (!trimmed) return ''
+  if (/^[A-Za-z]:[\\/]/.test(trimmed)) return trimmed.replace(/\//g, '\\').replace(/\\+$/, '') || trimmed
+  return trimmed.replace(/\/+$/, '') || trimmed
+}
+
+/** 由工作区目录推导 mcode 的 project key（live 数据格式：`workspace:E:\\Code\\OCC`）。 */
+export function mcodeWorkspaceProjectKey(directory: string | undefined | null): string {
+  const normalized = canonicalMcodeWorkspacePath(directory)
+  return normalized ? `workspace:${normalized}` : MCODE_LOCAL_PROJECT_ID
+}
+
+export function baseNameOfMcodePath(value: string | undefined | null): string {
+  const trimmed = (value ?? '').trim().replace(/[\\/]+$/, '')
+  if (!trimmed) return ''
+  const parts = trimmed.split(/[\\/]/)
+  return parts[parts.length - 1] ?? trimmed
+}
+
+/**
+ * mcode 持久化 session.status 使用 0..3 枚举（idle/started/error/aborted），
+ * 且服务端自身同时接受数字与字符串（running/failed/aborted/interrupted…）。
+ * 这里统一归一，避免字符串形态被当成 idle 0。
+ */
+export function normalizeMcodeSessionStatusType(raw: unknown): number {
+  if (typeof raw === 'number') return raw >= 0 && raw <= 3 && Number.isFinite(raw) ? raw : 0
+  if (typeof raw === 'string') {
+    const text = raw.trim().toLowerCase()
+    if (!text) return 0
+    if (text === 'idle' || text === '0') return 0
+    if (['started', 'running', 'thinking', 'busy', '1'].includes(text)) return 1
+    if (['error', 'failed', '2'].includes(text)) return 2
+    if (['aborted', 'abort', 'interrupted', '3'].includes(text)) return 3
+    return 0
+  }
+  const s = rec(raw)
+  if (Object.keys(s).length === 0) return 0
+  const numeric = num(s.status_type) ?? num(s.statusType) ?? num(s.status) ?? num(s.type)
+  if (numeric !== undefined) return normalizeMcodeSessionStatusType(numeric)
+  const stringValue = str(s.type) ?? str(s.status) ?? str(s.status_type) ?? str(s.statusType)
+  return stringValue ? normalizeMcodeSessionStatusType(stringValue) : 0
+}
+
+/** mcode 会话状态归一为前端状态标记；只有 started(1) 视为 busy。 */
 export function mapMcodeSessionStatus(raw: unknown): { type: 'busy' } | { type: 'idle' } {
   const s = rec(raw)
-  const statusType = num(s.status_type) ?? num(s.statusType)
-  // mcode 会话状态枚举：idle=0, started=1, error=2, aborted=3；只有 1 是运行中。
-  return statusType === 1 ? { type: 'busy' } : { type: 'idle' }
+  const statusValue =
+    s.status !== undefined
+      ? s.status
+      : s.status_type !== undefined || s.statusType !== undefined
+        ? s
+        : raw
+  return normalizeMcodeSessionStatusType(statusValue) === 1 ? { type: 'busy' } : { type: 'idle' }
 }
 
 /** 把 mcode 会话对象转为 OCC ApiSession（v1 形状）。 */
-export function adaptMcodeSession(raw: unknown): ApiSession {
+export function adaptMcodeSession(raw: unknown, projectKey?: string): ApiSession {
   const s = rec(raw)
   const id = str(s.session_id) ?? str(s.sessionId) ?? str(s.id) ?? ''
   const directory = str(s.workspace_dir) ?? str(s.workspaceDir) ?? ''
@@ -36,13 +85,14 @@ export function adaptMcodeSession(raw: unknown): ApiSession {
   const providerID = str(model.provider_id) ?? (effectiveModel ? effectiveModel.split('/')[0] ?? '' : '')
   const modelID = str(model.model_id) ?? (effectiveModel ? effectiveModel.split('/').slice(1).join('/') : '')
   const archived = s.archived === true
-  const statusType = num(rec(s.status).status_type) ?? num(rec(s.status).statusType) ?? 0
+  const statusSource = s.status !== undefined ? s.status : s
+  const statusType = normalizeMcodeSessionStatusType(statusSource)
   const outcome =
     statusType === 2 ? 'failed' : statusType === 3 ? 'interrupted' : statusType === 0 && updated > created ? 'succeeded' : undefined
   return {
     id,
     slug: id,
-    projectID: str(s.project_id) ?? MCODE_LOCAL_PROJECT_ID,
+    projectID: str(s.project_id) ?? str(s.projectId) ?? projectKey ?? mcodeWorkspaceProjectKey(directory),
     directory,
     title: str(s.title) ?? id,
     version: '',
@@ -206,7 +256,8 @@ export function adaptMcodeToolState(
       input,
       error: errorMsg || 'tool error',
       title,
-      ...(start !== undefined ? { time: { start, end: end ?? start } } : {}),
+      // 没拿到真实完成/耗时字段时保留 end 缺失，不要伪造 0ms
+      ...(start !== undefined ? { time: end !== undefined ? { start, end } : { start } } : {}),
     } as unknown as ToolPart['state']
   }
   let output = ''
@@ -230,7 +281,7 @@ export function adaptMcodeToolState(
     output,
     title,
     metadata,
-    ...(start !== undefined ? { time: { start, end: end ?? start } } : {}),
+    ...(start !== undefined ? { time: end !== undefined ? { start, end } : { start } } : {}),
   } as unknown as ToolPart['state']
 }
 
@@ -444,9 +495,11 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
     toolIndex++
   }
   const finish = str(m.finish_reason) ?? str(m.finishReason)
+  const errorMessage =
+    str(m.error) ?? str(m.error_message) ?? str(m.errorMessage) ?? str(rec(parseJsonSafe(m.raw_json ?? m.rawJson)).error)
   const error =
     finish === 'error'
-      ? { name: 'APIError', data: { message: 'mcode turn failed', isRetryable: true } }
+      ? { name: 'APIError', data: { message: errorMessage || 'mcode turn failed', isRetryable: true } }
       : undefined
   return {
     info: {
@@ -506,13 +559,17 @@ export function adaptMcodeModels(raw: unknown): Array<{
       : []
     const supportedRaw = m.supported_variants ?? m.supportedVariants
     const supported = Array.isArray(supportedRaw) ? supportedRaw.map(String).filter(v => v.length > 0) : []
+    const thinkingMode = str(thinkingConfig.mode)
     let variants = effortOptions
     if (variants.length === 0 && supported.length > 0) {
-      variants = supported.includes('thinking')
-        ? Array.from(new Set(['thinking', 'none']))
-        : supported
+      if (supported.includes('thinking')) {
+        // forced_on（如 MiniMax-M4）没有关闭思考的档位；只有可切换模型才提供 none
+        variants = thinkingMode === 'forced_on' ? ['thinking'] : Array.from(new Set(['thinking', 'none']))
+      } else {
+        variants = supported
+      }
     }
-    if (variants.length === 0 && thinkingConfig.mode === 'switchable') {
+    if (variants.length === 0 && thinkingMode === 'switchable') {
       variants = ['thinking', 'none']
     }
     // 支持 effort 档位且 thinking 可切换时，仍要保留关闭思考的档位（对齐 OpenCode toggle）。
@@ -623,18 +680,25 @@ export function adaptMcodeFileEntries(raw: unknown, workspace: string, parentPat
   type: 'file' | 'directory'
   ignored: boolean
 }> {
-  const root = workspace.replace(/\/+$/, '')
-  const parent = parentPath.replace(/^\/+|\/+$/g, '')
+  const root = canonicalMcodeWorkspacePath(workspace)
+  const parent = parentPath.replace(/^[\\/]+|[\\/]+$/g, '')
   const source = Array.isArray(raw) ? raw : list(rec(raw).entries)
   return source.flatMap(item => {
     const e = rec(item)
     const path = str(e.path) ?? str(e.name) ?? ''
     if (!path) return []
     const fullPath = parent && !path.startsWith(`${parent}/`) ? `${parent}/${path}` : path
-    const absolute = fullPath.startsWith('/') ? fullPath : root ? `${root}/${fullPath}` : fullPath
+    const relative = fullPath.replace(/^[\\/]+/, '')
+    const absolute = relative.startsWith('/')
+      ? relative
+      : !root
+        ? relative
+        : /^[A-Za-z]:[\\/]/.test(root)
+          ? `${root}\\${relative.replace(/\//g, '\\')}`
+          : `${root}/${relative.replace(/\\/g, '/')}`
     return [
       {
-        name: str(e.name) ?? fullPath.split('/').pop() ?? fullPath,
+        name: str(e.name) ?? baseNameOfMcodePath(fullPath) ?? fullPath,
         path: fullPath,
         absolute,
         type: e.type === 'directory' || e.type === 'dir' ? ('directory' as const) : ('file' as const),
@@ -895,7 +959,7 @@ export function adaptMcodePlugins(installedRaw: unknown, enabledRaw: unknown): A
     if (!name) return []
     const sourceType = str(p.source)
     const unavailable = str(p.unavailableReason) ?? str(p.unavailable_reason)
-    const enabled = p.enabled === true || enabledNames.has(name) || enabledRows.some(row => rec(row).name === name)
+    const enabled = p.enabled === true || enabledNames.has(name)
     return [
       {
         id: name,

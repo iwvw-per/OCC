@@ -126,6 +126,7 @@
     "searchModels": "Search models...",
     "noModelsFound": "No models found",
     "retryFetch": "Fetch again",
+    "refreshModels": "Refresh models",
     "loadingModels": "Loading models...",
     "retryingModels": "Connecting and fetching models, retrying automatically…",
     "fetchModelsError": "Failed to fetch models",

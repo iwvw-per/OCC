@@ -126,6 +126,7 @@
     "searchModels": "搜索模型...",
     "noModelsFound": "未找到模型",
     "retryFetch": "重新获取",
+    "refreshModels": "刷新模型列表",
     "loadingModels": "正在获取模型…",
     "retryingModels": "正在连接并获取模型，稍后自动重试…",
     "fetchModelsError": "获取模型失败",

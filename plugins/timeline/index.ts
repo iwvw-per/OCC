@@ -273,13 +273,17 @@ export default {
       console.log('[timeline] effect loaded')
 
       let configCache: TimelineConfig | null = null
+      let configLoadedAt = 0
+      const CONFIG_CACHE_TTL_MS = 30_000
       const loadConfig = async (): Promise<TimelineConfig> => {
-        if (configCache !== null) return configCache
+        if (configCache !== null && Date.now() - configLoadedAt < CONFIG_CACHE_TTL_MS) return configCache
         configCache = await readConfig(ctx.storage)
+        configLoadedAt = Date.now()
         return configCache
       }
       const invalidateConfig = () => {
         configCache = null
+        configLoadedAt = 0
       }
       const resolvePrompt = (config: TimelineConfig): string =>
         config.taskPrompt.trim() || PLANNING_PROMPT
@@ -470,11 +474,13 @@ export default {
             const sessionID = candidate.sessionID
             const parts = candidate.system
             if (!sessionID || !Array.isArray(parts)) return
-            if (parts.some(part => typeof part?.text === 'string' && part.text.startsWith('## Task planning with Timeline'))) {
+            const config = await loadConfig()
+            const prompt = resolvePrompt(config)
+            // 去重必须匹配当前生效的提示词（含自定义 taskPrompt），不能只认默认开头
+            if (parts.some(part => typeof part?.text === 'string' && (part.text === prompt || part.text.startsWith(prompt.slice(0, 64))))) {
               return
             }
-            const config = await loadConfig()
-            parts.push({ type: 'text', text: resolvePrompt(config) })
+            parts.push({ type: 'text', text: prompt })
           } catch (error) {
             console.warn('[timeline] context hook failed:', String(error))
           }
@@ -493,12 +499,17 @@ export default {
 
             if (!contextCache.has(sessionID)) await refreshCache(sessionID)
             const summary = contextCache.get(sessionID)?.summary ?? ''
-            if (summary && injectedSummary.get(sessionID) !== summary && !messages.some(item => item.text === summary)) {
-              injectedSummary.set(sessionID, summary)
-              messages.push({
-                text: summary,
-                metadata: { source: 'opencode.timeline', summary: true },
-              })
+            if (summary) {
+              if (injectedSummary.get(sessionID) !== summary && !messages.some(item => item.text === summary)) {
+                injectedSummary.set(sessionID, summary)
+                messages.push({
+                  text: summary,
+                  metadata: { source: 'opencode.timeline', summary: true },
+                })
+              }
+            } else if (injectedSummary.has(sessionID)) {
+              // 任务树全部 retired/清空后重置，否则之后出现相同摘要会被误判成已注入
+              injectedSummary.delete(sessionID)
             }
 
             const config = await loadConfig()

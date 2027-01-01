@@ -53,6 +53,7 @@ import { subscribeToServerEvents, getSession, getSessionStatus, getPendingPermis
 import { onSeqGap } from '../api/events'
 import { invalidatePluginStatus } from '../api/plugin'
 import { loadCompactionConfig } from '../api/compactionConfig'
+import { refreshModelsDebounced } from './useModels'
 import { reportSessionViewed } from '../api/sessionView'
 import { recoverPendingInbox } from '../api/inboxRecovery'
 import { scheduleReconcileSessionUsage } from '../api/contextBackfill'
@@ -66,6 +67,42 @@ import { toPartDeltaInput } from './partDeltaInput'
 import { autoApproveStore } from '../store/autoApproveStore'
 import type { ApiMessage, ApiPart, ApiPermissionRequest, ApiQuestionRequest, ApiSession } from '../api/types'
 import type { SessionStatusMap } from '../types/api/session'
+
+/** mcode 的 idle 事件与本地 POST /message 流是两条连接：idle 往往先到，等一小段再核对最终帧。 */
+const MCODE_IDLE_RECONCILE_DELAY_MS = 400
+
+interface McodeIdleMessageLike {
+  info?: { role?: string; finish?: string; error?: unknown }
+}
+
+/**
+ * mcode 单条消息的 finish_reason：`toolUse` / `stop` / `length` / `error`。
+ * 只有终态 finish（或带 error）才代表这一轮真正收尾；停在 `toolUse` 说明
+ * 还有下一步，最终回复帧丢了时本地就会停在这个状态。
+ */
+function isMcodeTerminalFinish(finish: string | undefined): boolean {
+  const normalized = finish?.trim().toLowerCase()
+  return normalized === 'stop' || normalized === 'length' || normalized === 'error'
+}
+
+/** 本地这一轮是否已经收到终态结论（不依赖 completed 时间戳，mcode 快照会补假时间）。 */
+function isMcodeTurnLocallyComplete(sessionKey: string): boolean {
+  const state = messageStore.getSessionState(sessionKey)
+  const messages = (state?.messages ?? []) as unknown as readonly McodeIdleMessageLike[]
+  if (messages.length === 0) return false
+  let lastUserIndex = -1
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.info?.role === 'user') {
+      lastUserIndex = i
+      break
+    }
+  }
+  const turnMessages = lastUserIndex === -1 ? messages : messages.slice(lastUserIndex + 1)
+  const lastAssistant = turnMessages.filter(message => message.info?.role === 'assistant').at(-1)
+  if (!lastAssistant) return false
+  if (lastAssistant.info?.error != null) return true
+  return isMcodeTerminalFinish(lastAssistant.info?.finish)
+}
 
 // ============================================
 // Session-level pub/sub 消费者注册
@@ -904,6 +941,28 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
        * 同一会话短时间多次触发时合并成一次，避免并发风暴。
        */
       const pendingTimelineRefresh = new Map<string, ReturnType<typeof setTimeout>>()
+      /**
+       * mcode idle 后的延迟核对：本地流仍活跃时，最终 type 2/terminal 帧通常
+       * 在 idle 事件之后几十毫秒内才被应用。等一小段再看末条 assistant 是否
+       * 真的以终态 finish 收尾；仍停在 toolUse/无 finish 就回拉权威快照补齐，
+       * 避免「最终回复丢了，发下一条消息才刷出来」。
+       */
+      const pendingMcodeReconcile = new Map<string, ReturnType<typeof setTimeout>>()
+      const scheduleMcodeIdleReconcile = (scopedId: string): void => {
+        const previous = pendingMcodeReconcile.get(scopedId)
+        if (previous) clearTimeout(previous)
+        const timer = setTimeout(() => {
+          pendingMcodeReconcile.delete(scopedId)
+          const state = messageStore.getSessionState(scopedId)
+          if (!state || state.isStreaming) return
+          const last = state.messages[state.messages.length - 1]
+          // 新一轮已经开始（乐观 user 消息/服务端已转 busy）：旧的 idle 不能再触发回拉
+          if (!last || last.info.role === 'user') return
+          if (isMcodeTurnLocallyComplete(scopedId)) return
+          dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, true))
+        }, MCODE_IDLE_RECONCILE_DELAY_MS)
+        pendingMcodeReconcile.set(scopedId, timer)
+      }
       const refreshTimelineForSession = (rawSessionId: string): void => {
         if (getHarnessId(serverId) !== 'mcode') return
         if (isEphemeralSession(rawSessionId)) return
@@ -1227,9 +1286,29 @@ onPartDelta: data => {
            * 避免手机/桌面多端看到不同的上一轮最终回复。
            */
           const isMcode = getHarnessId(serverId) === 'mcode'
-          const localMcodeStreamActive = isMcode && isMcodeLocalStreamActive(serverId, data.sessionID)
-          const turnIncomplete = isMcode ? !localMcodeStreamActive : !messageStore.isLastTurnComplete(scopedId)
+          let turnIncomplete: boolean
+          let deferMcodeReconcile = false
+          if (isMcode) {
+            if (!isMcodeLocalStreamActive(serverId, data.sessionID)) {
+              // 非本端本地流（另一台设备/observer）：本地状态可能整轮都没跟上，保持始终回拉快照
+              turnIncomplete = true
+            } else if (isMcodeTurnLocallyComplete(scopedId)) {
+              // 本地已经收到 finish=stop/length/error 的结论，不必再拉整份快照
+              turnIncomplete = false
+            } else {
+              /**
+               * 本地流还在收尾：不能凭「流活跃」就认定本地完整（旧逻辑正是因此
+               * 跳过了丢失最终回复的回调），也不能马上回拉（会和仍在路上的
+               * 最终帧打架）。延迟一小段后再核对末条是否真的收尾。
+               */
+              turnIncomplete = false
+              deferMcodeReconcile = true
+            }
+          } else {
+            turnIncomplete = !messageStore.isLastTurnComplete(scopedId)
+          }
           dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, turnIncomplete))
+          if (deferMcodeReconcile) scheduleMcodeIdleReconcile(scopedId)
           messageStore.handleSessionIdle(scopedId)
           /**
            * 压缩完成兜底:v2 的 `session.compaction.*` 事件 schema 里有,但实测
@@ -1751,6 +1830,7 @@ onPartDelta: data => {
 
         onConfigUpdated: () => {
           void loadCompactionConfig(serverId, true)
+          refreshModelsDebounced(serverId)
         },
 
         // ============================================

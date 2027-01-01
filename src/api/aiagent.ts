@@ -177,6 +177,14 @@ export async function accountRequestWithMeta<T>(
   }
 }
 
+/** 把 Tauri plugin-http 等非 Error 拒绝值归一为可读信息。 */
+export function aiAgentErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim()) return error.message.trim()
+  if (typeof error === 'string' && error.trim()) return error.trim()
+  if (isRecord(error) && typeof error.message === 'string' && error.message.trim()) return error.message.trim()
+  return fallback
+}
+
 /** 登录换取长期令牌（不落盘，由调用方决定是否保存） */
 export async function login(domainInput: string, username: string, password: string, deviceLabel?: string) {
   const domain = normalizeDomain(domainInput)
@@ -185,11 +193,16 @@ export async function login(domainInput: string, username: string, password: str
   if (!password) throw new Error('请填写密码')
 
   const requestFetch = await getUnifiedFetch()
-  const response = await requestFetch(`${domain}/api/aiagent/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: username.trim(), password, deviceLabel: deviceLabel || undefined }),
-  })
+  let response: Response
+  try {
+    response = await requestFetch(`${domain}/api/aiagent/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username.trim(), password, deviceLabel: deviceLabel || undefined }),
+    })
+  } catch (err) {
+    throw new Error(aiAgentErrorMessage(err, '无法连接面板'))
+  }
   const payload: unknown = await response.json().catch(() => ({}))
   if (!response.ok || (isRecord(payload) && payload.success === false)) {
     const message = isRecord(payload) && typeof payload.error === 'string' ? payload.error : `登录失败 (${response.status})`

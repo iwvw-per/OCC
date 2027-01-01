@@ -89,18 +89,12 @@ async function resolveSessionID(args, meta, root) {
     if (!SESSION_ID_PATTERN.test(explicit)) throw new Error('invalid session_id')
     return explicit
   }
-  try {
-    const raw = await readFile(path.join(root, 'active-session.json'), 'utf8')
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed.sessionID === 'string' && SESSION_ID_PATTERN.test(parsed.sessionID)) {
-      return parsed.sessionID
-    }
-  } catch {
-    // 没有指针文件
-  }
+  // 不再回退 active-session.json：多会话并发时该指针会被其它会话的 UserPromptSubmit 覆盖，
+  // 曾导致任务树写进别的会话、面板数据错乱。session_id 现在由 schema 要求显式传入。
+  void root
   throw new Error(
-    'cannot determine current session id: hook has not registered an active session yet; ' +
-      'pass session_id explicitly (the injected timeline context contains it)',
+    'session_id is required: pass the current mcode session_id injected in the timeline context ' +
+      '(the [timeline] current mcode session_id line) to every timeline_* call',
   )
 }
 
@@ -110,7 +104,8 @@ function toolDefinitions() {
       name: 'timeline_tree',
       description:
         'Create, select or list task trees for the current session. A tree is the plan the user watches: ' +
-        'break work into checkable tasks with timeline_plan after starting one.',
+        'break work into checkable tasks with timeline_plan after starting one. ' +
+        'session_id is REQUIRED: always pass the mcode session id from the [timeline] current mcode session_id line.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -120,7 +115,7 @@ function toolDefinitions() {
           description: { type: 'string' },
           session_id: { type: 'string' },
         },
-        required: ['action'],
+        required: ['action', 'session_id'],
         additionalProperties: false,
       },
     },
@@ -129,7 +124,8 @@ function toolDefinitions() {
       description:
         'Patch tasks in one tree. Send parents and children in the same batch when adding a branch. ' +
         'Groups derive their status and progress from their leaves. The batch is atomic: if one entry is ' +
-        'invalid, nothing changes. Any status, done, parent, timeShare or remaining change needs a note.',
+        'invalid, nothing changes. Any status, done, parent, timeShare or remaining change needs a note. ' +
+        'session_id is REQUIRED: always pass the mcode session id from the [timeline] current mcode session_id line.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -161,7 +157,7 @@ function toolDefinitions() {
             },
           },
         },
-        required: ['tasks'],
+        required: ['tasks', 'session_id'],
         additionalProperties: false,
       },
     },
@@ -170,7 +166,8 @@ function toolDefinitions() {
       description:
         'Save a short interval report so the timeline panel has a readable history. ' +
         'One or two sentences per report: what got done, what is next, and any blocker. ' +
-        'Group related work into one report instead of writing one per step.',
+        'Group related work into one report instead of writing one per step. ' +
+        'session_id is REQUIRED: always pass the mcode session id from the [timeline] current mcode session_id line.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -180,7 +177,7 @@ function toolDefinitions() {
           level: { type: 'number' },
           session_id: { type: 'string' },
         },
-        required: ['summary'],
+        required: ['summary', 'session_id'],
         additionalProperties: false,
       },
     },

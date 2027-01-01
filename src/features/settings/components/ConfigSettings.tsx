@@ -91,6 +91,7 @@ function ConfigEditorDialog({ isOpen, onClose, serverId }: { isOpen: boolean; on
   const scrollRef = useRef<HTMLElement>(null)
   const searchHighlightFrameRef = useRef<number | null>(null)
   const searchHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const drillTargetKeyRef = useRef(0)
   const dirty = !sameValue(config, original)
   const busy = loading || validating || saving
   const deferredConfig = useDeferredValue(config)
@@ -334,7 +335,7 @@ function ConfigEditorDialog({ isOpen, onClose, serverId }: { isOpen: boolean; on
     if (!canNavigate()) return
     const target = validationDrillTargetForError(error)
     setSection(target.section)
-    setValidationDrillTarget({ ...target, key: `${error.path}:${Date.now()}` })
+    setValidationDrillTarget({ ...target, key: `${error.path}:${++drillTargetKeyRef.current}` })
   }
 
   const openSearchItem = (item: ConfigEditorSearchItem) => {
@@ -343,7 +344,7 @@ function ConfigEditorDialog({ isOpen, onClose, serverId }: { isOpen: boolean; on
     setValidationDrillTarget({
       section: item.section,
       stack: item.stack,
-      key: `search:${item.id}:${Date.now()}`,
+      key: `search:${item.id}:${++drillTargetKeyRef.current}`,
     })
     if (searchHighlightFrameRef.current !== null) cancelAnimationFrame(searchHighlightFrameRef.current)
     if (searchHighlightTimerRef.current) clearTimeout(searchHighlightTimerRef.current)

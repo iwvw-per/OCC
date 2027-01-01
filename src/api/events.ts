@@ -778,14 +778,14 @@ function connectViaMcode(conn: ServerConnection) {
                 } as unknown as GlobalEvent)
               } catch {
                 if (generation !== myGeneration || myGeneration !== conn.generation) return
-                const fallback = mcodeGlobalEventToGlobalEvent(raw)
+                const fallback = mcodeGlobalEventToGlobalEvent(raw, serverId)
                 if (fallback) broadcastEvent(conn, fallback)
               }
             })()
             continue
           }
         }
-        const globalEvent = mcodeGlobalEventToGlobalEvent(raw)
+        const globalEvent = mcodeGlobalEventToGlobalEvent(raw, serverId)
         if (globalEvent) broadcastEvent(conn, globalEvent)
       }
       if (myGeneration === conn.generation) {
@@ -1196,14 +1196,51 @@ function broadcastEvent(conn: ServerConnection, globalEvent: GlobalEvent) {
   })
 }
 
-// mcode 单会话消息流帧 → 广播给全局事件订阅者
+// ============================================
+// mcode 流帧：连接缺失时有界缓存，订阅建立后补发
+// ============================================
+
+interface PendingMcodeStreamEvent {
+  event: GlobalEvent
+  at: number
+}
+
+const pendingMcodeStreamEvents = new Map<string, PendingMcodeStreamEvent[]>()
+const MCODE_PENDING_STREAM_MAX = 500
+const MCODE_PENDING_STREAM_TTL_MS = 10_000
+
+function prunePendingMcodeStreamEvents(serverId: string, now = Date.now()): PendingMcodeStreamEvent[] {
+  const queue = pendingMcodeStreamEvents.get(serverId)
+  if (!queue) return []
+  while (queue.length > 0 && now - queue[0].at > MCODE_PENDING_STREAM_TTL_MS) queue.shift()
+  while (queue.length > MCODE_PENDING_STREAM_MAX) queue.shift()
+  if (queue.length === 0) pendingMcodeStreamEvents.delete(serverId)
+  return queue
+}
+
+function flushPendingMcodeStreamEvents(serverId: string, conn: ServerConnection): void {
+  const queue = prunePendingMcodeStreamEvents(serverId)
+  if (queue.length === 0) return
+  pendingMcodeStreamEvents.delete(serverId)
+  for (const item of queue) broadcastEvent(conn, item.event)
+}
+
+// mcode 单会话消息流帧 → 广播给全局事件订阅者（无连接时先缓存，避免丢最终帧/实时增量）
 onMcodeSessionStream((serverId, sessionID, frames, directory) => {
   const conn = connections.get(serverId)
-  if (!conn) return
   for (const frame of frames) {
     try {
-      const events = mcodeStreamFrameToGlobalEvents(frame, sessionID, directory ?? '')
-      for (const evt of events) broadcastEvent(conn, evt)
+      const events = mcodeStreamFrameToGlobalEvents(frame, sessionID, directory ?? '', serverId)
+      for (const evt of events) {
+        if (conn) {
+          broadcastEvent(conn, evt)
+        } else {
+          const queue = pendingMcodeStreamEvents.get(serverId) ?? []
+          queue.push({ event: evt, at: Date.now() })
+          pendingMcodeStreamEvents.set(serverId, queue)
+          prunePendingMcodeStreamEvents(serverId)
+        }
+      }
     } catch (error) {
       logger.warn('[SSE/mcode] frame mapping failed:', error)
     }
@@ -1770,6 +1807,7 @@ export function subscribeToServerConnectionState(serverId: string, fn: (info: Co
 export function subscribeToServerEvents(serverId: string, callbacks: EventCallbacks): () => void {
   const conn = getOrCreateConnection(serverId)
   conn.subscribers.add(callbacks)
+  flushPendingMcodeStreamEvents(serverId, conn)
 
   // 如果是第一个订阅者，启动连接
   if (conn.subscribers.size === 1) {

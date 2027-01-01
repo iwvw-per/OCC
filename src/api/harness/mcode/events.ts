@@ -9,7 +9,13 @@
 import { rec, str, num } from '../../v2/adapt'
 import { EventTypes, type GlobalEvent } from '../../../types/api/event'
 import type { Part } from '../../types'
-import { adaptMcodeSession, adaptMcodeMessage, adaptMcodeQuestionRequests, adaptMcodeToolState } from './adapt'
+import {
+  adaptMcodeSession,
+  adaptMcodeMessage,
+  adaptMcodePermissionRequests,
+  adaptMcodeQuestionRequests,
+  adaptMcodeToolState,
+} from './adapt'
 import { adaptMcodeBackgroundTask } from './backgroundTasks'
 
 // 流式帧是增量（delta）而不是完整 part；每个 part 首次出现时要先发一条
@@ -17,12 +23,20 @@ import { adaptMcodeBackgroundTask } from './backgroundTasks'
 const activeStreamMessages = new Set<string>()
 const activeStreamParts = new Set<string>()
 
-function streamKey(sessionID: string, msgId: string): string {
-  return `${sessionID}:${msgId}`
+function streamKey(scopeKey: string, msgId: string): string {
+  return `${scopeKey}:${msgId}`
 }
 
-function partKey(sessionID: string, msgId: string, field: string): string {
-  return `${sessionID}:${msgId}:${field}`
+function partKey(scopeKey: string, msgId: string, field: string): string {
+  return `${scopeKey}:${msgId}:${field}`
+}
+
+/** 命中时把 key 移到队尾，让淘汰变成 LRU 而不是纯 FIFO。 */
+function touchSetEntry(set: Set<string>, key: string): boolean {
+  if (!set.has(key)) return false
+  set.delete(key)
+  set.add(key)
+  return true
 }
 
 // mcode 一个工具调用状态会连发多帧完全相同的 tool_calls（实测单个步骤 8~20 帧），
@@ -47,8 +61,8 @@ function capMapSize<K, V>(map: Map<K, V>): void {
   }
 }
 
-function clearSessionStreamState(sessionID: string): void {
-  const prefix = `${sessionID}:`
+function clearSessionStreamState(scopeKey: string): void {
+  const prefix = `${scopeKey}:`
   for (const key of activeStreamMessages) {
     if (key.startsWith(prefix)) activeStreamMessages.delete(key)
   }
@@ -108,11 +122,12 @@ export function parseMcodeGlobalEvent(raw: unknown): {
  * 把 mcode 全局事件（session.start / session.finish / session.created / session.deleted …）
  * 映射成 OCC GlobalEvent。无法对应的事件返回 null。
  */
-export function mcodeGlobalEventToGlobalEvent(raw: unknown): GlobalEvent | null {
+export function mcodeGlobalEventToGlobalEvent(raw: unknown, serverId = ''): GlobalEvent | null {
   const parsed = parseMcodeGlobalEvent(raw)
   if (!parsed) return null
   const { type, payload, timestamp } = parsed
   const sessionID = str(payload.sessionId) ?? str(payload.session_id) ?? ''
+  const scopeKey = serverId ? `${serverId}::${sessionID}` : sessionID
   const directory = str(payload.workspaceDir) ?? str(payload.workspace_dir) ?? ''
 
   switch (type) {
@@ -133,7 +148,7 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown): GlobalEvent | null 
     }
     case 'session.deleted':
       if (!sessionID) return null
-      clearSessionStreamState(sessionID)
+      clearSessionStreamState(scopeKey)
       return globalEvent(directory, EventTypes.SESSION_DELETED, { sessionID })
     case 'session.title_updated':
     case 'session.metadata_updated': {
@@ -300,33 +315,34 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown): GlobalEvent | null 
     }
     case 'permission.ask':
     case 'permission.requested': {
-      const requestId = str(payload.requestId) ?? str(payload.request_id) ?? str(payload.id) ?? ''
-      if (!requestId) return null
+      const adapted = adaptMcodePermissionRequests([payload])[0]
+      if (!adapted) return null
+      const metadata = rec(adapted.metadata)
+      const agentName = str(metadata.agentName) ?? str(payload.agentName) ?? str(payload.agent_name) ?? ''
+      const allowAlwaysSupported = payload.allowAlwaysSupported ?? payload.allow_always_supported
+      const explicitAlwaysRaw = payload.always ?? payload.allow_always
+      const explicitAlways = Array.isArray(explicitAlwaysRaw)
+        ? explicitAlwaysRaw.map(item => String(item)).filter(Boolean)
+        : []
       return globalEvent(directory, EventTypes.PERMISSION_ASKED, {
-        id: requestId,
-        sessionID: str(payload.sessionId) ?? str(payload.session_id) ?? sessionID,
-        permission: str(payload.toolName) ?? str(payload.tool_name) ?? str(payload.permission) ?? '',
-        patterns: Array.isArray(payload.ruleContents)
+        ...adapted,
+        sessionID: adapted.sessionID || (str(payload.sessionId) ?? str(payload.session_id) ?? sessionID),
+        patterns: adapted.patterns.length > 0 ? adapted.patterns : Array.isArray(payload.ruleContents)
           ? payload.ruleContents
           : Array.isArray(payload.rule_contents)
             ? payload.rule_contents
             : [],
         metadata: {
+          ...metadata,
           mcode: payload,
-          mcodeAgent: str(payload.agentName) ?? str(payload.agent_name) ?? '',
-          agentName: str(payload.agentName) ?? str(payload.agent_name) ?? '',
-          description:
-            str(payload.toolDescription) ??
-            str(payload.tool_description) ??
-            str(payload.description) ??
-            str(payload.title) ??
-            str(payload.reason) ??
-            '',
-          reason: str(payload.reason) ?? '',
-          toolInput: payload.toolInput ?? payload.tool_input,
-          allowAlwaysSupported: payload.allowAlwaysSupported ?? payload.allow_always_supported,
+          mcodeAgent: agentName,
+          agentName,
         },
-        always: [],
+        always: explicitAlways.length > 0
+          ? explicitAlways
+          : allowAlwaysSupported === false
+            ? []
+            : adapted.patterns,
       })
     }
     case 'permission.resolved':
@@ -535,6 +551,7 @@ export function mcodeStreamFrameToGlobalEvents(
   frame: McodeSessionStreamFrame,
   sessionID: string,
   directory = '',
+  serverId = '',
 ): GlobalEvent[] {
   const dataText = frame.dataJson ?? frame.data_json
   if (!dataText) return []
@@ -546,6 +563,7 @@ export function mcodeStreamFrameToGlobalEvents(
   }
   const type = data.type
   if (type === 10) return []
+  const scopeKey = serverId ? `${serverId}::${sessionID}` : sessionID
   const events: GlobalEvent[] = []
 
   // type === 3: SESSION_STATUS（mcode 状态枚举 1 RUNNING / 2 WAITING_ACTION / 3 IDLE / 4 FAILED / 5 ABORTED / 6 COMPLETED）
@@ -568,7 +586,7 @@ export function mcodeStreamFrameToGlobalEvents(
       return [globalEvent(directory, EventTypes.SESSION_STATUS, { sessionID, status: { type: 'busy' } })]
     }
     if (rawStatus === 4 || statusValue === 'failed' || statusValue === 'error') {
-      clearSessionStreamState(sessionID)
+      clearSessionStreamState(scopeKey)
       return [
         globalEvent(directory, EventTypes.SESSION_ERROR, {
           sessionID,
@@ -579,7 +597,7 @@ export function mcodeStreamFrameToGlobalEvents(
       ]
     }
     if (rawStatus === 5 || statusValue === 'aborted') {
-      clearSessionStreamState(sessionID)
+      clearSessionStreamState(scopeKey)
       return [
         globalEvent(directory, EventTypes.SESSION_IDLE, {
           sessionID,
@@ -590,7 +608,7 @@ export function mcodeStreamFrameToGlobalEvents(
       ]
     }
     if (rawStatus === 3 || rawStatus === 6 || statusValue === 'idle' || statusValue === 'completed') {
-      clearSessionStreamState(sessionID)
+      clearSessionStreamState(scopeKey)
       return [globalEvent(directory, EventTypes.SESSION_IDLE, { sessionID, timestamp: Date.now() })]
     }
     return []
@@ -598,7 +616,7 @@ export function mcodeStreamFrameToGlobalEvents(
 
   // type === 4: TURN_TERMINAL（轮次终态，统一收敛为 idle/error）
   if (type === 4 || type === '4') {
-    clearSessionStreamState(sessionID)
+    clearSessionStreamState(scopeKey)
     const terminal = rec(data.turn_terminal ?? data.turnTerminal ?? data)
     const reason = str(terminal.reason) ?? str(terminal.finish_reason) ?? str(terminal.status)
     if (reason && /error|fail/.test(reason.toLowerCase())) {
@@ -651,14 +669,14 @@ export function mcodeStreamFrameToGlobalEvents(
     for (const part of adapted.parts) {
       events.push(globalEvent(directory, EventTypes.MESSAGE_PART_UPDATED, { part }))
     }
-    activeStreamMessages.delete(streamKey(sessionID, msgId))
-    activeStreamParts.delete(partKey(sessionID, msgId, 'text'))
-    activeStreamParts.delete(partKey(sessionID, msgId, 'reasoning'))
+    activeStreamMessages.delete(streamKey(scopeKey, msgId))
+    activeStreamParts.delete(partKey(scopeKey, msgId, 'text'))
+    activeStreamParts.delete(partKey(scopeKey, msgId, 'reasoning'))
     // 定稿消息替同一工具调用盖棺定论，清掉流式去重签名，避免后续帧被误跳过。
     for (const key of lastToolSignatures.keys()) {
-      if (key.startsWith(`${sessionID}:`)) {
+      if (key.startsWith(`${scopeKey}:`)) {
         for (const part of adapted.parts) {
-          if (part.type === 'tool' && key === `${sessionID}:${part.callID}`) {
+          if (part.type === 'tool' && key === `${scopeKey}:${part.callID}`) {
             lastToolSignatures.delete(key)
           }
         }
@@ -675,8 +693,8 @@ export function mcodeStreamFrameToGlobalEvents(
     const timestamp = num(chunk.timestamp) ?? Date.now()
     const role = str(chunk.role)
     if (role === 'assistant') {
-      const messageKey = streamKey(sessionID, msgId)
-      if (!activeStreamMessages.has(messageKey)) {
+      const messageKey = streamKey(scopeKey, msgId)
+      if (!touchSetEntry(activeStreamMessages, messageKey)) {
         activeStreamMessages.add(messageKey)
         capSetSize(activeStreamMessages)
         events.push(
@@ -700,8 +718,8 @@ export function mcodeStreamFrameToGlobalEvents(
       }
       const thinking = str(chunk.thinking_content) ?? str(chunk.thinkingContent)
       if (thinking) {
-        const key = partKey(sessionID, msgId, 'reasoning')
-        if (!activeStreamParts.has(key)) {
+        const key = partKey(scopeKey, msgId, 'reasoning')
+        if (!touchSetEntry(activeStreamParts, key)) {
           activeStreamParts.add(key)
           capSetSize(activeStreamParts)
           events.push(
@@ -730,8 +748,8 @@ export function mcodeStreamFrameToGlobalEvents(
       }
       const content = str(chunk.msg_content) ?? str(chunk.msgContent)
       if (content) {
-        const key = partKey(sessionID, msgId, 'text')
-        if (!activeStreamParts.has(key)) {
+        const key = partKey(scopeKey, msgId, 'text')
+        if (!touchSetEntry(activeStreamParts, key)) {
           activeStreamParts.add(key)
           capSetSize(activeStreamParts)
           events.push(
@@ -788,8 +806,9 @@ export function mcodeStreamFrameToGlobalEvents(
             input: 'input' in state ? state.input : undefined,
             output,
           })
-          const toolSigKey = `${sessionID}:${callID}`
+          const toolSigKey = `${scopeKey}:${callID}`
           if (lastToolSignatures.get(toolSigKey) === toolSig) return
+          if (lastToolSignatures.has(toolSigKey)) lastToolSignatures.delete(toolSigKey)
           lastToolSignatures.set(toolSigKey, toolSig)
           capMapSize(lastToolSignatures)
           events.push(globalEvent(directory, EventTypes.MESSAGE_PART_UPDATED, { part }))

@@ -12,6 +12,12 @@ import type {
 import { HarnessCapabilityError } from '../types'
 import * as native from './native'
 import { mcodeTimeline } from './timeline'
+import { mcodeRequest, mcodeApi } from '../../mcodeClient'
+import {
+  lookupMcodeBackgroundTaskSession,
+  nativeListMcodeBackgroundTasks,
+  rememberMcodeBackgroundTaskSession,
+} from './backgroundTasks'
 
 const capabilities: HarnessCapabilities = {
   sessions: true,
@@ -47,6 +53,20 @@ const capabilities: HarnessCapabilities = {
   timeline: true,
   lightweightProjection: false,
   turnSummaries: true,
+}
+
+async function listMcodeWorktreeDirectories(
+  serverId: string | undefined,
+  input: { directory?: string },
+): Promise<string[]> {
+  const rows = await native.nativeGetGitWorktrees(serverId, input)
+  return rows.flatMap(item => {
+    const r = (item ?? {}) as Record<string, unknown>
+    const directory = [r.path, r.directory, r.worktree_dir, r.worktreeDir].find(
+      (value): value is string => typeof value === 'string' && value.length > 0,
+    )
+    return directory ? [directory] : []
+  })
 }
 
 export const mcodeHarness: HarnessAdapter = {
@@ -138,7 +158,6 @@ export const mcodeHarness: HarnessAdapter = {
     listCommands: async () => [],
     listSkills: async (serverId) => native.nativeGetSkills(serverId) as never,
     executeCommand: async (serverId, input) => {
-      const { mcodeRequest, mcodeApi } = await import('../../mcodeClient')
       if (input.command === 'goal') {
         const action = (input.args ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? ''
         const goalPath = mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/goal`)
@@ -189,43 +208,25 @@ export const mcodeHarness: HarnessAdapter = {
     graph: (serverId, input) => native.nativeGetGitGraph(serverId, input),
   },
   project: {
-    getLocation: async (_serverId, directory) => {
-      let workspace = directory ?? ''
-      if (!workspace) {
-        try {
-          const { mcodeRequest } = await import('../../mcodeClient')
-          const info = await mcodeRequest<Record<string, unknown>>(_serverId, '/api/info')
-          if (typeof info.workspaceDir === 'string') workspace = info.workspaceDir
-        } catch {
-          // ignore
-        }
-      }
+    getLocation: async (serverId, directory) => {
+      const project = await native.nativeResolveMcodeProject(serverId, directory)
       return {
-        id: 'mcode-workspace',
-        directory: workspace,
-        canonical: workspace,
-        project: { id: 'mcode-workspace', directory: workspace, canonical: workspace },
+        id: project.id,
+        directory: project.directory,
+        canonical: project.directory,
+        project: { id: project.id, directory: project.directory, canonical: project.directory },
       }
     },
     getCurrentProject: async (serverId, input) => {
-      let worktree = input.directory ?? ''
-      if (!worktree) {
-        const { mcodeRequest } = await import('../../mcodeClient')
-        try {
-          const info = await mcodeRequest<Record<string, unknown>>(serverId, '/api/info')
-          if (typeof info.workspaceDir === 'string') worktree = info.workspaceDir
-        } catch {
-          // ignore
-        }
-      }
+      const project = await native.nativeResolveMcodeProject(serverId, input.directory)
       let vcs: 'git' | undefined
       try {
-        const info = await native.nativeGetGitInfo(serverId, { directory: input.directory })
+        const info = await native.nativeGetGitInfo(serverId, { directory: project.directory || input.directory })
         if (info.provider === 'git') vcs = 'git'
       } catch {
         // ignore
       }
-      return { id: 'mcode-workspace', worktree, name: worktree.split('/').pop() || 'mcode', vcs }
+      return { id: project.id, worktree: project.directory, name: project.name, vcs }
     },
     listProjects: (serverId, input) => native.nativeGetProjectsList(serverId, input) as never,
     initGit: async (_serverId) => {
@@ -235,28 +236,10 @@ export const mcodeHarness: HarnessAdapter = {
     listSessions: (serverId, input) => native.nativeGetProjectSessions(serverId, input) as never,
   },
   worktree: {
-    listEntries: async (serverId, input) => {
-      const rows = await native.nativeGetGitWorktrees(serverId, input)
-      return rows.flatMap(item => {
-        const r = (item ?? {}) as Record<string, unknown>
-        const directory = [r.path, r.directory, r.worktree_dir, r.worktreeDir].find(
-          (value): value is string => typeof value === 'string' && value.length > 0,
-        ) ?? ''
-        return directory ? [{ directory }] : []
-      })
-    },
-    list: async (serverId, input) => {
-      const rows = await native.nativeGetGitWorktrees(serverId, input)
-      return rows.flatMap(item => {
-        const r = (item ?? {}) as Record<string, unknown>
-        const directory = [r.path, r.directory, r.worktree_dir, r.worktreeDir].find(
-          (value): value is string => typeof value === 'string' && value.length > 0,
-        ) ?? ''
-        return directory ? [directory] : []
-      })
-    },
+    listEntries: async (serverId, input) =>
+      (await listMcodeWorktreeDirectories(serverId, input)).map(directory => ({ directory })),
+    list: (serverId, input) => listMcodeWorktreeDirectories(serverId, input),
     remove: async (serverId, input) => {
-      const { mcodeRequest, mcodeApi } = await import('../../mcodeClient')
       const res = await mcodeRequest<Record<string, unknown>>(
         serverId,
         mcodeApi('/file/git/worktrees/remove'),
@@ -337,14 +320,9 @@ export const mcodeHarness: HarnessAdapter = {
   jobs: {
     list: async (serverId, input) => {
       if (!input.sessionID) return []
-      const { nativeListMcodeBackgroundTasks } = await import('./backgroundTasks')
       return (await nativeListMcodeBackgroundTasks(serverId, input.sessionID)) as unknown as Record<string, unknown>[]
     },
     cancel: async (serverId, taskId) => {
-      const { mcodeRequest, mcodeApi } = await import('../../mcodeClient')
-      const { lookupMcodeBackgroundTaskSession, rememberMcodeBackgroundTaskSession } = await import(
-        './backgroundTasks'
-      )
       const knownSessionID = lookupMcodeBackgroundTaskSession(serverId, taskId)
       if (knownSessionID) {
         try {
@@ -361,6 +339,7 @@ export const mcodeHarness: HarnessAdapter = {
         }
       }
       const sessions = await native.nativeListSessions(serverId, { limit: 200, rootsOnly: false })
+      let lastError: unknown
       for (const session of sessions.sessions) {
         try {
           await mcodeRequest(
@@ -370,18 +349,18 @@ export const mcodeHarness: HarnessAdapter = {
           )
           rememberMcodeBackgroundTaskSession(serverId, session.id, taskId)
           return
-        } catch {
-          // 查找所属会话
+        } catch (error) {
+          lastError = error
         }
       }
-      throw new Error(`mcode background task not found: ${taskId}`)
+      const detail = lastError instanceof Error ? ` (${lastError.message})` : ''
+      throw new Error(`mcode background task not found: ${taskId}${detail}`)
     },
     delete: (serverId, input) =>
       native.nativeDeleteMcodeBackgroundTask(serverId, input.sessionID, input.taskID),
   },
   goal: {
     get: async (serverId, input) => {
-      const { mcodeRequest, mcodeApi } = await import('../../mcodeClient')
       const res = await mcodeRequest<Record<string, unknown>>(
         serverId,
         mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/goal`),

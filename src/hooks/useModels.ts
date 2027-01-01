@@ -35,6 +35,15 @@ const SHRINK_VERIFY_DELAY_MS = 1_000
 const MODEL_REMOVAL_GRACE_MS = 8_000
 const MODELS_CACHE_STORAGE_KEY = 'occ:models-cache:v1'
 const MAX_CACHED_MODEL_SERVERS = 10
+// 页面可见时对已挂载服务器做低频兜底轮询：本地 30s，远端隧道 60s
+const MODELS_POLL_LOCAL_MS = 30_000
+const MODELS_POLL_REMOTE_MS = 60_000
+// 回到前台 / SSE 重连 / 网络恢复时，已加载列表超过该时长才后台复验
+const FOCUS_REFRESH_STALE_MS = 10_000
+// 上述复验的最小触发间隔，避免来回切窗口产生请求风暴
+const REFRESH_THROTTLE_MS = 4_000
+// 配置热重载等事件刷新模型列表的去抖窗口
+const CONFIG_REFRESH_DEBOUNCE_MS = 500
 
 function _readCachedModels(serverId: string): ModelInfo[] | null {
   try {
@@ -74,6 +83,11 @@ const _fetchGenerations = new Map<string, number>()
 const _fetchStartedAt = new Map<string, number>()
 const _lastHealthStatus = new Map<string, string>()
 const _lastHealthCheckAt = new Map<string, number>()
+const _lastFetchedAt = new Map<string, number>()
+const _lastAttemptAt = new Map<string, number>()
+const _pollTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const _pollSubscribers = new Map<string, number>()
+const _debouncedRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const _pendingOnlineWake = new Set<string>()
 // 本次会话里每个服务器是否已经完成过首拉后的复验
 const _initialFetchSeen = new Set<string>()
@@ -165,8 +179,35 @@ function _modelKey(model: ModelInfo): string {
   return `${model.providerId}:${model.id}`
 }
 
+function _modelMetaSignature(model: ModelInfo): string {
+  return JSON.stringify([
+    model.id,
+    model.name,
+    model.providerId,
+    model.providerName,
+    model.family,
+    model.contextLimit,
+    model.inputLimit,
+    model.outputLimit,
+    model.supportsReasoning,
+    model.supportsImages,
+    model.supportsPdf,
+    model.supportsAudio,
+    model.supportsVideo,
+    model.supportsToolcall,
+    model.variants,
+  ])
+}
+
+/**
+ * 模型列表签名：包含模型标识与元数据（名称、上下文/输出上限、能力、变体）。
+ * 仅 key 集变化不足以识别后端对已有模型的配置修改（如图片能力、上下文窗口）。
+ */
 function _modelListSignature(models: ModelInfo[]): string {
-  return models.map(_modelKey).sort().join('\n')
+  return models
+    .map(model => `${_modelKey(model)}|${_modelMetaSignature(model)}`)
+    .sort()
+    .join('\n')
 }
 
 /**
@@ -220,6 +261,16 @@ function _resolveFetchedModels(
   return { models: result, preservedMissingKeys }
 }
 
+/** 已有模型且距上次成功拉取超过陈旧阈值、距上次尝试超过节流窗口时才允许静默复验。 */
+function _shouldRefreshStale(serverId: string): boolean {
+  const state = _getState(serverId)
+  if (state.models.length === 0 || state.error) return false
+  const now = Date.now()
+  const lastFetched = _lastFetchedAt.get(serverId) ?? 0
+  const lastAttempt = _lastAttemptAt.get(serverId) ?? 0
+  return now - lastFetched >= FOCUS_REFRESH_STALE_MS && now - lastAttempt >= REFRESH_THROTTLE_MS
+}
+
 const _sessionDirFetched = new Map<string, string>()
 const _sessionDirPromises = new Map<string, Promise<void>>()
 
@@ -260,7 +311,9 @@ async function _fetchModels(serverId: string, force = false) {
 
   const generation = (_fetchGenerations.get(serverId) ?? 0) + 1
   _fetchGenerations.set(serverId, generation)
-  _fetchStartedAt.set(serverId, Date.now())
+  const now = Date.now()
+  _fetchStartedAt.set(serverId, now)
+  _lastAttemptAt.set(serverId, now)
 
   const promise = (async () => {
     const prev = _getState(serverId)
@@ -286,8 +339,16 @@ async function _fetchModels(serverId: string, force = false) {
             }
           }
           const resolved = _resolveFetchedModels(current, data, confirmedRemovable)
-          _setState(serverId, { models: resolved.models, isLoading: false, error: null })
-          _writeCachedModels(serverId, resolved.models)
+          _lastFetchedAt.set(serverId, Date.now())
+          const latestState = _getState(serverId)
+          const modelsChanged = _modelListSignature(resolved.models) !== _modelListSignature(current)
+          // 签名包含元数据：轮询返回完全相同的结果时不更新状态、不通知订阅者、不写缓存
+          if (modelsChanged || latestState.isLoading || latestState.error !== null) {
+            _setState(serverId, { models: resolved.models, isLoading: false, error: null })
+          }
+          if (modelsChanged) {
+            _writeCachedModels(serverId, resolved.models)
+          }
 
           if (resolved.preservedMissingKeys.length > 0) {
             const stillSameMissing = pendingMissing
@@ -456,7 +517,18 @@ function _refetchStaleServers(forceHung = false) {
       (_fetchedServers.has(serverId) && !_initialVerifyDone.has(serverId))
     // 复验定时器仍在时交给定时器处理；只有定时器因后台冻结丢失后才在回前台时立即补拉。
     const pendingVerify = hasPendingVerifyFlags && !_verifyTimers.has(serverId) && !_fetchPromises.get(serverId)
-    if (state.models.length > 0 && !state.error && !pendingVerify) continue
+    if (state.models.length > 0 && !state.error && !pendingVerify) {
+      // 只对仍有界面订阅的服务器做元数据复验，避免切窗口时给后台缓存服务器发请求
+      const mounted = (_pollSubscribers.get(serverId) ?? 0) > 0
+      if (!mounted || !_shouldRefreshStale(serverId)) continue
+      if (_fetchPromises.get(serverId)) continue
+      _failureCount.delete(serverId)
+      _clearRetryTimer(serverId)
+      _clearIdleWatchdog(serverId)
+      _clearVerifyTimer(serverId)
+      void _fetchModels(serverId, true)
+      continue
+    }
     if (state.isLoading && state.models.length === 0) {
       // 在途请求可能卡在半开 socket 上：超时就重新拉起（generation 机制会作废旧结果）。
       const startedAt = _fetchStartedAt.get(serverId) ?? 0
@@ -492,6 +564,18 @@ if (typeof window !== 'undefined') {
 export function refreshModels(serverId?: string) {
   const sid = serverId ?? serverStore.getActiveServerId()
   return _fetchModels(sid, true)
+}
+
+/** 配置热重载等事件场景的合并刷新：同一服务器在延迟窗口内只触发一次。 */
+export function refreshModelsDebounced(serverId?: string, delayMs = CONFIG_REFRESH_DEBOUNCE_MS): void {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const existing = _debouncedRefreshTimers.get(sid)
+  if (existing) clearTimeout(existing)
+  const timer = setTimeout(() => {
+    _debouncedRefreshTimers.delete(sid)
+    void _fetchModels(sid, true)
+  }, delayMs)
+  _debouncedRefreshTimers.set(sid, timer)
 }
 
 export function ensureModelsLoaded(serverId?: string, directory?: string) {
@@ -573,9 +657,69 @@ serverStore.subscribe(() => {
   }
 })
 
-function _subscribe(listener: Listener) {
+function _pollIntervalFor(serverId: string): number {
+  try {
+    const getServer = (
+      serverStore as unknown as { getServer?: (id: string) => { url?: string } | null }
+    ).getServer
+    const url = (typeof getServer === 'function' ? getServer.call(serverStore, serverId)?.url : '') ?? ''
+    if (url && !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(url)) {
+      return MODELS_POLL_REMOTE_MS
+    }
+  } catch {
+    // 读不到服务器配置时按本地间隔兜底
+  }
+  return MODELS_POLL_LOCAL_MS
+}
+
+function _clearPollTimer(serverId: string) {
+  const timer = _pollTimers.get(serverId)
+  if (timer) {
+    clearTimeout(timer)
+    _pollTimers.delete(serverId)
+  }
+}
+
+/** 页面可见时按间隔静默刷新已加载列表；空列表/错误仍由既有退避与 watchdog 处理。 */
+function _schedulePoll(serverId: string) {
+  if (_pollTimers.has(serverId)) return
+  const interval = _pollIntervalFor(serverId)
+  const timer = setTimeout(() => {
+    _pollTimers.delete(serverId)
+    if ((_pollSubscribers.get(serverId) ?? 0) <= 0) return
+    if (typeof document !== 'undefined' && document.hidden) {
+      _schedulePoll(serverId)
+      return
+    }
+    const latest = _getState(serverId)
+    const lastAttempt = _lastAttemptAt.get(serverId) ?? 0
+    if (
+      latest.models.length > 0 &&
+      !latest.error &&
+      !_fetchPromises.get(serverId) &&
+      Date.now() - lastAttempt >= interval
+    ) {
+      void _fetchModels(serverId, true)
+    }
+    _schedulePoll(serverId)
+  }, interval)
+  _pollTimers.set(serverId, timer)
+}
+
+function _subscribe(serverId: string, listener: Listener) {
   _listeners.add(listener)
-  return () => _listeners.delete(listener)
+  _pollSubscribers.set(serverId, (_pollSubscribers.get(serverId) ?? 0) + 1)
+  _schedulePoll(serverId)
+  return () => {
+    _listeners.delete(listener)
+    const remaining = (_pollSubscribers.get(serverId) ?? 1) - 1
+    if (remaining <= 0) {
+      _pollSubscribers.delete(serverId)
+      _clearPollTimer(serverId)
+    } else {
+      _pollSubscribers.set(serverId, remaining)
+    }
+  }
 }
 
 // ============================================
@@ -597,8 +741,13 @@ export function useModels(serverId?: string): UseModelsResult {
   )
   const resolvedServerId = serverId ?? activeServerId
 
+  const subscribe = useCallback(
+    (listener: Listener) => _subscribe(resolvedServerId, listener),
+    [resolvedServerId],
+  )
+
   const state = useSyncExternalStore(
-    _subscribe,
+    subscribe,
     () => _getState(resolvedServerId),
     () => _getState(resolvedServerId),
   )
@@ -636,7 +785,12 @@ export function useModels(serverId?: string): UseModelsResult {
       if (isInitial || info.state !== 'connected' || wasConnected) return
 
       const latest = _getState(resolvedServerId)
-      if (latest.models.length > 0 && !latest.error) return
+      if (latest.models.length > 0 && !latest.error) {
+        if (_shouldRefreshStale(resolvedServerId) && !_fetchPromises.get(resolvedServerId)) {
+          void _fetchModels(resolvedServerId, true)
+        }
+        return
+      }
       if (latest.isLoading) {
         const startedAt = _fetchStartedAt.get(resolvedServerId) ?? 0
         if (Date.now() - startedAt < STALE_INFLIGHT_MS) {

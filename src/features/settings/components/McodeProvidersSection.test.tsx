@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../api/modelProviders', () => api)
+const refreshModelsMock = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../../../hooks/useModels', () => ({ refreshModels: refreshModelsMock }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -48,6 +50,7 @@ describe('McodeProvidersSection', () => {
     api.updateMcodeProvider.mockReset().mockResolvedValue({})
     api.deleteMcodeProvider.mockReset().mockResolvedValue({})
     api.createMcodeProvider.mockReset().mockResolvedValue({})
+    refreshModelsMock.mockReset().mockResolvedValue(undefined)
   })
 
   it('lists providers and tests a provider on click', async () => {
@@ -66,6 +69,7 @@ describe('McodeProvidersSection', () => {
     const customRow = await screen.findByTestId('mcode-provider-custom:dsukhub')
     fireEvent.click(withinRow(customRow, 'mcodeProviders.delete'))
     await waitFor(() => expect(api.deleteMcodeProvider).toHaveBeenCalledWith('custom:dsukhub', 'mcode-server'))
+    await waitFor(() => expect(refreshModelsMock).toHaveBeenCalledWith('mcode-server'))
 
     fireEvent.click(screen.getByText('mcodeProviders.add'))
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/v1'), {

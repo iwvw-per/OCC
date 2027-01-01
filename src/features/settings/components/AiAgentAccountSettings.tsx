@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { SettingsSection, SettingRow, settingsFieldClass } from './SettingsUI'
 import { Switch, Button } from '../../../components/ui'
 import {
+  aiAgentErrorMessage,
   login as accountLogin,
   logout as accountLogout,
   readAccount,
@@ -114,7 +115,7 @@ export function AiAgentAccountSettings() {
         // （返回的 online 恒为 false），这里逐个跑一次真实健康检查。
         await Promise.all(list.map(instance => checkHealth(`aiagent:${instance.id}`)))
       } catch (err) {
-        setError(err instanceof Error ? err.message : '同步实例失败')
+        setError(aiAgentErrorMessage(err, '同步实例失败'))
       }
     },
     [checkHealth],
@@ -137,7 +138,7 @@ export function AiAgentAccountSettings() {
         await startPreferencesSync()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登录失败')
+      setError(aiAgentErrorMessage(err, '登录失败'))
     } finally {
       setBusy(false)
     }
@@ -153,7 +154,7 @@ export function AiAgentAccountSettings() {
       setInstanceCount(0)
       setPassword('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : '退出失败')
+      setError(aiAgentErrorMessage(err, '退出失败'))
     } finally {
       setBusy(false)
     }

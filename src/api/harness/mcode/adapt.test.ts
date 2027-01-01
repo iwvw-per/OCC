@@ -284,3 +284,36 @@ describe('mcode extended adapters', () => {
     expect(sessions[0].id).toBe('s1')
   })
 })
+
+describe('mcode project/status/path normalization', () => {
+  it('uses explicit projectKey, then derives workspace project key from directory', () => {
+    const explicit = adaptMcodeSession(
+      { session_id: 's1', workspace_dir: 'E:/Code/OCC', status: { status_type: 0 } },
+      'workspace:E:\\Code\\OCC',
+    )
+    expect(explicit.projectID).toBe('workspace:E:\\Code\\OCC')
+
+    const derived = adaptMcodeSession({ session_id: 's2', workspace_dir: 'E:/Code/参考', status: { status_type: 0 } })
+    expect(derived.projectID).toBe('workspace:E:\\Code\\参考')
+
+    const empty = adaptMcodeSession({ session_id: 's3', workspace_dir: '' })
+    expect(empty.projectID).toBe('mcode-workspace')
+  })
+
+  it('normalizes string and object session status forms', () => {
+    expect(adaptMcodeSession({ session_id: 's1', status: 'error', updated_at: 2, created_at: 1 }).outcome).toBe('failed')
+    expect(adaptMcodeSession({ session_id: 's2', status: 'aborted', updated_at: 2, created_at: 1 }).outcome).toBe('interrupted')
+    expect(adaptMcodeSession({ session_id: 's3', status: { type: 'running' }, updated_at: 2, created_at: 1 }).time.idle).toBeUndefined()
+    expect(adaptMcodeSession({ session_id: 's4', status: 'idle', updated_at: 2, created_at: 1 }).outcome).toBe('succeeded')
+  })
+
+  it('joins Windows file tree absolute paths with backslashes', () => {
+    const entries = adaptMcodeFileEntries(
+      [{ name: '.github', path: '.github', type: 'directory' }, { name: 'README.md', path: 'docs/README.md', type: 'file' }],
+      'E:\\Code\\OCC/',
+    )
+    expect(entries[0]?.absolute).toBe('E:\\Code\\OCC\\.github')
+    expect(entries[1]?.absolute).toBe('E:\\Code\\OCC\\docs\\README.md')
+    expect(entries[1]?.name).toBe('README.md')
+  })
+})

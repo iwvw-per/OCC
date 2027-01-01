@@ -9,13 +9,14 @@
 //   - PostToolUse：轻量计数，长时间未更新任务树时通过 exit 2 + stderr 注入提醒；
 //     该路径不加载 TS 核心，保证远低于 hook 超时上限。
 //
-// 所有失败都降级为 exit 0 无输出，绝不阻塞正常对话。
+// 状态文件并发写入由 `mcode-hook-state.mjs` 统一处理：跨进程锁串行化读改写、
+// rename 重试、失败/陈旧临时文件清理。任何失败都降级为 exit 0 无输出，绝不阻塞对话。
 
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import { cleanupStaleTempFiles, updateJsonFile, writeJsonAtomic } from './mcode-hook-state.mjs'
 
 function parseArgs(argv) {
   const args = {}
@@ -39,6 +40,18 @@ const DATA_DIR = cli['data-dir'] || process.env.MINIMAX_DATA_DIR || process.env.
 const ROOT = path.join(DATA_DIR, 'timeline')
 const STATE_DIR = path.join(ROOT, 'state')
 
+function defaultState() {
+  return { promptInjected: '', lastSummary: '', steps: 0 }
+}
+
+function normalizeState(raw) {
+  return {
+    promptInjected: typeof raw.promptInjected === 'string' ? raw.promptInjected : '',
+    lastSummary: typeof raw.lastSummary === 'string' ? raw.lastSummary : '',
+    steps: typeof raw.steps === 'number' && Number.isFinite(raw.steps) ? raw.steps : 0,
+  }
+}
+
 async function readJson(file, fallback) {
   try {
     const text = await readFile(file, 'utf8')
@@ -47,13 +60,6 @@ async function readJson(file, fallback) {
   } catch {
     return fallback
   }
-}
-
-async function writeJsonAtomic(file, value) {
-  await mkdir(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`
-  await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
-  await rename(tmp, file)
 }
 
 function stateFile(sessionID) {
@@ -105,32 +111,30 @@ async function handleUserPromptSubmit(input) {
   await writeJsonAtomic(path.join(ROOT, 'active-session.json'), { sessionID, at: Date.now() })
 
   const { core, storage } = await loadModules()
-  const state = await readJson(stateFile(sessionID), {
-    promptInjected: '',
-    lastSummary: '',
-    steps: 0,
-  })
   const config = await core.readConfig(storage)
   const prompt = String(config.taskPrompt || '').trim() || core.PLANNING_PROMPT
   const timeline = await core.readTimeline(storage, sessionID)
   const summary = core.renderContextSummary(timeline.trees)
 
   const lines = []
-  if (state.promptInjected !== prompt) {
-    lines.push(prompt)
-    state.promptInjected = prompt
-  }
-  if (summary && summary !== state.lastSummary) {
-    lines.push(summary)
-    state.lastSummary = summary
-  }
-  // 每轮都带上当前会话 id：并发会话下主动指针可能被别的会话覆盖，
-  // 模型可以把 session_id 显式传给 timeline_* 工具，保证写入不串会话。
-  lines.push(
-    `[timeline] current mcode session_id: ${sessionID} (timeline_* tools use it automatically; pass session_id explicitly if needed)`,
-  )
-  state.steps = 0
-  await writeJsonAtomic(stateFile(sessionID), state)
+  await updateJsonFile(stateFile(sessionID), defaultState(), current => {
+    const next = normalizeState(current)
+    if (next.promptInjected !== prompt) {
+      lines.push(prompt)
+      next.promptInjected = prompt
+    }
+    if (summary && summary !== next.lastSummary) {
+      lines.push(summary)
+      next.lastSummary = summary
+    }
+    // 每轮都带上当前会话 id，并且要求模型显式传给每次 timeline_* 调用：
+    // 多会话并发时 active-session 指针会被其它会话覆盖，MCP 已改为不再回退该指针。
+    lines.push(
+      `[timeline] current mcode session_id: ${sessionID} — REQUIRED: pass session_id: "${sessionID}" to every timeline_tree / timeline_plan / timeline_report call`,
+    )
+    next.steps = 0
+    return next
+  })
   process.stdout.write(`${lines.join('\n\n')}\n`)
 }
 
@@ -140,10 +144,11 @@ async function handlePostToolUse(input) {
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : ''
   const isTimelineTool = /timeline_(?:tree|plan|report)$/.test(toolName)
 
-  const state = await readJson(stateFile(sessionID), { promptInjected: '', lastSummary: '', steps: 0 })
   if (isTimelineTool) {
-    state.steps = 0
-    await writeJsonAtomic(stateFile(sessionID), state)
+    await updateJsonFile(stateFile(sessionID), defaultState(), current => ({
+      ...normalizeState(current),
+      steps: 0,
+    }))
     return
   }
 
@@ -152,18 +157,19 @@ async function handlePostToolUse(input) {
   const rawInterval = typeof config.reminderIterations === 'number' ? config.reminderIterations : 8
   const interval = Number.isFinite(rawInterval) && rawInterval > 0 ? Math.floor(rawInterval) : 0
 
-  state.steps = (typeof state.steps === 'number' ? state.steps : 0) + 1
-  if (interval === 0 || state.steps < interval) {
-    await writeJsonAtomic(stateFile(sessionID), state)
-    return
-  }
-
-  const steps = state.steps
-  state.steps = 0
-  await writeJsonAtomic(stateFile(sessionID), state)
+  let reminderSteps = 0
+  await updateJsonFile(stateFile(sessionID), defaultState(), current => {
+    const next = normalizeState(current)
+    next.steps += 1
+    if (interval === 0 || next.steps < interval) return next
+    reminderSteps = next.steps
+    next.steps = 0
+    return next
+  })
+  if (reminderSteps === 0) return
 
   const reminder = `<system-reminder>
-The task tree has not been updated for ${steps} steps while work continued.
+The task tree has not been updated for ${reminderSteps} steps while work continued.
 If progress changed, update it with timeline_plan: move finished work to done, mark current work active,
 and record any blocker. Before your final reply, check the tree again: mark finished tasks done
 (or mark remaining work blocked/paused with a reason) and save a timeline_report if appropriate.
@@ -172,6 +178,13 @@ Keep this note out of the reply to the user.
   // PostToolUse 的 exit 2 会把 stderr 作为上下文交给模型（不阻塞工具结果）。
   process.stderr.write(`${reminder}\n`)
   process.exitCode = 2
+}
+
+try {
+  await cleanupStaleTempFiles(STATE_DIR).catch(() => 0)
+  await cleanupStaleTempFiles(ROOT).catch(() => 0)
+} catch {
+  // 清理旧临时文件失败不影响本次 hook
 }
 
 const input = await readStdinJson()
