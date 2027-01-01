@@ -382,11 +382,38 @@ export function adaptTurnSkeleton(data: unknown[]): SkeletonAdaptResult {
 
           const isLastReply = replyIdx === replies.length - 1
           const replyCreated = replyCreatedBase + replyIdx
+          const replyUsage = rec((reply as { usage?: unknown }).usage)
+          const replyTokens = rec(replyUsage.tokens)
+          const replyCache = rec(replyTokens.cache)
+          const replyTime = rec(replyUsage.time)
+          const hasReplyTime = num(replyTime.created) != null || num(replyTime.completed) != null
+          const hasReplyTokens = num(replyTokens.input) != null || num(replyTokens.output) != null
 
           raw.push({
             type: 'assistant',
             id: replyMessageId,
-            time: { created: replyCreated, completed: replyCreated },
+            time: hasReplyTime
+              ? {
+                  created: num(replyTime.created) ?? replyCreated,
+                  ...(num(replyTime.firstToken) != null ? { firstToken: num(replyTime.firstToken) } : {}),
+                  ...(num(replyTime.streamed) != null ? { streamed: num(replyTime.streamed) } : {}),
+                  completed: num(replyTime.completed) ?? replyCreated,
+                }
+              : { created: replyCreated, completed: replyCreated },
+            ...(hasReplyTokens
+              ? {
+                  tokens: {
+                    input: num(replyTokens.input) ?? 0,
+                    output: num(replyTokens.output) ?? 0,
+                    reasoning: num(replyTokens.reasoning) ?? 0,
+                    cache: {
+                      read: num(replyCache.read) ?? 0,
+                      write: num(replyCache.write) ?? 0,
+                    },
+                  },
+                  cost: num(replyUsage.cost) ?? 0,
+                }
+              : {}),
             content,
             /**
              * ⚠️ 骨架的回复消息**必须带 `finish: 'stop'`**。

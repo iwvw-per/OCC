@@ -68,7 +68,7 @@ describe('getSessionLightweightMessages (mcode bridge summary)', () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url.includes('before=')) {
         expect(url).toContain('before=anchor-2')
-        expect(url).toContain('limit=20')
+        expect(url).toContain('limit=100')
         return Promise.resolve(
           jsonResponse({
             data: [turnEntry('u1', 100, 'a1'), turnEntry('u2', 200, 'a2')],
@@ -76,7 +76,7 @@ describe('getSessionLightweightMessages (mcode bridge summary)', () => {
           }),
         )
       }
-      expect(url).toContain('limit=20')
+      expect(url).toContain('limit=100')
       return Promise.resolve(
         jsonResponse({
           data: [turnEntry('u3', 300, 'a3')],

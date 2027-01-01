@@ -127,6 +127,23 @@ describe('buildMcodeTurnEntries', () => {
     expect(result.entries[2].stats.stepCount).toBe(0)
   })
 
+  it('attaches reply usage and timing from raw assistant for first-screen stats', () => {
+    const raw = [
+      userMsg('u1', 'turn_1', 'q', { timestamp: 1000 }),
+      assistantMsg('a1', 'turn_1', 'done', {
+        timestamp: 5000,
+        usage: { input_tokens: 100, output_tokens: 20, cache_read: 50 },
+        raw_json: JSON.stringify({ usage: { request_duration_ms: 1000, decode_duration_ms: 200 } }),
+      }),
+    ]
+    const result = buildMcodeTurnEntries(raw, 20)
+    expect(result.entries[0].replies[0].usage).toEqual({
+      tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 50, write: 0 } },
+      cost: 0,
+      time: { created: 4000, firstToken: 4800, streamed: 5000, completed: 5000 },
+    })
+  })
+
   it('slices by turn count and returns the raw anchor cursor of the oldest kept turn', () => {
     const raw = [
       userMsg('u1', 'turn_1', 'q1', { timestamp: 1000 }),

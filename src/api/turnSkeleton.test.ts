@@ -41,6 +41,33 @@ describe('adaptTurnSkeleton', () => {
     expect(turns.get('msg_user_1')).toMatchObject({ reasoningCount: 2, stepCount: 3 })
   })
 
+  it('回复附带 usage 时保留真实 token 与时间字段', () => {
+    const { raw } = adaptTurnSkeleton([
+      turn({
+        replies: [
+          {
+            text: '改好了。',
+            messageID: 'msg_reply_1',
+            ordinal: 0,
+            usage: {
+              tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 50, write: 0 } },
+              cost: 0.25,
+              time: { created: 4000, firstToken: 4800, streamed: 5000, completed: 5000 },
+            },
+          },
+        ],
+      }),
+    ])
+
+    expect(raw[1]).toMatchObject({
+      type: 'assistant',
+      id: 'msg_reply_1',
+      time: { created: 4000, firstToken: 4800, streamed: 5000, completed: 5000 },
+      tokens: { input: 100, output: 20, cache: { read: 50, write: 0 } },
+      cost: 0.25,
+    })
+  })
+
   it('回复正文为空时不造空助手消息（纯工具轮由折叠块表达）', () => {
     const { raw } = adaptTurnSkeleton([turn({ reply: null, stats: { reasoningCount: 0, stepCount: 4 } })])
 

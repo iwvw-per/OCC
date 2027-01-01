@@ -12,7 +12,6 @@ import {
   adaptMcodeMessage,
   adaptMcodeModels,
   adaptMcodeProviders,
-  extractMcodeMessageUsage,
   canonicalMcodeWorkspacePath,
   mcodeWorkspaceProjectKey,
   baseNameOfMcodePath,
@@ -466,40 +465,36 @@ export async function nativeGetSessionContext(serverId: string | undefined, sess
     serverId,
     mcodeApi(`/session/${encodeURIComponent(sessionID)}/usage`),
   ).catch(() => null)
-  // 逐页向前翻到会话起点（最多 10 页 / 2000 条），避免长会话早期用量快照被 limit=200 截掉
-  const rawMessagesAll: unknown[] = []
-  let cursor: string | undefined
-  for (let page = 0; page < 10; page += 1) {
-    const params = new URLSearchParams({ limit: '200' })
-    if (cursor) params.set('before', cursor)
-    const pageRes = await mcodeRequest<Record<string, unknown>>(
-      serverId,
-      mcodeApi(`/session/${encodeURIComponent(sessionID)}/message?${params.toString()}`),
-    ).catch((): Record<string, unknown> => ({ messages: [] }))
-    const pageMessages = list(pageRes.messages)
-    rawMessagesAll.push(...pageMessages)
-    const nextCursor = str(pageRes.next_cursor) ?? str(pageRes.nextCursor)
-    if (!nextCursor || pageMessages.length === 0) break
-    cursor = nextCursor
-  }
-  rawMessagesAll.sort((a, b) => {
-    const left = rec(a)
-    const right = rec(b)
-    return (num(left.timestamp) ?? num(left.created_at) ?? 0) - (num(right.timestamp) ?? num(right.created_at) ?? 0)
-  })
+  /**
+   * mcode 的 `/usage` 已经按时间给出每条 assistant 请求的 token / cost，
+   * 足够还原累计用量与最新上下文快照；不要再去翻 `/message` 全量原始消息
+   * （大会话 7 页 ≈ 15MB，会拖慢首屏）。骨架回复的逐条用量由 summary 投影
+   * 直接带回（见 mcode-bridge 的 reply.usage）。
+   */
+  const rows = list(usageRes?.rows)
+    .map((item, index) => ({ item: rec(item), index }))
+    .sort((a, b) => {
+      const ta = num(a.item.ts) ?? num(a.item.timestamp) ?? 0
+      const tb = num(b.item.ts) ?? num(b.item.timestamp) ?? 0
+      return ta - tb || a.index - b.index
+    })
   const snapshots: unknown[] = []
-  for (const raw of rawMessagesAll) {
-    const m = rec(raw)
-    if (str(m.role) !== 'assistant') continue
-    const id = str(m.msg_id) ?? str(m.msgId) ?? ''
-    const usage = extractMcodeMessageUsage(raw)
+  for (const { item: row } of rows) {
+    const tokens: TokenUsage = {
+      input: num(row.input_tokens) ?? num(row.inputTokens) ?? 0,
+      output: num(row.output_tokens) ?? num(row.outputTokens) ?? 0,
+      reasoning: num(row.reasoning_tokens) ?? num(row.reasoningTokens) ?? 0,
+      cache: {
+        read: num(row.cache_read_tokens) ?? num(row.cacheReadTokens) ?? 0,
+        write: num(row.cache_write_tokens) ?? num(row.cacheWriteTokens) ?? 0,
+      },
+    }
+    const ts = num(row.ts) ?? num(row.timestamp)
     snapshots.push({
-      id,
       type: 'assistant',
-      tokens: usage.tokens,
-      cost: usage.cost,
-      time: usage.time,
-      ...(usage.contextWindow ? { contextWindow: usage.contextWindow } : {}),
+      tokens,
+      cost: num(row.cost_usd) ?? num(row.cost) ?? 0,
+      ...(ts != null ? { time: { created: ts } } : {}),
     })
   }
   const summary = rec(usageRes?.summary)

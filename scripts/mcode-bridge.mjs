@@ -906,6 +906,60 @@ function mcodeShortText(text, max = 120) {
   return first.length > max ? `${first.slice(0, max)}…` : first
 }
 
+/** 最终回复的 token 用量与真实时间，供骨架首屏直接还原轮次统计/TPS。 */
+function mcodeReplyUsage(raw) {
+  const usage = isRecord(raw.usage) ? raw.usage : {}
+  let rawJson = {}
+  if (isRecord(raw.raw_json)) rawJson = raw.raw_json
+  else if (typeof raw.raw_json === 'string' && raw.raw_json.trim()) {
+    try {
+      const parsed = JSON.parse(raw.raw_json)
+      if (isRecord(parsed)) rawJson = parsed
+    } catch {
+      // ignore malformed raw_json
+    }
+  }
+  const rawUsage = isRecord(rawJson.usage) ? rawJson.usage : {}
+  const numOf = (...values) => {
+    for (const value of values) {
+      const n = Number(value)
+      if (Number.isFinite(n)) return n
+    }
+    return 0
+  }
+  const tokens = {
+    input: numOf(usage.input_tokens, usage.inputTokens, rawUsage.input_tokens, rawUsage.inputTokens),
+    output: numOf(usage.output_tokens, usage.outputTokens, rawUsage.output_tokens, rawUsage.outputTokens),
+    reasoning: numOf(usage.reasoning_tokens, usage.reasoningTokens, rawUsage.reasoning_tokens, rawUsage.reasoningTokens),
+    cache: {
+      read: numOf(usage.cache_read, usage.cache_read_tokens, usage.cacheReadTokens, rawUsage.cache_read, rawUsage.cacheRead),
+      write: numOf(usage.cache_write, usage.cache_write_tokens, usage.cacheWriteTokens, rawUsage.cache_write, rawUsage.cacheWrite),
+    },
+  }
+  const cost = numOf(usage.cost_usd, usage.cost, rawUsage.cost_usd, rawUsage.cost)
+  const timestamp = Number(raw.timestamp) || 0
+  const requestDuration = Number(rawUsage.request_duration_ms ?? rawUsage.requestDurationMs)
+  const decodeDuration = Number(rawUsage.decode_duration_ms ?? rawUsage.decodeDurationMs)
+  const total =
+    tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
+  if (!timestamp && total <= 0 && cost <= 0) return null
+  let time
+  if (timestamp > 0) {
+    if (Number.isFinite(requestDuration) && requestDuration > 0) {
+      const created = Math.max(0, timestamp - requestDuration)
+      const completed = timestamp
+      if (Number.isFinite(decodeDuration) && decodeDuration >= 0) {
+        time = { created, firstToken: Math.max(created, completed - decodeDuration), streamed: completed, completed }
+      } else {
+        time = { created, streamed: completed, completed }
+      }
+    } else {
+      time = { created: timestamp, completed: timestamp }
+    }
+  }
+  return { tokens, cost, ...(time ? { time } : {}) }
+}
+
 function mcodeUserTriggerFields(meta, source, text, continuation) {
   if (!meta) return {}
   let triggerTitle = meta.label
@@ -1099,7 +1153,15 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
     const isLastGroup = index === groups.length - 1
     const settled = !isLastGroup || Boolean(lastFinish && lastFinish !== 'tooluse' && lastFinish !== 'tool_calls' && lastFinish !== 'tool-calls')
     const replies = candidates
-      .map(a => ({ text: visibleTextOf(a), messageID: String(a.msg_id || ''), ordinal: 0 }))
+      .map(a => {
+        const usage = mcodeReplyUsage(a)
+        return {
+          text: visibleTextOf(a),
+          messageID: String(a.msg_id || ''),
+          ordinal: 0,
+          ...(usage ? { usage } : {}),
+        }
+      })
       .filter(r => r.text.trim().length > 0)
 
     const meta =
@@ -1158,13 +1220,13 @@ async function handleOcSummaryRoute(req, res, url, pathname) {
   if (!match) return false
   try {
     await waitReady()
-    const targetTurns = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 3, 20))
+    const targetTurns = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 3, 200))
     let cursor = url.searchParams.get('before') || ''
     let collected = []
     let serverNext = ''
     const MAX_PAGES = 20
     for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
-      const query = new URLSearchParams({ limit: '50' })
+      const query = new URLSearchParams({ limit: '200' })
       if (cursor) query.set('before', cursor)
       const result = await callDesktopJson('GET', `${pathname}?${query.toString()}`)
       if (result.status < 200 || result.status >= 300) {

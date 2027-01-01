@@ -127,6 +127,31 @@ describe('mcode native session adapters', () => {
     expect(page.messages.map(m => m.info.id)).toEqual(['u1', 'a1'])
   })
 
+  it('builds session context usage from /usage rows without fetching raw message pages', async () => {
+    const { nativeGetSessionContext } = await import('./native')
+    requestMock.mockResolvedValue({
+      summary: { input_tokens: 300, output_tokens: 30, cache_read_tokens: 3000 },
+      rows: [
+        { ts: 200, input_tokens: 200, output_tokens: 20, cache_read_tokens: 2000 },
+        { ts: 100, input_tokens: 100, output_tokens: 10, cache_read_tokens: 1000 },
+      ],
+    })
+    const snapshots = (await nativeGetSessionContext('mcode-server', 'mvs_1')) as Array<Record<string, unknown>>
+    expect(requestMock).toHaveBeenCalledTimes(1)
+    expect(requestMock).toHaveBeenCalledWith('mcode-server', '/minimax-desktop/api/v1/session/mvs_1/usage')
+    expect(snapshots[0]).toMatchObject({
+      type: 'assistant',
+      tokens: { input: 100, output: 10, cache: { read: 1000 } },
+      time: { created: 100 },
+    })
+    expect(snapshots[1]).toMatchObject({
+      type: 'assistant',
+      tokens: { input: 200, output: 20, cache: { read: 2000 } },
+      time: { created: 200 },
+    })
+    expect(snapshots[2]).toMatchObject({ type: 'summary', tokens: { input: 300, output: 30 } })
+  })
+
   it('reads single-session activity state for stream settlement', async () => {
     const { nativeGetSessionActivity } = await import('./native')
     requestMock.mockResolvedValue({ state: 1, session_count: 1, items: [{ kind: 1 }] })

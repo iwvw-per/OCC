@@ -844,9 +844,9 @@ export function resetLightweightInflight(): void {
   resetSingleFlight()
 }
 
-/** 首屏无游标时一次拉满（bridge 单页上限 20 轮），并循环翻到游标耗尽。 */
-const BRIDGE_SUMMARY_PAGE_LIMIT = 20
-/** 首屏最多翻页数（≈160 轮）；防超大旧会话把首屏拖成无界加载。 */
+/** 首屏无游标时一次拉满（bridge 单页上限 100 轮），并循环翻到游标耗尽。 */
+const BRIDGE_SUMMARY_PAGE_LIMIT = 100
+/** 首屏最多翻页数（新 bridge 一次拿全，旧 bridge 每页 20 轮仍可覆盖 160 轮）。 */
 const BRIDGE_SUMMARY_MAX_PAGES = 8
 
 /** mcode-bridge 服务端 summary 投影：只返回轮次摘要，过程正文不传给浏览器。 */
