@@ -130,8 +130,28 @@ export type MessageError = ProviderAuthError | UnknownError | MessageOutputLengt
 // Message Info (元信息)
 // ============================================
 
+export type MessageTriggerKind = 'goal' | 'automation' | 'background-task' | 'agent' | 'system'
+export type MessageTriggerPlacement = 'user' | 'notice'
+
+/** 触发型消息 / 轮次标识：所有消息 info 共有的可选字段。 */
+export interface TriggerInfoFields {
+  /**
+   * 触发型消息（Agent/系统代用户发送的指令，如目标模式续跑、自动化任务、后台任务回执）。
+   * 这类消息不是人类输入，但会开启新的处理块；按 placement 决定显示在用户侧还是系统通知条。
+   */
+  triggerKind?: MessageTriggerKind
+  triggerLabel?: string
+  triggerPlacement?: MessageTriggerPlacement
+  triggerTitle?: string
+  /**
+   * 后端轮次标识（mcode `turn_id`）。
+   * 用于把「没有可见触发消息的续跑轮」切开成独立处理块，以及禁止跨轮合并工具链。
+   */
+  turnId?: string
+}
+
 // User message info
-export interface UserMessageInfo {
+export interface UserMessageInfo extends TriggerInfoFields {
   id: string
   sessionID: string
   role: 'user'
@@ -148,10 +168,18 @@ export interface UserMessageInfo {
   text?: string
   /** 用户消息附带的文件 / agent 引用（v2 user message 的 files[]/agents[]，或 v1 file/agent part 折叠） */
   attachments?: Attachment[]
+  /**
+   * 后端来源标记（mcode：`source` 字段）。`background-task` 表示这是 mcode 服务端
+   * 注入的后台任务完成回执，虽然 role=user 但不是人类输入；用户语义入口必须用
+   * `isHumanUserMessage` 排除。
+   */
+  mcodeSource?: string
+  /** mcode 后台任务回执的 origin_json 解析结果（tasks/continuedFromTurnId 等）。 */
+  mcodeOrigin?: Record<string, unknown>
 }
 
 // Assistant message info
-export interface AssistantMessageInfo {
+export interface AssistantMessageInfo extends TriggerInfoFields {
   id: string
   sessionID: string
   role: 'assistant'
@@ -169,6 +197,12 @@ export interface AssistantMessageInfo {
   finish?: 'stop' | 'tool-calls' | string
   error?: MessageError
   summary?: boolean // 是否为摘要消息
+  /** OpenCode synthetic 消息的来源（metadata.source：goal/shell/subagent/opencode.timeline…） */
+  syntheticSource?: string
+  /** OpenCode synthetic 消息的完整 metadata（goalID 等）。 */
+  syntheticMeta?: Record<string, unknown>
+  /** OpenCode synthetic 消息的短描述（description，如 `Goal: ...`）。 */
+  syntheticDescription?: string
 }
 
 export type MessageInfo = UserMessageInfo | AssistantMessageInfo
@@ -291,6 +325,41 @@ export interface Message {
 /** 检查消息是否为用户消息 */
 export function isUserMessage(info: MessageInfo): info is UserMessageInfo {
   return info.role === 'user'
+}
+
+/**
+ * 是否为真正的人类用户输入。
+ *
+ * 与 `isUserMessage` 的区别：mcode 会把后台任务完成回执写成 role=user 的消息
+ * （source=background-task），它不是人类输入，不能参与轮次切分、大纲、撤回/编辑、
+ * 标题派生与未回答用户消息检测。只有人类用户消息的 info 带 mcodeSource 且不是
+ * background-task（OpenCode 机器人消息没有该字段，视为人类输入）。
+ */
+export function isHumanUserMessage(info: MessageInfo): info is UserMessageInfo {
+  if (info.role !== 'user') return false
+  // 已明确归类为触发型消息的（目标模式/自动化/后台回执/Agent 代发）不是人类输入
+  if (info.triggerKind != null) return false
+  const source = (info as UserMessageInfo).mcodeSource
+  if (!source || source === 'user' || source === 'api') return true
+  // 渠道消息（channel:feishu / channel:telegram…）来自 IM 里的真实用户，不是系统注入
+  return source.startsWith('channel:')
+}
+
+/**
+ * 是否为「触发型消息」：Agent/系统代用户发送的指令或通知，会开启新的处理块。
+ * 包括目标模式续跑（mcode thread-goal / OpenCode synthetic goal）、自动化任务、
+ * 后台任务回执（mcode background-task / OpenCode synthetic shell|subagent）。
+ */
+export function isTriggerMessage(info: MessageInfo): boolean {
+  return info.triggerKind != null
+}
+
+/**
+ * 是否开启新的处理块（人类用户提问，或触发型消息）。
+ * 轮次切分、耗时统计、最新助手判定都用这个判定。
+ */
+export function isTurnBoundaryMessage(info: MessageInfo): boolean {
+  return isHumanUserMessage(info) || isTriggerMessage(info)
 }
 
 /** 检查 content 是否为工具调用 */

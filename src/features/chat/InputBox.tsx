@@ -58,6 +58,7 @@ import {
   REQUEST_BODY_MAX_BYTES,
 } from '../../constants/requestLimits'
 import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
+import { useEditTransaction } from '../../store/editTransactionStore'
 import { inputDraftStore } from '../../store/inputDraftStore'
 import { themeStore } from '../../store/themeStore'
 import { notificationStore } from '../../store/notificationStore'
@@ -198,6 +199,8 @@ export interface InputBoxProps {
   onRedo?: () => void
   onRedoAll?: () => void
   onClearRevert?: () => void
+  onRetryUndo?: () => void
+  onCancelUndo?: () => void
   // Animation
   registerInputBox?: (element: HTMLElement | null) => void
   isAtBottom?: boolean
@@ -282,6 +285,8 @@ function InputBoxComponent({
   onRedo,
   onRedoAll,
   onClearRevert,
+  onRetryUndo,
+  onCancelUndo,
   registerInputBox,
   isAtBottom = true,
   onScrollToBottom,
@@ -299,6 +304,10 @@ function InputBoxComponent({
   onPromoteQueued,
 }: InputBoxProps) {
   const { t } = useTranslation('chat')
+  // 撤回/编辑事务未结束（aborting/pending/syncing/failed）时，不因 revertedText 短暂
+  // 变 undefined 清空输入框草稿（§8.8 规则 7：draft 与 revert 生命周期解耦）。
+  const editTransaction = useEditTransaction(sessionId ?? null)
+  const preserveDraftForTransaction = editTransaction != null && editTransaction.phase !== 'idle'
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
   const queueFollowupMessages = useLayoutSelector(s => s.queueFollowupMessages)
   const { preferTouchUi } = useInputCapabilities()
@@ -452,6 +461,9 @@ function InputBoxComponent({
     // 用「目标消息 id + 文本」作为撤销目标标识。只有目标真的换了才回填:
     // 同一目标下的重渲染(attachments 数组引用变化、流式刷新)不得覆盖用户编辑。
     const revertKey = revertedText === undefined ? null : `${revertedMessageId ?? ''}\u0000${revertedText}`
+    // 事务未结束时不把「revertedText=undefined」记为已应用，也不清空草稿；
+    // 事务取消/结束后 effect 重跑再按原逻辑清掉。
+    if (revertKey === null && preserveDraftForTransaction) return
 
     if (revertKey !== appliedRevertKeyRef.current) {
       appliedRevertKeyRef.current = revertKey
@@ -481,7 +493,7 @@ function InputBoxComponent({
         cancelAnimationFrame(frameId)
       }
     }
-  }, [revertedText, revertedAttachments, revertedMessageId, isSubmitting])
+  }, [revertedText, revertedAttachments, revertedMessageId, isSubmitting, preserveDraftForTransaction])
 
   // 会话切换：草稿按会话分桶，互不串台。
   // - 切走：把当前输入保存到旧会话的桶
@@ -2048,6 +2060,10 @@ function InputBoxComponent({
                 revertSteps={revertSteps}
                 onRedo={onRedo}
                 onRedoAll={onRedoAll}
+                editTransactionPhase={editTransaction?.phase}
+                editTransactionError={editTransaction?.lastError}
+                onRetryUndo={onRetryUndo}
+                onCancelUndo={onCancelUndo}
                 collapsedPermission={collapsedPermission}
                 collapsedQuestion={collapsedQuestion}
                 showScrollToBottom={!isAtBottom && !isCollapsed && !isDockOverlayActive && !mentionOpen && !slashOpen}

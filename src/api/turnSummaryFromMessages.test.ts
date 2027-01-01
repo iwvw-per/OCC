@@ -101,4 +101,51 @@ describe('buildTurnSummariesFromMessages', () => {
     expect(entry.replies.map(r => r.text)).toEqual(['已确认是根证书问题，接下来继续验证。'])
     expect(entry.replies[0]!.messageID).toBe('a2')
   })
+  it('触发型轮次（目标模式/自动化）作为独立轮次并透传 trigger 元数据', () => {
+    const goalUser = {
+      ...user('g1', 2000, '继续执行目标：完成所有任务'),
+      info: {
+        ...user('g1', 2000, 'x').info,
+        triggerKind: 'goal',
+        triggerLabel: '目标模式',
+        triggerPlacement: 'user',
+        triggerTitle: '继续执行目标：完成所有任务',
+        mcodeSource: 'thread-goal',
+        turnId: 'turn_2',
+      },
+    } as unknown as ApiMessageWithParts
+    const built = buildTurnSummariesFromMessages([
+      user('u1', 1000, '开始'),
+      assistant('a1', 1100, { text: '第一轮结论', finish: 'stop' }),
+      goalUser,
+      assistant('a2', 2100, { text: '续跑结论', finish: 'stop' }),
+    ])
+    expect(built.entries).toHaveLength(2)
+    expect(built.entries[1]!.user.triggerKind).toBe('goal')
+    expect(built.entries[1]!.user.triggerPlacement).toBe('user')
+    expect(built.entries[1]!.user.turnId).toBe('turn_2')
+    expect(built.entries[1]!.replies.map(r => r.text)).toEqual(['续跑结论'])
+  })
+
+  it('无可见 user 的后端续跑（turnId 变化）也切出独立轮次', () => {
+    const a1 = {
+      ...assistant('a1', 1100, { text: '第一轮结论', finish: 'stop' }),
+      info: { ...assistant('a1', 1100, {}).info, turnId: 'turn_1', mcodeSource: 'thread-goal' },
+    } as unknown as ApiMessageWithParts
+    const a2 = {
+      ...assistant('a2', 2100, { text: '续跑结论', finish: 'stop' }),
+      info: { ...assistant('a2', 2100, {}).info, turnId: 'turn_2', mcodeSource: 'thread-goal' },
+    } as unknown as ApiMessageWithParts
+    const built = buildTurnSummariesFromMessages([
+      user('u1', 1000, '开始'),
+      a1,
+      a2,
+    ])
+    expect(built.entries).toHaveLength(2)
+    expect(built.entries[1]!.user.triggerKind).toBe('goal')
+    expect(built.entries[1]!.user.triggerPlacement).toBe('user')
+    expect(built.entries[1]!.user.triggerTitle).toBe('目标模式续跑')
+    expect(built.entries[1]!.replies.map(r => r.text)).toEqual(['续跑结论'])
+  })
+
 })

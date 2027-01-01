@@ -501,6 +501,10 @@ export interface EventCallbacks {
     sessionID: string
     text: string
     description?: string
+    /** v2 synthetic 的 metadata（source: goal/shell/subagent/opencode.timeline…） */
+    metadata?: Record<string, unknown>
+    /** 原始事件 id（用于推导与历史消息一致的 synthetic 消息 id） */
+    eventID?: string
     createdAt?: number
   }) => void
   /**

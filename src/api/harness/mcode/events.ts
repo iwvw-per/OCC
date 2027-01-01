@@ -16,6 +16,7 @@ import {
   adaptMcodeQuestionRequests,
   adaptMcodeToolState,
 } from './adapt'
+import { classifyTriggerSource } from '../../conversation/trigger'
 import { adaptMcodeBackgroundTask } from './backgroundTasks'
 
 // 流式帧是增量（delta）而不是完整 part；每个 part 首次出现时要先发一条
@@ -692,6 +693,8 @@ export function mcodeStreamFrameToGlobalEvents(
     if (!msgId) return []
     const timestamp = num(chunk.timestamp) ?? Date.now()
     const role = str(chunk.role)
+    const chunkSource = str(chunk.source)
+    const chunkTurnId = str(chunk.turn_id) ?? str(chunk.turnId)
     if (role === 'assistant') {
       const messageKey = streamKey(scopeKey, msgId)
       if (!touchSetEntry(activeStreamMessages, messageKey)) {
@@ -712,6 +715,8 @@ export function mcodeStreamFrameToGlobalEvents(
               path: { cwd: '', root: '' },
               cost: 0,
               tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+              ...(chunkSource ? { mcodeSource: chunkSource } : {}),
+              ...(chunkTurnId ? { turnId: chunkTurnId } : {}),
             },
           }),
         )
@@ -850,12 +855,15 @@ export function mcodeStreamFrameToGlobalEvents(
               role: 'assistant',
               time: { completed: timestamp },
               ...(finishReason ? { finish: finishReason } : {}),
+              ...(chunkSource ? { mcodeSource: chunkSource } : {}),
+              ...(chunkTurnId ? { turnId: chunkTurnId } : {}),
             },
           }),
         )
       }
     } else if (role === 'user') {
       const content = str(chunk.msg_content) ?? str(chunk.msgContent) ?? ''
+      const chunkTrigger = classifyTriggerSource(chunkSource)
       events.push(
         globalEvent(directory, EventTypes.MESSAGE_UPDATED, {
           info: {
@@ -865,6 +873,15 @@ export function mcodeStreamFrameToGlobalEvents(
             time: { created: timestamp },
             agent: '',
             model: { providerID: '', modelID: '' },
+            ...(chunkSource ? { mcodeSource: chunkSource } : {}),
+            ...(chunkTurnId ? { turnId: chunkTurnId } : {}),
+            ...(chunkTrigger
+              ? {
+                  triggerKind: chunkTrigger.kind,
+                  triggerLabel: chunkTrigger.label,
+                  triggerPlacement: chunkTrigger.placement,
+                }
+              : {}),
             ...(content ? { text: content } : {}),
           },
         }),

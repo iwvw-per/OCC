@@ -47,6 +47,29 @@ import {
  * 会在隧道上打出并发风暴。300ms 足够吸收一次重连风暴,又不会让用户明显等待。
  */
 const SEQ_GAP_FLUSH_MS = 300
+
+/** 旧实时事件 → ConversationPatch 桥接（活动轮次 Canonical 实时状态预览）。 */
+const livePatchBridge = new LivePatchBridge()
+
+function feedLiveBridge(sessionKey: string, patches: ConversationPatch[]): void {
+  if (patches.length === 0) return
+  try {
+    // 只为已加载到内存的会话维护实时 Canonical 状态，避免为后台会话白建状态树
+    if (!messageStore.getSessionState(sessionKey)) return
+    if (!liveTurnStore.get(sessionKey)) {
+      liveTurnStore.init(sessionKey, {
+        sessionId: sessionKeyToSessionId(sessionKey),
+        revision: 1,
+        turns: [],
+        compactions: [],
+        notices: [],
+      })
+    }
+    liveTurnStore.enqueueMany(sessionKey, patches)
+  } catch {
+    // 桥接失败不影响旧消息流路径
+  }
+}
 import { contextWindowKey, looksLikeContextOverflow, recordContextOverflow } from '../utils/contextWindowObservation'
 import { makeSessionKey, sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import { subscribeToServerEvents, getSession, getSessionStatus, getPendingPermissions, getPendingQuestions, invalidateSessionMetaCache } from '../api'
@@ -65,6 +88,10 @@ import { replyPermission } from '../api/permission'
 import { stripMessageSummaryDiffs, sanitizeStreamPart } from '../api/sanitize'
 import { toPartDeltaInput } from './partDeltaInput'
 import { autoApproveStore } from '../store/autoApproveStore'
+import { classifyTriggerSource, deriveTriggerDisplayText } from '../api/conversation/trigger'
+import { LivePatchBridge, type BridgeMessageInfo, type BridgePart, type BridgePartDelta } from '../api/conversation/livePatchBridge'
+import { liveTurnStore } from '../features/chat/live/liveTurnStore'
+import type { ConversationPatch } from '../api/conversation/livePatch'
 import type { ApiMessage, ApiPart, ApiPermissionRequest, ApiQuestionRequest, ApiSession } from '../api/types'
 import type { SessionStatusMap } from '../types/api/session'
 
@@ -1071,9 +1098,14 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
           // 不去掉就会随每个事件进入 store 并参与不可变拷贝。
           // 与分页拉取共用同一份裁剪，保证两条路径的数据形态一致。
           const info = stripMessageSummaryDiffs(apiMsg)
-          messageStore.handleMessageUpdated({ ...info, sessionID: scope(apiMsg.sessionID) })
+          const messageScopedId = scope(apiMsg.sessionID)
+          messageStore.handleMessageUpdated({ ...info, sessionID: messageScopedId })
+          feedLiveBridge(
+            messageScopedId,
+            livePatchBridge.handleMessageUpdated(messageScopedId, info as unknown as BridgeMessageInfo),
+          )
           // 有真实消息活动 = 这一轮确实在跑：为本地乐观条目续期，避免运行中被回收
-          activeSessionStore.touchSession(scope(apiMsg.sessionID))
+          activeSessionStore.touchSession(messageScopedId)
         },
 
         onPartUpdated: (apiPart: ApiPart) => {
@@ -1091,11 +1123,14 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
             ) {
               refreshTimelineForSession(apiPart.sessionID)
             }
-            messageStore.handlePartUpdated(
-              sanitizeStreamPart({
-                ...(apiPart as ApiPart & { sessionID: string; messageID: string }),
-                sessionID: scopedId,
-              }),
+            const sanitizedPart = sanitizeStreamPart({
+              ...(apiPart as ApiPart & { sessionID: string; messageID: string }),
+              sessionID: scopedId,
+            })
+            messageStore.handlePartUpdated(sanitizedPart)
+            feedLiveBridge(
+              scopedId,
+              livePatchBridge.handlePartUpdated(scopedId, sanitizedPart as unknown as BridgePart),
             )
             /**
              * 工具一转入后台就立刻标记「运行中」。
@@ -1145,6 +1180,10 @@ onPartDelta: data => {
           const scopedId = scope(input.sessionID)
           activeSessionStore.touchSession(scopedId)
           messageStore.handlePartDelta({ ...input, sessionID: scopedId })
+          feedLiveBridge(
+            scopedId,
+            livePatchBridge.handlePartDelta(scopedId, input as unknown as BridgePartDelta),
+          )
           scheduleScroll(scopedId)
         },
 
@@ -1310,6 +1349,13 @@ onPartDelta: data => {
           dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, turnIncomplete))
           if (deferMcodeReconcile) scheduleMcodeIdleReconcile(scopedId)
           messageStore.handleSessionIdle(scopedId)
+          feedLiveBridge(
+            scopedId,
+            livePatchBridge.handleSessionIdle(
+              scopedId,
+              (data as { outcome?: string }).outcome ?? 'succeeded',
+            ),
+          )
           /**
            * 压缩完成兜底:v2 的 `session.compaction.*` 事件 schema 里有,但实测
            * **不一定推**,压缩过程也可能只走 `message.part.updated`(而 latest V2
@@ -1696,19 +1742,62 @@ onPartDelta: data => {
          * 或 `<subagent sessionID="ses_x" state="...">`。只更新后台任务状态表，
          * **不写进消息流** —— 否则用户会在对话里看到一段 XML。
          */
-        onSessionSynthetic: ({ sessionID, text, description, createdAt }) => {
-          const notice = parseBackgroundNotice(text)
-          if (!notice) return
+        onSessionSynthetic: ({ sessionID, text, description, createdAt, metadata, eventID }) => {
           const scopedId = scope(sessionID)
-          backgroundJobStore.set(scopedId, {
-            id: notice.id,
-            status: notice.status,
-            at: createdAt ?? Date.now(),
-            ...(notice.output ? { output: notice.output } : {}),
-            ...(notice.title || description ? { title: notice.title || description } : {}),
-            // 完成通知是权威终态：可以纠正历史推导出来的「已完成」
-            authoritative: true,
-          })
+          const notice = parseBackgroundNotice(text)
+          if (notice) {
+            backgroundJobStore.set(scopedId, {
+              id: notice.id,
+              status: notice.status,
+              at: createdAt ?? Date.now(),
+              ...(notice.output ? { output: notice.output } : {}),
+              ...(notice.title || description ? { title: notice.title || description } : {}),
+              // 完成通知是权威终态：可以纠正历史推导出来的「已完成」
+              authoritative: true,
+            })
+          }
+          // 触发型 synthetic（目标模式续跑 / 后台任务完成通知）：作为独立处理块边界
+          // 插入消息流。opencode.timeline 等提醒返回 null，仍保持隐藏不切块。
+          const source = typeof metadata?.source === 'string' ? metadata.source : undefined
+          const trigger = classifyTriggerSource(source)
+          if (!trigger) return
+          const at = createdAt ?? Date.now()
+          const msgId =
+            eventID && eventID.startsWith('evt_')
+              ? `msg_${eventID.slice(4)}`
+              : `msg_synthetic_${sessionID}_${at}`
+          const title = deriveTriggerDisplayText({ kind: trigger.kind, description, text })
+          messageStore.handleMessageUpdated({
+            id: msgId,
+            sessionID: scopedId,
+            role: 'assistant',
+            time: { created: at, completed: at },
+            parentID: '',
+            modelID: '',
+            providerID: '',
+            mode: '',
+            agent: '',
+            path: { cwd: '', root: '' },
+            cost: 0,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            ...(source ? { syntheticSource: source } : {}),
+            ...(metadata ? { syntheticMeta: metadata } : {}),
+            ...(description ? { syntheticDescription: description } : {}),
+            triggerKind: trigger.kind,
+            triggerLabel: trigger.label,
+            triggerPlacement: trigger.placement,
+            ...(title ? { triggerTitle: title } : {}),
+          } as unknown as ApiMessage)
+          messageStore.handlePartUpdated({
+            id: `${msgId}-synthetic`,
+            sessionID: scopedId,
+            messageID: msgId,
+            type: 'text',
+            text,
+            synthetic: true,
+            time: { start: at, end: at },
+          } as unknown as ApiPart & { sessionID: string; messageID: string })
+          if (trigger.placement === 'user') activeSessionStore.touchSession(scopedId)
         },
 
         /**
@@ -1982,6 +2071,7 @@ onPartDelta: data => {
           if (data.status.type === 'idle') {
             settleSessionIdle(scopedId, data.sessionID, data.timestamp)
             childSessionStore.markIdle(scopedId)
+            feedLiveBridge(scopedId, livePatchBridge.handleSessionIdle(scopedId, 'succeeded'))
             return
           }
 

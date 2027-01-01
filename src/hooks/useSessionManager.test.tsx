@@ -1300,6 +1300,27 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
     const replaced = messageStoreMock.replaceTurnMessages.mock.calls.at(-1)
     expect(replaced?.[2]).toHaveLength(4)
   })
+
+  it('同一轮重复展开命中 turnDetailCache，不重复发请求', async () => {
+    getSessionTurnPageMock.mockResolvedValue({
+      messages: [assistantMsg('a1', 1100)],
+      nextCursor: undefined,
+      hasMore: false,
+    })
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
+    getSessionTurnPageMock.mockClear()
+
+    await act(async () => {
+      await result.current.hydrateTurn(TURN_USER)
+    })
+    const limit200Calls = () => getSessionTurnPageMock.mock.calls.filter(c => c[1] === 200)
+    expect(limit200Calls()).toHaveLength(1)
+
+    await act(async () => {
+      await result.current.hydrateTurn(TURN_USER)
+    })
+    expect(limit200Calls()).toHaveLength(1)
+  })
 })
 
 describe('骨架未定稿轮次补拉（正在进行的回复不能消失）', () => {

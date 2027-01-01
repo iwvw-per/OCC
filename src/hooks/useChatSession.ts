@@ -13,7 +13,6 @@ import {
   activeSessionStore,
   notificationStore,
   layoutStore,
-  type RevertHistoryItem,
 } from '../store'
 import {
   useSessionManager,
@@ -56,7 +55,7 @@ import {
 import { getHarnessCapabilities, getHarnessId } from '../api/harness/registry'
 import { describeSendFailure } from '../api/sendFailure'
 import { recoverPendingInbox } from '../api/inboxRecovery'
-import { getMessageText, isUserMessage, type AssistantMessageInfo, type Message as UIMessage } from '../types/message'
+import { getMessageText, isHumanUserMessage, type AssistantMessageInfo, type Message as UIMessage } from '../types/message'
 import type { CompactionRow } from '../types/api/message'
 import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler, isSystemNoiseDirectory } from '../utils'
 import { logger } from '../utils/logger'
@@ -66,6 +65,7 @@ import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { serverStorage } from '../utils/perServerStorage'
 import { sessionKeyToServerId, splitSessionKey, makeSessionKey } from '../utils/sessionKey'
 import { serverStore } from '../store/serverStore'
+import { editTransactionStore } from '../store/editTransactionStore'
 import { promptSuggestionStore } from '../store/promptSuggestionStore'
 import { sessionListIndexStore } from '../store/sessionListIndexStore'
 import { STORAGE_KEY_SELECTED_AGENT } from '../constants'
@@ -150,7 +150,6 @@ export function useChatSession({
   const [selectedAgent, setSelectedAgentRaw] = useState<string>(
     () => serverStorage.get(`${STORAGE_KEY_SELECTED_AGENT}:${paneId}`, serverStore.getActiveServerId()) || '',
   )
-  const [restoredContent, setRestoredContent] = useState<{ sessionId: string; content: RevertHistoryItem } | null>(null)
 
   const setSelectedAgent = useCallback(
     (agentName: string) => {
@@ -1082,6 +1081,19 @@ export function useChatSession({
       }
       if (routeSessionId) promptSuggestionStore.clear(routeSessionId)
 
+      // 发送编辑稿前等待当前撤回事务 synced（不可跳过）：服务端尚未 rewind 就发 prompt
+      // 会造成旧轮次残留/重复。失败/取消/超时则中止发送，保留编辑稿。
+      if (routeSessionId) {
+        const pendingUndo = editTransactionStore.get(routeSessionId)
+        if (pendingUndo && editTransactionStore.shouldWaitForSync(routeSessionId)) {
+          const synced = await editTransactionStore.waitForSync(routeSessionId, pendingUndo.revertTxId)
+          if (!synced) {
+            handleError('send edited message', new Error('Undo sync was not confirmed'))
+            return false
+          }
+        }
+      }
+
       // 会话运行中时，根据用户设置（或快捷键显式指定的 deliveryMode）决定：
       // - 'queue'：不中断当前轮次，以 delivery='queue' 排到当前轮次之后等待；
       // - 'immediate'（默认）：先在服务端 abort 当前轮次，再立即发送新消息。
@@ -1151,30 +1163,40 @@ export function useChatSession({
             effectiveDirectory,
             paneServerId,
           )
-          setRestoredContent(null)
           navigateToSession(forkedSession.id, forkedSession.directory)
           return
         }
 
         if (message.info.role !== 'user') return
 
-        if (!isUserMessage(message.info)) return
+        if (!isHumanUserMessage(message.info)) return
 
         const userInfo = message.info
         const content = extractUserMessageContent(message)
         const forkedSession = await forkSession(userInfo.sessionID, targetMessageId, effectiveDirectory, paneServerId)
 
-        setRestoredContent({
-          sessionId: forkedSession.id,
-          content: {
+        // 用 forkedSession 的编辑事务草稿承载待恢复输入（替代旧 restoredContent 双回填通道）；
+        // hiddenMessageIds 为空：fork 后不隐藏任何消息，只回填输入框内容。
+        const forkDraftTx = editTransactionStore.start(forkedSession.id, {
+          target: {
             messageId: userInfo.id,
-            text: content.text,
-            attachments: content.attachments,
-            model: userInfo.model,
-            variant: userInfo.model.variant,
-            agent: userInfo.agent,
+            createdAt: userInfo.time?.created ?? Date.now(),
+            boundaryIndex: 0,
+            hiddenMessageIds: [],
+            history: [
+              {
+                messageId: userInfo.id,
+                text: content.text,
+                attachments: content.attachments,
+                model: userInfo.model,
+                variant: userInfo.model.variant,
+                agent: userInfo.agent,
+              },
+            ],
+            ...(userInfo.turnId ? { turnId: userInfo.turnId } : {}),
           },
-        })
+        }).transaction
+        editTransactionStore.markSynced(forkedSession.id, forkDraftTx.revertTxId)
 
         navigateToSession(forkedSession.id, forkedSession.directory)
       } catch (error) {
@@ -1193,7 +1215,7 @@ export function useChatSession({
       for (let i = current.length - 1; i >= 0; i--) {
         const message = current[i]
         if (message.info.role === 'user') {
-          return isUserMessage(message.info) ? message : null
+          return isHumanUserMessage(message.info) ? message : null
         }
         const answered = message.content.some(
           part => part.type === 'tool' || (part.type === 'text' && !part.synthetic && part.text.trim().length > 0),
@@ -1218,28 +1240,46 @@ export function useChatSession({
     const directory = sessionDirectory || currentDirectory
     try {
       await abortSession(routeSessionId, directory, paneServerId)
-      if (unansweredUserMessage && isUserMessage(unansweredUserMessage.info)) {
+      if (unansweredUserMessage && isHumanUserMessage(unansweredUserMessage.info)) {
         const userInfo = unansweredUserMessage.info
         const content = extractUserMessageContent(unansweredUserMessage)
         await Promise.race([
           waitForSession(routeSessionId, paneServerId).catch(() => {}),
           new Promise<void>(resolve => setTimeout(resolve, 1500)),
         ])
+        // Stop 自动撤回统一走同一 EditTransaction：同步创建事务（隐藏消息 + 快照历史），
+        // 服务端确认后标记 synced；失败取消事务并保持旧的草稿回填兜底。
+        const abortMessages = messagesRef.current
+        const abortIndex = abortMessages.findIndex(m => m.info.id === userInfo.id)
+        const abortTx =
+          abortIndex >= 0
+            ? editTransactionStore.start(routeSessionId, {
+                target: {
+                  messageId: userInfo.id,
+                  createdAt: userInfo.time?.created ?? Date.now(),
+                  boundaryIndex: abortIndex,
+                  hiddenMessageIds: abortMessages.slice(abortIndex).map(m => m.info.id),
+                  history: [
+                    {
+                      messageId: userInfo.id,
+                      text: content.text,
+                      attachments: content.attachments,
+                      model: userInfo.model,
+                      variant: userInfo.model?.variant,
+                      agent: userInfo.agent,
+                    },
+                  ],
+                  ...(userInfo.turnId ? { turnId: userInfo.turnId } : {}),
+                },
+              }).transaction
+            : null
         const revertState = await requestUndo(userInfo.id)
         if (revertState) {
           commitUndo(revertState)
-        } else if (content.text.trim() || content.attachments.length > 0) {
-          setRestoredContent({
-            sessionId: routeSessionId,
-            content: {
-              messageId: userInfo.id,
-              text: content.text,
-              attachments: content.attachments,
-              model: userInfo.model,
-              variant: userInfo.model?.variant,
-              agent: userInfo.agent,
-            },
-          })
+          if (abortTx) editTransactionStore.markSynced(routeSessionId, abortTx.revertTxId)
+        } else {
+          // 失败：保留失败事务（隐藏消息 + 草稿由事务 history 回填），等待用户重试/取消
+          if (abortTx) editTransactionStore.fail(routeSessionId, abortTx.revertTxId, 'abort undo failed')
         }
       }
     } catch (error) {
@@ -1490,7 +1530,7 @@ export function useChatSession({
       // 服务端返回后用它的 revert 点做一次校正；失败则回滚。
       const history = currentMessages
         .slice(messageIndex)
-        .filter(m => isUserMessage(m.info))
+        .filter(m => isHumanUserMessage(m.info))
         .map(m => {
           const content = extractUserMessageContent(m)
           const userInfo = m.info as import('../types/message').UserMessageInfo
@@ -1504,6 +1544,21 @@ export function useChatSession({
           }
         })
       const optimisticRevert = { messageId: userMessageId, history }
+      // 同步创建 EditTransaction：点击瞬间快照边界/隐藏集合/历史，后续所有异步结果
+      // 用 revertTxId 校验；draftRev 变化不会失效在途撤回。
+      const targetInfo = currentMessages[messageIndex]?.info
+      const undoTransaction = routeSessionId
+        ? editTransactionStore.start(routeSessionId, {
+            target: {
+              messageId: userMessageId,
+              createdAt: targetInfo?.time?.created ?? Date.now(),
+              boundaryIndex: messageIndex,
+              hiddenMessageIds: messageIdsToRemove,
+              history,
+              ...(targetInfo?.turnId ? { turnId: targetInfo.turnId } : {}),
+            },
+          }).transaction
+        : null
       commitUndo(optimisticRevert)
 
       // 乐观撤销已推进 revertGeneration：随后任何 loadSession 落地都不会用
@@ -1515,12 +1570,20 @@ export function useChatSession({
       if (revertState) {
         // 服务端确认：用权威 revert 点覆盖（历史条目可能因并发编辑而不同）
         commitUndo(revertState)
+        if (routeSessionId && undoTransaction) {
+          editTransactionStore.markSynced(routeSessionId, undoTransaction.revertTxId)
+        }
       } else {
-        // 失败：撤销本地乐观状态，避免界面显示「已撤销」而服务端并未回退
-        clearRevert()
+        // 失败：保持本地隐藏与输入草稿，进入 failed 态等待用户重试或显式取消
+        // （§8.8 规则 4：不因网络/busy 失败把消息弹回对话）。
+        if (routeSessionId && undoTransaction) {
+          editTransactionStore.fail(routeSessionId, undoTransaction.revertTxId, 'undo request failed')
+        } else {
+          clearRevert()
+        }
       }
     },
-    [animateUndo, requestUndo, commitUndo, clearRevert],
+    [routeSessionId, animateUndo, requestUndo, commitUndo, clearRevert],
   )
 
   // Redo with animation
@@ -1624,14 +1687,8 @@ export function useChatSession({
   }, [messages])
 
   const clearRestoredContent = useCallback(() => {
-    setRestoredContent(null)
     clearRevert()
   }, [clearRevert])
-
-  const activeRestoredContent = useMemo(() => {
-    if (!restoredContent || restoredContent.sessionId !== routeSessionId) return null
-    return restoredContent.content
-  }, [restoredContent, routeSessionId])
 
   return {
     // State
@@ -1650,7 +1707,6 @@ export function useChatSession({
     canRedo,
     redoSteps,
     revertedContent,
-    restoredContent: activeRestoredContent,
     loadState,
     loadError,
     hasMoreHistory,

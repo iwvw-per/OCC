@@ -181,10 +181,13 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
     case 'session.synthetic': {
       const text = str(data.text) ?? ''
       if (!sessionID || !text.trim()) return null
+      const metadata = rec(data.metadata)
       return globalEvent(directory, EventTypes.SESSION_SYNTHETIC, {
         sessionID,
         text,
         ...(str(data.description) ? { description: str(data.description) } : {}),
+        ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+        ...(str(e.id) ? { eventID: str(e.id) } : {}),
         createdAt: num(e.created) ?? Date.now(),
       })
     }

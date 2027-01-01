@@ -33,6 +33,7 @@ import { DiffChips } from './parts/DiffChips'
 import { collectChangedFiles, sumChangedFiles } from './parts/changedFiles'
 import type { ChangedFile } from './parts/changedFiles'
 import { MSG_SPACING } from './messageSpacing'
+import { TriggerMessageView } from './TriggerMessageView'
 import { MessageExpandPanel } from './messageExpand'
 import { useMessageExpandRender } from './messageExpandShared'
 import {
@@ -54,6 +55,7 @@ import {
   type RenderItem,
 } from './messageRenderLogic'
 import type { Message, TextPart, ToolPart, TextContent, AssistantMessageInfo } from '../../types/message'
+import { isTriggerMessage } from '../../types/message'
 import {
   ENTRY_GROW_DURATION_MS,
   isEntryGrowComplete,
@@ -648,6 +650,12 @@ export const MessageRenderer = memo(function MessageRenderer({
 }: MessageRendererProps) {
   const { info } = message
   const isUser = info.role === 'user'
+
+  // 触发型消息（目标模式/自动化/后台任务）：独立的来源徽章或系统通知条，
+  // 不进入普通用户气泡 / 助手回复渲染路径。
+  if (isTriggerMessage(info)) {
+    return <TriggerMessageView message={message} />
+  }
 
   if (isUser) {
     return (

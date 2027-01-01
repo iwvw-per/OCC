@@ -12,6 +12,8 @@ import { logger } from '../utils/logger'
 import { isUserUIMessage, toApiMessageWithParts, toUIMessage } from '../utils/messageConversion'
 import { preferCompatibleText } from '../store/messagePartMerge'
 import { activeSessionStore, messageStore, type RevertState, type SessionState } from '../store'
+import { editTransactionStore } from '../store/editTransactionStore'
+import { turnDetailCache } from '../store/conversationCache'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import { getHarnessId } from '../api/harness/registry'
 import {
@@ -46,6 +48,7 @@ import type { BackgroundJobStatus } from '../features/workStatus/backgroundJobs'
 import { estimateHistoryPageSize } from '../constants/pagination'
 import i18n from '../i18n'
 import type { MessageError } from '../types/message'
+import { isTurnBoundaryMessage } from '../types/message'
 
 /**
  * 计算「需要按完整消息补拉」的轮次 id 集合。
@@ -1383,7 +1386,7 @@ export function useSessionManager({
         // 找到下一轮首条 user 消息，作为本轮结束边界
         let endIndex = messages.length
         for (let i = startIndex + 1; i < messages.length; i++) {
-          if (messages[i].info.role === 'user') {
+          if (isTurnBoundaryMessage(messages[i].info)) {
             endIndex = i
             break
           }
@@ -1431,6 +1434,14 @@ export function useSessionManager({
         let usable: ApiMessageWithParts[] = []
         let usedProjectedTurn = false
 
+        // 展开缓存优先：同一会话内重复展开同一轮直接命中本轮完整消息，避免重复请求。
+        const cachedTurnDetail = turnDetailCache.get(sessionId, turnUserMessageId)
+        if (Array.isArray(cachedTurnDetail) && cachedTurnDetail.length > 0) {
+          usable = cachedTurnDetail as ApiMessageWithParts[]
+          usedProjectedTurn = true
+        }
+
+        if (usable.length === 0) {
         // 按轮拉取本身就是 Capability 判定，无需再单独 probe 一次。
         const turnSupported = peekTurnSupport(serverId)
         if (turnSupported === true) {
@@ -1496,6 +1507,10 @@ export function useSessionManager({
             sessionErrorHandler('hydrate turn', error)
             throw error
           }
+        }
+        if (usable.length > 0) {
+          void turnDetailCache.put(sessionId, turnUserMessageId, usable)
+        }
         }
 
         if (usable.length === 0) return
@@ -1596,6 +1611,26 @@ export function useSessionManager({
     (revertState: RevertState) => {
       if (!sessionId) return
       messageStore.setRevertState(sessionId, revertState)
+      // 事务 store 兜底：非动画路径（handleUndo）没有同步建事务，这里补建并标记 synced
+      if (!editTransactionStore.get(sessionId)) {
+        const state = messageStore.getSessionState(sessionId)
+        const messages = state?.messages ?? []
+        const index = messages.findIndex(m => m.info.id === revertState.messageId)
+        if (index >= 0) {
+          const target = messages[index]
+          const created = editTransactionStore.start(sessionId, {
+            target: {
+              messageId: revertState.messageId,
+              createdAt: target?.info.time?.created ?? Date.now(),
+              boundaryIndex: index,
+              hiddenMessageIds: messages.slice(index).map(m => m.info.id),
+              history: revertState.history,
+              ...(target?.info.turnId ? { turnId: target.info.turnId } : {}),
+            },
+          })
+          editTransactionStore.markSynced(sessionId, created.transaction.revertTxId)
+        }
+      }
     },
     [sessionId],
   )
@@ -1617,6 +1652,8 @@ export function useSessionManager({
 
     const state = messageStore.getSessionState(sessionId)
     if (!state?.revertState) return
+    const activeTx = editTransactionStore.get(sessionId)
+    if (activeTx) editTransactionStore.cancel(sessionId, activeTx.revertTxId)
 
     const { history } = state.revertState
     if (history.length === 0) return
@@ -1655,6 +1692,8 @@ export function useSessionManager({
 
     const state = messageStore.getSessionState(sessionId)
     const dir = state?.directory || directoryRef.current
+    const activeTx = editTransactionStore.get(sessionId)
+    if (activeTx) editTransactionStore.cancel(sessionId, activeTx.revertTxId)
 
     try {
       await unrevertSession(sessionId, dir, sessionKeyToServerId(sessionId))
@@ -1671,6 +1710,8 @@ export function useSessionManager({
   const clearRevert = useCallback(() => {
     if (!sessionId) return
     messageStore.setRevertState(sessionId, null)
+    const tx = editTransactionStore.get(sessionId)
+    if (tx) editTransactionStore.cancel(sessionId, tx.revertTxId)
   }, [sessionId])
 
   // ============================================
@@ -1682,6 +1723,8 @@ export function useSessionManager({
   // 这里不再写任何“全局当前 session”状态。
   useEffect(() => {
     if (sessionId) {
+      // 切换会话时清掉展开明细缓存的内存热项，避免跨会话/跨快照读到旧过程内容
+      void turnDetailCache.invalidate(sessionId)
       const cached = messageStore.getSessionState(sessionId)
       const canUseCached = !!cached && cached.loadState === 'loaded' && !cached.isStale && cached.messages.length > 0
 

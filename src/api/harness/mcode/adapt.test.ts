@@ -340,3 +340,219 @@ describe('mcode project/status/path normalization', () => {
     expect(entries[1]?.name).toBe('README.md')
   })
 })
+
+describe('阶段0：mcode Normalizer 快速修复', () => {
+  const runCodeParent = {
+    tool_name: 'run_code',
+    tool_call_id: 'call_parent',
+    tool_call_status: 2,
+    tool_call_args: '{"code":"const r = await tools.read({ path: \\"a.ts\\" })"}',
+    tool_call_result_data:
+      '{"content":[{"type":"text","text":"{\\"ok\\":true}"}],"details":{"ptc":{"version":1,"child_calls":[{"child_tool_call_id":"call_child","parent_tool_call_id":"call_parent","tool_name":"read","status":"completed"}]}}}',
+  }
+
+  it('drops successful run_code wrapper but keeps its real inner tool call', () => {
+    const msg = adaptMcodeMessage(
+      {
+        msg_id: 'msg_ptc',
+        role: 'assistant',
+        timestamp: 1000,
+        finish_reason: 'toolUse',
+        tool_calls: [
+          runCodeParent,
+          {
+            tool_name: 'read',
+            tool_call_id: 'call_child',
+            tool_call_status: 2,
+            tool_call_args: '{"path":"a.ts"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"1→const a = 1"}],"details":{"textFile":{"path":"/repo/a.ts","numLines":1}}}',
+          },
+        ],
+      },
+      'mvs_1',
+    )
+    const toolParts = msg!.parts.filter(p => p.type === 'tool') as Array<{ id: string; tool: string; state: { status: string; metadata?: Record<string, unknown> } }>
+    expect(toolParts.map(t => t.id)).toEqual(['call_child'])
+    expect(toolParts.map(t => t.tool)).toEqual(['read'])
+    expect(toolParts[0].state.metadata?.filepath).toBe('/repo/a.ts')
+  })
+
+  it('keeps a failed run_code wrapper with no inner calls (pure calculation/error)', () => {
+    const msg = adaptMcodeMessage(
+      {
+        msg_id: 'msg_ptc_fail',
+        role: 'assistant',
+        timestamp: 1000,
+        finish_reason: 'toolUse',
+        tool_calls: [
+          {
+            tool_name: 'run_code',
+            tool_call_id: 'call_fail',
+            tool_call_status: 3,
+            tool_call_args: '{"code":"return 1"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"<ptc_error code=\\"invalid_code\\">bad</ptc_error>"}],"details":{"ptc":{"child_calls":[]},"is_error":true}}',
+          },
+        ],
+      },
+      'mvs_1',
+    )
+    const toolParts = msg!.parts.filter(p => p.type === 'tool') as Array<{ id: string; state: { status: string; error?: string } }>
+    expect(toolParts.map(t => t.id)).toEqual(['call_fail'])
+    expect(toolParts[0].state.status).toBe('error')
+  })
+
+  it('flattens mcode details into state.metadata (diff, exit, sub_session_id, timing)', () => {
+    const msg = adaptMcodeMessage(
+      {
+        msg_id: 'msg_details',
+        role: 'assistant',
+        timestamp: 1000,
+        finish_reason: 'toolUse',
+        tool_calls: [
+          {
+            tool_name: 'edit',
+            tool_call_id: 'call_edit',
+            tool_call_status: 2,
+            tool_call_args: '{"file_path":"a.ts","old_string":"a","new_string":"b"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"Successfully replaced 1 block(s) in a.ts."}],"details":{"diff":"@@ -1 +1 @@\\n-a\\n+b","timing":{"commandTimerStartedAt":900}}}',
+          },
+          {
+            tool_name: 'bash',
+            tool_call_id: 'call_bash',
+            tool_call_status: 2,
+            tool_call_args: '{"command":"ls","description":"list"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"a.ts"}],"details":{"execution":{"status":"succeeded","exitCode":0},"timing":{"commandTimerStartedAt":950}}}',
+          },
+          {
+            tool_name: 'task',
+            tool_call_id: 'call_task',
+            tool_call_status: 2,
+            tool_call_args: '{"agent_name":"explore","description":"check"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"<task_background task_id=\\"bg_1\\" session_id=\\"mvs_child\\">started</task_background>"}],"details":{"status":"started","task_id":"bg_1","sub_session_id":"mvs_child"}}',
+          },
+        ],
+      },
+      'mvs_1',
+    )
+    const tools = msg!.parts.filter(p => p.type === 'tool') as Array<{ id: string; state: { metadata?: Record<string, unknown>; time?: { start?: number } } }>
+    const byId = Object.fromEntries(tools.map(t => [t.id, t.state]))
+    expect(byId.call_edit.metadata?.diff).toContain('-a')
+    expect(byId.call_bash.metadata?.exit).toBe(0)
+    expect(byId.call_task.metadata?.sessionId).toBe('mvs_child')
+    expect(byId.call_task.metadata?.taskId).toBe('bg_1')
+    expect(byId.call_task.metadata?.background).toBe(true)
+    expect(byId.call_edit.time?.start).toBe(900)
+    expect(byId.call_bash.time?.start).toBe(950)
+  })
+
+  it('strips injected hook blocks from tool output without touching literal source text in a separate block', () => {
+    const msg = adaptMcodeMessage(
+      {
+        msg_id: 'msg_hook',
+        role: 'assistant',
+        timestamp: 1000,
+        finish_reason: 'toolUse',
+        tool_calls: [
+          {
+            tool_name: 'write',
+            tool_call_id: 'call_write',
+            tool_call_status: 2,
+            tool_call_args: '{"path":"a.ts","content":"x"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"Successfully wrote 1 bytes to a.ts"},{"type":"text","text":"<plugin-hook-context>\\n<system-reminder>x</system-reminder>\\n</plugin-hook-context>"}],"details":{}}',
+          },
+          {
+            tool_name: 'read',
+            tool_call_id: 'call_read',
+            tool_call_status: 2,
+            tool_call_args: '{"path":"doc.md"}',
+            tool_call_result_data:
+              '{"content":[{"type":"text","text":"file mentions <system-reminder> literally"}],"details":{}}',
+          },
+        ],
+      },
+      'mvs_1',
+    )
+    const tools = msg!.parts.filter(p => p.type === 'tool') as Array<{ id: string; state: { output?: string } }>
+    const byId = Object.fromEntries(tools.map(t => [t.id, t.state.output ?? '']))
+    expect(byId.call_write).toBe('Successfully wrote 1 bytes to a.ts')
+    expect(byId.call_write).not.toContain('plugin-hook-context')
+    // 真实文件内容（块内并非以注入标签开头）必须原样保留
+    expect(byId.call_read).toContain('literally')
+  })
+
+  it('marks mcode background-task role=user receipt with mcodeSource/mcodeOrigin and does not treat it as human input', () => {
+    const raw = {
+      msg_id: 'msg-user-v1-bg',
+      role: 'user',
+      msg_type: 1,
+      timestamp: 1000,
+      msg_content: 'Background task “x”: succeeded.',
+      source: 'background-task',
+      origin_json: JSON.stringify({
+        kind: 'background-task-terminal',
+        taskIds: ['bg_1'],
+        tasks: [{ taskId: 'bg_1', name: 'x', status: 'succeeded' }],
+        continuedFromTurnId: 'turn_prev',
+        observedTerminalCount: 1,
+      }),
+    }
+    const msg = adaptMcodeMessage(raw, 'mvs_1')
+    const info = msg!.info as { mcodeSource?: string; mcodeOrigin?: Record<string, unknown> }
+    expect(info.mcodeSource).toBe('background-task')
+    expect(info.mcodeOrigin?.continuedFromTurnId).toBe('turn_prev')
+    expect((info.mcodeOrigin?.tasks as Array<{ status: string }>)[0]?.status).toBe('succeeded')
+    // 人类用户消息不带 mcodeSource=background-task
+    const human = adaptMcodeMessage({ msg_id: 'msg-user-v1-ok', role: 'user', msg_content: 'hi', source: 'api' }, 'mvs_1')
+    expect((human!.info as { mcodeSource?: string }).mcodeSource).toBe('api')
+  })
+  it('preserves turn_id and thread-goal trigger metadata so multi-turn replies split', () => {
+    const goal = adaptMcodeMessage(
+      {
+        msg_id: 'msg-goal-user',
+        role: 'user',
+        msg_type: 1,
+        timestamp: 1000,
+        msg_content: '完成所有任务',
+        source: 'thread-goal',
+        turn_id: 'turn_1',
+      },
+      'mvs_1',
+    )
+    const goalInfo = goal!.info as {
+      triggerKind?: string
+      triggerPlacement?: string
+      turnId?: string
+      mcodeSource?: string
+    }
+    expect(goalInfo.triggerKind).toBe('goal')
+    expect(goalInfo.triggerPlacement).toBe('user')
+    expect(goalInfo.turnId).toBe('turn_1')
+    expect(goalInfo.mcodeSource).toBe('thread-goal')
+
+    const reply = adaptMcodeMessage(
+      {
+        msg_id: 'msg-goal-reply',
+        role: 'assistant',
+        msg_type: 2,
+        timestamp: 2000,
+        msg_content: '已完成',
+        source: 'thread-goal',
+        turn_id: 'turn_2',
+        finish_reason: 'stop',
+      },
+      'mvs_1',
+    )
+    const replyInfo = reply!.info as { turnId?: string; mcodeSource?: string; triggerKind?: string }
+    expect(replyInfo.turnId).toBe('turn_2')
+    expect(replyInfo.mcodeSource).toBe('thread-goal')
+    // 助手回复自身不应被标成触发消息（否则会被当成用户侧指令渲染）
+    expect(replyInfo.triggerKind).toBeUndefined()
+  })
+
+})

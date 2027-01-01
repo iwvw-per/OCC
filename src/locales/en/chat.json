@@ -291,7 +291,11 @@
   "undoStatus": {
     "editing": "Editing",
     "redo": "Redo",
-    "redoAll": "Redo All"
+    "redoAll": "Redo All",
+    "syncing": "Syncing undo…",
+    "failed": "Undo sync failed",
+    "retry": "Retry",
+    "cancel": "Cancel"
   },
   "sidebar": {
     "waitingOnYou": "Waiting on you",

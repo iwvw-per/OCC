@@ -253,6 +253,12 @@ export function adaptTurnSkeleton(data: unknown[]): SkeletonAdaptResult {
       time: { created: createdAt },
       text: str(user.text) ?? '',
       ...(files.length > 0 ? { files } : {}),
+      ...(str(user.triggerKind) ? { triggerKind: str(user.triggerKind) } : {}),
+      ...(str(user.triggerLabel) ? { triggerLabel: str(user.triggerLabel) } : {}),
+      ...(str(user.triggerPlacement) ? { triggerPlacement: str(user.triggerPlacement) } : {}),
+      ...(str(user.triggerTitle) ? { triggerTitle: str(user.triggerTitle) } : {}),
+      ...(str(user.mcodeSource) ? { mcodeSource: str(user.mcodeSource) } : {}),
+      ...(str(user.turnId) ? { turnId: str(user.turnId) } : {}),
     })
 
     // 最终回复（可能有多条：多段执行，见 SkeletonTurnRaw.replies 的说明）

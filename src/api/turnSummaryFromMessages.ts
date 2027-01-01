@@ -10,12 +10,22 @@
 // 这是分层读取的兜底层：消息本身始终是规范事实，摘要只是派生读模型。
 
 import type { ApiMessageWithParts } from './types'
+import { classifyTriggerSource, deriveTriggerDisplayText } from './conversation/trigger'
 
 interface SkeletonTurnEntry {
   type: 'turn'
   id: string
   time: { created: number }
-  user: { text: string; files: Array<{ mime?: string; name?: string; source: { type: 'inline' } }> }
+  user: {
+    text: string
+    files: Array<{ mime?: string; name?: string; source: { type: 'inline' } }>
+    triggerKind?: string
+    triggerLabel?: string
+    triggerPlacement?: string
+    triggerTitle?: string
+    mcodeSource?: string
+    turnId?: string
+  }
   replies: Array<{ text: string; messageID?: string; ordinal: number }>
   stats: { reasoningCount: number; stepCount: number }
   durationMs?: number
@@ -105,19 +115,89 @@ function userFiles(message: ApiMessageWithParts): SkeletonTurnEntry['user']['fil
  * 摘要里剔除，同时把它的原始消息作为 `tailMessages` 返回，避免把半截快照
  * 当成历史；后续 SSE delta 可以安全地落在原始消息上。
  */
+function triggerFieldsOf(message: ApiMessageWithParts): {
+  triggerKind?: string
+  triggerLabel?: string
+  triggerPlacement?: string
+  triggerTitle?: string
+  mcodeSource?: string
+  turnId?: string
+} {
+  const info = message.info as Record<string, unknown>
+  const strField = (key: string) => {
+    const value = info[key]
+    return typeof value === 'string' && value.trim() ? value : undefined
+  }
+  return {
+    triggerKind: strField('triggerKind'),
+    triggerLabel: strField('triggerLabel'),
+    triggerPlacement: strField('triggerPlacement'),
+    triggerTitle: strField('triggerTitle'),
+    mcodeSource: strField('mcodeSource'),
+    turnId: strField('turnId'),
+  }
+}
+
+function makeContinuationBoundary(assistant: ApiMessageWithParts): ApiMessageWithParts {
+  const learned = triggerFieldsOf(assistant)
+  const meta = classifyTriggerSource(learned.mcodeSource)
+  const kind = meta?.kind ?? 'system'
+  const placement = meta?.placement ?? 'notice'
+  const label = meta?.label ?? '续跑'
+  const title =
+    kind === 'goal'
+      ? '目标模式续跑'
+      : deriveTriggerDisplayText({ kind, text: (assistant.info as { text?: string }).text ?? '' })
+  const info = assistant.info as { sessionID: string; time?: { created?: number } }
+  return {
+    info: {
+      id: `${assistant.info.id}-continuation`,
+      sessionID: info.sessionID,
+      role: 'user',
+      time: { created: info.time?.created ?? 0 },
+      agent: '',
+      model: { providerID: '', modelID: '' },
+      triggerKind: kind,
+      triggerLabel: label,
+      triggerPlacement: placement,
+      triggerTitle: title,
+      ...(learned.mcodeSource ? { mcodeSource: learned.mcodeSource } : {}),
+      ...(learned.turnId ? { turnId: learned.turnId } : {}),
+    } as never,
+    parts: [],
+  }
+}
+
 export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]): BuiltTurnSummaries {
-  const groups: Array<{ user: ApiMessageWithParts; assistants: ApiMessageWithParts[] }> = []
-  let current: { user: ApiMessageWithParts; assistants: ApiMessageWithParts[] } | null = null
-  for (const message of messages) {
+  const groups: Array<{ user: ApiMessageWithParts; assistants: ApiMessageWithParts[]; turnId?: string; startIndex: number }> = []
+  let current: (typeof groups)[number] | null = null
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]!
     const role = message.info.role
-    if (role === 'user') {
-      current = { user: message, assistants: [] }
+    const learned = triggerFieldsOf(message)
+    // 人类提问与触发型消息（目标模式续跑、自动化、后台回执）都开启新轮次。
+    if (role === 'user' || learned.triggerKind) {
+      current = { user: message, assistants: [], turnId: learned.turnId, startIndex: index }
       groups.push(current)
       continue
     }
-    if (role === 'assistant' && current) {
-      current.assistants.push(message)
+    if (role !== 'assistant') continue
+    if (!current) {
+      // 无前置 user 的助手：合成续跑边界，避免整段历史被丢弃。
+      const boundary = makeContinuationBoundary(message)
+      current = { user: boundary, assistants: [message], turnId: learned.turnId, startIndex: index }
+      groups.push(current)
+      continue
     }
+    // 后端轮次变化但中间没有可见 user 消息（mcode 隐藏续跑）：切出独立轮次。
+    if (learned.turnId && current.turnId && learned.turnId !== current.turnId) {
+      const boundary = makeContinuationBoundary(message)
+      current = { user: boundary, assistants: [message], turnId: learned.turnId, startIndex: index }
+      groups.push(current)
+      continue
+    }
+    if (learned.turnId && !current.turnId) current.turnId = learned.turnId
+    current.assistants.push(message)
   }
 
   const entries: SkeletonTurnEntry[] = []
@@ -184,6 +264,7 @@ export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]):
         ordinal: visible.ordinal,
       }))
 
+    const userTriggerFields = triggerFieldsOf(user)
     const entry: SkeletonTurnEntry = {
       type: 'turn',
       id: userId,
@@ -195,6 +276,12 @@ export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]):
           .filter(text => text.trim())
           .join('\n'),
         files: userFiles(user),
+        ...(userTriggerFields.triggerKind ? { triggerKind: userTriggerFields.triggerKind } : {}),
+        ...(userTriggerFields.triggerLabel ? { triggerLabel: userTriggerFields.triggerLabel } : {}),
+        ...(userTriggerFields.triggerPlacement ? { triggerPlacement: userTriggerFields.triggerPlacement } : {}),
+        ...(userTriggerFields.triggerTitle ? { triggerTitle: userTriggerFields.triggerTitle } : {}),
+        ...(userTriggerFields.mcodeSource ? { mcodeSource: userTriggerFields.mcodeSource } : {}),
+        ...(userTriggerFields.turnId ? { turnId: userTriggerFields.turnId } : {}),
       },
       replies,
       stats: { reasoningCount, stepCount },
@@ -206,8 +293,11 @@ export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]):
 
     if (isUnsettled) {
       tailTurnId = userId
-      const start = messages.indexOf(user)
-      tailMessages = start >= 0 ? messages.slice(start) : [user, ...assistants]
+      const start = group.startIndex
+      tailMessages =
+        messages[start]?.info.id === user.info.id
+          ? messages.slice(start)
+          : [user, ...assistants]
     }
   }
 

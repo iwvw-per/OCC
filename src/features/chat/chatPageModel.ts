@@ -1,5 +1,10 @@
 import type { Message, ToolPart } from '../../types/message'
-import { isAbortedMessage, isVisibleReasoningContent, isVisibleTextContent } from '../../types/message'
+import {
+  isAbortedMessage,
+  isTurnBoundaryMessage,
+  isVisibleReasoningContent,
+  isVisibleTextContent,
+} from '../../types/message'
 import { isToolCallsFinish, messageCompletedAt } from '../../store/messagePartMerge'
 import { collectChangedFiles } from '../message/parts/changedFiles'
 import type { ChangedFile } from '../message/parts/changedFiles'
@@ -50,16 +55,28 @@ export function buildTurnDurationMap(messages: Message[], visibleMessages: Messa
     map.set(currentVisibleAssistantId, currentLastCompleted - currentUserCreated)
   }
 
+  let currentTurnId: string | undefined
   for (const message of messages) {
-    if (message.info.role === 'user') {
+    if (isTurnBoundaryMessage(message.info)) {
       commitTurn()
       currentUserCreated = message.info.time?.created ?? null
       currentVisibleAssistantId = null
       currentLastCompleted = null
+      currentTurnId = message.info.turnId
       continue
     }
 
     if (currentUserCreated == null || message.info.role !== 'assistant') continue
+    // 后端轮次切换（如 mcode 隐藏续跑没有可见触发消息）同样切出独立回合计时
+    if (message.info.turnId && currentTurnId && message.info.turnId !== currentTurnId) {
+      commitTurn()
+      currentUserCreated = message.info.time?.created ?? null
+      currentVisibleAssistantId = null
+      currentLastCompleted = null
+      currentTurnId = message.info.turnId
+    } else if (message.info.turnId && !currentTurnId) {
+      currentTurnId = message.info.turnId
+    }
 
     if (visibleAssistantIds.has(message.info.id)) {
       currentVisibleAssistantId = message.info.id
@@ -87,13 +104,22 @@ export function buildTurnLatestAssistantIdSet(visibleMessages: Message[]): Set<s
     if (currentLatestAssistantId) latestIds.add(currentLatestAssistantId)
   }
 
+  let currentTurnId: string | undefined
   for (const message of visibleMessages) {
-    if (message.info.role === 'user') {
+    if (isTurnBoundaryMessage(message.info)) {
       commitTurn()
       currentLatestAssistantId = null
+      currentTurnId = message.info.turnId
       continue
     }
     if (message.info.role === 'assistant') {
+      if (message.info.turnId && currentTurnId && message.info.turnId !== currentTurnId) {
+        commitTurn()
+        currentLatestAssistantId = null
+        currentTurnId = message.info.turnId
+      } else if (message.info.turnId && !currentTurnId) {
+        currentTurnId = message.info.turnId
+      }
       currentLatestAssistantId = message.info.id
     }
   }
@@ -497,27 +523,41 @@ export function buildProcessTimeline(
   type TurnBag = {
     user: Message | null
     assistants: Message[]
+    /** 后端轮次标识（mcode turn_id）：续跑轮切换时用于切出独立处理块 */
+    turnId?: string
   }
 
   const turns: TurnBag[] = []
   let current: TurnBag | null = null
 
   for (const message of visibleMessages) {
-    if (message.info.role === 'user') {
+    // 人类提问与触发型消息（目标模式续跑 / 自动化 / 后台任务回执）都是新处理块边界。
+    // 触发消息本身作为 turn.user 输出，后面的助手回复挂在它自己的折叠块里，
+    // 不会再并进上一轮最终回答后面。
+    if (isTurnBoundaryMessage(message.info)) {
       if (current) turns.push(current)
-      current = { user: message, assistants: [] }
+      current = { user: message, assistants: [], turnId: message.info.turnId }
       continue
     }
     if (message.info.role !== 'assistant') continue
     // 过滤完全没有任何有效内容/统计/错误的非流式空 assistant 消息，
     // 防止网络中转导致的幽灵空消息污染时间线并被装入过程壳
     if (!isEffectiveAssistantMessage(message)) continue
+    const turnId = message.info.turnId
     if (!current) {
       // 无前置 user 的助手消息（例如新对话直接运行 /goal 或命令触发，以及页首历史续段）：
       // 归入无 user 回合，照常进入过程壳 / 分层步骤判定，避免丢失「处理中」与折叠块。
-      current = { user: null, assistants: [message] }
+      current = { user: null, assistants: [message], turnId }
       continue
     }
+    // 后端轮次发生变化但没有可见触发消息（mcode 隐藏续跑）：切出独立处理块，
+    // 而不是把续跑回复附加在上一轮最终回答后面。
+    if (turnId && current.turnId && turnId !== current.turnId) {
+      turns.push(current)
+      current = { user: null, assistants: [message], turnId }
+      continue
+    }
+    if (turnId && !current.turnId) current.turnId = turnId
     current.assistants.push(message)
   }
   if (current) turns.push(current)

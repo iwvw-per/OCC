@@ -1406,13 +1406,26 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
   }
   if ((payload.type as string) === EventTypes.SESSION_SYNTHETIC) {
     const props = (payload as {
-      properties?: { sessionID?: unknown; text?: unknown; description?: unknown; createdAt?: unknown }
+      properties?: {
+        sessionID?: unknown
+        text?: unknown
+        description?: unknown
+        metadata?: unknown
+        eventID?: unknown
+        createdAt?: unknown
+      }
     }).properties
     if (props && typeof props.sessionID === 'string' && typeof props.text === 'string') {
+      const metadata =
+        props.metadata && typeof props.metadata === 'object' && !Array.isArray(props.metadata)
+          ? (props.metadata as Record<string, unknown>)
+          : undefined
       callbacks.onSessionSynthetic?.({
         sessionID: props.sessionID,
         text: props.text,
         ...(typeof props.description === 'string' ? { description: props.description } : {}),
+        ...(metadata ? { metadata } : {}),
+        ...(typeof props.eventID === 'string' ? { eventID: props.eventID } : {}),
         ...(typeof props.createdAt === 'number' ? { createdAt: props.createdAt } : {}),
       })
     }

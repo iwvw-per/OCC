@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDownIcon, CloseIcon, PermissionListIcon, QuestionIcon } from '../../../components/Icons'
 import { NativeTooltip } from '../../../components/ui'
 import { UndoStatus } from './UndoStatus'
+import type { EditPhase } from '../../../api/conversation/editTransaction'
 import { usePresence } from '../../../hooks'
 import type { CollapsedDialogInfo } from '../InputBox'
 
@@ -35,6 +36,10 @@ interface FloatingActionsProps {
   revertSteps?: number
   onRedo?: () => void
   onRedoAll?: () => void
+  editTransactionPhase?: EditPhase | null
+  editTransactionError?: string
+  onRetryUndo?: () => void
+  onCancelUndo?: () => void
   collapsedPermission?: CollapsedDialogInfo
   collapsedQuestion?: CollapsedDialogInfo
   /** 离开底部且未收起时显示快速回到底部按钮 */
@@ -56,6 +61,10 @@ export const FloatingActions = memo(function FloatingActions({
   revertSteps,
   onRedo,
   onRedoAll,
+  editTransactionPhase,
+  editTransactionError,
+  onRetryUndo,
+  onCancelUndo,
   collapsedPermission,
   collapsedQuestion,
   showScrollToBottom,
@@ -116,8 +125,30 @@ export const FloatingActions = memo(function FloatingActions({
         )}
       </PresenceItem>
 
-      <PresenceItem show={!!canRedo}>
-        {canRedo && <UndoStatus revertSteps={revertSteps ?? 0} onRedo={onRedo} onRedoAll={onRedoAll} />}
+      <PresenceItem
+        show={Boolean(
+          canRedo ||
+            (editTransactionPhase &&
+              editTransactionPhase !== 'idle' &&
+              editTransactionPhase !== 'synced'),
+        )}
+      >
+        {Boolean(
+          canRedo ||
+            (editTransactionPhase &&
+              editTransactionPhase !== 'idle' &&
+              editTransactionPhase !== 'synced'),
+        ) && (
+          <UndoStatus
+            revertSteps={revertSteps ?? 0}
+            onRedo={onRedo}
+            onRedoAll={onRedoAll}
+            phase={editTransactionPhase}
+            error={editTransactionError}
+            onRetry={onRetryUndo}
+            onCancel={onCancelUndo}
+          />
+        )}
       </PresenceItem>
 
       {/* 上下文过重量提示：解释「只发两个字也 413」，并给出脱困路径 */}

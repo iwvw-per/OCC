@@ -11,6 +11,11 @@
 import type { ApiSession, ApiMessageWithParts, Part, TextPart, ReasoningPart, ToolPart, FilePart } from '../../types'
 import type { TokenUsage } from '../../../types/message'
 import { rec, str, num, list } from '../../v2/adapt'
+import {
+  classifyTriggerSource,
+  deriveTriggerDisplayText,
+  extractGoalObjective,
+} from '../../conversation/trigger'
 
 export const MCODE_DEFAULT_AGENT = 'mavis'
 export const MCODE_LOCAL_PROJECT_ID = 'mcode-workspace'
@@ -148,6 +153,128 @@ function parseJsonSafe(raw: unknown): unknown {
   }
 }
 
+const INJECTED_HOOK_PREFIXES = ['<plugin-hook-context>', '<system-reminder>']
+
+/**
+ * 剥离 mcode 注入的顶层 hook / reminder 文本块。
+ *
+ * ⚠️ 只处理「独立 content block 且整块以注入标签开头」的文本；用户 read/grep 到
+ * 包含这些标签字面量的源码/文档时必须原样保留，禁止全局正则截断。
+ */
+export function stripInjectedMcodeBlocks(
+  blocks: Array<{ text?: unknown; [key: string]: unknown }>,
+): { kept: Array<{ text?: unknown; [key: string]: unknown }>; stripped: string[] } {
+  const kept: Array<{ text?: unknown; [key: string]: unknown }> = []
+  const stripped: string[] = []
+  for (const block of blocks) {
+    const text = typeof block.text === 'string' ? block.text.trimStart() : ''
+    if (text && INJECTED_HOOK_PREFIXES.some(prefix => text.startsWith(prefix))) {
+      stripped.push(text)
+      continue
+    }
+    kept.push(block)
+  }
+  return { kept, stripped }
+}
+
+function flattenMcodeResultDetails(details: Record<string, unknown>, toolName: string): Record<string, unknown> {
+  const lower = toolName.toLowerCase()
+  const extra: Record<string, unknown> = {}
+  const timing = rec(details.timing)
+  if (Object.keys(timing).length > 0) extra.timing = timing
+  if (details.ptc_child) extra.ptcChild = details.ptc_child
+
+  if (lower === 'bash' || lower === 'shell') {
+    const execution = rec(details.execution)
+    if (num(execution.exitCode) !== undefined) extra.exit = num(execution.exitCode)
+    if (typeof execution.status === 'string') extra.status = execution.status
+    if (details.output) extra.outputInfo = details.output
+  }
+  if (lower === 'edit' || lower === 'write' || lower === 'patch') {
+    const diff = str(details.diff) ?? str(details.patch)
+    if (diff) extra.diff = diff
+    const filepath = str(details.filepath) ?? str(details.filePath) ?? str(details.path)
+    if (filepath) extra.filepath = filepath
+  }
+  if (lower === 'read') {
+    const textFile = rec(details.textFile)
+    if (Object.keys(textFile).length > 0) {
+      extra.filepath = str(textFile.path) ?? extra.filepath
+      if (textFile.truncatedByOutputLimit === true || textFile.wholeFileAutoTruncated === true) {
+        extra.truncated = true
+      }
+    }
+  }
+  if (lower === 'task' || lower === 'subagent') {
+    const subSession = str(details.sub_session_id) ?? str(details.subSessionId)
+    const taskId = str(details.task_id) ?? str(details.taskId)
+    if (subSession) extra.sessionId = subSession
+    if (taskId) extra.taskId = taskId
+    if (typeof details.status === 'string') extra.taskStatus = details.status
+    if (taskId || subSession) extra.background = true
+  }
+  if (lower === 'run_code' || lower === 'execute') {
+    const ptc = rec(details.ptc)
+    if (Array.isArray(ptc.child_calls) && ptc.child_calls.length > 0) {
+      extra.childCalls = ptc.child_calls
+    }
+  }
+  return extra
+}
+
+/** 判断 mcode 消息是否是后台任务完成回执（role=user 的系统注入，不是人类输入）。 */
+export function isMcodeBackgroundTaskReceipt(raw: unknown): boolean {
+  const m = rec(raw)
+  if (str(m.role) !== 'user') return false
+  if (str(m.source) !== 'background-task') return false
+  const origin = rec(parseJsonSafe(m.origin_json ?? m.originJson))
+  return str(origin.kind) === 'background-task-terminal' || str(origin.kind) === 'background-task'
+}
+
+/** 解析 mcode 后台任务回执的 origin_json 元数据（不依赖人类用户消息语义）。 */
+export function parseMcodeBackgroundTaskOrigin(raw: unknown): Record<string, unknown> {
+  const m = rec(raw)
+  const origin = rec(parseJsonSafe(m.origin_json ?? m.originJson))
+  return {
+    kind: str(origin.kind) ?? 'background-task-terminal',
+    taskIds: list(origin.taskIds ?? origin.task_ids).map(String),
+    tasks: list(origin.tasks).map(item => {
+      const t = rec(item)
+      return {
+        taskId: str(t.taskId) ?? str(t.task_id) ?? '',
+        name: str(t.name) ?? str(t.displayName) ?? str(t.display_name) ?? '',
+        status: str(t.status) ?? '',
+      }
+    }),
+    continuedFromTurnId: str(origin.continuedFromTurnId) ?? str(origin.continued_from_turn_id),
+    observedTerminalCount: num(origin.observedTerminalCount) ?? num(origin.observed_terminal_count),
+  }
+}
+
+/** 基于原始 tool_calls + raw_json.tool_calls 构造 PTC 子调用归属，供去重使用。 */
+export function collectMcodePtcChildCallIds(raw: Record<string, unknown>): Set<string> {
+  const childIds = new Set<string>()
+  const rawJson = rec(parseJsonSafe(raw.raw_json ?? raw.rawJson))
+  for (const rawCall of list(raw.tool_calls ?? raw.toolCalls)) {
+    const call = rec(rawCall)
+    const result = rec(parseJsonSafe(call.tool_call_result_data ?? call.toolCallResultData ?? call.result))
+    const details = rec(result.details)
+    const ptc = rec(details.ptc)
+    for (const child of list(ptc.child_calls ?? ptc.childCalls)) {
+      const c = rec(child)
+      const id = str(c.child_tool_call_id) ?? str(c.childToolCallId) ?? str(c.tool_call_id) ?? ''
+      if (id) childIds.add(id)
+    }
+  }
+  for (const rawCall of list(rawJson.tool_calls ?? rawJson.toolCalls)) {
+    const c = rec(rawCall)
+    const id = str(c.tool_call_id) ?? str(c.toolCallId) ?? ''
+    const parent = str(c.parent_tool_call_id) ?? str(c.parentToolCallId) ?? ''
+    if (id && parent) childIds.add(id)
+  }
+  return childIds
+}
+
 function isMcodeQuestionTool(toolName: string): boolean {
   return toolName.toLowerCase() === 'ask_user'
 }
@@ -260,28 +387,47 @@ export function adaptMcodeToolState(
       ...(start !== undefined ? { time: end !== undefined ? { start, end } : { start } } : {}),
     } as unknown as ToolPart['state']
   }
+  const details = rec(resultObj.details)
+  const flattened = flattenMcodeResultDetails(details, toolName)
   let output = ''
   if (typeof result === 'string') output = result
   else if (result != null) {
     // mcode 的 tool_call_result_data 常是 {content:[{type:'text',text}], details}，
-    // 直接 JSON.stringify 会把界面输出变成带转义的大段 JSON；优先取 text 内容，
-    // 没有 content 时回退原始 JSON（details 仍完整保留在 metadata 中）。
-    const contentBlocks = list(resultObj.content)
-    const textBlocks = contentBlocks
-      .map(item => str(rec(item).text))
+    // 直接 JSON.stringify 会把界面输出变成带转义的大段 JSON；优先取 text 内容。
+    // 注入的 hook/system-reminder 独立块只剥离，不进入工具输出正文。
+    const contentBlocks = list(resultObj.content).map(item => rec(item))
+    const { kept } = stripInjectedMcodeBlocks(contentBlocks)
+    const textBlocks = kept
+      .map(item => str(item.text))
       .filter((text): text is string => Boolean(text))
     output = textBlocks.length > 0 ? textBlocks.join('\n') : JSON.stringify(result)
   }
   const metadata = isMcodeQuestionTool(toolName)
     ? normalizeMcodeQuestionMetadata(rawInput, resultObj)
-    : resultObj
+    : { ...resultObj, ...flattened, rawDetails: resultObj.details }
+  const timing = rec(flattened.timing)
+  const timingStart =
+    num(timing.commandTimerStartedAt) ??
+    num(timing.start) ??
+    num(timing.startedAt) ??
+    num(timing.createdAt)
+  const timingEnd = num(timing.completedAt) ?? num(timing.end) ?? num(timing.endedAt)
+  const resolvedStart = timingStart ?? start
+  const resolvedEnd =
+    timingEnd ??
+    end ??
+    (resolvedStart !== undefined && durationMs !== undefined && durationMs >= 0
+      ? resolvedStart + durationMs
+      : undefined)
   return {
     status: 'completed',
     input,
     output,
     title,
     metadata,
-    ...(start !== undefined ? { time: end !== undefined ? { start, end } : { start } } : {}),
+    ...(resolvedStart !== undefined
+      ? { time: resolvedEnd !== undefined ? { start: resolvedStart, end: resolvedEnd } : { start: resolvedStart } }
+      : {}),
   } as unknown as ToolPart['state']
 }
 
@@ -415,6 +561,55 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
   const timestamp = num(m.timestamp) ?? num(m.created_at) ?? 0
   const content = str(m.msg_content) ?? str(m.msgContent) ?? ''
   const parts: Part[] = []
+  // 后台任务完成回执在 mcode 里是一条 role=user 消息，但它是系统注入而不是人类输入。
+  // 在消息 info 上打标记（meta.source），由 isHumanUserMessage 及各用户语义入口排除；
+  // 同时按触发源归类（triggerKind/triggerPlacement），在时间线上作为新处理块边界显示。
+  const mcodeSource = str(m.source)
+  const mcodeTurnId = str(m.turn_id) ?? str(m.turnId)
+  const backgroundReceipt = isMcodeBackgroundTaskReceipt(m)
+  const trigger = classifyTriggerSource(mcodeSource)
+  if (role === 'user') {
+    if (backgroundReceipt) {
+      const origin = parseMcodeBackgroundTaskOrigin(m)
+      const tasks = list(origin.tasks).map(item => rec(item))
+      const taskName = str(tasks[0]?.name)
+      const status = str(tasks[0]?.status)
+      const displayTitle =
+        taskName && status
+          ? `${taskName} · ${status}`
+          : taskName || deriveTriggerDisplayText({ kind: 'background-task', text: content })
+      return {
+        info: {
+          id,
+          sessionID,
+          role: 'user',
+          time: { created: timestamp },
+          agent: '',
+          model: { providerID: '', modelID: '' },
+          text: content,
+          mcodeSource: 'background-task',
+          mcodeOrigin: origin,
+          ...(mcodeTurnId ? { turnId: mcodeTurnId } : {}),
+          triggerKind: 'background-task',
+          triggerLabel: trigger?.label ?? '后台任务',
+          triggerPlacement: 'notice',
+          triggerTitle: displayTitle,
+        } as never,
+        parts: content
+          ? [
+              {
+                id: `${id}-text`,
+                sessionID,
+                messageID: id,
+                type: 'text',
+                text: content,
+                synthetic: true,
+              } as TextPart,
+            ]
+          : [],
+      }
+    }
+  }
   if (role === 'user') {
     if (content) {
       parts.push({
@@ -465,6 +660,26 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
         url,
       } as unknown as FilePart)
     }
+    // 非人类触发的用户消息（目标模式续跑 thread-goal、自动化 cron、渠道通信等）：
+    // 保留原始 role=user（延续既有渲染入口），但标记 triggerKind/triggerPlacement，
+    // 让它成为独立处理块边界，并在用户侧带来源徽章显示。
+    const triggerPlacement = trigger?.placement ?? (trigger ? 'user' : undefined)
+    const triggerTitle = trigger
+      ? deriveTriggerDisplayText({
+          kind: trigger.kind,
+          description: str(m.description) ?? str(m.display_content) ?? str(m.displayContent),
+          text: content || extractGoalObjective(content) || '',
+        })
+      : undefined
+    const triggerFields =
+      trigger && mcodeSource !== 'background-task'
+        ? {
+            triggerKind: trigger.kind,
+            triggerLabel: trigger.label,
+            triggerPlacement,
+            ...(triggerTitle ? { triggerTitle } : {}),
+          }
+        : {}
     return {
       info: {
         id,
@@ -473,6 +688,9 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
         time: { created: timestamp },
         agent: '',
         model: { providerID: '', modelID: '' },
+        ...(mcodeSource ? { mcodeSource } : {}),
+        ...(mcodeTurnId ? { turnId: mcodeTurnId } : {}),
+        ...triggerFields,
         ...(content ? { text: content } : {}),
       } as never,
       parts,
@@ -507,18 +725,44 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
       time: { start: firstToken, end: completed },
     } as TextPart)
   }
+  // 每个工具的真实起始时间只来自它自己的 details.timing.commandTimerStartedAt；没有就回退消息 created。
+  const toolTimes = new Map<string, number>()
+  for (const rawCall of list(m.tool_calls ?? m.toolCalls)) {
+    const call = rec(rawCall)
+    const callID = str(call.tool_call_id) ?? str(call.toolCallId) ?? ''
+    if (!callID) continue
+    const result = rec(parseJsonSafe(call.tool_call_result_data ?? call.toolCallResultData ?? call.result))
+    const timing = rec(rec(result.details).timing)
+    const startedAt = num(timing.commandTimerStartedAt) ?? num(timing.start) ?? num(timing.startedAt)
+    if (startedAt !== undefined) toolTimes.set(callID, startedAt)
+  }
+  // PTC 去重：mcode 的 tool_calls[] 同时包含 run_code 包装父调用与其内部真实调用，
+  // 默认会把每个工具步渲染两遍（父 run_code + 真实工具）。这里把带子调用的 run_code
+  // 保留为「包装」元数据而不渲染成独立工具卡，只输出内部真实调用；失败或无子调用的
+  // run_code（纯计算脚本 / 语法错误）仍保留为可见工具卡，避免丢失信息。
+  const ptcChildIds = collectMcodePtcChildCallIds(m)
   let toolIndex = 0
   for (const rawCall of list(m.tool_calls ?? m.toolCalls)) {
     const call = rec(rawCall)
     const callID = str(call.tool_call_id) ?? str(call.toolCallId) ?? `${id}-tool-${toolIndex}`
+    const toolName = str(call.tool_name) ?? str(call.toolName) ?? ''
+    if (toolName.toLowerCase() === 'run_code' && ptcChildIds.size > 0) {
+      const callStatus = toolStatus(call.tool_call_status ?? call.toolCallStatus)
+      if (callStatus !== 'error') {
+        // 仅包装成功的子调用：跳过父卡，子调用本身在下一个迭代中以独立 part 出现
+        toolIndex++
+        continue
+      }
+    }
+    const toolStart = toolTimes.get(callID)
     parts.push({
       id: callID,
       sessionID,
       messageID: id,
       type: 'tool',
       callID,
-      tool: str(call.tool_name) ?? str(call.toolName) ?? '',
-      state: adaptMcodeToolState(call, { created }),
+      tool: toolName,
+      state: adaptMcodeToolState(call, { created: toolStart ?? created, completed: undefined }),
     } as unknown as ToolPart)
     toolIndex++
   }
@@ -548,6 +792,8 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
       ...(usageSnapshot.contextWindow ? { contextWindow: usageSnapshot.contextWindow } : {}),
       finish,
       ...(error ? { error } : {}),
+      ...(mcodeSource ? { mcodeSource } : {}),
+      ...(mcodeTurnId ? { turnId: mcodeTurnId } : {}),
     } as never,
     parts,
   }

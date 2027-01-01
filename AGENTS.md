@@ -28,6 +28,12 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `pluginRpc.ts`:插件 RPC 调用(`/api/rpc/:id/:method`);goal 等无 REST 端点的能力由此读取。
 - `timeline.ts`:任务树(`opencode.timeline` 插件)的读接口与载荷归一化。
 - `sessionLog.ts`:读取耐久会话事件日志(`session.log`),用于回放/诊断。
+- `conversation/`：对话数据模型与分层投影核心（详见 `docs/design/对话数据模型与分层投影设计.md`）：
+  - `canonical.ts`：`ConversationSnapshot` / `CanonicalTurn` / `ExecutionSegment` / `AssistantStep` / `TurnSummary` 契约。
+  - `normalize.ts` / `stats.ts` / `toolAdapter.ts`：Canonical 归一、唯一统计口径（含 PTC 工具计数）、工具分类与结果抽取。
+  - `trigger.ts`：触发型消息分类（目标模式/自动化/后台任务/Agent 代发）与标题派生。
+  - `livePatch.ts` / `livePatchBridge.ts`：`ConversationPatch` reducer 与旧实时事件桥接。
+  - `editTransaction.ts`：撤回/编辑事务最小状态机契约；`stepShell.ts` 步骤壳裁剪；`summaryStrategy.ts` / `summaryLoader.ts` 摘要能力协商与缓存加载。
 
 ### 2. 状态管理 (`src/store/`)
 采用轻量模块化 Store 模式（基于事件驱动与自定义 hook）：
@@ -40,6 +46,8 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `activeSessionStore.ts`：当前激活会话、运行状态跟踪。
 - `serverStore.ts`：远程/本地服务器连接配置。
 - `layoutStore.ts`：UI 布局、侧边栏折叠与面板大小。
+- `editTransactionStore.ts`：每会话单例撤回/编辑事务（`revertTxId`/`draftRev` 解耦、失败重试、草稿持久化与刷新 restore）。
+- `conversationCache.ts`：摘要/展开明细/编辑草稿缓存（内存 LRU + IndexedDB，禁止 localStorage 存大摘要）。
 
 ### 3. 业务特征模块 (`src/features/`)
 - `chat/`：聊天主界面，包含虚拟列表、流式消息渲染与滚动控制：
@@ -47,6 +55,8 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
   - `conversationNodes/`:单个时间线节点渲染(divider / compaction / message / process-shell);`ChatArea` 按 kind 分派。
   - `virtual/useAutoScroll.ts`：自动滚动触底与粘底逻辑。
   - `chatPageModel.ts`：会话滚动锚点恢复与计算。
+  - `projection/`：Canonical 投影纯函数与行级视图：`turnAssembler.ts`、`stepProjector.ts`、`rowModel.ts`、`RowViews.tsx`、`ProjectedRowsVirtualList.tsx`、`useCanonicalRows.ts`、`outlineFromSummaries.ts`；`CanonicalProjectionView` 由 flag `occ:canonical-projection` 控制预览（默认关闭）。
+  - `live/`：活动轮实时合批 store（`liveTurnStore.ts`）与 `LiveTurnView.tsx`；`useGlobalEvents` 通过 `LivePatchBridge` 喂 patch。
 - `message/`：单条消息渲染、Markdown 语法高亮、工具调用卡片（ToolCall）。
 - `attachment/`：文件附件、图片粘贴与预览。
 - `sessions/`：会话列表、归档管理与历史记录。
@@ -61,6 +71,7 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 - `useSessionGoal.ts`:读取会话目标(写入口走 `/goal` 命令)。
 - `useReconcileBackgroundJobs.ts`:用 `job.list` 校正后台任务。
 - `compactionEvents.ts` / `pendingRequests.ts`:压缩状态机、权限/提问待处理请求。
+- `useGlobalEvents.ts`：SSE 分发 + `LivePatchBridge → liveTurnStore` 活动轮 Canonical 实时状态。
 
 ### 5. 独立辅助项目
 - `src-router/`：Rust 编写的动态网关服务（基于 Caddy/Axum），不参与前端 Vite 构建，仅在特定 Docker 容器与网关部署中使用。

@@ -8,6 +8,7 @@ import { memo } from 'react'
 import { MessageRenderer } from '../../message'
 import type { ChangedFile } from '../../message/parts/changedFiles'
 import type { Message } from '../../../types/message'
+import { isTriggerMessage } from '../../../types/message'
 
 export interface MessageBodyProps {
   message: Message
@@ -46,27 +47,34 @@ export const MessageBody = memo(function MessageBody({
 }: MessageBodyProps) {
   const messageId = message.info.id
   const isUser = message.info.role === 'user'
+  const isTrigger = isTriggerMessage(message.info)
+  const isNoticeTrigger = isTrigger && message.info.triggerPlacement !== 'user'
+  // 触发型 goal/自动化指令显示在用户侧（与人类消息同侧但不同样式），
+  // 后台任务回执 / 系统通知条走左侧整行；且不提供撤回/分叉/编辑。
+  const alignEnd = !isNoticeTrigger && (isUser || (isTrigger && message.info.triggerPlacement === 'user'))
   return (
     <div
       ref={node => registerMessage?.(messageId, node as HTMLDivElement | null)}
       data-testid="message-row"
       data-message-id={messageId}
       data-message-role={isUser ? 'user' : 'assistant'}
+      data-trigger-kind={message.info.triggerKind}
+      data-trigger-placement={message.info.triggerPlacement}
       data-anchor-source-id={forkMessageId ?? messageId}
     >
-      <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-        <div className={`message-renderer-shell min-w-0 group ${!isUser ? 'w-full' : ''}`}>
+      <div className={`flex ${alignEnd ? 'justify-end' : 'justify-start'}`}>
+        <div className={`message-renderer-shell min-w-0 group ${!alignEnd ? 'w-full' : ''}`}>
           <MessageRenderer
             message={message}
             allowStreamingLayoutAnimation={message.isStreaming ? allowStreamingLayoutAnimation : false}
             turnDuration={turnDuration}
             isTurnLatestAssistant={isTurnLatestAssistant}
             processContentScope={processContentScope}
-            onUndo={isUser ? onUndo : undefined}
-            onFork={onFork}
+            onUndo={isUser && !isTrigger ? onUndo : undefined}
+            onFork={isTrigger ? undefined : onFork}
             forkMessageId={forkMessageId}
-            canUndo={isUser ? canUndo : undefined}
-            onEntryGrowComplete={isUser ? onEntryGrowComplete : undefined}
+            canUndo={isUser && !isTrigger ? canUndo : undefined}
+            onEntryGrowComplete={isUser && !isTrigger ? onEntryGrowComplete : undefined}
             sessionId={sessionId}
             turnFiles={turnFiles}
             alwaysShowActions={alwaysShowActions}

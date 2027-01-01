@@ -12,6 +12,10 @@ import i18n from '../i18n'
 import type { Message, MessageError, Content, TextContent, TokenUsage } from '../types/message'
 import type { ApiMessageWithParts, ApiMessage, ApiPart, ApiSession, Attachment } from '../api/types'
 import { logger } from '../utils/logger'
+import { isHumanUserMessage, isTurnBoundaryMessage } from '../types/message'
+import { normalizeMessagesToSnapshot } from '../api/conversation/normalize'
+import { editTransactionStore } from './editTransactionStore'
+import type { ConversationSnapshot } from '../api/conversation/canonical'
 import { isUserUIMessage, toUIMessage, toUIMessageInfo, toUIPart } from '../utils/messageConversion'
 import type { AttachmentOrigin } from '../utils/messageConversion'
 import { compressMessageParts } from './turnCompression'
@@ -496,10 +500,61 @@ class MessageStore {
     if (!state) return []
 
     const { messages, revertState } = state
-    if (!revertState) return messages
+    let visible = messages
+    if (revertState) {
+      const revertIndex = messages.findIndex(m => m.info.id === revertState.messageId)
+      visible = revertIndex === -1 ? messages : messages.slice(0, revertIndex)
+    }
+    // 活动编辑/撤回事务优先隐藏消息：只按精确 hiddenMessageIds 或同 turnId+边界过滤，
+    // 不按时间范围误伤无关通知（§8.8 规则 5）。
+    const tx = editTransactionStore.get(sessionId)
+    if (!tx) return visible
+    const indexById = new Map(messages.map((message, index) => [message.info.id, index]))
+    return visible.filter(message => {
+      const orderKey = indexById.get(message.info.id)
+      return !editTransactionStore.shouldDropMessage(sessionId, {
+        id: message.info.id,
+        ...(message.info.turnId ? { turnId: message.info.turnId } : {}),
+        ...(orderKey != null ? { orderKey } : {}),
+      })
+    })
+  }
 
-    const revertIndex = messages.findIndex(m => m.info.id === revertState.messageId)
-    return revertIndex === -1 ? messages : messages.slice(0, revertIndex)
+  /**
+   * 取得当前会话的 Canonical 快照（阶段 1 渐变：按需懒派生 + 版本/引用缓存）。
+   *
+   * 不在每次消息变更时全量双写两份树：只有读方请求时才把当前可见消息归一成
+   * Canonical，后续消息变更使版本或 messages 引用变化时自动失效重算。
+   */
+  getCanonicalSnapshot(sessionId: string | null): ConversationSnapshot | null {
+    if (!sessionId) return null
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    if (!state) return null
+    const version = this.getSessionChangeVersion(sessionId)
+    if (
+      state.canonicalSnapshot &&
+      state.canonicalSnapshotVersion === version &&
+      state.canonicalSnapshotMessagesRef === state.messages
+    ) {
+      return state.canonicalSnapshot
+    }
+    const snapshot = normalizeMessagesToSnapshot(this.getVisibleMessages(sessionId), rawSessionIdOfKey(sessionId), {
+      revision: version,
+    })
+    state.canonicalSnapshot = snapshot
+    state.canonicalSnapshotVersion = version
+    state.canonicalSnapshotMessagesRef = state.messages
+    return snapshot
+  }
+
+  /** 写入外部生成的 Canonical 快照（仅限夹具与当前活跃会话验证）。 */
+  setCanonicalSnapshot(sessionId: string, snapshot: ConversationSnapshot): void {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.ensureSession(sessionId)
+    state.canonicalSnapshot = snapshot
+    state.canonicalSnapshotVersion = this.getSessionChangeVersion(sessionId)
+    state.canonicalSnapshotMessagesRef = state.messages
   }
 
   getIsStreaming(sessionId: string | null): boolean {
@@ -1546,7 +1601,7 @@ class MessageStore {
     const messages = state.messages
     let lastUserIndex = -1
     for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].info.role === 'user') {
+      if (isTurnBoundaryMessage(messages[i].info)) {
         lastUserIndex = i
         break
       }
@@ -1851,7 +1906,7 @@ class MessageStore {
     // 找轮次边界：每条 user 消息开启一个新轮次
     const turnStartIndexes: number[] = []
     for (let i = 0; i < state.messages.length; i++) {
-      if (state.messages[i].info.role === 'user') turnStartIndexes.push(i)
+      if (isTurnBoundaryMessage(state.messages[i].info)) turnStartIndexes.push(i)
     }
     if (turnStartIndexes.length <= keepRecentTurns) return false
 
@@ -1941,7 +1996,7 @@ class MessageStore {
 
     let endIndex = messages.length
     for (let i = startIndex + 1; i < messages.length; i++) {
-      if (messages[i].info.role === 'user') {
+      if (isTurnBoundaryMessage(messages[i].info)) {
         endIndex = i
         break
       }
@@ -2558,7 +2613,7 @@ class MessageStore {
   getLastUserMessageId(sessionId: string | null): string | null {
     const messages = this.getVisibleMessages(sessionId)
     for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].info.role === 'user') return messages[i].info.id
+      if (isHumanUserMessage(messages[i].info)) return messages[i].info.id
     }
     return null
   }
@@ -2567,7 +2622,7 @@ class MessageStore {
     if (!sessionId) return false
     const state = this.sessions.get(this.resolveKey(sessionId))
     if (!state || state.isStreaming) return false
-    return this.getVisibleMessages(sessionId).some(m => m.info.role === 'user')
+    return this.getVisibleMessages(sessionId).some(m => isHumanUserMessage(m.info))
   }
 
   canRedo(sessionId: string | null): boolean {
@@ -2682,7 +2737,7 @@ class MessageStore {
      * 注意不能改用「本地 isStreaming 为真就不落定」：那正是本次要修的形态 ——
      * 会话级标志与消息级状态可能不同步，卡死的轮次恰恰是标志已清、消息未定稿。
      */
-    const lastUserAt = state.messages.filter(m => m.info.role === 'user').at(-1)?.info.time?.created ?? 0
+    const lastUserAt = state.messages.filter(m => isHumanUserMessage(m.info)).at(-1)?.info.time?.created ?? 0
     if (idleAt < lastUserAt) return false
 
     state.isStreaming = false

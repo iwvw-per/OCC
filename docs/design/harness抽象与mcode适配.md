@@ -12,6 +12,14 @@
 
 业务 facade（`session.ts`、`message.ts`、`permission.ts`、`client.ts`、`mcp.ts`、`plugin.ts`、`pty.ts`、`command.ts`、`config.ts`、`pluginRpc.ts`、`opencodeFeatures.ts`）不再出现 `isMcodeServer` 分支。
 
+## 1.1 对话 Canonical 层（harness 之上的统一归一）
+
+- 所有 harness 差异止步于 `src/api/conversation/normalize.ts`：`normalizeMcodeConversation` / `normalizeOpencodeConversation` 输出同一套 `ConversationSnapshot`（`turns[].segments[].steps[]` 为唯一真相源）。
+- `isHumanUserMessage` 统一排除 mcode `source=background-task`/`thread-goal`/`cron` 等系统注入与触发型消息；触发消息通过 `triggerKind/triggerPlacement` 独立成处理块（目标模式显示在用户侧，后台回执为通知条），见 `docs/design/对话数据模型与分层投影设计.md` §14。
+- 统计口径只允许走 `stats.ts`（`computeProcessStats` / `countToolCalls`），UI 不得自行重算；PTC 成功 code 包装不重复计数。
+- 实时事件经 `livePatchBridge.ts` 翻译为 `ConversationPatch` 并批量喂给 `liveTurnStore`；settle 后由 `turnAssembler` + `buildTurnSummaryFromResolved` 产出 `TurnSummary`。
+- mcode/OpenCode 的旧 `ApiMessageWithParts` 适配器仍保留给未迁移调用方；新能力在 Canonical 层扩展，不往旧 UI 契约里继续堆字段。
+
 ## 2. 能力矩阵（OpenCode vs mcode vs ACP/PI）
 
 | 能力 | OpenCode | mcode | ACP/PI |

@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { getMessageText, type Message } from '../../types/message'
+import { getMessageText, type Message, isHumanUserMessage } from '../../types/message'
 import { buildOutlineSourceEntries, type OutlineSourceEntry } from '../../components/outlineIndexModel'
 import {
   buildVisibleMessageEntries,
@@ -34,7 +34,7 @@ function buildOutlineSignature(messages: Message[]): string {
   let signature = ''
   for (const message of messages) {
     signature += `${message.info.id}:${message.info.role}|`
-    if (message.info.role === 'user') {
+    if (isHumanUserMessage(message.info)) {
       signature += `${message.info.summary?.title ?? getMessageText(message)}|`
     }
   }
@@ -46,7 +46,7 @@ function buildOutlineOwnerByMessageId(messages: Message[]): Map<string, string> 
   let lastUserMessageId: string | null = null
 
   for (const message of messages) {
-    if (message.info.role === 'user') lastUserMessageId = message.info.id
+    if (isHumanUserMessage(message.info)) lastUserMessageId = message.info.id
     if (lastUserMessageId) ownerByMessageId.set(message.info.id, lastUserMessageId)
   }
 

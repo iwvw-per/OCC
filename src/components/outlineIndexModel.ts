@@ -1,5 +1,5 @@
 import type { Message } from '../types/message'
-import { getMessageText, hasRenderableContent, isUserMessage } from '../types/message'
+import { getMessageText, hasRenderableContent, isHumanUserMessage } from '../types/message'
 
 const FULL_TITLE_MAX = 80
 
@@ -68,7 +68,7 @@ export function truncateOutlineLabel(s: string, max: number): string {
 export function buildOutlineSourceEntries(messages: Message[]): OutlineSourceEntry[] {
   const entries: OutlineSourceEntry[] = []
   for (const msg of messages.filter(messageHasContent)) {
-    if (!isUserMessage(msg.info)) continue
+    if (!isHumanUserMessage(msg.info)) continue
     const title = deriveOutlineTitle(msg.info.summary?.title, getMessageText(msg))
     if (!title) continue
     entries.push({ messageId: msg.info.id, title })
@@ -86,7 +86,7 @@ export function buildOutlineSourceEntries(messages: Message[]): OutlineSourceEnt
 export function extractTurnOutlineEntries(messages: Message[]): TurnOutlineEntry[] {
   const entries: TurnOutlineEntry[] = []
   for (const msg of messages) {
-    if (!isUserMessage(msg.info)) continue
+    if (!isHumanUserMessage(msg.info)) continue
     const title = deriveOutlineTitle(msg.info.summary?.title, getMessageText(msg))
     if (!title) continue
     entries.push({

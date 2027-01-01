@@ -1,6 +1,6 @@
 import { useRef, useMemo, useCallback, useEffect } from 'react'
 import { useMessages } from '../../../store/messageStoreHooks'
-import { getMessageText } from '../../../types/message'
+import { isHumanUserMessage, getMessageText } from '../../../types/message'
 import type { Attachment } from '../../attachment'
 import { useLayoutSelector } from '../../../store/layoutStore'
 import { inputDraftStore } from '../../../store/inputDraftStore'
@@ -51,7 +51,7 @@ export function useInputHistory({ textareaRef, sessionId }: UseInputHistoryOptio
     const seen = new Set<string>()
     const scopedMessages = historyScope === 'all' ? [] : messages
     for (const msg of scopedMessages) {
-      if (msg.info.role !== 'user') continue
+      if (!isHumanUserMessage(msg.info)) continue
       const t = getMessageText(msg).trim()
       if (!t || seen.has(t)) continue
       seen.add(t)

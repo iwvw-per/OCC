@@ -8,6 +8,7 @@ import type { Message } from '../../types/message'
 import { layoutStore } from '../../store/layoutStore'
 import { inputDraftStore } from '../../store/inputDraftStore'
 import { promptSuggestionStore } from '../../store/promptSuggestionStore'
+import { editTransactionStore } from '../../store/editTransactionStore'
 
 let slashCommands: Command[] = []
 let messagesMock: Message[] = []
@@ -965,5 +966,50 @@ describe('InputBox mcode 推荐回复', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '手动输入' } })
     expect(screen.queryByTestId('composer-prompt-suggestion')).toBeNull()
     promptSuggestionStore.clearAll()
+  })
+})
+
+describe('InputBox 撤回事务草稿保护', () => {
+  it('事务未结束时 revertedText 短暂变 undefined 不清空输入框草稿', async () => {
+    editTransactionStore.reset()
+    editTransactionStore.start('s1', {
+      revertTxId: 'rtx_input',
+      target: {
+        messageId: 'u1',
+        createdAt: 1,
+        boundaryIndex: 0,
+        hiddenMessageIds: ['u1'],
+        history: [],
+      },
+    })
+    const { rerender } = render(
+      <InputBox
+        paneId="pane-test"
+        sessionId="s1"
+        onSend={vi.fn()}
+        revertedText="恢复内容"
+        revertedMessageId="u1"
+      />,
+    )
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement
+    await act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    })
+    expect(textarea.value).toBe('恢复内容')
+
+    // 事务仍在进行时快照瞬断（revertedText -> undefined）：不得清空用户草稿
+    rerender(<InputBox paneId="pane-test" sessionId="s1" onSend={vi.fn()} />)
+    await act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    })
+    expect(textarea.value).toBe('恢复内容')
+
+    // 取消事务后恢复原行为：revertedText 缺失时可清空
+    editTransactionStore.reset()
+    rerender(<InputBox paneId="pane-test" sessionId="s1" onSend={vi.fn()} />)
+    await act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    })
+    expect(textarea.value).toBe('')
   })
 })

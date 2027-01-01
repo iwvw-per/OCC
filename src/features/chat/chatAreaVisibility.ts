@@ -1,7 +1,19 @@
 import type { Message, Content } from '../../types/message'
-import { hasRenderableContent, isVisibleReasoningContent, isVisibleTextContent } from '../../types/message'
+import {
+  hasRenderableContent,
+  isHumanUserMessage,
+  isTriggerMessage,
+  isTurnBoundaryMessage,
+  isVisibleReasoningContent,
+  isVisibleTextContent,
+} from '../../types/message'
 
 function messageHasContent(message: Message): boolean {
+  // mcode 非人类 user 消息若不携带可识别触发元数据，仍不进入对话流；
+  // 可识别触发（thread-goal/background-task/cron 等）作为独立处理块边界显示。
+  if (message.info.role === 'user' && !isHumanUserMessage(message.info) && !isTriggerMessage(message.info)) return false
+  // 触发型消息：即使正文是 synthetic 文本或为空（只有 triggerTitle），也要可见。
+  if (isTriggerMessage(message.info)) return true
   const hasRenderable = hasRenderableContent(message)
   /**
    * 有错误的助手消息始终可见（展示错误信息）。
@@ -124,7 +136,15 @@ export function buildVisibleMessageEntries(messages: Message[]): VisibleMessageE
     let j = i + 1
 
     while (j < filteredMessages.length) {
-      if (isToolOnlyFollowUp(filteredMessages[j])) {
+      const next = filteredMessages[j]
+      // 触发消息 / 人类提问 / 不同后端轮次不得并入上一轮工具链（否则会跨处理块合并内容）
+      if (
+        isTurnBoundaryMessage(next.info) ||
+        (msg.info.turnId && next.info.turnId && msg.info.turnId !== next.info.turnId)
+      ) {
+        break
+      }
+      if (isToolOnlyFollowUp(next)) {
         sourceIds.push(filteredMessages[j].info.id)
         j++
       } else if (isMergeableTrailing(filteredMessages[j])) {

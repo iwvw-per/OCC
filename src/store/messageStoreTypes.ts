@@ -4,6 +4,7 @@
 
 import type { Message, MessageError, Part, TokenUsage } from '../types/message'
 import type { CompactionRow } from '../types/api/message'
+import type { ConversationSnapshot } from '../api/conversation/canonical'
 
 export interface RevertState {
   /** 撤销点的消息 ID */
@@ -169,6 +170,15 @@ export interface SessionState {
    * （那条请求在带截图的会话上实测 18MB）。
    */
   loadedFromSkeleton?: boolean
+  /**
+   * Canonical 快照（阶段 1 过渡：按需懒生成，不在线上对完整会话全量双写）。
+   *
+   * 由 `getCanonicalSnapshot()` 根据当前可见消息派生并缓存；消息列表替换/版本
+   * 变化后自动失效重算。摘要/投影层迁移时从此读取，旧 UI 路径不受影响。
+   */
+  canonicalSnapshot?: ConversationSnapshot
+  canonicalSnapshotVersion?: number
+  canonicalSnapshotMessagesRef?: Message[]
 }
 
 export interface SendRollbackSnapshot {

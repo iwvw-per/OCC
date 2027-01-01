@@ -2,6 +2,7 @@ import type { MessageWithParts, Part, TextPart, ReasoningPart, ToolPart, FilePar
 export type { CompactionRow } from '../../types'
 import { rec, str, num, list, toMessageError } from './adapt'
 import { mapInSlices } from '../../utils/chunkedWork'
+import { classifyTriggerSource, deriveTriggerDisplayText } from '../conversation/trigger'
 
 /** 时间戳必须为正数；0 / 负数 / 非数字一律视为「未知」。 */
 function positive(value: number | undefined): number | undefined {
@@ -303,6 +304,16 @@ export function adaptMessage(raw: unknown): MessageWithParts | null {
   if (type === 'synthetic') {
     const text = str(m.text) ?? ''
     if (!text.trim()) return null
+    const meta = rec(m.metadata)
+    const source = str(meta.source) ?? str(m.source)
+    const description = str(m.description)
+    // 目标模式续跑 / 后台任务完成通知：不是普通助手消息，而是触发型消息。
+    // goal 显示在用户侧（Agent 代发的指令）；shell/subagent 显示为系统通知条。
+    // opencode.timeline 等提醒仍保持隐藏（不开启处理块，避免每步都切段）。
+    const trigger = classifyTriggerSource(source)
+    const triggerTitle = trigger
+      ? deriveTriggerDisplayText({ kind: trigger.kind, description, text })
+      : undefined
     return {
       info: {
         id,
@@ -317,6 +328,17 @@ export function adaptMessage(raw: unknown): MessageWithParts | null {
         cost: 0,
         tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
         time: { created: num(time.created) ?? 0, completed: num(time.created) ?? 0 },
+        ...(source ? { syntheticSource: source } : {}),
+        ...(Object.keys(meta).length > 0 ? { syntheticMeta: meta } : {}),
+        ...(description ? { syntheticDescription: description } : {}),
+        ...(trigger
+          ? {
+              triggerKind: trigger.kind,
+              triggerLabel: trigger.label,
+              triggerPlacement: trigger.placement,
+              ...(triggerTitle ? { triggerTitle } : {}),
+            }
+          : {}),
       } as never,
       parts: [
         {
@@ -339,6 +361,13 @@ export function adaptMessage(raw: unknown): MessageWithParts | null {
   // 以 content[] 为主。上下文估算等「只要体积、不渲染」的路径读 info.text
   // 比遍历 content 更直接，也避免与 content 里的同一段正文重复计数。
   const userText = str(m.text)
+  const mcodeSource = str(m.mcodeSource)
+  const triggerFromSource = classifyTriggerSource(mcodeSource)
+  const triggerKind = str(m.triggerKind) ?? triggerFromSource?.kind
+  const triggerLabel = str(m.triggerLabel) ?? triggerFromSource?.label
+  const triggerPlacement = str(m.triggerPlacement) ?? triggerFromSource?.placement
+  const triggerTitle = str(m.triggerTitle)
+  const userTurnId = str(m.turnId) ?? str(m.turn_id)
   return {
     info: {
       id,
@@ -348,6 +377,12 @@ export function adaptMessage(raw: unknown): MessageWithParts | null {
       agent: str(m.agent) ?? '',
       model: { providerID: '', modelID: '' },
       ...(userText !== undefined ? { text: userText } : {}),
+      ...(mcodeSource ? { mcodeSource } : {}),
+      ...(userTurnId ? { turnId: userTurnId } : {}),
+      ...(triggerKind ? { triggerKind } : {}),
+      ...(triggerLabel ? { triggerLabel } : {}),
+      ...(triggerPlacement ? { triggerPlacement } : {}),
+      ...(triggerTitle ? { triggerTitle } : {}),
     } as never,
     parts: adaptUserParts(m),
     ...(lightweight ? { lightweight } : {}),

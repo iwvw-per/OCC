@@ -20,6 +20,12 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { ChatArea, Header, PermissionDialog, QuestionDialog, type ChatAreaHandle } from '.'
+import { CanonicalProjectionView } from './projection/CanonicalProjectionView'
+import { useCanonicalSnapshot } from './projection/useCanonicalRows'
+import { buildOutlineEntriesFromSummaries, toOutlineSourceEntries } from './projection/outlineFromSummaries'
+import { buildTurnSummaries } from '../../api/conversation/normalize'
+import { isCanonicalProjectionEnabled } from './projection/projectionFlag'
+import { editTransactionStore, useEditTransaction } from '../../store/editTransactionStore'
 import { type ModelSelectorHandle } from './ModelSelector'
 import type { ModelInfo } from '../../api'
 import { modelVisibilityStore } from '../../store/modelVisibilityStore'
@@ -103,6 +109,7 @@ import { useWorkStatusVisibility } from '../workStatus/useWorkStatusVisibility'
 import { setWorkStatusPanelVisible, clearWorkStatusPanelVisible } from '../workStatus/workStatusVisibilityStore'
 import type { Attachment, QuestionAnswer } from '../../api'
 import type { MessageError } from '../../types/message'
+import { isHumanUserMessage } from '../../types/message'
 import { getInternalDragSnapshot, subscribeInternalDrag, subscribeInternalDrop } from '../../lib/internalDragCore'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
 import { harnessLabel, resolveHarnessBrand } from '../../components/HarnessIcon'
@@ -514,7 +521,6 @@ export const ChatPane = memo(function ChatPane({
     canRedo,
     redoSteps,
     revertedContent,
-    restoredContent,
     agents,
     selectedAgent,
     setSelectedAgent,
@@ -610,6 +616,21 @@ export const ChatPane = memo(function ChatPane({
     },
     [handleUndoWithAnimation, paneServerId, routeSessionId],
   )
+
+  const handleRetryUndo = useCallback(() => {
+    if (!routeSessionId) return
+    const tx = editTransactionStore.get(routeSessionId)
+    if (!tx) return
+    editTransactionStore.retry(routeSessionId, tx.revertTxId)
+    void handleUndoRequested(tx.target.messageId)
+  }, [routeSessionId, handleUndoRequested])
+
+  const handleCancelUndo = useCallback(() => {
+    if (!routeSessionId) return
+    const tx = editTransactionStore.get(routeSessionId)
+    if (tx) editTransactionStore.cancel(routeSessionId, tx.revertTxId)
+    clearRevert()
+  }, [routeSessionId, clearRevert])
 
   useEffect(() => {
     void ensureModelsLoaded(paneServerId, effectiveDirectory || undefined)
@@ -855,6 +876,16 @@ export const ChatPane = memo(function ChatPane({
     return chatPageViewModel.outlineSourceEntries.map(withLoaded)
   }, [isFullSessionLoaded, turnOutlineEntries, chatPageViewModel.outlineSourceEntries, renderedMessages])
 
+  const canonicalProjectionPreview = useMemo(() => isCanonicalProjectionEnabled(), [])
+  const canonicalSnapshot = useCanonicalSnapshot(routeSessionId ?? null, canonicalProjectionPreview)
+  const canonicalOutlineEntries = useMemo(() => {
+    if (!canonicalProjectionPreview || !canonicalSnapshot) return null
+    const summaries = buildTurnSummaries(canonicalSnapshot)
+    return toOutlineSourceEntries(buildOutlineEntriesFromSummaries(summaries))
+  }, [canonicalProjectionPreview, canonicalSnapshot])
+  // 预览 flag 下定位条消费 TurnSummary 模型；默认仍走旧 sourceEntries 路径
+  const resolvedOutlineSourceEntries = canonicalOutlineEntries ?? outlineSourceEntries
+
   // 切 session remount 时默认视为贴底，避免回底按钮闪一下
   useEffect(() => {
     if (chatAreaMountKey == null) return
@@ -992,7 +1023,13 @@ export const ChatPane = memo(function ChatPane({
   // 只在 session 切换（routeSessionId 变化）或 revert/undo 恢复时执行一次。
   // 流式输出期间 messages 变化不会触发，避免覆盖用户的模型选择。
   // ============================================
-  const inputRestoreContent = revertedContent ?? restoredContent
+  // 刷新后从 EditTransaction 草稿恢复：服务端 revertState 缺失时仍回填编辑稿并保留隐藏边界
+  const editTransaction = useEditTransaction(routeSessionId ?? null)
+  useEffect(() => {
+    if (routeSessionId) void editTransactionStore.restore(routeSessionId)
+  }, [routeSessionId])
+  const restoredDraftFromTransaction = editTransaction?.target.history[0]
+  const inputRestoreContent = revertedContent ?? restoredDraftFromTransaction
 
   // revert/undo 恢复：inputRestoreContent 变化时立即恢复
   useEffect(() => {
@@ -1048,7 +1085,7 @@ export const ChatPane = memo(function ChatPane({
     }
 
     if (candidates.length === 0) {
-      const lastUserMsg = [...messages].reverse().find(m => m.info.role === 'user')
+      const lastUserMsg = [...messages].reverse().find(m => isHumanUserMessage(m.info))
       if (lastUserMsg && 'model' in lastUserMsg.info) {
         const userInfo = lastUserMsg.info as ModelCarrier
         if (userInfo.model?.providerID && userInfo.model?.modelID) {
@@ -1080,7 +1117,7 @@ export const ChatPane = memo(function ChatPane({
     if (messages.length === 0) return
 
     restoredAgentSessionRef.current = routeSessionId
-    const lastUserMsg = [...messages].reverse().find(m => m.info.role === 'user')
+    const lastUserMsg = [...messages].reverse().find(m => isHumanUserMessage(m.info))
     if (lastUserMsg && 'agent' in lastUserMsg.info) {
       restoreAgentFromMessage((lastUserMsg.info as { agent?: string }).agent)
     }
@@ -1609,6 +1646,16 @@ export const ChatPane = memo(function ChatPane({
                   <LoadingState />
                 </div>
               </div>
+            ) : canonicalProjectionPreview ? (
+              <div
+                className="h-full overflow-y-auto"
+                style={{ paddingRight: workStatusGutterPx }}
+                data-testid="canonical-projection-scroll"
+              >
+                <div className="mx-auto h-full w-full max-w-3xl px-4 py-4">
+                  <CanonicalProjectionView sessionKey={routeSessionId} virtualized />
+                </div>
+              </div>
             ) : (
               <ChatArea
                 key={chatAreaMountKey}
@@ -1664,7 +1711,7 @@ export const ChatPane = memo(function ChatPane({
         }}
       >
         <OutlineIndex
-          sourceEntries={outlineSourceEntries}
+          sourceEntries={resolvedOutlineSourceEntries}
           ownerByMessageId={chatPageViewModel.outlineOwnerByMessageId}
           visibleMessageIds={visibleMessageIds}
           currentHighlightEnabled={outlineCurrentHighlight}
@@ -1872,6 +1919,8 @@ export const ChatPane = memo(function ChatPane({
             onRedo: handleRedoWithAnimation,
             onRedoAll: handleRedoAll,
             onClearRevert: clearRevert,
+            onRetryUndo: handleRetryUndo,
+            onCancelUndo: handleCancelUndo,
             registerInputBox,
             isAtBottom,
             onScrollToBottom: handleScrollToBottom,

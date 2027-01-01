@@ -35,7 +35,7 @@ const capabilities: HarnessCapabilities = {
   worktrees: true,
   config: false,
   configWrite: false,
-  commands: false,
+  commands: true,
   skills: true,
   mcp: true,
   plugins: true,
@@ -54,6 +54,10 @@ const capabilities: HarnessCapabilities = {
   lightweightProjection: false,
   turnSummaries: true,
 }
+
+// `commands` 能力位：mcode 没有插件命令注册表，但 OCC 在 executeCommand 里本地
+// 实现了内置 /goal（创建/查看/edit/pause/resume/clear），listCommands 也返回它们，
+// 所以命令面板可以展示这些内置命令。
 
 async function listMcodeWorktreeDirectories(
   serverId: string | undefined,
@@ -155,12 +159,26 @@ export const mcodeHarness: HarnessAdapter = {
     getProviders: async (serverId) => native.nativeGetProviders(serverId),
   },
   command: {
-    listCommands: async () => [],
+    /**
+     * mcode 的 app-server 没有命令注册表接口（`extension/list` 在未配置扩展宿主时
+     * 返回 503，`/extension/command/run` 同理），所以命令面板此前完全看不到 mcode
+     * 的内置命令（如 `/goal`）。这里列出 OCC 已知可直接执行的 mcode 内置命令；
+     * 它们由 `executeCommand` 走 mcode 原生端点在本地实现，不依赖扩展宿主。
+     */
+    listCommands: async () => [
+      {
+        name: 'goal',
+        description:
+          '持久目标模式：/goal <objective> 创建目标，/goal 查看，/goal edit <objective> 修改，/goal pause|resume|clear 控制',
+      },
+    ],
     listSkills: async (serverId) => native.nativeGetSkills(serverId) as never,
     executeCommand: async (serverId, input) => {
       if (input.command === 'goal') {
-        const action = (input.args ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+        const rawArgs = (input.args ?? '').trim()
         const goalPath = mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/goal`)
+        const [head, ...rest] = rawArgs.split(/\s+/)
+        const action = (head ?? '').toLowerCase()
         if (action === 'pause') {
           return mcodeRequest(serverId, goalPath, { method: 'PATCH', body: { status: 'paused' } })
         }
@@ -170,8 +188,21 @@ export const mcodeHarness: HarnessAdapter = {
         if (action === 'clear') {
           return mcodeRequest(serverId, goalPath, { method: 'DELETE' })
         }
-        return mcodeRequest(serverId, goalPath)
+        if (action === 'edit') {
+          const objective = rest.join(' ').trim()
+          if (!objective) return mcodeRequest(serverId, goalPath)
+          return mcodeRequest(serverId, goalPath, { method: 'PATCH', body: { objective } })
+        }
+        // 无子命令：查看当前目标
+        if (!rawArgs) return mcodeRequest(serverId, goalPath)
+        // 其它文本视为新目标（mcode CreateGoalReq 的 objective 字段）
+        return mcodeRequest(serverId, goalPath, {
+          method: 'POST',
+          body: { objective: rawArgs },
+        })
       }
+      // 非内置命令：mcode 的扩展命令由宿主插件注册；未配置扩展宿主时服务端返回
+      // 503 EXTENSION_NOT_CONFIGURED。透传错误让上层给出明确反馈，而不是静默失败。
       return mcodeRequest(serverId, mcodeApi('/extension/command/run'), {
         method: 'POST',
         body: { session_id: input.sessionID, command: input.command, args: input.args ?? '' },

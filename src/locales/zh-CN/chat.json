@@ -291,7 +291,11 @@
   "undoStatus": {
     "editing": "编辑中",
     "redo": "重做",
-    "redoAll": "全部重做"
+    "redoAll": "全部重做",
+    "syncing": "撤销同步中…",
+    "failed": "撤销同步失败",
+    "retry": "重试",
+    "cancel": "取消"
   },
   "sidebar": {
     "waitingOnYou": "等待你处理",
