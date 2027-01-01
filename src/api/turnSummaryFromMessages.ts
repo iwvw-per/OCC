@@ -20,6 +20,8 @@ interface SkeletonTurnEntry {
   stats: { reasoningCount: number; stepCount: number }
   durationMs?: number
   settled: boolean
+  /** 该轮最后被中断（mcode aborted 等），骨架适配层据此补中断标记 */
+  interrupted?: boolean
   backgroundJobs?: never[]
 }
 
@@ -62,6 +64,13 @@ function endsWithVisibleText(message: ApiMessageWithParts): boolean {
 function finishOf(message: ApiMessageWithParts): string | undefined {
   const finish = (message.info as { finish?: unknown }).finish
   return typeof finish === 'string' && finish.trim() ? finish.trim() : undefined
+}
+
+function isAborted(message: ApiMessageWithParts): boolean {
+  const error = (message.info as { error?: { name?: string; type?: string } }).error
+  if (error?.name === 'MessageAbortedError' || error?.type === 'aborted') return true
+  const finish = finishOf(message)?.toLowerCase()
+  return finish === 'aborted' || finish === 'abort' || finish === 'interrupted' || finish === 'cancelled' || finish === 'canceled'
 }
 
 function isToolCallFinish(finish: string): boolean {
@@ -141,21 +150,32 @@ export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]):
       if (end > completed) completed = end
     }
 
+    const interrupted = assistants.some(isAborted)
     const finishMessages = assistants.filter(message => {
       const finish = finishOf(message)
       return finish === 'stop' || finish === 'length'
     })
-    const candidates = finishMessages.length > 0
-      ? finishMessages
-      : assistants.filter(message => finishOf(message) === undefined && endsWithVisibleText(message))
-    const fallbackCandidates = candidates.length > 0
-      ? candidates
-      : assistants.filter(message => {
-          const finish = finishOf(message)
-          if (finish !== undefined && finish !== 'stop' && finish !== 'length') return false
-          return endsWithVisibleText(message)
-        })
-    const replies = fallbackCandidates
+    let selected: ApiMessageWithParts[]
+    if (finishMessages.length > 0) {
+      selected = finishMessages
+    } else if (interrupted) {
+      // 中断轮没有正常 stop 时，取最后一条以正文收尾的消息作为已写出的回答，
+      // 与 chatPageModel 的中断分支保持一致，避免部分回答被吞进过程块。
+      const last = assistants.findLastIndex(message => endsWithVisibleText(message))
+      selected = last >= 0 ? [assistants[last]!] : []
+    } else {
+      const candidates = assistants.filter(
+        message => finishOf(message) === undefined && endsWithVisibleText(message),
+      )
+      selected = candidates.length > 0
+        ? candidates
+        : assistants.filter(message => {
+            const finish = finishOf(message)
+            if (finish !== undefined && finish !== 'stop' && finish !== 'length') return false
+            return endsWithVisibleText(message)
+          })
+    }
+    const replies = selected
       .map(message => ({ message, visible: visibleText(message) }))
       .filter(({ visible }) => visible.text.trim().length > 0)
       .map(({ message, visible }) => ({
@@ -180,6 +200,7 @@ export function buildTurnSummariesFromMessages(messages: ApiMessageWithParts[]):
       stats: { reasoningCount, stepCount },
       ...(completed > created ? { durationMs: completed - created } : {}),
       settled: !isUnsettled,
+      ...(interrupted ? { interrupted: true } : {}),
     }
     entries.push(entry)
 

@@ -59,6 +59,8 @@ export interface SkeletonTurnRaw {
   stepCount: number
   /** 该轮改动文件（用于最终回复下的 DiffChips） */
   changedFiles?: Array<{ path: string; additions?: number; deletions?: number }>
+  /** 客户端摘要已判定该轮被中断，骨架适配层据此补中止标记 */
+  interrupted?: boolean
   /**
    * 该轮「已转入后台」的任务。
    *
@@ -308,7 +310,7 @@ export function adaptTurnSkeleton(data: unknown[]): SkeletonAdaptResult {
        * 实测已复现）。`finish: 'error'` 同时保证 `chatPageModel` 不会把这轮
        * 的过程说明当成最终回答露到折叠块外。
        */
-      const turnInterrupted = outcomeAfterTurn.get(index) === 'interrupted'
+      const turnInterrupted = item.interrupted === true || outcomeAfterTurn.get(index) === 'interrupted'
       const lightweightPayload =
         hasProcess || changedFiles.length > 0
           ? {

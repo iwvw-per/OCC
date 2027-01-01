@@ -797,6 +797,223 @@ async function handleTimelineRoute(req, res, url) {
   }
 }
 
+async function callDesktopJson(method, requestPath) {
+  return await new Promise((resolve, reject) => {
+    const id = randomUUID()
+    let status = 200
+    const chunks = []
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      pending.delete(id)
+      try {
+        sendDesktopFrame({ type: 'abort', id, reason: 'timeout' })
+      } catch {
+        // ignore
+      }
+      reject(new Error('mcode desktop request timed out'))
+    }, 30000)
+    const finish = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ status, buf: Buffer.concat(chunks) })
+    }
+    const fakeRes = {
+      writableEnded: false,
+      writeHead(code) {
+        status = code
+      },
+      flushHeaders() {},
+      write(data) {
+        chunks.push(Buffer.from(data))
+      },
+      end() {
+        this.writableEnded = true
+        finish()
+      },
+    }
+    pending.set(id, { res: fakeRes, headersSent: false, closed: false })
+    try {
+      sendDesktopFrame({
+        type: 'request',
+        id,
+        method,
+        url: requestPath,
+        headers: { accept: 'application/json' },
+        streamWindow: STREAM_WINDOW,
+      })
+    } catch (err) {
+      settled = true
+      clearTimeout(timer)
+      pending.delete(id)
+      reject(err)
+    }
+  })
+}
+
+/**
+ * mcode 轮次摘要投影（给 OCC 的首层读取）。
+ *
+ * 只从本机 app-server 读消息并聚合出「用户提问 + 最终回复 + 过程计数」，
+ * 过程正文与工具输出不经过桥传给浏览器。返回形状与主机 Agent 的 summary
+ * 投影一致（data 为 turn DTO 列表），OCC 复用同一套骨架适配器。
+ */
+function buildMcodeTurnEntries(rawMessages, targetTurns) {
+  const msgs = Array.isArray(rawMessages) ? rawMessages : []
+  const groups = []
+  let current = null
+  for (const raw of msgs) {
+    if (!isRecord(raw)) continue
+    const role = raw.role
+    if (role === 'user') {
+      current = { user: raw, assistants: [] }
+      groups.push(current)
+    } else if (role === 'assistant' && current) {
+      current.assistants.push(raw)
+    }
+  }
+  const entries = []
+  for (let index = 0; index < groups.length; index += 1) {
+    const group = groups[index]
+    const user = group.user
+    const userId = typeof user.msg_id === 'string' ? user.msg_id : ''
+    if (!userId) continue
+    const created = Number(user.timestamp) || 0
+    let reasoningCount = 0
+    let stepCount = 0
+    let completed = 0
+    for (const a of group.assistants) {
+      if (typeof a.thinking_content === 'string' && a.thinking_content.trim()) reasoningCount += 1
+      stepCount += Array.isArray(a.tool_calls) ? a.tool_calls.length : 0
+      const ts = Number(a.timestamp) || 0
+      if (ts > completed) completed = ts
+    }
+    const finishOf = a => String(a.finish_reason || '').trim().toLowerCase()
+    const visibleTextOf = a => (typeof a.msg_content === 'string' ? a.msg_content : '')
+    const hasVisibleText = a => visibleTextOf(a).trim().length > 0
+    // 与 adaptMcodeMessage 的 parts 顺序一致：正文后面还会追加 tool part，
+    // 所以带工具调用的消息不算「以正文收尾」。
+    const endsWithVisibleText = a => hasVisibleText(a) && (!Array.isArray(a.tool_calls) || a.tool_calls.length === 0)
+    const finishes = group.assistants.filter(a => {
+      const f = finishOf(a)
+      return f === 'stop' || f === 'length'
+    })
+    const interrupted = group.assistants.some(a => {
+      const f = finishOf(a)
+      return f === 'aborted' || f === 'abort' || f === 'interrupted' || f === 'cancelled' || f === 'canceled'
+    })
+    let candidates
+    if (finishes.length > 0) {
+      candidates = finishes
+    } else if (interrupted) {
+      let lastTextIndex = -1
+      for (let ai = group.assistants.length - 1; ai >= 0; ai -= 1) {
+        if (endsWithVisibleText(group.assistants[ai])) {
+          lastTextIndex = ai
+          break
+        }
+      }
+      candidates = lastTextIndex >= 0 ? [group.assistants[lastTextIndex]] : []
+    } else {
+      const noFinish = group.assistants.filter(a => !finishOf(a) && endsWithVisibleText(a))
+      candidates = noFinish.length > 0
+        ? noFinish
+        : group.assistants.filter(a => {
+            const f = finishOf(a)
+            if (f && f !== 'stop' && f !== 'length') return false
+            return endsWithVisibleText(a)
+          })
+    }
+    const lastAssistant = group.assistants[group.assistants.length - 1]
+    const lastFinish = lastAssistant ? finishOf(lastAssistant) : ''
+    const isLastGroup = index === groups.length - 1
+    const settled = !isLastGroup || Boolean(lastFinish && lastFinish !== 'tooluse' && lastFinish !== 'tool_calls' && lastFinish !== 'tool-calls')
+    const replies = candidates
+      .map(a => ({ text: visibleTextOf(a), messageID: String(a.msg_id || ''), ordinal: 0 }))
+      .filter(r => r.text.trim().length > 0)
+    const files = (Array.isArray(user.attachments) ? user.attachments : [])
+      .map(att => {
+        if (!isRecord(att)) return null
+        const meta = isRecord(att.meta) ? att.meta : {}
+        const name = typeof meta.file_name === 'string' ? meta.file_name : typeof att.file_name === 'string' ? att.file_name : undefined
+        const mime = typeof meta.mime_type === 'string' ? meta.mime_type : undefined
+        if (!name && !mime) return null
+        return { ...(mime ? { mime } : {}), ...(name ? { name } : {}), source: { type: 'inline' } }
+      })
+      .filter(Boolean)
+    entries.push({
+      type: 'turn',
+      id: userId,
+      time: { created },
+      user: { text: typeof user.msg_content === 'string' ? user.msg_content : '', files },
+      replies,
+      stats: { reasoningCount, stepCount },
+      ...(completed > created ? { durationMs: completed - created } : {}),
+      settled,
+      ...(interrupted ? { interrupted: true } : {}),
+    })
+  }
+  if (entries.length <= targetTurns) return { entries, droppedOlder: false }
+  return { entries: entries.slice(entries.length - targetTurns), droppedOlder: true }
+}
+
+async function handleOcSummaryRoute(req, res, url, pathname) {
+  if (req.method !== 'GET' || url.searchParams.get('occ_summary') !== '1') return false
+  const match = pathname.match(/^\/minimax-desktop\/api\/v1\/session\/([^/]+)\/message$/)
+  if (!match) return false
+  try {
+    await waitReady()
+    const targetTurns = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 3, 20))
+    let cursor = url.searchParams.get('before') || ''
+    let collected = []
+    let serverNext = ''
+    const MAX_PAGES = 20
+    for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
+      const query = new URLSearchParams({ limit: '50' })
+      if (cursor) query.set('before', cursor)
+      const result = await callDesktopJson('GET', `${pathname}?${query.toString()}`)
+      if (result.status < 200 || result.status >= 300) {
+        writeJson(res, result.status || 502, { error: 'mcode_summary_upstream_failed' })
+        return true
+      }
+      let payload
+      try {
+        payload = JSON.parse(result.buf.toString('utf8'))
+      } catch {
+        writeJson(res, 502, { error: 'mcode_summary_decode_failed' })
+        return true
+      }
+      const page = Array.isArray(payload.messages) ? payload.messages : []
+      collected = [...page, ...collected]
+      serverNext = typeof payload.next_cursor === 'string' ? payload.next_cursor : ''
+      const userCount = collected.reduce((count, m) => count + (isRecord(m) && m.role === 'user' ? 1 : 0), 0)
+      // 多取一轮以覆盖可能被页边界切开的旧轮次；取够后丢弃不完整/多余的旧轮。
+      if (userCount >= targetTurns + 1 || !serverNext || page.length === 0) break
+      cursor = serverNext
+    }
+    const { entries, droppedOlder } = buildMcodeTurnEntries(collected, targetTurns)
+    const oldestKept = entries[0]
+    const oldestKeptId = oldestKept && typeof oldestKept.id === 'string' ? oldestKept.id : ''
+    const firstCollectedId = isRecord(collected[0]) && typeof collected[0].msg_id === 'string'
+      ? collected[0].msg_id
+      : ''
+    const hasOlder = droppedOlder || Boolean(serverNext) || (Boolean(firstCollectedId) && firstCollectedId !== oldestKeptId)
+    const nextCursor = hasOlder && oldestKeptId ? oldestKeptId : undefined
+    res.writeHead(200, {
+      ...corsHeaders(),
+      'content-type': 'application/json; charset=utf-8',
+      'x-occ-projection': 'summary',
+    })
+    res.end(JSON.stringify({ data: entries, cursor: nextCursor ? { next: nextCursor } : {} }))
+  } catch (err) {
+    if (!res.headersSent) writeJson(res, 502, { error: err instanceof Error ? err.message : String(err) })
+    else if (!res.writableEnded) res.end()
+  }
+  return true
+}
+
 async function handleHttp(req, res) {
   const url = new URL(req.url || '/', 'http://127.0.0.1')
   if (req.method === 'OPTIONS') {
@@ -845,6 +1062,7 @@ async function handleHttp(req, res) {
   }
 
   if (await handlePermissionStoreRoute(req, res, pathname)) return
+  if (await handleOcSummaryRoute(req, res, url, pathname)) return
   if (await handleTimelineRoute(req, res, url)) return
 
   if (!pathname.startsWith('/minimax-desktop/') && !pathname.startsWith('/api/')) {

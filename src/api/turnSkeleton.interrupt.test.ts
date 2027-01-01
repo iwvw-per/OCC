@@ -41,6 +41,32 @@ describe('骨架路径：中断轮次', () => {
     expect(assistant?.error?.type).toBe('aborted')
   })
 
+  it('摘要条目自带 interrupted 时也会补中断标记', () => {
+    const result = adaptTurnSkeleton([
+      {
+        type: 'turn',
+        id: 'msg_turn_3',
+        time: { created: 1000 },
+        user: { text: '为什么失败？' },
+        replies: [{ text: '已确认是根证书问题。', messageID: 'msg_reply_3', ordinal: 0 }],
+        stats: { reasoningCount: 0, stepCount: 2 },
+        settled: true,
+        interrupted: true,
+      },
+    ])
+
+    const assistants = result.raw.filter(entry => (entry as { type?: string }).type === 'assistant') as Array<{
+      id: string
+      finish?: string
+      error?: { type?: string }
+      content?: Array<{ text?: string }>
+    }>
+    expect(assistants).toHaveLength(2)
+    expect(assistants[0]?.content?.[0]?.text).toBe('已确认是根证书问题。')
+    expect(assistants[1]?.finish).toBe('error')
+    expect(assistants[1]?.error?.type).toBe('aborted')
+  })
+
   it('正常结束的轮次：带 finish=stop、不带 error', () => {
     const result = adaptTurnSkeleton([
       {

@@ -1414,10 +1414,17 @@ export function useSessionManager({
          * 纯工具轮（骨架里 reply 为 null）同样符合「没有 tool part」+ 压缩标记。
          */
         const assistantOfTurn = turnMessages.filter(m => m.info.role === 'assistant')
+        // 骨架轮不一定所有 assistant 都是压缩态：一轮有多条骨架回复时，
+        // lightweight 只挂在最后一条上（turnSkeleton.ts），前面的回复没有
+        // isCompressed。只认 every(isCompressed) 会把这种轮次误判成普通压缩轮，
+        // 走 hydrateMessages 原地替换而不补回中间工具消息，展开后仍然缺内容。
+        // skeletonSnapshot 是 lightweight 投影的专用标记，命中任意一条即按骨架轮
+        // 整段替换。
         const isSkeletonTurn =
-          assistantOfTurn.length > 0 &&
-          assistantOfTurn.every(m => m.isCompressed) &&
-          assistantOfTurn.every(m => !m.content.some(part => part.type === 'tool'))
+          assistantOfTurn.some(m => m.skeletonSnapshot) ||
+          (assistantOfTurn.length > 0 &&
+            assistantOfTurn.every(m => m.isCompressed) &&
+            assistantOfTurn.every(m => !m.content.some(part => part.type === 'tool')))
         const requestLimit = LIGHTWEIGHT_MESSAGE_LIMIT
         const anchorId = turnMessages[0].info.id
 

@@ -12,7 +12,14 @@ function user(id: string, created: number, text: string): ApiMessageWithParts {
 function assistant(
   id: string,
   created: number,
-  opts: { text?: string; finish?: string; completed?: number; tools?: number; reasoning?: number } = {},
+  opts: {
+    text?: string
+    finish?: string
+    completed?: number
+    tools?: number
+    reasoning?: number
+    error?: { name?: string; type?: string }
+  } = {},
 ): ApiMessageWithParts {
   const parts: unknown[] = []
   for (let i = 0; i < (opts.reasoning ?? 0); i++) {
@@ -39,6 +46,7 @@ function assistant(
       role: 'assistant',
       time: { created, completed: opts.completed ?? created + 10 },
       ...(opts.finish ? { finish: opts.finish } : {}),
+      ...(opts.error ? { error: opts.error } : {}),
     },
     parts,
   } as unknown as ApiMessageWithParts
@@ -76,5 +84,21 @@ describe('buildTurnSummariesFromMessages', () => {
     expect(built.entries[0]!.settled).toBe(true)
     expect(built.tailMessages).toEqual([])
     expect(built.tailTurnId).toBeUndefined()
+  })
+
+  it('中断轮保留 aborted 的部分回答并标记 interrupted', () => {
+    const built = buildTurnSummariesFromMessages([
+      user('u1', 1000, '为什么失败？'),
+      assistant('a1', 1100, { text: '先查一下', finish: 'tool-calls', tools: 2 }),
+      assistant('a2', 1200, {
+        text: '已确认是根证书问题，接下来继续验证。',
+        finish: 'error',
+        error: { name: 'MessageAbortedError' },
+      }),
+    ])
+    const entry = built.entries[0]!
+    expect(entry.interrupted).toBe(true)
+    expect(entry.replies.map(r => r.text)).toEqual(['已确认是根证书问题，接下来继续验证。'])
+    expect(entry.replies[0]!.messageID).toBe('a2')
   })
 })

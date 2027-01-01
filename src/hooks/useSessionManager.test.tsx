@@ -1175,6 +1175,51 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
     expect(applied).toHaveLength(2)
   })
 
+  it('多回复骨架轮只有末条带 lightweight，展开时仍整轮替换补回过程消息', async () => {
+    messageStoreMock.getSessionState.mockReturnValue({
+      messages: [
+        { info: { id: TURN_USER, role: 'user', time: { created: 1000 } }, content: [] },
+        {
+          info: { id: 'reply_1', role: 'assistant', time: { created: 1010, completed: 1010 } },
+          content: [{ id: 'p1', type: 'text', text: '过程说明', sessionID: 's', messageID: 'reply_1' }],
+          isCompressed: false,
+        },
+        {
+          info: { id: 'reply_2', role: 'assistant', time: { created: 1020, completed: 1020 } },
+          content: [{ id: 'p2', type: 'text', text: '部分回答', sessionID: 's', messageID: 'reply_2' }],
+          isCompressed: true,
+          skeletonSnapshot: true,
+          compressedStats: { reasoningCount: 0, stepCount: 3 },
+        },
+        { info: { id: NEXT_USER, role: 'user', time: { created: 5000 } }, content: [] },
+      ],
+      directory: '/w',
+    })
+    getSessionTurnPageMock.mockResolvedValue({
+      messages: [
+        { info: { id: TURN_USER, role: 'user', time: { created: 1000 } }, content: [] },
+        assistantMsg('a1', 1100),
+        assistantMsg('a2', 1200),
+      ],
+      nextCursor: undefined,
+      hasMore: false,
+    })
+
+    const { result } = renderHook(() => useSessionManager({ sessionId: 'session-1', directory: '/w' }))
+    await act(async () => {})
+    messageStoreMock.replaceTurnMessages.mockClear()
+    messageStoreMock.hydrateMessages.mockClear()
+
+    await act(async () => {
+      await result.current.hydrateTurn(TURN_USER)
+    })
+
+    expect(messageStoreMock.replaceTurnMessages).toHaveBeenCalled()
+    expect(messageStoreMock.hydrateMessages).not.toHaveBeenCalled()
+    const replaced = messageStoreMock.replaceTurnMessages.mock.calls.at(-1)
+    expect(replaced?.[2]).toHaveLength(3)
+  })
+
   it('切分失败时兜底使用原始一页，而不是静默 return', async () => {
     // 锚点不在这一页（本轮 200+ 条、点的是更早的轮次），时间也对不上
     getSessionTurnPageMock.mockResolvedValue({
