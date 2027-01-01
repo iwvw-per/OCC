@@ -378,6 +378,34 @@ export function extractMcodeMessageUsage(raw: unknown): McodeMessageUsageSnapsho
   }
 }
 
+/**
+ * mcode 的 finish_reason 取值与 OCC 约定不一致：
+ * - `toolUse` 是工具循环中间步骤，对应 OCC 的 `tool-calls`；
+ * - `aborted` 表示被用户/系统中断，需要映射成 `error + MessageAbortedError`，
+ *   否则该条已经写出的正文既不会被识别为中断轮，也不会露到过程折叠块外；
+ * - `max_tokens` 等截断原因归一成 `length`。
+ */
+function normalizeMcodeFinishReason(raw: string | undefined): {
+  finish: string | undefined
+  aborted: boolean
+} {
+  if (!raw) return { finish: undefined, aborted: false }
+  const normalized = raw.trim().toLowerCase()
+  if (!normalized) return { finish: undefined, aborted: false }
+  if (normalized === 'stop' || normalized === 'end_turn') return { finish: 'stop', aborted: false }
+  if (normalized === 'tooluse' || normalized === 'tool_use' || normalized === 'toolcalls' || normalized === 'tool_calls' || normalized === 'tool-calls') {
+    return { finish: 'tool-calls', aborted: false }
+  }
+  if (normalized === 'aborted' || normalized === 'abort' || normalized === 'interrupted' || normalized === 'cancelled' || normalized === 'canceled') {
+    return { finish: 'error', aborted: true }
+  }
+  if (normalized === 'error' || normalized === 'failed') return { finish: 'error', aborted: false }
+  if (normalized === 'length' || normalized === 'max_tokens' || normalized === 'max_output_tokens') {
+    return { finish: 'length', aborted: false }
+  }
+  return { finish: raw, aborted: false }
+}
+
 /** 单条 mcode SessionMessageView → OCC MessageWithParts。 */
 export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWithParts | null {
   const m = rec(raw)
@@ -494,11 +522,13 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
     } as unknown as ToolPart)
     toolIndex++
   }
-  const finish = str(m.finish_reason) ?? str(m.finishReason)
+  const rawFinish = str(m.finish_reason) ?? str(m.finishReason)
   const errorMessage =
     str(m.error) ?? str(m.error_message) ?? str(m.errorMessage) ?? str(rec(parseJsonSafe(m.raw_json ?? m.rawJson)).error)
-  const error =
-    finish === 'error'
+  const { finish, aborted } = normalizeMcodeFinishReason(rawFinish)
+  const error = aborted
+    ? { name: 'MessageAbortedError', data: { message: errorMessage || 'mcode turn aborted' } }
+    : finish === 'error'
       ? { name: 'APIError', data: { message: errorMessage || 'mcode turn failed', isRetryable: true } }
       : undefined
   return {

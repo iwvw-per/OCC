@@ -77,6 +77,29 @@ describe('adaptMcodeMessage', () => {
     expect(tool.state.output).toContain('ok')
   })
 
+  it('normalizes mcode finish reasons so aborted replies are not hidden', () => {
+    const aborted = adaptMcodeMessage(
+      {
+        msg_id: 'msg_aborted',
+        role: 'assistant',
+        timestamp: 1234,
+        msg_content: '已经写出的部分回答',
+        finish_reason: 'aborted',
+      },
+      'mvs_1',
+    )
+    expect(aborted?.info).toMatchObject({
+      finish: 'error',
+      error: { name: 'MessageAbortedError' },
+    })
+
+    const toolUse = adaptMcodeMessage(
+      { msg_id: 'msg_tool', role: 'assistant', timestamp: 1234, msg_content: '', finish_reason: 'toolUse' },
+      'mvs_1',
+    )
+    expect(toolUse?.info).toMatchObject({ finish: 'tool-calls' })
+  })
+
   it('adapts user message text and attachments', () => {
     const msg = adaptMcodeMessage(
       { msg_id: 'msg_u', role: 'user', timestamp: 10, msg_content: 'hi', attachments: [] },
