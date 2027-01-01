@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.41] - 2027-01-01
+
+- fix(chat): keep background task receipts out of foreground turns (202a09d7)
+
 ## [v2.4.40] - 2027-01-01
 
 - perf(session): drop raw history fetch from mcode usage backfill and load first screen in one summary request (7825f007)
