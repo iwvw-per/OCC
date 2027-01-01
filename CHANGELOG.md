@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.4.37] - 2027-01-01
+
+- feat(chat): canonical projection, trigger turn blocks and edit transaction state machine (c64bdcbd)
+- fix(session): hydrate multi-reply skeleton turns and preserve aborted summaries (c5289f07)
+- fix(mcode): normalize finish reasons so aborted replies and tool steps render (8349eb25)
+- feat(mcode): harden adapter, timeline tooling and fix desktop login (75efbfd9)
+
 ## [v2.4.36] - 2027-01-01
 
 - fix(sync): reconcile mcode messages across devices on turn transitions (dd760254)
