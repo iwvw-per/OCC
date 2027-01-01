@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.38] - 2027-01-01
+
+- fix(chat): load full skeleton history first screen and split mcode goal turns (7bbf8826)
+
 ## [v2.4.37] - 2027-01-01
 
 - feat(chat): canonical projection, trigger turn blocks and edit transaction state machine (c64bdcbd)
