@@ -1985,7 +1985,12 @@ class MessageStore {
    * 定位方式：用该轮首条 user 消息 id 找到数组中的区间 [start, end)，
    * 其中 end 是下一条 user 消息（或数组末尾），替换区间内全部消息。
    */
-  replaceTurnMessages(sessionId: string, turnUserMessageId: string, turnMessages: ApiMessageWithParts[]): boolean {
+  replaceTurnMessages(
+    sessionId: string,
+    turnUserMessageId: string,
+    turnMessages: ApiMessageWithParts[],
+    options?: { keepLeadingMessage?: boolean },
+  ): boolean {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
     if (!state || turnMessages.length === 0) return false
@@ -2011,6 +2016,8 @@ class MessageStore {
 
     state.messages = dropSupersededFailedAssistants([
       ...messages.slice(0, startIndex),
+      // 续跑轮的合成 user 消息不在上游真实消息里，整段替换时保留这个边界。
+      ...(options?.keepLeadingMessage ? [messages[startIndex]] : []),
       ...replacement,
       ...messages.slice(endIndex),
     ])

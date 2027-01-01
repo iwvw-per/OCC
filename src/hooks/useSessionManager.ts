@@ -1548,7 +1548,10 @@ export function useSessionManager({
 
         if (usable.length === 0) return
 
-        if (isSkeletonTurn || usedProjectedTurn) {
+        if (isContinuationTurn) {
+          // 续跑轮的真实消息只有 assistant，没有合成 user 边界；整段替换但保留边界消息。
+          messageStore.replaceTurnMessages(sessionId, turnUserMessageId, usable, { keepLeadingMessage: true })
+        } else if (isSkeletonTurn || usedProjectedTurn) {
           const containsAnchor = usable.some(m => m.info.id === turnUserMessageId)
           if (containsAnchor) {
             messageStore.replaceTurnMessages(sessionId, turnUserMessageId, usable)

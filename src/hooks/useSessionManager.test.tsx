@@ -1302,8 +1302,11 @@ describe('hydrateTurn（展开折叠块回拉）', () => {
     expect(getSessionTurnMessagesMock).not.toHaveBeenCalled()
     const call = getSessionTurnPageMock.mock.calls.find(c => c[1] === 200)
     expect(call?.[2]).toBe('cursor:a3')
-    const merged = messageStoreMock.hydrateMessages.mock.calls.at(-1)?.[1] as Array<{ info: { id: string } }> | undefined
-    expect(merged?.map(m => m.info.id)).toEqual(['a2'])
+    expect(messageStoreMock.hydrateMessages).not.toHaveBeenCalled()
+    const replaced = messageStoreMock.replaceTurnMessages.mock.calls.at(-1)
+    expect(replaced?.[1]).toBe('a2-continuation')
+    expect((replaced?.[2] as Array<{ info: { id: string } }>)?.map(m => m.info.id)).toEqual(['a2'])
+    expect(replaced?.[3]).toEqual({ keepLeadingMessage: true })
   })
 
   it('旧 Agent 路径超过 200 条时用 nextCursor 续翻直到找到本轮 user', async () => {
