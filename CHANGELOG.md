@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.43] - 2027-01-02
+
+- fix(sync): refresh latest messages on mobile resume (e1ec7b42)
+
 ## [v2.4.42] - 2027-01-02
 
 - fix(chat): keep final replies and quiet mobile attach menu (c5b0089a)
