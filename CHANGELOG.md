@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.44] - 2027-01-02
+
+- fix(chat): hydrate skeleton interrupted shells and queue follow-ups by default (b3a98a50)
+- docs: add session reply/process handoff and refine Mica host card surface (1ebd0055)
+
 ## [v2.4.43] - 2027-01-02
 
 - fix(sync): refresh latest messages on mobile resume (e1ec7b42)
