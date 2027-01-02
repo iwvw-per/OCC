@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CloseIcon, PlusIcon, RetryIcon, ShieldIcon, TrashIcon } from '../../components/Icons'
-import { Spinner } from '../../components/ui'
+import { NativeTooltip, Spinner, Tooltip } from '../../components/ui'
 import { InputDockCard } from './input/InputDockCard'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
@@ -190,25 +190,29 @@ export function PermissionManagerCard({ serverId, onClose, onPolicyChange }: Per
       headerActions={
         <>
           {renderModeSelector('mr-1 hidden h-6 shrink-0 md:inline-flex')}
-          <button
-            type="button"
-            onClick={() => void load(true)}
-            disabled={loading || Boolean(busy)}
-            title={t('permissionManager.refresh')}
-            aria-label={t('permissionManager.refresh')}
-            className="inline-flex size-6 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected disabled:opacity-40"
-          >
-            {loading ? <Spinner size="xs" /> : <RetryIcon size={12} />}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            title={t('permissionManager.close')}
-            aria-label={t('permissionManager.close')}
-            className="inline-flex size-6 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
-          >
-            <CloseIcon size={12} />
-          </button>
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={loading || Boolean(busy)}
+              title={t('permissionManager.refresh')}
+              aria-label={t('permissionManager.refresh')}
+              className="inline-flex size-6 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected disabled:opacity-40"
+            >
+              {loading ? <Spinner size="xs" /> : <RetryIcon size={12} />}
+            </button>
+          </NativeTooltip>
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={onClose}
+              title={t('permissionManager.close')}
+              aria-label={t('permissionManager.close')}
+              className="inline-flex size-6 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected"
+            >
+              <CloseIcon size={12} />
+            </button>
+          </NativeTooltip>
         </>
       }
     >
@@ -240,24 +244,26 @@ export function PermissionManagerCard({ serverId, onClose, onPolicyChange }: Per
                 </span>
                 <span className="shrink-0 max-w-[35%] truncate font-mono text-ui-xs text-text-200">{rule.tool}</span>
                 {rule.pattern ? (
-                  <span className="min-w-0 flex-1 truncate font-mono text-ui-xs text-text-400" title={rule.pattern}>
-                    {rule.pattern}
-                  </span>
+                  <Tooltip content={rule.pattern}>
+                    <span className="min-w-0 flex-1 truncate font-mono text-ui-xs text-text-400">{rule.pattern}</span>
+                  </Tooltip>
                 ) : (
                   <span className="min-w-0 flex-1 truncate text-ui-xs text-text-500">
                     {t('permissionManager.wholeTool')}
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void handleRemove(rule)}
-                  disabled={Boolean(busy)}
-                  title={t('permissionManager.delete')}
-                  aria-label={t('permissionManager.delete')}
-                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-danger-100/10 hover:text-danger-100 active:bg-selected disabled:opacity-40"
-                >
-                  {busy === rule.id ? <Spinner size="xs" /> : <TrashIcon size={12} />}
-                </button>
+                <NativeTooltip>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemove(rule)}
+                    disabled={Boolean(busy)}
+                    title={t('permissionManager.delete')}
+                    aria-label={t('permissionManager.delete')}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-danger-100/10 hover:text-danger-100 active:bg-selected disabled:opacity-40"
+                  >
+                    {busy === rule.id ? <Spinner size="xs" /> : <TrashIcon size={12} />}
+                  </button>
+                </NativeTooltip>
               </div>
             ))
           )}

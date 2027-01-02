@@ -8,6 +8,7 @@ import { notificationStore } from '../../store/notificationStore'
 import { sessionKeyToSessionId } from '../../utils/sessionKey'
 import { BackgroundJobDialog } from '../workStatus/BackgroundJobDialog'
 import type { BackgroundJob } from '../workStatus/backgroundJobs'
+import { NativeTooltip, Tooltip } from '../../components/ui'
 import { InputDockCard } from './input/InputDockCard'
 
 interface BackgroundShellsStripProps {
@@ -160,25 +161,28 @@ export function BackgroundShellsStrip({ sessionId, directory, serverId }: Backgr
               const stopping = stoppingIds.has(job.id)
               return (
                 <div key={job.id} className="flex min-w-0 items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setDetailJob(job)}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-hover/70 active:bg-selected"
-                    title={job.title}
-                  >
-                    <span className="size-1.5 shrink-0 rounded-full bg-info-100" aria-hidden="true" />
-                    <span className="min-w-0 truncate font-mono text-ui-xs text-text-200">{job.title}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleStop(job.id)}
-                    disabled={stopping}
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-danger-100/12 hover:text-danger-100 active:bg-danger-100/20 disabled:opacity-50"
-                    title={t('backgroundShells.stop', { defaultValue: '停止' })}
-                    aria-label={t('backgroundShells.stop', { defaultValue: '停止' })}
-                  >
-                    <StopIcon size={10} />
-                  </button>
+                  <Tooltip content={job.title}>
+                    <button
+                      type="button"
+                      onClick={() => setDetailJob(job)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-hover/70 active:bg-selected"
+                    >
+                      <span className="size-1.5 shrink-0 rounded-full bg-info-100" aria-hidden="true" />
+                      <span className="min-w-0 truncate font-mono text-ui-xs text-text-200">{job.title}</span>
+                    </button>
+                  </Tooltip>
+                  <NativeTooltip>
+                    <button
+                      type="button"
+                      onClick={() => void handleStop(job.id)}
+                      disabled={stopping}
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-text-400 transition-colors hover:bg-danger-100/12 hover:text-danger-100 active:bg-danger-100/20 disabled:opacity-50"
+                      title={t('backgroundShells.stop', { defaultValue: '停止' })}
+                      aria-label={t('backgroundShells.stop', { defaultValue: '停止' })}
+                    >
+                      <StopIcon size={10} />
+                    </button>
+                  </NativeTooltip>
                 </div>
               )
             })}

@@ -119,7 +119,6 @@ export const TimelineActiveBar = memo(function TimelineActiveBar({
       collapseLabel={t('timelineActive.collapseDetails', { defaultValue: '折叠当前任务' })}
       label={
         <span className="inline-flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0">{t('timelineActive.title', { defaultValue: '当前任务' })}</span>
           {task.priority && (
             <Chip tone={PRIORITY_TONE[task.priority] ?? 'neutral'} size="xs">
               {task.priority}
@@ -127,18 +126,20 @@ export const TimelineActiveBar = memo(function TimelineActiveBar({
           )}
           <span className="min-w-0 truncate font-normal text-text-400">{task.title}</span>
           {extra > 0 && (
-            <span
-              className="shrink-0 rounded bg-bg-200 px-1 text-ui-xs font-normal text-text-400 tabular-nums"
-              title={t('workStatus.timeline.leafTasks')}
-            >
-              +{extra}
-            </span>
+            <NativeTooltip>
+              <span
+                className="shrink-0 rounded bg-bg-200 px-1 text-ui-xs font-normal text-text-400 tabular-nums"
+                title={t('workStatus.timeline.leafTasks')}
+              >
+                +{extra}
+              </span>
+            </NativeTooltip>
           )}
         </span>
       }
       badge={statusBadge}
       meta={
-        <span className="text-ui-xs text-text-500">
+        <span className="hidden text-ui-xs text-text-500 sm:inline">
           {percent}% · {counts.done}/{counts.total}
         </span>
       }
@@ -200,7 +201,10 @@ export const TimelineActiveBar = memo(function TimelineActiveBar({
         ) : undefined
       }
     >
-      <div data-timeline-task-tree="" className="flex min-w-0 flex-col">
+      <div
+        data-timeline-task-tree=""
+        className="flex min-w-0 flex-col max-h-[min(40dvh,320px)] overflow-y-auto overscroll-contain custom-scrollbar pr-3.5 sm:max-h-[min(50dvh,360px)]"
+      >
         {rows.map(({ row: { task: rowTask }, guides }) => {
           const measure = measures.get(rowTask.id)
           const rowStatus = measure?.status ?? rowTask.status

@@ -253,6 +253,47 @@ describe('normalizeMessagesToSnapshot', () => {
     })
   })
 
+  it('mcode synthetic 事件载体归一为 runtime-warning / subagent-lifecycle Notice 且不进入步骤', () => {
+    const runtime = assistant('evt_1', [text('evt_1', '上下文接近上限', true)], 'stop', {
+      syntheticSource: 'mcode.runtime-warning',
+    })
+    ;(runtime.info as unknown as { syntheticMeta?: Record<string, unknown> }).syntheticMeta = {
+      eventType: 'runtime.warning',
+      message: '上下文接近上限',
+    }
+    const subagent = assistant('evt_2', [text('evt_2', '子代理已完成', true)], 'stop', {
+      syntheticSource: 'mcode.subagent-lifecycle',
+    })
+    ;(subagent.info as unknown as { syntheticMeta?: Record<string, unknown> }).syntheticMeta = {
+      eventType: 'subagent.lifecycle',
+      taskId: 'bg_1',
+    }
+    const snapshot = normalizeMessagesToSnapshot(
+      [
+        user('u1', '开始'),
+        runtime,
+        subagent,
+        assistant('a1', [text('a1', '最终回复')], 'stop'),
+      ],
+      's',
+    )
+    expect(snapshot.turns[0]!.segments[0]!.steps.map(step => step.id)).toEqual(['a1'])
+    expect(snapshot.notices).toHaveLength(2)
+    expect(snapshot.notices[0]).toMatchObject({
+      kind: 'runtime-warning',
+      id: 'evt_1',
+      text: '上下文接近上限',
+      anchor: { orderKey: 1 },
+      payload: { eventType: 'runtime.warning' },
+    })
+    expect(snapshot.notices[1]).toMatchObject({
+      kind: 'subagent-lifecycle',
+      id: 'evt_2',
+      anchor: { orderKey: 2 },
+      payload: { taskId: 'bg_1' },
+    })
+  })
+
   it('opencode.timeline synthetic 提醒转 Notice 且不进入步骤', () => {
     const snapshot = normalizeMessagesToSnapshot(
       [
@@ -330,6 +371,101 @@ describe('raw → Canonical 包装入口', () => {
     expect(snapshot.sessionId).toBe('mvs_1')
     expect(snapshot.turns).toHaveLength(1)
     expect(snapshot.turns[0]!.user?.text).toBe('你好')
+    expect(buildTurnSummary(snapshot.turns[0]!).finalAnswers.map(a => a.text)).toEqual(['完成'])
+  })
+
+  it('mcode raw 附件归一为 local 引用且不把路径塞进内联注册表', () => {
+    const snapshot = normalizeMcodeConversation(
+      [
+        {
+          msg_id: 'u_att',
+          role: 'user',
+          msg_type: 1,
+          timestamp: 1000,
+          msg_content: '看这张图',
+          source: 'api',
+          attachments: [
+            {
+              meta: { attachment_type: 1, file_name: 'shot.png', mime_type: 'image/png', size_bytes: 42 },
+              local: { asset_id: 'asset_42', file_path: 'C:\\tmp\\shot.png' },
+              cloud: {},
+            },
+          ],
+        },
+      ],
+      'mvs_1',
+    )
+    const attachments = snapshot.turns[0]!.user!.attachments
+    expect(attachments).toEqual([
+      {
+        id: 'asset_42',
+        name: 'shot.png',
+        mime: 'image/png',
+        source: { kind: 'local', uri: 'C:\\tmp\\shot.png' },
+      },
+    ])
+  })
+
+  it('mcode raw：msg_type=3 事件转 Notice，compaction 占位与原始 orderKey/messageCount 对齐', () => {
+    const snapshot = normalizeMcodeConversation(
+      [
+        { msg_id: 'u1', role: 'user', msg_type: 1, timestamp: 1000, msg_content: '开始', source: 'api', turn_id: 'turn_1' },
+        { msg_id: 'a1', role: 'assistant', msg_type: 2, timestamp: 1100, msg_content: '执行工具', finish_reason: 'toolUse', turn_id: 'turn_1' },
+        {
+          msg_id: 'evt_turn_1_runtime_warning_1',
+          msg_type: 3,
+          timestamp: 1150,
+          msg_content: JSON.stringify({ eventType: 'runtime.warning', message: '上下文接近上限' }),
+        },
+        {
+          msg_id: 'evt_turn_1_subagent_lifecycle_1',
+          msg_type: 3,
+          timestamp: 1180,
+          msg_content: JSON.stringify({
+            eventType: 'subagent.lifecycle',
+            message: '子代理已启动',
+            task_id: 'bg_1',
+            child_session_id: 'sub_1',
+            turn_id: 'turn_1',
+            status: 'running',
+          }),
+        },
+        { msg_id: 'compaction-1', kind: 'compaction', timestamp: 1200 },
+        { msg_id: 'a2', role: 'assistant', msg_type: 1, timestamp: 1300, msg_content: '完成', finish_reason: 'stop', turn_id: 'turn_1' },
+      ],
+      'mvs_1',
+    )
+    expect(snapshot.turns).toHaveLength(1)
+    expect(snapshot.turns[0]!.segments[0]!.steps.map(step => step.id)).toEqual(['a1', 'a2'])
+    expect(snapshot.turns[0]!.anchor?.orderKey).toBe(0)
+    expect(snapshot.turns[0]!.segments[0]!.range.messageCount).toBe(6)
+    expect(snapshot.notices).toHaveLength(2)
+    expect(snapshot.notices[0]).toMatchObject({
+      kind: 'runtime-warning',
+      id: 'evt_turn_1_runtime_warning_1',
+      text: '上下文接近上限',
+      anchor: { orderKey: 2 },
+    })
+    expect(snapshot.notices[1]).toMatchObject({
+      kind: 'subagent-lifecycle',
+      id: 'evt_turn_1_subagent_lifecycle_1',
+      text: '子代理已启动',
+      anchor: { orderKey: 3 },
+      payload: {
+        eventType: 'subagent.lifecycle',
+        taskId: 'bg_1',
+        childSessionId: 'sub_1',
+        turnId: 'turn_1',
+        status: 'running',
+      },
+    })
+    expect(snapshot.compactions).toHaveLength(1)
+    expect(snapshot.compactions[0]).toMatchObject({
+      id: 'compaction-1',
+      at: 1200,
+      status: 'completed',
+      anchor: { orderKey: 4 },
+    })
     expect(buildTurnSummary(snapshot.turns[0]!).finalAnswers.map(a => a.text)).toEqual(['完成'])
   })
 

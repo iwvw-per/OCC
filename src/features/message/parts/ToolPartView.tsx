@@ -706,6 +706,21 @@ function computeDiffStatsFromData(data: {
     return s.additions || s.deletions ? s : undefined
   }
 
+  // 统一 diff 字符串（mcode edit/patch 的 metadata.diff 就是这种 patch）：
+  // 之前只处理 { before, after } 对象，导致收起态编辑行不显示 +N -M。
+  if (typeof data.diff === 'string') {
+    let additions = 0
+    let deletions = 0
+    for (const line of data.diff.split('\n')) {
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('Index:') || line.startsWith('===')) {
+        continue
+      }
+      if (line.startsWith('+')) additions++
+      else if (line.startsWith('-')) deletions++
+    }
+    return additions || deletions ? { additions, deletions } : undefined
+  }
+
   return undefined
 }
 

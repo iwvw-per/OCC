@@ -8,7 +8,7 @@ import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProcessCollapseBlock } from '../../message'
 import { AlertCircleIcon } from '../../../components/Icons'
-import { processActiveLabel, processReasoningCount, processStepCount } from '../chatAreaTimeline'
+import { processReasoningCount, processStepCount } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import type { ChangedFile } from '../../message/parts/changedFiles'
 import { sessionKeyToServerId } from '../../../utils/sessionKey'
@@ -101,7 +101,6 @@ export const ProcessShellNode = memo(function ProcessShellNode({
           serverId={serverId}
           stepCount={processStepCount(item.children)}
           reasoningCount={processReasoningCount(item.children)}
-          activeLabel={item.isActive ? processActiveLabel(item.children) : undefined}
           onExpand={item.userMessageId && onHydrateTurn ? () => onHydrateTurn(item.userMessageId!) : undefined}
           needsHydrate={needsHydrate}
         >

@@ -4,9 +4,10 @@ import { ToolPartView } from './ToolPartView'
 import { SessionNavigationContext } from '../../../contexts/SessionNavigationContext'
 import type { ToolPart } from '../../../types/message'
 
-const { getActiveCalibratedNowMock, useChildSessionStatusMock } = vi.hoisted(() => ({
+const { getActiveCalibratedNowMock, useChildSessionStatusMock, extractToolDataMock } = vi.hoisted(() => ({
   getActiveCalibratedNowMock: vi.fn<() => number | undefined>(() => undefined),
   useChildSessionStatusMock: vi.fn<() => string | undefined>(() => undefined),
+  extractToolDataMock: vi.fn<() => Record<string, unknown>>(() => ({})),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -84,7 +85,7 @@ vi.mock('../../chat/InlineQuestion', () => ({
 vi.mock('../tools', () => ({
   getToolIcon: () => <span data-testid="tool-icon">icon</span>,
   getToolColorClass: () => 'tool-color-default',
-  extractToolData: () => ({}),
+  extractToolData: extractToolDataMock,
   getToolConfig: () => undefined,
   DefaultRenderer: () => null,
   TaskRenderer: () => null,
@@ -404,6 +405,25 @@ describe('ToolPartView parameter chip', () => {
       </SessionNavigationContext.Provider>,
     )
     expect(container.querySelector('img')).not.toBeNull()
+  })
+
+  it('shows +N -M for an edit tool whose diff is a unified patch string when collapsed', () => {
+    const part = toolPart('edit', { file_path: '/repo/src/App.tsx', old_string: 'a', new_string: 'b' })
+    part.state.metadata = { diff: '@@ -1,2 +1 @@\n-old one\n-old two\n+new one' }
+    extractToolDataMock.mockReturnValue({
+      filePath: 'src/App.tsx',
+      diff: '@@ -1,2 +1 @@\n-old one\n-old two\n+new one',
+    })
+
+    const { container } = render(
+      <SessionNavigationContext.Provider value={{ navigateToSession: vi.fn(), currentDirectory: '/repo' }}>
+        <ToolPartView part={part} descriptive compact defaultExpanded={false} />
+      </SessionNavigationContext.Provider>,
+    )
+
+    expect(container.textContent).toContain('+1')
+    expect(container.textContent).toContain('-2')
+    extractToolDataMock.mockReturnValue({})
   })
 
   it('reacts immediately when defaultExpanded changes dynamically from stepDetail settings', () => {

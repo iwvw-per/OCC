@@ -2526,6 +2526,42 @@ body {
 }
 
 /* ============================================
+ * 步骤摘要数字滚动（计数变化时纵向滚入）
+ * ============================================ */
+@keyframes rolling-number-in {
+  from {
+    transform: translateY(1.25rem);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes rolling-number-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.25rem);
+  }
+}
+.rolling-number-in {
+  animation: rolling-number-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rolling-number-out {
+  animation: rolling-number-out 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rolling-number-in,
+  .rolling-number-out {
+    animation: none !important;
+  }
+  .rolling-number-out {
+    display: none;
+  }
+}
+
+
+/* ============================================
  * Tool category colors — 工具调用图标的多彩配色
  * ============================================
  * 按工具类别给图标着色，让消息流里不同工具一眼可辨。

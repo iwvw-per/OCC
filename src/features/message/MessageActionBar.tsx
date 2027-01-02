@@ -16,7 +16,7 @@ import { messageCompletedAt } from '../../store/messagePartMerge'
 import { messageSelectionStore, useMessageSelection } from '../../store/messageSelectionStore'
 import { notificationStore } from '../../store/notificationStore'
 import { buildPinnedMessageExcerpt, pinnedMessagesStore, usePinnedMessage } from '../../store/pinnedMessagesStore'
-import { getMessageText, type Message } from '../../types/message'
+import { getMessageText, isMessageActionAllowed, type Message } from '../../types/message'
 import { uiErrorHandler } from '../../utils/errorHandling'
 import { formatCompletedAt, formatDetailedDateTime, formatDuration } from '../../utils/formatUtils'
 import { exportNodeAsImage } from '../../utils/imageExport'
@@ -87,7 +87,7 @@ export const ForkActionButton = memo(function ForkActionButton({
     }
   }, [forkMessageId, isForking, message, onFork])
 
-  if (!onFork) return null
+  if (!onFork || !isMessageActionAllowed(message.info, 'fork')) return null
 
   return (
     <NativeTooltip>
@@ -143,7 +143,7 @@ export const SidechatActionButton = memo(function SidechatActionButton({
     }
   }, [enabled, forkMessageId, isOpening, message.info.id, sessionId])
 
-  if (!enabled || !sessionId) return null
+  if (!enabled || !sessionId || !isMessageActionAllowed(message.info, 'fork')) return null
 
   return (
     <NativeTooltip>

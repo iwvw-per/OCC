@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listInbox = vi.fn()
 const upsertUser = vi.fn()
+const setQueuedInbox = vi.fn()
 const getKeys = vi.fn()
 const touchSession = vi.fn()
 
@@ -21,6 +22,7 @@ vi.mock('../store/messageStore', () => ({
   messageStore: {
     getLoadedSessionKeysForServer: getKeys,
     upsertRemoteUserMessage: upsertUser,
+    setQueuedInbox,
   },
 }))
 vi.mock('../store/activeSessionStore', () => ({
@@ -40,18 +42,17 @@ describe('recoverPendingInbox', () => {
     listInbox.mockResolvedValue([])
   })
 
-  it('把未投递的 user 入队消息补成可见消息', async () => {
+  it('把未投递的 user 入队消息登记进排队条，不提前写聊天流', async () => {
     listInbox.mockResolvedValue([
       { type: 'user', id: 'msg_a', payload: { text: '继续' }, time: { created: 1000 } },
     ])
 
     await recoverPendingInbox('local')
 
-    expect(upsertUser).toHaveBeenCalledWith('local::ses_1', {
-      messageId: 'msg_a',
-      text: '继续',
-      createdAt: 1000,
-    })
+    expect(setQueuedInbox).toHaveBeenCalledWith('local::ses_1', [
+      { id: 'msg_a', text: '继续', createdAt: 1000 },
+    ])
+    expect(upsertUser).not.toHaveBeenCalled()
   })
 
   it('跳过 synthetic / compaction / move 等内部条目', async () => {
@@ -64,13 +65,15 @@ describe('recoverPendingInbox', () => {
 
     await recoverPendingInbox('local')
 
-    expect(upsertUser).toHaveBeenCalledOnce()
-    expect(upsertUser.mock.calls[0][1].messageId).toBe('msg_u')
+    expect(setQueuedInbox).toHaveBeenCalledOnce()
+    expect(setQueuedInbox.mock.calls[0][1].map((item: { id: string }) => item.id)).toEqual(['msg_u'])
+    expect(upsertUser).not.toHaveBeenCalled()
   })
 
-  it('空文本的条目跳过（无可渲染内容）', async () => {
+  it('空文本的条目仍进入排队条（可取消），但不建消息', async () => {
     listInbox.mockResolvedValue([{ type: 'user', id: 'msg_x', payload: { text: '' }, time: { created: 1 } }])
     await recoverPendingInbox('local')
+    expect(setQueuedInbox).toHaveBeenCalledWith('local::ses_1', [{ id: 'msg_x', text: '', createdAt: 1 }])
     expect(upsertUser).not.toHaveBeenCalled()
   })
 
@@ -88,14 +91,14 @@ describe('recoverPendingInbox', () => {
 
     await recoverPendingInbox('local')
 
-    expect(upsertUser).toHaveBeenCalledOnce()
-    expect(upsertUser.mock.calls[0][0]).toBe('local::ses_2')
+    expect(setQueuedInbox).toHaveBeenCalledOnce()
+    expect(setQueuedInbox.mock.calls[0][0]).toBe('local::ses_2')
   })
 
   it('缺少 time 时用当前时间兜底', async () => {
     listInbox.mockResolvedValue([{ type: 'user', id: 'msg_t', payload: { text: 'x' } }])
     await recoverPendingInbox('local')
-    expect(typeof upsertUser.mock.calls[0][1].createdAt).toBe('number')
+    expect(typeof setQueuedInbox.mock.calls[0][1][0].createdAt).toBe('number')
   })
 
   it('分批恢复,不对全部会话同时铺开', async () => {

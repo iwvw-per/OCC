@@ -20,8 +20,9 @@ import {
   type MessageInfo,
 } from '../../types/message'
 import { toUIMessage } from '../../utils/messageConversion'
-import { adaptMcodeMessage } from '../harness/mcode/adapt'
+import { adaptMcodeMessage, isMcodeEventRecord, parseMcodeEventRecord } from '../harness/mcode/adapt'
 import { adaptMessage } from '../v2/message'
+import { rec, str, num } from '../v2/adapt'
 import type {
   AssistantStep,
   AttachmentRef,
@@ -50,6 +51,10 @@ import { adaptToolInput, adaptToolResult, classifyToolKind, mapToolStatus } from
 export interface NormalizeOptions {
   revision?: number
   compactions?: CanonicalCompaction[]
+  /** 预处理阶段生成的非消息类 Notice（mcode msg_type=3 等） */
+  extraNotices?: CanonicalNotice[]
+  /** 原始消息总数（含被过滤的 compaction / 事件行），用于按原始序号计算 messageCount */
+  rawMessageCount?: number
 }
 
 function toAttachmentRefs(message: Message): AttachmentRef[] {
@@ -58,17 +63,22 @@ function toAttachmentRefs(message: Message): AttachmentRef[] {
   for (const item of list) {
     const id = typeof item.id === 'string' && item.id ? item.id : `${message.info.id}-att-${refs.length}`
     const url = typeof item.url === 'string' ? item.url : ''
+    const relativePath = typeof item.relativePath === 'string' ? item.relativePath : ''
     const name =
       (typeof item.displayName === 'string' && item.displayName) ||
-      (typeof item.relativePath === 'string' && item.relativePath) ||
+      relativePath ||
       (typeof item.name === 'string' && item.name) ||
       id
     const mime = typeof item.mime === 'string' && item.mime ? item.mime : 'application/octet-stream'
+    const uri = url || relativePath
     // 大头 base64（data: URL / blob:）不入 Store：只保留引用 id，由 Blob 注册表按需加载
-    if (url && !url.startsWith('data:') && !url.startsWith('blob:')) {
-      refs.push({ id, name, mime, source: { kind: 'url', uri: url } })
+    if (!uri || uri.startsWith('data:') || uri.startsWith('blob:')) {
+      refs.push({ id, name, mime, source: { kind: 'inline', registryId: id } })
+    } else if (/^(?:https?:|s3:|gs:|oss:)/i.test(uri)) {
+      refs.push({ id, name, mime, source: { kind: 'url', uri } })
     } else {
-      refs.push({ id, name, mime, source: { kind: 'inline', ...(item.type === 'file' && url.startsWith('file:') ? {} : { registryId: id }) } })
+      // file://、Windows 盘符与本机绝对路径都按 local 引用保存，由附件回读按需取字节
+      refs.push({ id, name, mime, source: { kind: 'local', uri } })
     }
   }
   return refs
@@ -346,7 +356,7 @@ export function normalizeMessagesToSnapshot(
   options: NormalizeOptions = {},
 ): ConversationSnapshot {
   const groups: MessageGroup[] = []
-  const notices: CanonicalNotice[] = []
+  const notices: CanonicalNotice[] = [...(options.extraNotices ?? [])]
   let current: MessageGroup | null = null
   let pendingBackgroundContinuation = false
 
@@ -359,7 +369,7 @@ export function normalizeMessagesToSnapshot(
     const message = messages[index]!
     const info = message.info
     const role = info.role
-    const orderKey = index
+    const orderKey = typeof info.mcodeOrderKey === 'number' ? info.mcodeOrderKey : index
 
     if (isTriggerMessage(info) && isBackgroundTaskNotice(info)) {
       // 后台任务回执只保留 Notice 数据，不作为前台处理块边界。
@@ -404,16 +414,30 @@ export function normalizeMessagesToSnapshot(
 
     if (isNonTriggerSyntheticNotice(message)) {
       const source = (info as AssistantMessageInfo).syntheticSource
+      const meta = (info as AssistantMessageInfo).syntheticMeta
+      const isMcodeEvent =
+        source === 'mcode.runtime-warning' || source === 'mcode.subagent-lifecycle'
+      const kind =
+        source === 'opencode.timeline'
+          ? 'reminder'
+          : source === 'mcode.runtime-warning'
+            ? 'runtime-warning'
+            : source === 'mcode.subagent-lifecycle'
+              ? 'subagent-lifecycle'
+              : 'synthetic'
+      const text = syntheticNoticeText(message) || (info as AssistantMessageInfo).syntheticDescription || ''
       notices.push({
-        kind: source === 'opencode.timeline' ? 'reminder' : 'synthetic',
+        kind,
         id: info.id,
         time: info.time?.created ?? 0,
         anchor: { orderKey },
-        text: syntheticNoticeText(message),
-        payload: {
-          ...(source ? { source } : {}),
-          ...((info as AssistantMessageInfo).syntheticMeta ? { metadata: (info as AssistantMessageInfo).syntheticMeta } : {}),
-        },
+        text,
+        payload: isMcodeEvent
+          ? { ...(meta ?? {}) }
+          : {
+              ...(source ? { source } : {}),
+              ...(meta ? { metadata: meta } : {}),
+            },
       })
       continue
     }
@@ -465,6 +489,14 @@ export function normalizeMessagesToSnapshot(
     const trigger: SegmentTrigger = group.trigger ?? { kind: 'user' }
     const segmentOutcome = resolveSegmentOutcome(steps, trigger)
     const firstMessage = group.messages[0]
+    const rawMessageCount = options.rawMessageCount
+    const nextOrderKey = nextGroup?.startOrder
+    const spanMessageCount =
+      typeof rawMessageCount === 'number'
+        ? nextOrderKey !== undefined && nextOrderKey > group.startOrder
+          ? nextOrderKey - group.startOrder
+          : Math.max(group.messages.length, Math.max(0, rawMessageCount - group.startOrder))
+        : group.messages.length
     const segment: ExecutionSegment = {
       id: `${turnId}:seg-0`,
       turnId,
@@ -473,7 +505,7 @@ export function normalizeMessagesToSnapshot(
       steps,
       ...segmentOutcome,
       range: {
-        messageCount: group.messages.length,
+        messageCount: spanMessageCount,
         ...(firstMessage ? { firstMessageId: firstMessage.info.id } : {}),
         ...(nextGroup?.boundary ? { beforeMessageId: nextGroup.boundary.info.id } : {}),
         ...(nextGroup?.boundary && isHumanUserMessage(nextGroup.boundary.info)
@@ -506,6 +538,60 @@ export function normalizeMessagesToSnapshot(
   }
 }
 
+function isMcodeCompactionRecord(raw: unknown): boolean {
+  const m = rec(raw)
+  const id = str(m.msg_id) ?? str(m.msgId) ?? ''
+  return str(m.kind) === 'compaction' || str(m.type) === 'compaction' || id.startsWith('compaction-')
+}
+
+function adaptMcodeCompactionRecord(raw: unknown, orderKey: number): CanonicalCompaction | null {
+  const m = rec(raw)
+  const id = str(m.msg_id) ?? str(m.msgId) ?? ''
+  if (!id) return null
+  const at = num(m.timestamp) ?? num(m.created_at) ?? num(m.createdAt) ?? 0
+  const rawStatus = (str(m.status) ?? '').toLowerCase()
+  const status: CanonicalCompaction['status'] =
+    rawStatus.includes('fail')
+      ? 'failed'
+      : rawStatus.includes('run')
+        ? 'running'
+        : rawStatus.includes('unknown')
+          ? 'unknown'
+          : 'completed'
+  const reason = str(m.reason)
+  const summary = str(m.summary) ?? str(m.msg_content) ?? str(m.msgContent)
+  const tokensRaw = rec(m.tokens)
+  const input = num(tokensRaw.input) ?? num(tokensRaw.input_tokens) ?? num(tokensRaw.inputTokens)
+  const output = num(tokensRaw.output) ?? num(tokensRaw.output_tokens) ?? num(tokensRaw.outputTokens)
+  const metadata = rec(m.metadata)
+  const keepId = str(m.keep_id) ?? str(m.keepId) ?? str(metadata.keepID) ?? str(metadata.keep_id)
+  return {
+    id,
+    at,
+    anchor: { orderKey },
+    status,
+    ...(reason ? { reason } : {}),
+    ...(summary ? { summary } : {}),
+    ...(input !== undefined || output !== undefined
+      ? { tokens: { ...(input !== undefined ? { input } : {}), ...(output !== undefined ? { output } : {}) } }
+      : {}),
+    ...(keepId ? { keepId } : {}),
+  }
+}
+
+function adaptMcodeEventNotice(raw: unknown, orderKey: number): CanonicalNotice | null {
+  const event = parseMcodeEventRecord(raw)
+  if (!event) return null
+  return {
+    kind: event.kind,
+    id: event.id || `mcode-event-${orderKey}`,
+    time: event.time,
+    anchor: { orderKey },
+    ...(event.text ? { text: event.text } : {}),
+    payload: event.payload,
+  }
+}
+
 /** mcode raw messages → Canonical snapshot */
 export function normalizeMcodeConversation(
   rawMessages: unknown[],
@@ -513,14 +599,36 @@ export function normalizeMcodeConversation(
   options: NormalizeOptions = {},
 ): ConversationSnapshot {
   const messages: Message[] = []
-  for (const raw of rawMessages) {
+  const notices: CanonicalNotice[] = []
+  const compactions: CanonicalCompaction[] = [...(options.compactions ?? [])]
+  for (let index = 0; index < rawMessages.length; index += 1) {
+    const raw = rawMessages[index]
+    if (isMcodeCompactionRecord(raw)) {
+      const compaction = adaptMcodeCompactionRecord(raw, index)
+      if (compaction && !compactions.some(item => item.id === compaction.id)) {
+        compactions.push(compaction)
+      }
+      continue
+    }
+    if (isMcodeEventRecord(raw)) {
+      const notice = adaptMcodeEventNotice(raw, index)
+      if (notice) notices.push(notice)
+      continue
+    }
     const adapted = adaptMcodeMessage(raw, sessionId)
     if (!adapted) continue
-    const ui = toUIMessage(adapted)
-    // 丢弃未识别的空事件消息，保持原始顺序
-    messages.push(ui)
+    // 保留原始消息序号（含被过滤的 msg_type=3 / compaction 行），供 Notice/Compaction
+    // 与 Turn/Segment 锚点保持同一坐标系。
+    ;(adapted.info as { mcodeOrderKey?: number }).mcodeOrderKey = index
+    messages.push(toUIMessage(adapted))
   }
-  return normalizeMessagesToSnapshot(messages, sessionId, options)
+  compactions.sort((a, b) => (a.anchor?.orderKey ?? 0) - (b.anchor?.orderKey ?? 0))
+  return normalizeMessagesToSnapshot(messages, sessionId, {
+    ...options,
+    compactions,
+    extraNotices: [...(options.extraNotices ?? []), ...notices],
+    rawMessageCount: rawMessages.length,
+  })
 }
 
 /** OpenCode v2 raw messages → Canonical snapshot */

@@ -17,6 +17,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CircleQuestionMarkIcon,
   Copy as CopyIcon,
   ListTree as ListTreeIcon,
@@ -284,6 +286,8 @@ function ProgressBar({
 }) {
   const { t } = useTranslation('chat')
   const [hover, setHover] = useState<ProgressState | null>(null)
+  const [openPart, setOpenPart] = useState<ProgressState | null>(null)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const states: ProgressState[] = ['done', 'active', 'blocked', 'pending']
   const showSegments = segmented && Boolean(parts)
   const visible = showSegments ? states.filter(state => parts![state].fraction > 0) : []
@@ -334,7 +338,13 @@ function ProgressBar({
       {showSegments ? (
         <>
           {visible.map(state => (
-            <Popover key={state}>
+            <Popover
+              key={state}
+              onOpenChange={next => {
+                setOpenPart(prev => (next ? state : prev === state ? null : prev))
+                if (next) setTooltipOpen(false)
+              }}
+            >
               <PopoverTrigger asChild>
                 <span
                   data-part={state}
@@ -376,6 +386,8 @@ function ProgressBar({
   const active = hover ? parts[hover] : undefined
   return (
     <Tooltip
+      open={openPart ? false : tooltipOpen}
+      onOpenChange={next => setTooltipOpen(openPart ? false : next)}
       content={
         active ? (
           <ProgressPartBreakdown state={hover as ProgressState} parts={active} decimals={decimals} />
@@ -675,6 +687,8 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
     })
   const setAll = (collapse: boolean) =>
     setCollapsed(prev => (tree ? { ...prev, [tree.id]: collapse ? [...parents] : [] } : prev))
+  const allCollapsed =
+    parents.size > 0 && [...parents].every(id => collapsedForTree.includes(id))
 
   /** 写操作统一入口:失败要在界面上说清楚,不能只打 console。返回是否成功。 */
   const run = async (action: () => Promise<{ view: TimelineState }>): Promise<boolean> => {
@@ -962,6 +976,21 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-ui-xs tabular-nums text-text-500">
+            {parents.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setAll(!allCollapsed)}
+                aria-label={allCollapsed ? t('workStatus.timeline.expandAll') : t('workStatus.timeline.collapseAll')}
+                aria-pressed={allCollapsed}
+                className={cn(
+                  'mr-auto flex h-5 items-center gap-1 rounded px-1 text-ui-xs text-text-500',
+                  interactive.subtle,
+                )}
+              >
+                {allCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                <span>{allCollapsed ? t('workStatus.timeline.expandAll') : t('workStatus.timeline.collapseAll')}</span>
+              </button>
+            )}
             <span className="sr-only" data-timeline-leaves>
               {counts.done}/{counts.total}
             </span>
@@ -983,25 +1012,6 @@ const TimelinePanelBody = memo(function TimelinePanelBody({
               )}
             </span>
           </div>
-
-          {parents.size > 0 && (
-            <div className="mt-2.5 flex gap-1 border-t border-border-200/40 pt-2">
-              <button
-                type="button"
-                onClick={() => setAll(false)}
-                className={cn('rounded px-1.5 py-0.5 text-ui-xs text-text-500', interactive.subtle)}
-              >
-                {t('workStatus.timeline.expandAll')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAll(true)}
-                className={cn('rounded px-1.5 py-0.5 text-ui-xs text-text-500', interactive.subtle)}
-              >
-                {t('workStatus.timeline.collapseAll')}
-              </button>
-            </div>
-          )}
         </section>
 
         <ul className="mt-1.5 flex flex-col">

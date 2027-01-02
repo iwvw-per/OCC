@@ -71,11 +71,14 @@ export const TooltipContent = forwardRef<
     <TooltipPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
+      collisionPadding={8}
       style={{ zIndex: LAYER_TOOLTIP, ...style }}
       className={cn(
         // 圆角取 --radius-lg(8px)→ 提到 10px 观感更现代；内边距比原来宽松一档，
         // 单行提示不再显得「字贴边」，多行说明也有呼吸空间。
         'max-w-[min(320px,80vw)] rounded-capsule border border-popover-border/90 px-2.5 py-1.5',
+        // 长路径/URL 没有空格时也要在气泡内折行，避免撑破 max-width 溢出容器。
+        'break-words [overflow-wrap:anywhere]',
         // 底色用比内容面高一层的 bg-000 + 极细顶部高光：
         // 纯 flat 底在深色主题下与背景几乎同色，气泡边界全靠边框，
         // 加一道 1px 内高光后能明确读出「这是一层浮起来的表面」。
@@ -120,6 +123,9 @@ export interface TooltipProps {
   align?: 'start' | 'center' | 'end'
   delayDuration?: number
   className?: string
+  /** 受控开合（例如点击打开的 Popover 需要临时压掉悬浮提示） */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -133,12 +139,14 @@ export function Tooltip({
   align = 'center',
   delayDuration = 300,
   className,
+  open,
+  onOpenChange,
 }: TooltipProps) {
   const touchDisabled = useTooltipsDisabledOnTouch()
   if (!content || touchDisabled) return <>{children}</>
   return (
     <TooltipRootScoped delayDuration={delayDuration}>
-      <TooltipRoot delayDuration={delayDuration}>
+      <TooltipRoot open={open} onOpenChange={onOpenChange} delayDuration={delayDuration}>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
         <TooltipContent side={side} align={align} className={className}>
           {content}
@@ -212,15 +220,21 @@ export function HintTooltip({
         >
           {hasDescription ? (
             <>
-              <div className="flex w-full items-start justify-between gap-3">
-                <span className="text-ui-sm font-medium leading-4">{title}</span>
+              <div className="flex w-full min-w-0 items-start justify-between gap-3">
+                <span className="min-w-0 text-ui-sm font-medium leading-4 break-words [overflow-wrap:anywhere]">
+                  {title}
+                </span>
                 {shortcut ? <ShortcutBadge>{shortcut}</ShortcutBadge> : null}
               </div>
-              <span className="text-ui-sm leading-relaxed text-tooltip-foreground/80">{description}</span>
+              <span className="min-w-0 text-ui-sm leading-relaxed text-tooltip-foreground/80 break-words [overflow-wrap:anywhere]">
+                {description}
+              </span>
             </>
           ) : (
             <>
-              <span className="text-ui-sm font-medium whitespace-pre-line break-words">{title}</span>
+              <span className="min-w-0 text-ui-sm font-medium whitespace-pre-line break-words [overflow-wrap:anywhere]">
+                {title}
+              </span>
               {shortcut ? <ShortcutBadge>{shortcut}</ShortcutBadge> : null}
             </>
           )}

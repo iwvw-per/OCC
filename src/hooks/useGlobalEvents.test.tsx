@@ -173,6 +173,7 @@ vi.mock('../store', () => ({
     setCompactionRunning: vi.fn(),
     appendCompactionDelta: vi.fn(),
     upsertRemoteUserMessage: vi.fn(),
+    promoteQueuedInboxMessage: vi.fn(),
     enqueueQueuedInbox: vi.fn(),
     removeQueuedInbox: vi.fn(),
     setQueuedInbox: vi.fn(),
@@ -229,9 +230,10 @@ vi.mock('../api/harness/registry', async () => {
   }
 })
 
-const MCODE_STREAM = vi.hoisted(() => ({ active: false }))
+const MCODE_STREAM = vi.hoisted(() => ({ active: false, recent: false }))
 vi.mock('../api/harness/mcode/native', () => ({
   isMcodeLocalStreamActive: () => MCODE_STREAM.active,
+  wasMcodeLocalStreamActiveRecently: () => MCODE_STREAM.recent,
 }))
 
 vi.mock('../store/activeSessionStore', () => ({
@@ -304,6 +306,7 @@ describe('useGlobalEvents', () => {
     autoApproveStoreMock.releaseAutoReply.mockReset()
     HARNESS.mcodeServerId = ''
     MCODE_STREAM.active = false
+    MCODE_STREAM.recent = false
     Object.values(activeSessionStoreMock).forEach(value => {
       if (typeof value === 'function' && 'mockClear' in value) value.mockClear()
     })
@@ -667,6 +670,63 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
     })
 
     callbacks!.onInboxDelivered?.({ sessionID: 'ses_1', inboxID: 'msg_q' })
+    expect(messageStore.removeQueuedInbox).toHaveBeenCalledWith('local::ses_1', 'msg_q')
+  })
+
+  it('排队消息只进「排队中」条，不提前写进聊天流；投递时才落成消息', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    vi.mocked(messageStore.enqueueQueuedInbox).mockClear()
+    vi.mocked(messageStore.upsertRemoteUserMessage).mockClear()
+    vi.mocked(messageStore.promoteQueuedInboxMessage).mockClear()
+    vi.mocked(messageStore.removeQueuedInbox).mockClear()
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    callbacks!.onInboxEnqueued?.({
+      sessionID: 'ses_1',
+      inboxID: 'msg_q',
+      created: 123,
+      text: '排队内容',
+      delivery: 'queue',
+    })
+    expect(messageStore.enqueueQueuedInbox).toHaveBeenCalledWith('local::ses_1', {
+      id: 'msg_q',
+      text: '排队内容',
+      createdAt: 123,
+    })
+    expect(messageStore.upsertRemoteUserMessage).not.toHaveBeenCalled()
+
+    callbacks!.onInboxDelivered?.({ sessionID: 'ses_1', inboxID: 'msg_q', materialize: true })
+    expect(messageStore.promoteQueuedInboxMessage).toHaveBeenCalledWith('local::ses_1', 'msg_q')
+    expect(messageStore.removeQueuedInbox).toHaveBeenCalledWith('local::ses_1', 'msg_q')
+  })
+
+  it('mcode 投递以乐观占位落成消息，等 canonical 用户消息按文本认领', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    vi.mocked(messageStore.promoteQueuedInboxMessage).mockClear()
+    vi.mocked(messageStore.removeQueuedInbox).mockClear()
+
+    renderHook(() => useGlobalEvents())
+    await waitFor(() => expect(callbacks).toBeDefined())
+
+    callbacks!.onInboxDelivered?.({
+      sessionID: 'ses_1',
+      inboxID: 'msg_q',
+      materialize: true,
+      optimistic: true,
+    })
+    expect(messageStore.promoteQueuedInboxMessage).toHaveBeenCalledWith('local::ses_1', 'msg_q', {
+      optimistic: true,
+    })
     expect(messageStore.removeQueuedInbox).toHaveBeenCalledWith('local::ses_1', 'msg_q')
   })
 
@@ -1664,11 +1724,14 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
       outcome: 'succeeded',
     })
 
-    // 本地流在 idle 时仍活跃：先不立刻回拉，留时间给最终帧落地
+    // 本地流在 idle 时仍活跃：中段 idle/换步空档不能提前定稿，也不立刻回拉
     expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-lost', true)
-    // 宽限期后末条仍停在 toolUse → 判定最终回复帧丢失，触发强制快照回拉
+    await new Promise(resolve => setTimeout(resolve, 650))
+    expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-lost', true)
+    // 流真正结束后末条仍停在 toolUse → 判定最终回复帧丢失，触发强制快照回拉
+    MCODE_STREAM.active = false
     await waitFor(() => expect(onSessionIncomplete).toHaveBeenCalledWith('local::mcode-lost', true), {
-      timeout: 1500,
+      timeout: 2000,
     })
     unregister()
     vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
@@ -1706,6 +1769,49 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
 
     await new Promise(resolve => setTimeout(resolve, 650))
     expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-complete', true)
+    unregister()
+    vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
+  })
+
+  it('keeps an mcode turn active on a mid-turn idle while the local stream is still running', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    HARNESS.mcodeServerId = 'local'
+    MCODE_STREAM.active = true
+    vi.mocked(messageStore.getSessionState).mockImplementation((key: string) =>
+      key === 'local::mcode-mid'
+        ? ({
+            isStreaming: true,
+            messages: [
+              { info: { id: 'u1', role: 'user', time: { created: 1 } }, content: [] },
+              {
+                info: { id: 'a1', role: 'assistant', finish: 'toolUse', time: { created: 2, completed: 2 } },
+                content: [],
+              },
+            ],
+          } as never)
+        : undefined,
+    )
+    const onSessionIncomplete = vi.fn()
+    const unregister = registerSessionConsumer('mcode-pane', 'local::mcode-mid', { onSessionIncomplete })
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({
+      sessionID: 'mcode-mid',
+      timestamp: 1_700_000_001_000,
+      outcome: 'succeeded',
+    })
+
+    await new Promise(resolve => setTimeout(resolve, 900))
+    // 本地流仍在活跃且末条只是 toolUse 过程步：中段 idle 不得提前定稿/清 busy，
+    // 也不再触发 5s 兜底（否则工具步骤之间处理块会闪成「已处理」）。
+    expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-mid', true)
+    expect(messageStore.handleSessionIdle).not.toHaveBeenCalledWith('local::mcode-mid')
+    expect(activeSessionStoreMock.updateStatus).not.toHaveBeenCalledWith('local::mcode-mid', { type: 'idle' })
     unregister()
     vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
   })

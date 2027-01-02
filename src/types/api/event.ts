@@ -244,6 +244,8 @@ export interface InboxEnqueuedPayload {
   /** 服务端事件时间 */
   created: number
   text: string
+  /** 投递语义：queue = 等当前轮次结束再处理（只进「排队中」，不立刻落聊天流） */
+  delivery?: 'steer' | 'queue'
 }
 
 export type PermissionRepliedPayload = SDKEventPermissionReplied['properties']
@@ -468,7 +470,14 @@ export interface EventCallbacks {
   onPromptSuggestion?: (data: PromptSuggestionPayload) => void
   onPartRemoved?: (data: PartRemovedPayload) => void
   /** v2 入队项被取走(`session.inbox.delivered`):从「排队中」移除 */
-  onInboxDelivered?: (data: { sessionID: string; inboxID: string }) => void
+  onInboxDelivered?: (data: {
+    sessionID: string
+    inboxID: string
+    /** 需要前端把排队项落成聊天消息（v2；mcode 也补占位等 canonical 认领） */
+    materialize?: boolean
+    /** mcode canonical 消息 id 与队列 id 不同：占位保持乐观标记，供按文本认领 */
+    optimistic?: boolean
+  }) => void
   /** 整条消息被移除（v2 session.inbox.cancelled：入队后被撤销的用户消息） */
   onMessageRemoved?: (data: { sessionID: string; messageID: string }) => void
   onServerConnected?: (data: ServerConnectedPayload) => void

@@ -110,11 +110,14 @@ export function ChatSettings() {
         <SettingRow
           label={t('chat.queueFollowupMessages')}
           description={t('chat.queueFollowupMessagesDesc')}
-          onClick={() => layoutStore.setQueueFollowupMessages(!queueFollowupMessages)}
         >
-          <Toggle
-            enabled={queueFollowupMessages}
-            onChange={() => layoutStore.setQueueFollowupMessages(!queueFollowupMessages)}
+          <SegmentedControl
+            value={queueFollowupMessages ? 'queue' : 'immediate'}
+            options={[
+              { value: 'immediate', label: t('chat.followupImmediate') },
+              { value: 'queue', label: t('chat.followupQueue') },
+            ]}
+            onChange={v => layoutStore.setQueueFollowupMessages(v === 'queue')}
           />
         </SettingRow>
 

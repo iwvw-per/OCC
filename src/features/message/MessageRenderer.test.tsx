@@ -7,6 +7,7 @@ import type { Message, Content, TextPart, ToolPart } from '../../types/message'
 
 let mockRenderUserMarkdown = false
 let mockCollapseUserMessages = false
+const remoteAttachment = vi.hoisted(() => ({ src: null as string | null }))
 
 vi.mock('motion/mini', () => ({
   animate: () => Promise.resolve(),
@@ -19,6 +20,10 @@ vi.mock('../../hooks', () => ({
     headerRef: () => undefined,
     withScrollLock: (action: () => void) => action(),
   }),
+}))
+
+vi.mock('../../hooks/useRemoteAttachmentImage', () => ({
+  useRemoteAttachmentImage: () => remoteAttachment.src,
 }))
 
 vi.mock('../../hooks/useInputCapabilities', () => ({
@@ -179,6 +184,46 @@ describe('MessageRenderer reasoning streaming gate', () => {
   })
 })
 
+describe('MessageRenderer user image attachment', () => {
+  beforeEach(() => {
+    remoteAttachment.src = null
+  })
+
+  it('waits for remoteSrc for host-path images and recovers when src changes', () => {
+    const makeMessage = () => {
+      const message = createUserTextMessage('看图')
+      ;(message.info as { attachments?: unknown[] }).attachments = [
+        {
+          id: 'att1',
+          type: 'file',
+          displayName: 'shot.png',
+          mime: 'image/png',
+          url: 'C:\\tmp\\shot.png',
+          relativePath: 'C:\\tmp\\shot.png',
+        },
+      ]
+      return message
+    }
+
+    const { rerender } = render(<MessageRenderer message={makeMessage()} />)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByText('shot.png')).toBeInTheDocument()
+
+    remoteAttachment.src = 'data:image/png;base64,OLD'
+    rerender(<MessageRenderer message={makeMessage()} />)
+    const image = screen.getByRole('img')
+    expect(image).toHaveAttribute('src', 'data:image/png;base64,OLD')
+
+    fireEvent.error(image)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByText('shot.png')).toBeInTheDocument()
+
+    remoteAttachment.src = 'data:image/png;base64,NEW'
+    rerender(<MessageRenderer message={makeMessage()} />)
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'data:image/png;base64,NEW')
+  })
+})
+
 describe('MessageRenderer assistant fork', () => {
   beforeEach(() => {
     mockRenderUserMarkdown = false
@@ -196,6 +241,21 @@ describe('MessageRenderer assistant fork', () => {
     await waitFor(() => {
       expect(onFork).toHaveBeenCalledWith(message, 'assistant-2')
     })
+  })
+
+  it('respects mcode actions.fork=false and actions.rewind=false', () => {
+    const onFork = vi.fn()
+    const assistant = createAssistantMessage()
+    assistant.info.mcodeActions = { fork: false, rewind: true }
+    const { rerender } = render(
+      <MessageRenderer message={assistant} onFork={onFork} forkMessageId="assistant-2" />,
+    )
+    expect(screen.queryByRole('button', { name: /fork|分叉/i })).toBeNull()
+
+    const user = createUserTextMessage('hello')
+    user.info.mcodeActions = { fork: true, rewind: false }
+    rerender(<MessageRenderer message={user} onUndo={() => {}} canUndo />)
+    expect(screen.queryByRole('button', { name: /undo|撤销/i })).toBeNull()
   })
 
   it('hides fork when the assistant message has no copyable text', () => {

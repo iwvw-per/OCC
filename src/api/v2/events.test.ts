@@ -553,7 +553,23 @@ describe('v2 event → GlobalEvent', () => {
       inboxID: 'msg_abc',
       created: 1_700_000_000_000,
       text: 'hello',
+      delivery: 'steer',
     })
+  })
+
+  it('保留 delivery=queue，供前端只放进「排队中」而不提前写聊天流', () => {
+    const p = payloadOf({
+      id: 'evt_q',
+      created: 1_700_000_000_000,
+      type: 'session.inbox.enqueued',
+      data: {
+        inboxID: 'msg_q',
+        sessionID: 'ses_1',
+        item: { type: 'user', payload: { text: 'queued' }, delivery: 'queue' },
+      },
+      location: { directory: '/w' },
+    })
+    expect(p?.properties).toMatchObject({ inboxID: 'msg_q', delivery: 'queue' })
   })
 
   // compaction / synthetic / move 等系统投递项不是用户消息，不能伪造成用户气泡
@@ -1052,7 +1068,7 @@ describe('session.inbox.delivered → 排队状态收敛', () => {
       location: { directory: '/w' },
     })
     expect(p?.type).toBe(EventTypes.SESSION_INBOX_DELIVERED)
-    expect(p?.properties).toEqual({ sessionID: 'ses_1', inboxID: 'msg_q' })
+    expect(p?.properties).toEqual({ sessionID: 'ses_1', inboxID: 'msg_q', materialize: true })
   })
 })
 

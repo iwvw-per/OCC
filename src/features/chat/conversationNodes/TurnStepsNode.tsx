@@ -30,7 +30,6 @@ import {
 } from '../../message/parts'
 import { DiffChips } from '../../message/parts/DiffChips'
 import type { ChangedFile } from '../../message/parts/changedFiles'
-import { processActiveLabel } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import {
   findPermissionRequestForTool,
@@ -54,11 +53,9 @@ export interface TurnStepsNodeProps {
 
 const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
   startedAt,
-  activeLabel,
   serverId,
 }: {
   startedAt?: number
-  activeLabel?: string
   serverId?: string | null
 }) {
   const { t } = useTranslation('message')
@@ -72,7 +69,6 @@ const LiveTurnStatusLine = memo(function LiveTurnStatusLine({
           ? t('processingWithDuration', { duration: formatProcessDuration(liveMs) })
           : t('processing')}
       </span>
-      {activeLabel && <span className="min-w-0 truncate font-mono text-ui-xs text-text-500">{activeLabel}</span>}
     </div>
   )
 })
@@ -173,14 +169,6 @@ export const TurnStepsBody = memo(function TurnStepsBody({
     return true
   }, [blocks, isTurnActive, showLiveStatusFallback])
 
-  const activeLabel = useMemo(
-    () =>
-      showLiveStatusFallback && isTurnActive
-        ? processActiveLabel(assistants.map(message => ({ message, processContentScope: 'all' as const })))
-        : undefined,
-    [assistants, isTurnActive, showLiveStatusFallback],
-  )
-
   return (
     <>
       {blocks.map(block => {
@@ -252,7 +240,7 @@ export const TurnStepsBody = memo(function TurnStepsBody({
         }
       })}
 
-      {showActiveFallback && <LiveTurnStatusLine startedAt={startedAt} activeLabel={activeLabel} serverId={serverId} />}
+      {showActiveFallback && <LiveTurnStatusLine startedAt={startedAt} serverId={serverId} />}
 
       {interrupted && !isTurnActive && !hasErrorBlock && (
         <div className="py-1" data-step-kind="interrupted">

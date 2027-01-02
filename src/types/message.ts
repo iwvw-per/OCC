@@ -148,6 +148,14 @@ export interface TriggerInfoFields {
    * 用于把「没有可见触发消息的续跑轮」切开成独立处理块，以及禁止跨轮合并工具链。
    */
   turnId?: string
+  /** mcode 排队投递后的来源队列项 id（`source_message_id`），用于认领排队乐观占位。 */
+  sourceMessageId?: string
+  /** mcode 原始消息的序号（含被过滤的 msg_type=3 / compaction 行），用于 Canonical orderKey。 */
+  mcodeOrderKey?: number
+  /** mcode 消息级操作许可（`actions: { fork, rewind }`）。 */
+  mcodeActions?: { fork?: boolean; rewind?: boolean }
+  /** mcode `raw_json.context_usage` 中的上下文构成明细（透传给后续统计/调试 UI）。 */
+  mcodeContextUsage?: { contextWindowTokens?: number; components?: unknown }
 }
 
 // User message info
@@ -325,6 +333,14 @@ export interface Message {
 /** 检查消息是否为用户消息 */
 export function isUserMessage(info: MessageInfo): info is UserMessageInfo {
   return info.role === 'user'
+}
+
+/**
+ * mcode 消息级操作许可：服务端在消息上返回 actions: { fork, rewind }。
+ * 只有显式 false 才禁用；其它 harness 未带该字段时保持原有可用性。
+ */
+export function isMessageActionAllowed(info: MessageInfo, action: 'fork' | 'rewind'): boolean {
+  return info.mcodeActions?.[action] !== false
 }
 
 /**

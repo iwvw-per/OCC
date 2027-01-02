@@ -28,7 +28,7 @@ import { ReasoningPartView } from './ReasoningPartView'
 import { ReadToolGroupView } from './ReadToolGroupView'
 import { TextPartView } from './TextPartView'
 import { ToolPartView } from './ToolPartView'
-import { ToolSummaryText } from './ToolSummaryText'
+import { RollingNumber, ToolSummaryText } from './ToolSummaryText'
 import { collectChangedFiles, sumChangedFiles } from './changedFiles'
 
 export interface ContextStepGroupViewProps {
@@ -100,22 +100,14 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
       ]
     }
     if (toolParts.length > 0) {
-      // 移动端单行空间有限：同行还有「思考前缀」与右侧 diff/运行状态时，
-      // 动态收敛工具类别数到 1~2 项（其余合并进「等 N 项」），避免折行。
-      const maxCategories = !isMobile
-        ? 3
-        : reasoningItems.length > 0 && (!!totalDiffStats || hasActiveTools)
-          ? 1
-          : reasoningItems.length > 0 || !!totalDiffStats
-            ? 2
-            : 3
-      const toolSummary = buildDescriptiveToolStepsSummary(toolParts, t, { maxCategories })
+      const toolSummary = buildDescriptiveToolStepsSummary(toolParts, t)
       if (reasoningItems.length > 0) {
         return [
           {
             text: t('contextGroup.thoughtPrefix', { count: reasoningItems.length }),
             type: 'normal' as const,
             category: 'think' as const,
+            count: reasoningItems.length,
           },
           ...toolSummary,
         ]
@@ -129,14 +121,14 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
             ? t('reasoning.thinking')
             : t('toolSteps.thinkDone', { count: reasoningItems.length }),
           type: hasStreamingReasoning ? ('active' as const) : ('normal' as const),
+          ...(hasStreamingReasoning ? {} : { count: reasoningItems.length }),
         },
       ]
     }
-    return [{ text: t('contextGroup.commentaryCount', { count: items.length }), type: 'normal' as const }]
+    return [{ text: t('contextGroup.commentaryCount', { count: items.length }), type: 'normal' as const, count: items.length }]
   }, [
     hasActiveTools,
     hasStreamingReasoning,
-    isMobile,
     isThinkingOnly,
     items.length,
     reasoningItems.length,
@@ -212,11 +204,19 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
         icon={icon}
         label={
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <ToolSummaryText segments={summarySegments} inlineIcons />
-            {!expanded && !hasActiveTools && totalDiffStats && (
+            <ToolSummaryText segments={summarySegments} inlineIcons={!isMobile} />
+            {!expanded && totalDiffStats && (
               <span className="inline-flex h-5 shrink-0 items-center gap-1 text-ui-xs font-medium leading-none tabular-nums">
-                {totalDiffStats.additions > 0 && <span className="text-success-100">+{totalDiffStats.additions}</span>}
-                {totalDiffStats.deletions > 0 && <span className="text-danger-100">-{totalDiffStats.deletions}</span>}
+                {totalDiffStats.additions > 0 && (
+                  <span className="inline-flex h-5 items-center text-success-100">
+                    +<RollingNumber value={String(totalDiffStats.additions)} className="text-success-100" />
+                  </span>
+                )}
+                {totalDiffStats.deletions > 0 && (
+                  <span className="inline-flex h-5 items-center text-danger-100">
+                    -<RollingNumber value={String(totalDiffStats.deletions)} className="text-danger-100" />
+                  </span>
+                )}
               </span>
             )}
           </span>

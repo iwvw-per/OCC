@@ -15,6 +15,7 @@ import {
   adaptMcodePermissionRequests,
   adaptMcodeQuestionRequests,
   adaptMcodeToolState,
+  normalizeMcodeFinishReason,
 } from './adapt'
 import { classifyTriggerSource } from '../../conversation/trigger'
 import { adaptMcodeBackgroundTask } from './backgroundTasks'
@@ -847,6 +848,10 @@ export function mcodeStreamFrameToGlobalEvents(
       }
       if (chunk.finish === true || chunk.finish === 1) {
         const finishReason = str(chunk.finish_reason) ?? str(chunk.finishReason)
+        // 流式最终帧的 finish_reason 与 type 2 定稿帧取值一致（end_turn / toolUse /
+        // max_tokens ...），必须走同一套归一化；否则 chatPageModel 只认 stop/length，
+        // 会把已写出的最终回复当成过程折叠，直到 type 2 定稿帧到达才展开。
+        const normalizedFinish = normalizeMcodeFinishReason(finishReason).finish
         events.push(
           globalEvent(directory, EventTypes.MESSAGE_UPDATED, {
             info: {
@@ -854,7 +859,7 @@ export function mcodeStreamFrameToGlobalEvents(
               sessionID,
               role: 'assistant',
               time: { completed: timestamp },
-              ...(finishReason ? { finish: finishReason } : {}),
+              ...(normalizedFinish ? { finish: normalizedFinish } : {}),
               ...(chunkSource ? { mcodeSource: chunkSource } : {}),
               ...(chunkTurnId ? { turnId: chunkTurnId } : {}),
             },

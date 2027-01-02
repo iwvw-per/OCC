@@ -122,6 +122,33 @@ describe('mcodeStreamFrameToGlobalEvents', () => {
     expect(deltas).toEqual(['think', 'Hello'])
   })
 
+  it('normalizes finish_reason on streaming completion frames so final replies are not folded', () => {
+    const frame = {
+      dataJson: JSON.stringify({
+        type: 6,
+        agent_message_chunk: {
+          msg_id: 'a-finish',
+          role: 'assistant',
+          timestamp: 200,
+          msg_content: '最终回复',
+          finish: true,
+          finish_reason: 'end_turn',
+        },
+      }),
+    }
+    resetMcodeStreamStateForTest()
+    const events = mcodeStreamFrameToGlobalEvents(frame, 'mvs_1')
+    const finishEvent = events.find(
+      e =>
+        e.payload.type === EventTypes.MESSAGE_UPDATED &&
+        (e.payload as { properties?: { info?: { finish?: string } } }).properties?.info?.finish !== undefined,
+    )
+    expect(finishEvent).toBeDefined()
+    expect(
+      (finishEvent!.payload as { properties: { info: { finish?: string } } }).properties.info.finish,
+    ).toBe('stop')
+  })
+
   it('reconciles canonical user message with optimistic row', () => {
     const frame = {
       dataJson: JSON.stringify({

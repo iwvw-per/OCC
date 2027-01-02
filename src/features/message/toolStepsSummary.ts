@@ -29,6 +29,8 @@ export interface SummarySegment {
   type: 'normal' | 'error' | 'active'
   /** 该片段对应的工具类别；移动端据此把类别图标内联到「对应操作」文字旁 */
   category?: ToolSummaryCategory
+  /** 片段内含计数时标记出来：摘要渲染会高亮数字并在变化时滚动切换 */
+  count?: number
 }
 
 /**
@@ -110,14 +112,32 @@ function formatToolSummarySegment(
   return t(key, { count })
 }
 
+/** 运行中工具类别的实时提示（「正在执行命令」「正在调用工具」等），展示在处理行头部。 */
+export function buildActiveToolStepHints(
+  parts: ToolPart[],
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string[] {
+  const order: ToolSummaryCategory[] = []
+  const activeMap = new Map<ToolSummaryCategory, number>()
+  for (const part of parts) {
+    const active = isBackgroundSubagentRunning(part) || isToolPartActive(part)
+    if (!active) continue
+    const cat = getToolSummaryCategory(part.tool)
+    if (!activeMap.has(cat)) {
+      order.push(cat)
+      activeMap.set(cat, 0)
+    }
+    activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
+  }
+  return order.map(cat => formatToolSummarySegment(cat, activeMap.get(cat) || 0, 'active', t))
+}
+
 export function buildDescriptiveToolStepsSummary(
   parts: ToolPart[],
   t: (key: string, opts?: Record<string, unknown>) => string,
-  options?: { maxCategories?: number },
 ): SummarySegment[] {
   const sep = t('toolSteps.separator')
   const segments: SummarySegment[] = []
-  const MAX_CATEGORIES = options?.maxCategories ?? 3
 
   const categoryOrder: ToolSummaryCategory[] = []
   const doneMap = new Map<ToolSummaryCategory, number>()
@@ -132,58 +152,53 @@ export function buildDescriptiveToolStepsSummary(
       failedMap.set(cat, 0)
       activeMap.set(cat, 0)
     }
-    // 后台子代理:父工具 completed,但子会话仍在跑 —— 归到「运行中」而不是「已完成」
-    if (isBackgroundSubagentRunning(part)) activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
-    else if (part.state.status === 'completed') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
-    else if (part.state.status === 'error') failedMap.set(cat, (failedMap.get(cat) || 0) + 1)
-    else if (part.state.status === 'interrupted') doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
-    else if (isToolPartActive(part)) activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
+    // 后台子代理：父工具已完成但子会话仍在跑，归为活跃，不计入已完成。
+    if (isBackgroundSubagentRunning(part)) {
+      activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
+      continue
+    }
+    if (part.state.status === 'completed' || part.state.status === 'interrupted') {
+      doneMap.set(cat, (doneMap.get(cat) || 0) + 1)
+    } else if (part.state.status === 'error') {
+      failedMap.set(cat, (failedMap.get(cat) || 0) + 1)
+    } else {
+      activeMap.set(cat, (activeMap.get(cat) || 0) + 1)
+    }
   }
 
   const finishedCategories = categoryOrder.filter(cat => (doneMap.get(cat) || 0) > 0 || (failedMap.get(cat) || 0) > 0)
 
   const pushFinishedSegments = (cats: ToolSummaryCategory[]) => {
     for (const cat of cats) {
-      const done = doneMap.get(cat) || 0
-      const failed = failedMap.get(cat) || 0
+      const total = (doneMap.get(cat) || 0) + (failedMap.get(cat) || 0)
+      if (total <= 0) continue
       if (segments.length > 0) segments.push({ text: sep, type: 'normal' })
-
-      if (done > 0 && failed > 0) {
-        const total = done + failed
-        segments.push({ text: formatToolSummarySegment(cat, total, 'done', t), type: 'normal', category: cat })
-        segments.push({ text: t('toolSteps.failedSuffix', { count: failed }), type: 'error' })
-      } else if (done > 0) {
-        segments.push({ text: formatToolSummarySegment(cat, done, 'done', t), type: 'normal', category: cat })
-      } else {
-        if (failed === 1) {
-          segments.push({ text: formatToolSummarySegment(cat, failed, 'failed', t), type: 'error', category: cat })
-        } else {
-          segments.push({ text: formatToolSummarySegment(cat, failed, 'done', t), type: 'error', category: cat })
-          segments.push({ text: t('toolSteps.failedAllSuffix'), type: 'error' })
-        }
-      }
+      // 失败数不在摘要里单独展示（不显示「N 次失败」/红色告警），只保留该类别总数；
+      // 失败详情仍在展开后的工具行里可见。
+      segments.push({ text: formatToolSummarySegment(cat, total, 'done', t), type: 'normal', category: cat, count: total })
     }
   }
 
-  if (finishedCategories.length <= MAX_CATEGORIES) {
-    pushFinishedSegments(finishedCategories)
-  } else {
-    pushFinishedSegments(finishedCategories.slice(0, MAX_CATEGORIES))
-    const restCount = finishedCategories
-      .slice(MAX_CATEGORIES)
-      .reduce((sum, cat) => sum + (doneMap.get(cat) || 0) + (failedMap.get(cat) || 0), 0)
-    segments.push({ text: sep, type: 'normal' })
-    segments.push({ text: t('toolSteps.moreActions', { count: restCount }), type: 'normal' })
-  }
-
-  const activeCategories = categoryOrder.filter(cat => (activeMap.get(cat) || 0) > 0)
-  for (const cat of activeCategories) {
-    if (segments.length > 0) segments.push({ text: sep, type: 'normal' })
-    segments.push({ text: formatToolSummarySegment(cat, activeMap.get(cat) || 0, 'active', t), type: 'active', category: cat })
-  }
+  // 所有已完成的工具类别都按同一格式列出（类别名 + 数量），不再把超出的类别
+  // 合并成含义不明的「等 N 项」（N 是剩余类别的调用总数，容易被误读成命令数）。
+  pushFinishedSegments(finishedCategories)
 
   if (segments.length === 0) {
-    return [{ text: t('stepsCount', { done: 0, total: parts.length }), type: 'normal' }]
+    // 还没有任何完成的工具步骤（工具正在执行/等待）：按活跃类别显示
+    // 「正在执行命令 / 正在读取文件」等提示，而不是令人困惑的「0/N 步」。
+    const activeCategories = categoryOrder.filter(cat => (activeMap.get(cat) || 0) > 0)
+    if (activeCategories.length > 0) {
+      for (const cat of activeCategories) {
+        if (segments.length > 0) segments.push({ text: sep, type: 'normal' })
+        segments.push({
+          text: formatToolSummarySegment(cat, activeMap.get(cat) || 0, 'active', t),
+          type: 'active',
+          category: cat,
+        })
+      }
+    } else {
+      return [{ text: t('stepsCount', { done: 0, total: parts.length }), type: 'normal' }]
+    }
   }
 
   let isFirstContent = true

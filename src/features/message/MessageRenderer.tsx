@@ -25,7 +25,7 @@ import {
 } from '../chat/InlineToolRequestContext'
 import { TextPartView, ReasoningPartView, ToolPartView, SyntheticTextPartView, MessageErrorView } from './parts'
 import { ToolIconStrip } from './parts/ToolIconStrip'
-import { ToolSummaryText } from './parts/ToolSummaryText'
+import { RollingNumber, ToolSummaryText } from './parts/ToolSummaryText'
 import { getSubagentSessionId, isBackgroundSubagentRunning } from './subagentUtils'
 import { isQuestionToolName } from './tools/toolIdentity'
 import { childSessionStore } from '../../store/childSessionStore'
@@ -55,7 +55,7 @@ import {
   type RenderItem,
 } from './messageRenderLogic'
 import type { Message, TextPart, ToolPart, TextContent, AssistantMessageInfo } from '../../types/message'
-import { isTriggerMessage } from '../../types/message'
+import { isMessageActionAllowed, isTriggerMessage } from '../../types/message'
 import {
   ENTRY_GROW_DURATION_MS,
   isEntryGrowComplete,
@@ -78,7 +78,6 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
   headerRef,
   stepCount = 0,
   reasoningCount = 0,
-  activeLabel,
   serverId,
 }: {
   isActive: boolean
@@ -94,18 +93,8 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
    * `now - startedAt` 被 clamp 成 0（表现为「处理中一直 0ms」）。
    */
   serverId?: string | null
-  /**
-   * 运行中时「此刻在做什么」的一句话（如「shell · npx vitest run」）。
-   *
-   * 为什么需要：长任务实测跑过 17 分钟 / 165 步，而这期间整个界面只有一行
-   * 「Working for 17m」在跳秒 —— 用户看不到任何进展，判定为「卡住了」，
-   * 于是反复打断（实测连续 4 轮都被用户手动中断，长命令永远跑不完）。
-   * 把当前步骤显示出来，至少能回答「它还在动吗、在动什么」。
-   */
-  activeLabel?: string
 }) {
   const { t } = useTranslation('message')
-  const isMobile = useIsMobile()
   const liveMs = useTurnElapsedMs(startedAt, isActive, serverId)
   const lastLiveMsRef = useRef(0)
   // 渲染期写 ref 是有意为之：这是「记住最后一次有效时长」的粘滞值。
@@ -130,13 +119,9 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
       ? t('processingWithDuration', { duration: formatProcessDuration(displayMs) })
       : t('processing')
     : t('processedFor', { duration: formatProcessDuration(displayMs) })
-  // 折叠时才显示规模统计（展开后内容本身就是答案）；
-  // 但**运行中**例外：桌面端在同行展示「此刻在做什么」，移动端改为收起态独占副行，
-  // 避免 360px 窄屏上把左侧「处理中 12s」挤成「处...」并裁掉右侧步数。
-  const showInlineActiveLabel = !isMobile && isActive && !!activeLabel
-  const showMobileActiveSubtitle = isMobile && isActive && !expanded && !!activeLabel
+  // 折叠时才显示规模统计（展开后内容本身就是答案）；运行中同行保留计数，
+  // 不再展示「正在调用工具…」等实时提示，保持头部精简。
   const showCounts = (!expanded || isActive) && (stepCount > 0 || reasoningCount > 0)
-  const hasBreakdown = showInlineActiveLabel || showCounts
 
   return (
     <div className="flex min-w-0 flex-col">
@@ -148,7 +133,7 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
         labelTone={isActive ? 'accent' : 'idle'}
         truncateLabel={false}
         labelClassName="shrink-0 whitespace-nowrap"
-        label={<span className="inline-flex h-5 items-center font-medium leading-5 tabular-nums">{label}</span>}
+        label={<span className="inline-flex h-5 items-center font-medium leading-none tabular-nums">{label}</span>}
         growLabel={false}
         showChevron={false}
         icon={
@@ -159,12 +144,8 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
           )
         }
         meta={
-          hasBreakdown ? (
+          showCounts ? (
             <span className="flex h-5 min-w-0 items-center gap-1.5 sm:gap-2 overflow-hidden text-ui-xs leading-none tabular-nums text-text-500">
-              {/* 桌面端运行中同行显示「此刻在做什么」；移动端放副行避免挤压主状态与步数 */}
-              {showInlineActiveLabel ? (
-                <span className="min-w-0 max-w-full truncate font-mono leading-5">{activeLabel}</span>
-              ) : null}
               {showCounts && reasoningCount > 0 && (
                 <span className="inline-flex h-5 shrink-0 items-center gap-0.5 leading-none">
                   <LightbulbIcon size={10} />
@@ -180,13 +161,6 @@ const ProcessCollapseHeader = memo(function ProcessCollapseHeader({
           ) : undefined
         }
       />
-      {showMobileActiveSubtitle && (
-        <div className="flex min-w-0 items-center pl-6 pb-0.5 pr-1">
-          <span className="min-w-0 truncate rounded-sm bg-bg-200/50 px-1.5 py-0.5 font-mono text-ui-xs leading-4 text-text-400">
-            {activeLabel}
-          </span>
-        </div>
-      )}
     </div>
   )
 })
@@ -234,7 +208,6 @@ export function ProcessCollapseBlock({
   stateKey,
   stepCount = 0,
   reasoningCount = 0,
-  activeLabel,
   onExpand,
   needsHydrate = false,
   serverId,
@@ -258,8 +231,6 @@ export function ProcessCollapseBlock({
   /** 折叠时在 header 右侧显示的统计（工具调用数 / 思考段数） */
   stepCount?: number
   reasoningCount?: number
-  /** 运行中时「此刻在做什么」，见 ProcessCollapseHeader 的说明 */
-  activeLabel?: string
   /**
    * 用户手动展开时触发；用于按需回拉被压缩轮次的完整过程内容。
    *
@@ -530,7 +501,6 @@ export function ProcessCollapseBlock({
         headerRef={headerRef}
         stepCount={stepCount}
         reasoningCount={reasoningCount}
-        activeLabel={activeLabel}
         serverId={serverId}
       />
       <MessageExpandPanel
@@ -998,7 +968,7 @@ const UserMessageView = memo(function UserMessageView({
         <MessageActionBar alwaysVisible={alwaysShowActions}>
           <MessageSelectToggle messageId={info.id} sessionId={sessionId} />
           {/* Undo button */}
-          {canUndo && onUndo && (
+          {canUndo && onUndo && isMessageActionAllowed(info, 'rewind') && (
             <NativeTooltip>
               <button
                 type="button"
@@ -1037,9 +1007,12 @@ const UserAttachmentChip = memo(function UserAttachmentChip({
 }: {
   attachment: import('../../features/attachment/types').Attachment
 }) {
-  const [imageFailed, setImageFailed] = useState(false)
+  // 记录失败的具体 src 而不是布尔值：当 remoteSrc 随后回读成功（主机路径 →
+  // data URL）时，新的 src 与失败值不同，图片可以恢复显示，不会被首次失败永久锁死。
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   // 多端同步：A 主机的图片在 B 端不可达（file:// 无法读、data: 被拦截），
   // 按附件来源的 serverId 从原主机回读字节再转 data URL。
+  // 不能先把主机路径直接塞给 <img>：浏览器会先报错并把状态锁成失败。
   const remoteSrc = useRemoteAttachmentImage({
     url: attachment.url,
     relativePath: attachment.relativePath,
@@ -1047,7 +1020,7 @@ const UserAttachmentChip = memo(function UserAttachmentChip({
     serverId: attachment.serverId,
     sessionId: attachment.sessionId,
   })
-  const imageSrc = attachment.url && !imageFailed ? (remoteSrc ?? attachment.url) : null
+  const imageSrc = remoteSrc && failedSrc !== remoteSrc ? remoteSrc : null
   const isImage = attachment.mime?.startsWith('image/') === true && !!imageSrc
 
   if (isImage) {
@@ -1065,7 +1038,7 @@ const UserAttachmentChip = memo(function UserAttachmentChip({
             src={imageSrc ?? undefined}
             alt={attachment.displayName}
             loading="lazy"
-            onError={() => setImageFailed(true)}
+            onError={() => setFailedSrc(imageSrc ?? null)}
             className="max-h-48 w-full object-contain"
           />
         </a>
@@ -1266,6 +1239,7 @@ function isReadableTool(toolName: string): boolean {
 
 const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps) {
   const { t } = useTranslation('message')
+  const isMobile = useIsMobile()
   // 后台子代理完成时父消息不变,订阅子会话状态让摘要行与图标及时从「运行中」切回完成。
   useSyncExternalStore(
     useCallback(cb => childSessionStore.subscribe(cb), []),
@@ -1412,14 +1386,18 @@ const ToolGroup = memo(function ToolGroup({ parts, isStreaming }: ToolGroupProps
             growLabel={false}
             label={
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                <ToolSummaryText segments={stepsSummary ?? []} inlineIcons />
-                {totalDiffStats && !hasActiveTools && (
+                <ToolSummaryText segments={stepsSummary ?? []} inlineIcons={!isMobile} />
+                {totalDiffStats && (
                   <span className="inline-flex h-5 shrink-0 items-center gap-1 text-ui-xs font-medium leading-none tabular-nums">
                     {totalDiffStats.additions > 0 && (
-                      <span className="text-success-100">+{totalDiffStats.additions}</span>
+                      <span className="inline-flex h-5 items-center text-success-100">
+                        +<RollingNumber value={String(totalDiffStats.additions)} className="text-success-100" />
+                      </span>
                     )}
                     {totalDiffStats.deletions > 0 && (
-                      <span className="text-danger-100">-{totalDiffStats.deletions}</span>
+                      <span className="inline-flex h-5 items-center text-danger-100">
+                        -<RollingNumber value={String(totalDiffStats.deletions)} className="text-danger-100" />
+                      </span>
                     )}
                   </span>
                 )}

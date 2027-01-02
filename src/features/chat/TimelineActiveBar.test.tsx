@@ -58,6 +58,7 @@ describe('TimelineActiveBar', () => {
     expect(bar).toBeTruthy()
     expect(bar?.getAttribute('data-timeline-active-task')).toBe('b')
     expect(screen.getAllByText('收敛缓存层').length).toBeGreaterThan(0)
+    expect(bar?.textContent).not.toContain('当前任务')
     expect(bar?.textContent).toContain('1/2')
     expect(container.querySelector('[data-dock-collapsible]')?.getAttribute('data-state')).toBe('closed')
     expect(container.querySelector('[data-timeline-active-bar]')?.className).toContain('rounded-composer-dock')
@@ -89,7 +90,7 @@ describe('TimelineActiveBar', () => {
     expect(container.querySelector('[data-dock-collapsible]')?.getAttribute('data-state')).toBe('closed')
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50')
 
-    fireEvent.click(screen.getByRole('button', { name: /当前任务|Current task/ }))
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
     expect(container.querySelector('[data-dock-collapsible]')?.getAttribute('data-state')).toBe('open')
 
     const bar = screen.getByRole('progressbar')
@@ -101,8 +102,8 @@ describe('TimelineActiveBar', () => {
     )
 
     const tree = container.querySelector('[data-timeline-task-tree]') as HTMLElement
-    expect(tree.className).not.toContain('max-h-')
-    expect(tree.className).not.toContain('overflow-y-auto')
+    expect(tree.className).toContain('max-h-')
+    expect(tree.className).toContain('overflow-y-auto')
     expect(tree.textContent).toContain('父任务')
     expect(tree.textContent).toContain('子任务')
     expect(container.querySelector('[data-timeline-task-id="a"]')).toBeTruthy()
@@ -120,7 +121,7 @@ describe('TimelineActiveBar', () => {
         onToggle={() => {}}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /当前任务|Current task/ }))
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
     const root = container.querySelector('[data-timeline-task-id="root"]') as HTMLElement
     const child = container.querySelector('[data-timeline-task-id="child"]') as HTMLElement
     const grandchild = container.querySelector('[data-timeline-task-id="grandchild"]') as HTMLElement
@@ -142,7 +143,7 @@ describe('TimelineActiveBar', () => {
         onToggle={() => {}}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /当前任务|Current task/ }))
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
     const donePart = container.querySelector('[data-timeline-active-progress] [data-part="done"]') as HTMLElement
     fireEvent.click(donePart)
     expect(screen.getAllByText('a').length).toBeGreaterThan(0)

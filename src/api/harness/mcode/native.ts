@@ -804,6 +804,7 @@ interface McodeStreamSlot {
 }
 
 const mcodeStreamSlots = new Map<string, McodeStreamSlot>()
+const mcodeLocalStreamActivityAt = new Map<string, number>()
 
 function streamSlotKey(serverId: string, sessionID: string): string {
   return `${serverId}::${sessionID}`
@@ -952,6 +953,33 @@ export function isMcodeLocalStreamActive(serverId: string, sessionID: string): b
   return (mcodeStreamSlots.get(streamSlotKey(serverId, sessionID))?.localStreams ?? 0) > 0
 }
 
+/**
+ * 本端本地流最近是否仍在该会话上活动过（含刚结束的一小段时间）。
+ *
+ * idle 事件往往晚于流终态帧到达：此时 `isMcodeLocalStreamActive` 已经是 false，
+ * 但这一轮确实由本端本地流完整接收（最终回复帧已落地）。如果仅凭「流不活跃」
+ * 就强制回拉快照，会在收尾瞬间用可能滞后的快照覆盖刚显示的最终回复，表现为
+ * 「最终回复先正常显示、随即丢失、过一会儿又出现」。
+ */
+export function wasMcodeLocalStreamActiveRecently(
+  serverId: string,
+  sessionID: string,
+  withinMs = 15_000,
+): boolean {
+  const at = mcodeLocalStreamActivityAt.get(streamSlotKey(serverId, sessionID))
+  return at != null && Date.now() - at <= withinMs
+}
+
+function markMcodeLocalStreamActivity(serverId: string, sessionID: string): void {
+  const key = streamSlotKey(serverId, sessionID)
+  mcodeLocalStreamActivityAt.set(key, Date.now())
+  while (mcodeLocalStreamActivityAt.size > 200) {
+    const oldest = mcodeLocalStreamActivityAt.keys().next().value
+    if (oldest === undefined) break
+    mcodeLocalStreamActivityAt.delete(oldest)
+  }
+}
+
 export function ensureMcodeSessionObserver(serverId: string, sessionID: string): () => void {
   const slot = getStreamSlot(serverId, sessionID)
   slot.subscribers += 1
@@ -983,6 +1011,7 @@ async function readMcodeMessageStream(
   } catch (error) {
     onFirstResponse?.(error instanceof Error ? error : new Error(String(error)))
   } finally {
+    markMcodeLocalStreamActivity(serverId, sessionID)
     slot.localStreams = Math.max(0, slot.localStreams - 1)
     if (slot.localStreams === 0 && slot.subscribers > 0) {
       maybeStartMcodeObserver(serverId, sessionID, slot)
@@ -1087,6 +1116,7 @@ async function readMcodeMessageStreamLoop(
             }
             if (isMcodeStreamTerminalFrame(frame)) finished = true
           }
+          markMcodeLocalStreamActivity(serverId, sessionID)
           try {
             emitMcodeSessionStream(serverId, sessionID, frames, sessionDirectory(serverId, sessionID))
           } catch {
@@ -1228,10 +1258,12 @@ export async function nativeListMessages(
     ]
   })
   compactions.sort((a, b) => a.at - b.at)
-  const messages = rawMessages
-    .filter(item => !isCompaction(item))
-    .map(m => adaptMcodeMessage(m, input.sessionID))
-    .filter((m): m is ApiMessageWithParts => m != null)
+  const messages = rawMessages.flatMap(item => {
+    if (isCompaction(item)) return []
+    const adapted = adaptMcodeMessage(item, input.sessionID)
+    if (!adapted) return []
+    return [adapted]
+  })
   const hasMore = res.has_more === true || res.hasMore === true
   const lastCompaction = compactions[compactions.length - 1]
   // live 实测：next_cursor = 本页最老消息 id（下一页的 before 游标），

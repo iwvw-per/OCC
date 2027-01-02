@@ -441,6 +441,7 @@ export interface McodeMessageUsageSnapshot {
     completed?: number
   }
   contextWindow?: number
+  contextUsage?: { contextWindowTokens?: number; components?: unknown }
 }
 
 /**
@@ -497,12 +498,22 @@ export function extractMcodeMessageUsage(raw: unknown): McodeMessageUsageSnapsho
         0,
     },
   }
-  const contextWindow =
-    num(usage.context_window) ??
-    num(usage.contextWindow) ??
+  const contextWindowTokens =
+    num(topContextUsage.context_window_tokens) ??
+    num(topContextUsage.contextWindowTokens) ??
+    num(rawContextUsage.context_window_tokens) ??
+    num(rawContextUsage.contextWindowTokens) ??
     num(contextUsage.context_window_tokens) ??
     num(contextUsage.contextWindowTokens) ??
     num(contextUsage.context_window)
+  const contextWindow =
+    num(usage.context_window) ??
+    num(usage.contextWindow) ??
+    contextWindowTokens
+  const contextComponents =
+    contextUsage.components ??
+    rawContextUsage.components ??
+    topContextUsage.components
   const cost = num(usage.cost_usd) ?? num(usage.cost) ?? num(rawUsage.cost_usd) ?? num(rawUsage.cost) ?? 0
 
   let time: McodeMessageUsageSnapshot['time'] = timestamp > 0 ? { created: timestamp, completed: timestamp } : {}
@@ -521,6 +532,14 @@ export function extractMcodeMessageUsage(raw: unknown): McodeMessageUsageSnapsho
     cost,
     time,
     ...(contextWindow !== undefined && contextWindow > 0 ? { contextWindow } : {}),
+    ...(contextWindowTokens !== undefined || contextComponents !== undefined
+      ? {
+          contextUsage: {
+            ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+            ...(contextComponents !== undefined ? { components: contextComponents } : {}),
+          },
+        }
+      : {}),
   }
 }
 
@@ -531,15 +550,36 @@ export function extractMcodeMessageUsage(raw: unknown): McodeMessageUsageSnapsho
  *   否则该条已经写出的正文既不会被识别为中断轮，也不会露到过程折叠块外；
  * - `max_tokens` 等截断原因归一成 `length`。
  */
-function normalizeMcodeFinishReason(raw: string | undefined): {
+export function normalizeMcodeFinishReason(raw: string | undefined): {
   finish: string | undefined
   aborted: boolean
 } {
   if (!raw) return { finish: undefined, aborted: false }
   const normalized = raw.trim().toLowerCase()
   if (!normalized) return { finish: undefined, aborted: false }
-  if (normalized === 'stop' || normalized === 'end_turn') return { finish: 'stop', aborted: false }
-  if (normalized === 'tooluse' || normalized === 'tool_use' || normalized === 'toolcalls' || normalized === 'tool_calls' || normalized === 'tool-calls') {
+  if (
+    normalized === 'stop' ||
+    normalized === 'end_turn' ||
+    normalized === 'endturn' ||
+    normalized === 'completed' ||
+    normalized === 'complete' ||
+    normalized === 'stop_sequence' ||
+    normalized === 'stopsequence' ||
+    normalized === 'eos'
+  ) {
+    return { finish: 'stop', aborted: false }
+  }
+  if (
+    normalized === 'tooluse' ||
+    normalized === 'tool_use' ||
+    normalized === 'toolcalls' ||
+    normalized === 'tool_calls' ||
+    normalized === 'tool-calls' ||
+    normalized === 'tool-call' ||
+    normalized === 'tool_call' ||
+    normalized === 'function_call' ||
+    normalized === 'functioncall'
+  ) {
     return { finish: 'tool-calls', aborted: false }
   }
   if (normalized === 'aborted' || normalized === 'abort' || normalized === 'interrupted' || normalized === 'cancelled' || normalized === 'canceled') {
@@ -552,8 +592,143 @@ function normalizeMcodeFinishReason(raw: string | undefined): {
   return { finish: raw, aborted: false }
 }
 
+function parseMcodeBool(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'string') {
+    const lower = value.trim().toLowerCase()
+    if (lower === 'true' || lower === '1') return true
+    if (lower === 'false' || lower === '0') return false
+  }
+  if (typeof value === 'number') return value !== 0
+  return undefined
+}
+
+function parseMcodeActions(raw: unknown): { fork?: boolean; rewind?: boolean } | undefined {
+  const actions = rec(parseJsonSafe(raw))
+  const fork = parseMcodeBool(actions.fork)
+  const rewind = parseMcodeBool(actions.rewind)
+  if (fork === undefined && rewind === undefined) return undefined
+  return {
+    ...(fork !== undefined ? { fork } : {}),
+    ...(rewind !== undefined ? { rewind } : {}),
+  }
+}
+
+export interface McodeEventRecordData {
+  id: string
+  time: number
+  kind: 'subagent-lifecycle' | 'runtime-warning'
+  eventType: string
+  text: string
+  payload: Record<string, unknown>
+}
+
+/** 判断原始 mcode 记录是否为 msg_type=3 事件（无 role 的 evt_* 记录也算）。 */
+export function isMcodeEventRecord(raw: unknown): boolean {
+  const m = rec(raw)
+  const rawMsgType = m.msg_type ?? m.msgType
+  const msgType =
+    typeof rawMsgType === 'number'
+      ? rawMsgType
+      : typeof rawMsgType === 'string' && rawMsgType.trim() !== ''
+        ? Number(rawMsgType)
+        : undefined
+  if (msgType === 3) return true
+  if (str(m.role)) return false
+  const id = str(m.msg_id) ?? str(m.msgId) ?? ''
+  return id.startsWith('evt_') || id.includes('runtime_warning') || id.includes('subagent')
+}
+
+/** 解析 mcode 事件消息，统一 runtime-warning / subagent-lifecycle 与关联键。 */
+export function parseMcodeEventRecord(raw: unknown): McodeEventRecordData | null {
+  if (!isMcodeEventRecord(raw)) return null
+  const m = rec(raw)
+  const id = str(m.msg_id) ?? str(m.msgId) ?? ''
+  const timestamp = num(m.timestamp) ?? num(m.created_at) ?? num(m.createdAt) ?? 0
+  const contentRaw = str(m.msg_content) ?? str(m.msgContent) ?? ''
+  const parsed = parseJsonSafe(contentRaw)
+  const obj = rec(parsed)
+  const eventType =
+    str(obj.eventType) ?? str(obj.event_type) ?? str(m.event_type) ?? str(m.eventType) ?? ''
+  const lower = `${eventType} ${id}`.toLowerCase()
+  const kind: 'subagent-lifecycle' | 'runtime-warning' = lower.includes('subagent')
+    ? 'subagent-lifecycle'
+    : 'runtime-warning'
+  const text =
+    str(obj.message) ??
+    str(obj.text) ??
+    str(obj.detail) ??
+    (typeof parsed === 'string' ? parsed : '')
+  const payload: Record<string, unknown> = {
+    ...obj,
+    ...(eventType ? { eventType } : {}),
+    ...(Object.keys(obj).length === 0 && contentRaw && typeof parsed !== 'string'
+      ? { raw: contentRaw }
+      : {}),
+  }
+  const taskId = str(obj.taskId) ?? str(obj.task_id)
+  if (taskId) payload.taskId = taskId
+  const childSessionId =
+    str(obj.childSessionId) ??
+    str(obj.child_session_id) ??
+    str(obj.subSessionId) ??
+    str(obj.sub_session_id) ??
+    str(obj.sessionId) ??
+    str(obj.session_id)
+  if (childSessionId) payload.childSessionId = childSessionId
+  const turnId = str(obj.turnId) ?? str(obj.turn_id)
+  if (turnId) payload.turnId = turnId
+  const subTurnId = str(obj.subTurnId) ?? str(obj.sub_turn_id)
+  if (subTurnId) payload.subTurnId = subTurnId
+  const status = str(obj.status)
+  if (status) payload.status = status
+  return { id, time: timestamp, kind, eventType, text, payload }
+}
+
+function adaptMcodeEventCarrier(event: McodeEventRecordData, sessionID: string): ApiMessageWithParts {
+  const id = event.id || `mcode-event-${event.time}`
+  const syntheticSource =
+    event.kind === 'subagent-lifecycle' ? 'mcode.subagent-lifecycle' : 'mcode.runtime-warning'
+  const time = event.time > 0 ? { created: event.time, completed: event.time } : {}
+  return {
+    info: {
+      id,
+      sessionID,
+      role: 'assistant',
+      time,
+      parentID: '',
+      modelID: '',
+      providerID: '',
+      mode: '',
+      agent: '',
+      path: { cwd: '', root: '' },
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      syntheticSource,
+      syntheticMeta: event.payload,
+      ...(event.text ? { syntheticDescription: event.text } : {}),
+    } as never,
+    parts: event.text
+      ? [
+          {
+            id: `${id}-text`,
+            sessionID,
+            messageID: id,
+            type: 'text',
+            text: event.text,
+            synthetic: true,
+          } as TextPart,
+        ]
+      : [],
+  }
+}
+
 /** 单条 mcode SessionMessageView → OCC MessageWithParts。 */
 export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWithParts | null {
+  if (isMcodeEventRecord(raw)) {
+    const event = parseMcodeEventRecord(raw)
+    return event ? adaptMcodeEventCarrier(event, sessionID) : null
+  }
   const m = rec(raw)
   const id = str(m.msg_id) ?? str(m.msgId) ?? ''
   const role = str(m.role)
@@ -566,6 +741,8 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
   // 同时按触发源归类（triggerKind/triggerPlacement），在时间线上作为新处理块边界显示。
   const mcodeSource = str(m.source)
   const mcodeTurnId = str(m.turn_id) ?? str(m.turnId)
+  const sourceMessageId = str(m.source_message_id) ?? str(m.sourceMessageId)
+  const mcodeActions = parseMcodeActions(m.actions ?? m.action)
   const backgroundReceipt = isMcodeBackgroundTaskReceipt(m)
   const trigger = classifyTriggerSource(mcodeSource)
   if (role === 'user') {
@@ -590,6 +767,8 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
           mcodeSource: 'background-task',
           mcodeOrigin: origin,
           ...(mcodeTurnId ? { turnId: mcodeTurnId } : {}),
+          ...(sourceMessageId ? { sourceMessageId } : {}),
+          ...(mcodeActions ? { mcodeActions } : {}),
           triggerKind: 'background-task',
           triggerLabel: trigger?.label ?? '后台任务',
           triggerPlacement: 'notice',
@@ -625,6 +804,7 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
       const att = rec(rawAtt)
       const meta = rec(att.meta)
       const local = rec(att.local)
+      const cloud = rec(att.cloud)
       const name =
         str(meta.name) ??
         str(meta.file_name) ??
@@ -641,23 +821,46 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
         str(att.mime_type) ??
         str(att.mimeType) ??
         'application/octet-stream'
+      // 真实历史流里附件是 {meta, local:{asset_id,file_path}, cloud:{}}：
+      // 旧实现只认 local.url/data_url，导致图片/文件附件在刷新后全部消失。
+      // file_path 是主机可回读的本地路径（跨端由 useRemoteAttachmentImage 走 getFileContent），
+      // 优先于内联 data_url，避免把大 base64 常驻消息模型。
+      const filePath =
+        str(local.file_path) ||
+        str(local.filePath) ||
+        str(att.file_path) ||
+        str(att.filePath) ||
+        ''
+      const dataUrl =
+        str(local.data_url) ||
+        str(local.dataUrl) ||
+        str(att.data_url) ||
+        str(att.dataUrl) ||
+        ''
+      const cloudUrl = str(cloud.url) || str(cloud.download_url) || str(cloud.downloadUrl) || ''
       const url =
-        str(local.url) ??
-        str(local.data_url) ??
-        str(local.dataUrl) ??
-        str(att.url) ??
-        str(att.data_url) ??
-        str(att.dataUrl) ??
+        str(local.url) ||
+        filePath ||
+        dataUrl ||
+        cloudUrl ||
+        str(att.url) ||
         ''
       if (!url && !name) continue
+      const assetId =
+        str(local.asset_id) ??
+        str(local.assetId) ??
+        str(att.asset_id) ??
+        str(att.assetId) ??
+        ''
       parts.push({
-        id: `${id}-file-${parts.length}`,
+        id: assetId || `${id}-file-${parts.length}`,
         sessionID,
         messageID: id,
         type: 'file',
         mime,
         filename: name,
         url,
+        ...(filePath ? { source: { path: filePath } } : {}),
       } as unknown as FilePart)
     }
     // 非人类触发的用户消息（目标模式续跑 thread-goal、自动化 cron、渠道通信等）：
@@ -690,6 +893,8 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
         model: { providerID: '', modelID: '' },
         ...(mcodeSource ? { mcodeSource } : {}),
         ...(mcodeTurnId ? { turnId: mcodeTurnId } : {}),
+        ...(sourceMessageId ? { sourceMessageId } : {}),
+        ...(mcodeActions ? { mcodeActions } : {}),
         ...triggerFields,
         ...(content ? { text: content } : {}),
       } as never,
@@ -790,10 +995,13 @@ export function adaptMcodeMessage(raw: unknown, sessionID: string): ApiMessageWi
       cost: usageSnapshot.cost,
       tokens: usageSnapshot.tokens,
       ...(usageSnapshot.contextWindow ? { contextWindow: usageSnapshot.contextWindow } : {}),
+      ...(usageSnapshot.contextUsage ? { mcodeContextUsage: usageSnapshot.contextUsage } : {}),
       finish,
       ...(error ? { error } : {}),
       ...(mcodeSource ? { mcodeSource } : {}),
       ...(mcodeTurnId ? { turnId: mcodeTurnId } : {}),
+      ...(sourceMessageId ? { sourceMessageId } : {}),
+      ...(mcodeActions ? { mcodeActions } : {}),
     } as never,
     parts,
   }
@@ -957,13 +1165,28 @@ export function adaptMcodeFileEntries(raw: unknown, workspace: string, parentPat
   ignored: boolean
 }> {
   const root = canonicalMcodeWorkspacePath(workspace)
-  const parent = parentPath.replace(/^[\\/]+|[\\/]+$/g, '')
+  const normalizeRelativePath = (value: string): string =>
+    value
+      .trim()
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '')
+      .replace(/^\/+|\/+$/g, '')
+  const parent = normalizeRelativePath(parentPath)
   const source = Array.isArray(raw) ? raw : list(rec(raw).entries)
   return source.flatMap(item => {
     const e = rec(item)
-    const path = str(e.path) ?? str(e.name) ?? ''
-    if (!path) return []
-    const fullPath = parent && !path.startsWith(`${parent}/`) ? `${parent}/${path}` : path
+    const rawPath = str(e.path) ?? str(e.name) ?? ''
+    const normalizedPath = normalizeRelativePath(rawPath)
+    if (!normalizedPath) return []
+    // mcode 在 Windows 下可能返回反斜杠或带尾分隔符的相对路径（甚至直接回传
+    // workspace 相对路径）。统一成正斜杠并避免重复拼 parent，否则二级目录会变成
+    // `src/src\\components` 这类不存在的路径，点击后无法继续展开。
+    const isAbsoluteEntry = /^(?:[A-Za-z]:\/|\/)/.test(normalizedPath)
+    const fullPath = isAbsoluteEntry
+      ? normalizedPath
+      : parent && normalizedPath !== parent && !normalizedPath.startsWith(`${parent}/`)
+        ? `${parent}/${normalizedPath}`
+        : normalizedPath
     const relative = fullPath.replace(/^[\\/]+/, '')
     const absolute = relative.startsWith('/')
       ? relative
@@ -972,9 +1195,11 @@ export function adaptMcodeFileEntries(raw: unknown, workspace: string, parentPat
         : /^[A-Za-z]:[\\/]/.test(root)
           ? `${root}\\${relative.replace(/\//g, '\\')}`
           : `${root}/${relative.replace(/\\/g, '/')}`
+    const rawName = str(e.name)
+    const name = rawName ? baseNameOfMcodePath(rawName) || rawName : baseNameOfMcodePath(fullPath) || fullPath
     return [
       {
-        name: str(e.name) ?? baseNameOfMcodePath(fullPath) ?? fullPath,
+        name,
         path: fullPath,
         absolute,
         type: e.type === 'directory' || e.type === 'dir' ? ('directory' as const) : ('file' as const),

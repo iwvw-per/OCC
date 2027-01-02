@@ -298,11 +298,13 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
       // 只发骨架的话，UI 里会出现一条空白用户消息（text 在 part 上，不在 info 上）。
       // 用 TEXT_STARTED 语义等价的形式（MESSAGE_PART_UPDATED + text）让 store
       // 走与历史拉取一致的路径（part id `${id}-text` 与 adaptUserParts 对齐）。
+      const delivery = str(item.delivery)
       return globalEvent(directory, EventTypes.SESSION_INBOX_ENQUEUED, {
         sessionID,
         inboxID,
         created,
         text: str(payload.text) ?? '',
+        ...(delivery ? { delivery } : {}),
       })
     }
 
@@ -311,7 +313,13 @@ export function v2EventToGlobalEvent(raw: unknown): GlobalEvent | null {
     case 'session.inbox.delivered': {
       const inboxID = str(data.inboxID) ?? ''
       if (!inboxID) return null
-      return globalEvent(directory, EventTypes.SESSION_INBOX_DELIVERED, { sessionID, inboxID })
+      // v2 的实时流没有 message.updated，用户消息的唯一信号是 inbox 事件；
+      // 排队项被取走时必须由前端把它从「排队中」落成聊天消息。
+      return globalEvent(directory, EventTypes.SESSION_INBOX_DELIVERED, {
+        sessionID,
+        inboxID,
+        materialize: true,
+      })
     }
 
     case 'session.inbox.cancelled': {

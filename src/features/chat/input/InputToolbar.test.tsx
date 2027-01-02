@@ -53,6 +53,8 @@ vi.mock('../../../components/ui', () => ({
   Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   PopoverContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  NativeTooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  HintTooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 
 vi.mock('../ModelSelector', () => ({

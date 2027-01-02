@@ -17,7 +17,8 @@ describe('真实样例形状夹具对拍', () => {
     const statsFirst = first.segments[0]!.steps.length
       ? sumProcessStats([buildTurnSummaries(snapshot)[0]!.processStats])
       : null
-    expect(statsFirst).toMatchObject({ stepCount: 3, reasoningCount: 1, toolCount: 2, messageCount: 4 })
+    // messageCount 按原始消息计数，包含段内后台任务回执占位行（第 4 条）
+    expect(statsFirst).toMatchObject({ stepCount: 3, reasoningCount: 1, toolCount: 2, messageCount: 5 })
 
     // 后台任务回执只保留 Notice 数据（供后台任务面板），不进入用户消息或前台段
     expect(snapshot.notices).toHaveLength(1)

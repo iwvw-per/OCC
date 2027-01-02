@@ -657,9 +657,19 @@ export function buildProcessTimeline(
       if (serverRunning) return false
       if (sessionIsStreaming) {
         const lastAssistant = assistants[assistants.length - 1]
-        const lastFinish = (lastAssistant?.info as { finish?: string } | undefined)?.finish?.trim().toLowerCase()
-        // `stop` / `error` / aborted 表示模型已正常或明确终止，这一轮确实结束了
-        if (lastFinish !== 'stop' && lastFinish !== 'error' && !isAbortedMessage(lastAssistant.info)) return false
+        const lastFinish = (lastAssistant?.info as { finish?: string } | undefined)?.finish?.trim().toLowerCase() ?? ''
+        const terminalFinish =
+          lastFinish === 'stop' ||
+          lastFinish === 'length' ||
+          lastFinish === 'end_turn' ||
+          lastFinish === 'endturn' ||
+          lastFinish === 'completed' ||
+          lastFinish === 'complete' ||
+          lastFinish === 'stop_sequence' ||
+          lastFinish === 'eos' ||
+          lastFinish === 'error'
+        // stop / length / error / aborted 表示模型已正常或明确终止，这一轮确实结束了
+        if (!terminalFinish && !isAbortedMessage(lastAssistant.info)) return false
       }
     }
     // 全 completed 且无 live → 锁定 Worked。
@@ -750,8 +760,28 @@ export function buildProcessTimeline(
      * 中断轮里那条 `tool-calls` 的过程说明被重新选中（实测复现）。
      */
     const finishOf = (message: Message) => (message.info as { finish?: string }).finish
+    const normalizedFinishOf = (message: Message): string => {
+      const raw = finishOf(message)
+      return typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    }
+    /**
+     * 服务端/适配层的「结论」finish。除标准 stop/length 外，兼容 mcode 等
+     * 适配层可能透传的等价取值（completed / end_turn / stop_sequence / eos）。
+     * 不做这一步时，只要末条回答的 finish 恰好是未归一化的等价取值，就会被
+     * 当成过程说明收进折叠块 —— 表现为「已处理轮次回复消失」。
+     */
+    const isFinalFinish = (finish: string): boolean =>
+      finish === 'stop' ||
+      finish === 'length' ||
+      finish === 'end_turn' ||
+      finish === 'endturn' ||
+      finish === 'completed' ||
+      finish === 'complete' ||
+      finish === 'stop_sequence' ||
+      finish === 'stopsequence' ||
+      finish === 'eos'
     const hasFinalText = (message: Message) => messageHasFinal(message)
-    const turnHasFinish = assistants.some(m => finishOf(m) != null)
+    const turnHasFinish = assistants.some(m => normalizedFinishOf(m) !== '')
     /**
      * 这一轮是否被中断。
      *
@@ -808,10 +838,7 @@ export function buildProcessTimeline(
        * 收进来」的那条（打断前已经写完、服务端没来得及给 stop 的回答）。
        */
       for (let i = 0; i < assistants.length; i++) {
-        if (
-          (finishOf(assistants[i]) === 'stop' || finishOf(assistants[i]) === 'length') &&
-          hasFinalText(assistants[i])
-        ) {
+        if (isFinalFinish(normalizedFinishOf(assistants[i])) && hasFinalText(assistants[i])) {
           finalIndexes.push(i)
         }
       }
@@ -822,8 +849,7 @@ export function buildProcessTimeline(
       }
     } else if (turnHasFinish) {
       for (let i = 0; i < assistants.length; i++) {
-        const finish = finishOf(assistants[i])
-        if ((finish === 'stop' || finish === 'length') && hasFinalText(assistants[i])) finalIndexes.push(i)
+        if (isFinalFinish(normalizedFinishOf(assistants[i])) && hasFinalText(assistants[i])) finalIndexes.push(i)
       }
       /**
        * 混合 finish 的兜底：前面的步骤已有 finish=tool-calls，但最后那条回答在
@@ -836,8 +862,13 @@ export function buildProcessTimeline(
        */
       if (finalIndexes.length === 0) {
         for (let i = assistants.length - 1; i >= 0; i--) {
-          if (finishOf(assistants[i]) != null) continue
-          if (endsWithVisibleText(assistants[i]) && hasFinalText(assistants[i])) {
+          const message = assistants[i]
+          const finish = normalizedFinishOf(message)
+          // 只排除明确表示「还要继续 / 失败」的过程步骤；无 finish 或未知
+          // finish（适配层漏映射/新增取值）只要以可见正文收尾，就视为回答。
+          if (isToolCallsFinish(finish) || finish === 'error' || isAbortedMessage(message.info)) continue
+          if ((message.info as { error?: unknown }).error != null) continue
+          if (endsWithVisibleText(message) && hasFinalText(message)) {
             finalIndexes.push(i)
             break
           }

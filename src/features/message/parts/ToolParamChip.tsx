@@ -42,12 +42,14 @@ export const ToolParamChip = memo(function ToolParamChip({
     <NativeTooltip>
       <span
         className={cn(
-          'inline-flex h-5 min-w-0 items-center gap-1 rounded-sm px-1.5',
+          'inline-flex h-5 min-w-0 items-center gap-1 rounded-md border px-1.5',
           'font-mono text-ui-xs leading-none',
           // shimmer 的 text-fill-color 会继承，这里显式恢复为自身文字色
           '[-webkit-text-fill-color:currentColor]',
           'transition-colors duration-150',
-          error ? 'bg-bg-200/65 text-text-300' : 'bg-bg-200/70 text-text-400',
+          error
+            ? 'border-danger-100/25 bg-danger-bg/50 text-danger-100'
+            : 'border-edge-muted/70 bg-bg-300/55 text-text-300 hover:border-edge-strong/60 hover:bg-bg-300/75',
           className,
         )}
         title={titleText ?? text}

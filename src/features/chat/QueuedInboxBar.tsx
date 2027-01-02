@@ -113,13 +113,15 @@ export const QueuedInboxBar = memo(function QueuedInboxBar({
             className={`group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-hover ${dragId === item.id ? 'opacity-50' : ''}`}
           >
             {onReorder && items.length > 1 ? (
-              <span
-                className="inline-flex shrink-0 cursor-grab items-center text-text-500 active:cursor-grabbing"
-                aria-label={t('queuedInbox.reorder')}
-                title={t('queuedInbox.reorder')}
-              >
-                <GripVerticalIcon size={13} />
-              </span>
+              <NativeTooltip>
+                <span
+                  className="inline-flex shrink-0 cursor-grab items-center text-text-500 active:cursor-grabbing"
+                  aria-label={t('queuedInbox.reorder')}
+                  title={t('queuedInbox.reorder')}
+                >
+                  <GripVerticalIcon size={13} />
+                </span>
+              </NativeTooltip>
             ) : null}
             <span className="min-w-0 flex-1 truncate text-ui-base text-text-200">
               {item.text || t('queuedInbox.attachmentOnly')}

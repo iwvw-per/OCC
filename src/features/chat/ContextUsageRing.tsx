@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircularProgress } from '../../components/CircularProgress'
 import { MinimizeIcon } from '../../components/Icons'
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui'
+import { HintTooltip, Popover, PopoverContent, PopoverTrigger } from '../../components/ui'
 import { formatCost, formatTokens, useSessionStats } from '../../hooks'
 import {
   COMPACTION_THRESHOLD_PRESETS,
@@ -139,18 +139,18 @@ export function ContextUsageRing({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-context-ring
-          title={title}
-          aria-label={t('sidebar.contextUsage')}
-          className={cn(
-            'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 hover:text-text-100',
-            interactive.subtle,
-            className,
-          )}
-        >
+      <HintTooltip title={title} openOnFocus={false}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-context-ring
+            aria-label={t('sidebar.contextUsage')}
+            className={cn(
+              'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 hover:text-text-100',
+              interactive.subtle,
+              className,
+            )}
+          >
           {known ? (
             <CircularProgress
               progress={percent / 100}
@@ -174,8 +174,9 @@ export function ContextUsageRing({
               />
             </>
           )}
-        </button>
-      </PopoverTrigger>
+          </button>
+        </PopoverTrigger>
+      </HintTooltip>
 
       <PopoverContent
         side="top"

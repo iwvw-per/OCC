@@ -658,7 +658,8 @@ export const ReasoningPartView = memo(function ReasoningPartView({
       '[&_h1]:!my-0 [&_h1]:inline [&_h2]:!my-0 [&_h2]:inline [&_h3]:!my-0 [&_h3]:inline',
       '[&_ul]:!my-0 [&_ol]:!my-0 [&_li]:inline [&_li]:!my-0',
       '[&_pre]:!my-0 [&_pre]:inline',
-      '[&_code]:inline',
+      // 行内代码去掉上下 padding / 阴影，避免在 20px 单行折叠高度里被裁断
+      '[&_code]:inline [&_code]:!py-0 [&_code]:!leading-5 [&_code]:!shadow-none',
       '[&_blockquote]:!my-0 [&_blockquote]:inline',
       '[&_br]:hidden',
     ].join(' ')

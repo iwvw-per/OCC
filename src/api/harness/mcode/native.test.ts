@@ -127,6 +127,33 @@ describe('mcode native session adapters', () => {
     expect(page.messages.map(m => m.info.id)).toEqual(['u1', 'a1'])
   })
 
+  it('keeps msg_type=3 events as synthetic carriers and leaves page-local order keys unset', async () => {
+    const { nativeListMessages } = await import('./native')
+    requestMock.mockResolvedValue({
+      messages: [
+        { msg_id: 'u1', role: 'user', msg_type: 1, msg_content: 'hi', timestamp: 1, source: 'api' },
+        {
+          msg_id: 'evt_turn_1_runtime_warning_1',
+          msg_type: 3,
+          timestamp: 2,
+          msg_content: JSON.stringify({ eventType: 'runtime.warning', message: '接近上限' }),
+        },
+        { msg_id: 'compaction-1', kind: 'compaction', timestamp: 3 },
+        { msg_id: 'a1', role: 'assistant', msg_type: 2, msg_content: 'yo', timestamp: 4, finish_reason: 'stop' },
+      ],
+      has_more: false,
+    })
+    const page = await nativeListMessages('mcode-server', { sessionID: 'mvs_1', limit: 20 })
+    expect(page.messages.map(m => m.info.id)).toEqual(['u1', 'evt_turn_1_runtime_warning_1', 'a1'])
+    expect(page.messages[1]!.info).toMatchObject({
+      role: 'assistant',
+      syntheticSource: 'mcode.runtime-warning',
+      syntheticMeta: { eventType: 'runtime.warning' },
+    })
+    expect(page.messages.every(m => !('mcodeOrderKey' in m.info))).toBe(true)
+    expect(page.compactions).toHaveLength(1)
+  })
+
   it('builds session context usage from /usage rows without fetching raw message pages', async () => {
     const { nativeGetSessionContext } = await import('./native')
     requestMock.mockResolvedValue({

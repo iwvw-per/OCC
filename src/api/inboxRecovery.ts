@@ -58,11 +58,9 @@ export async function recoverPendingInbox(serverId: string): Promise<void> {
           const text = str(payload.text) ?? ''
           const createdAt = num(rec(entry.time).created) ?? Date.now()
           // 队列视角:纯图片消息(text 为空)也要出现在「排队中」,否则用户看不到、
-          // 也没法取消它。
+          // 也没法取消它。排队期间只登记队列，不提前写入聊天流（避免和排队条重复，
+          // 投递时由 delivered / 服务端 canonical 消息落成一条）。
           queued.push({ id: inboxID, text, createdAt })
-          // 消息本体:空文本且暂不处理附件时没有可渲染内容,跳过(等投递后走正常路径)
-          if (!text) continue
-          messageStore.upsertRemoteUserMessage(sessionKey, { messageId: inboxID, text, createdAt })
         }
         // 队列以服务端快照为准(断连期间 delivered/cancelled 可能丢失)
         messageStore.setQueuedInbox(sessionKey, queued)

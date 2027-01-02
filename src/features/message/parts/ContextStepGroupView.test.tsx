@@ -134,8 +134,10 @@ describe('ContextStepGroupView', () => {
     ]
 
     const { container } = render(<ContextStepGroupView items={items} stateKey="ctx:mixed" isTurnActive={false} />)
-    expect(screen.getByText('思考 1')).toBeInTheDocument()
-    expect(screen.getByText('读取 2')).toBeInTheDocument()
+    const labels = [...container.querySelectorAll('[data-summary-label]')].map(node => (node.textContent || '').trim())
+    const counts = [...container.querySelectorAll('[data-rolling-number]')].map(node => node.textContent)
+    expect(labels).toEqual(expect.arrayContaining(['思考 1', '读取 2']))
+    expect(counts).toEqual(expect.arrayContaining(['1', '2']))
 
     fireEvent.click(screen.getAllByRole('button')[0])
     expect(container.querySelector('[data-read-group]')).toBeInTheDocument()

@@ -924,18 +924,24 @@ export function useChatSession({
         // （input.messageID ?? ascending()），使乐观消息与 canonical 消息共用同一 id，
         // 靠 id 精确替换而非文本匹配，避免出现重复的两条用户消息。
         optimisticMessageId = `msg_${crypto.randomUUID().replace(/-/g, '')}`
-        messageStore.upsertLocalMessage(
-          buildLocalQueuedMessage({
-            sessionId,
-            messageId: optimisticMessageId,
-            text: input.content,
-            attachments: input.attachments,
-            agent: input.options?.agent,
-            model: input.model,
-            createdAt: Date.now(),
-          }),
-          input.directory,
-        )
+        // 排队消息（delivery=queue）只交给服务端队列，由「排队中」条承载；
+        // 提前写进聊天流会出现「聊天气泡 + 排队条」两份相同内容，且 mcode 投递后
+        // 会生成新的 canonical 消息 id，旧的乐观占位无法按 id 替换，页面会留下两条
+        // 一模一样的用户消息。投递完成时再由 inbox.delivered / 服务端消息落成一条。
+        if (input.delivery !== 'queue') {
+          messageStore.upsertLocalMessage(
+            buildLocalQueuedMessage({
+              sessionId,
+              messageId: optimisticMessageId,
+              text: input.content,
+              attachments: input.attachments,
+              agent: input.options?.agent,
+              model: input.model,
+              createdAt: Date.now(),
+            }),
+            input.directory,
+          )
+        }
         // 基线在乐观消息之后取，兜底回拉仍能识别服务端的 canonical user message。
         const msgCountBeforeSend = messageStore.getSessionState(sessionId)?.messages.length ?? 0
 

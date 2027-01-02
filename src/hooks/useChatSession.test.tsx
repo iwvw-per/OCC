@@ -1067,6 +1067,8 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
   it('开启排队偏好后，会话忙碌时 handleSend 不中断并以 queue 投递', async () => {
     layoutState.queueFollowupMessages = true
     activeSessionStatusMap['session-1'] = { type: 'busy' }
+    const { messageStore } = await import('../store')
+    vi.mocked(messageStore.upsertLocalMessage).mockClear()
     const { result } = renderSession()
 
     await act(async () => {
@@ -1078,6 +1080,8 @@ describe('useChatSession 跟进消息投递与队列提升', () => {
       expect.objectContaining({ text: '排队消息', delivery: 'queue' }),
       'local',
     )
+    // 排队消息不提前写进聊天流（只由「排队中」条承载），避免与投递后的消息重复
+    expect(messageStore.upsertLocalMessage).not.toHaveBeenCalled()
   })
 
   it('显式 deliveryMode 可覆盖偏好设置', async () => {

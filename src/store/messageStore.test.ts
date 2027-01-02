@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiMessage, ApiMessageWithParts, ApiPart } from '../api/types'
+import { rememberMcodeQueueInboxID } from '../api/harness/mcode/queue'
 import { messageStore } from './messageStore'
 
 function createAssistantMessage(id: string, sessionID = 'session-1'): ApiMessage {
@@ -1825,6 +1826,120 @@ describe('排队中(queued inbox)', () => {
     // 不存在的会话:不建档
     messageStore.removeQueuedInbox('session-does-not-exist', 'x')
     expect(messageStore.getSessionState('session-does-not-exist')).toBeUndefined()
+  })
+
+  it('promoteQueuedInboxMessage 把投递的排队项落成一条用户消息并追加到队尾', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('a1', '旧回复')])
+    messageStore.enqueueQueuedInbox('session-1', { id: 'q1', text: '排队内容', createdAt: 1 })
+    expect(messageStore.getSessionState('session-1')?.messages.some(m => m.info.id === 'q1')).toBe(false)
+
+    messageStore.promoteQueuedInboxMessage('session-1', 'q1')
+    const state = messageStore.getSessionState('session-1')!
+    expect(state.messages.map(m => m.info.id)).toEqual(['a1', 'q1'])
+    const promoted = state.messages[1]
+    expect(promoted.info.role).toBe('user')
+    expect(promoted.content).toMatchObject([{ type: 'text', text: '排队内容' }])
+
+    // 同 id 已存在时不重复插入
+    messageStore.promoteQueuedInboxMessage('session-1', 'q1')
+    expect(state.messages.filter(m => m.info.id === 'q1')).toHaveLength(1)
+  })
+
+  it('mcode 投递占位被 canonical 用户消息按文本认领，不留下重复的一条', () => {
+    messageStore.setMessages('session-1', [createMessageWithParts('a1', '旧回复')])
+    messageStore.enqueueQueuedInbox('session-1', { id: 'inbox_req', text: '排队内容', createdAt: 1 })
+    messageStore.promoteQueuedInboxMessage('session-1', 'inbox_req', { optimistic: true })
+    expect(messageStore.getSessionState('session-1')!.messages.map(m => m.info.id)).toEqual(['a1', 'inbox_req'])
+
+    // mcode 投递后生成新的服务端 msg_id，并附带文本 parts 供认领
+    messageStore.handleMessageUpdated({
+      id: 'msg_server_2',
+      sessionID: 'session-1',
+      role: 'user',
+      time: { created: 5000 },
+      parts: [{ type: 'text', text: '排队内容' }],
+    } as never)
+
+    const users = messageStore.getSessionState('session-1')!.messages.filter(m => m.info.role === 'user')
+    expect(users.map(m => m.info.id)).toEqual(['msg_server_2'])
+  })
+
+  it('source_message_id 队列映射优先于文本认领，避免同文案排队消息错配', () => {
+    const KEY = 'aiagent:inst_x::ses_q'
+    messageStore.setMessages(KEY, [])
+    const optimisticUser = (id: string) =>
+      ({
+        info: {
+          id,
+          sessionID: KEY,
+          role: 'user',
+          time: { created: 1 },
+          agent: '',
+          model: { providerID: '', modelID: '' },
+        },
+        content: [
+          {
+            id: `${id}-text`,
+            sessionID: KEY,
+            messageID: id,
+            type: 'text',
+            text: '同一句话',
+          },
+        ],
+        isStreaming: false,
+      }) as never
+    messageStore.upsertLocalMessage(optimisticUser('inbox_a'))
+    messageStore.upsertLocalMessage(optimisticUser('inbox_b'))
+    messageStore.enqueueQueuedInbox(KEY, { id: 'inbox_a', text: '同一句话', createdAt: 1 })
+    messageStore.enqueueQueuedInbox(KEY, { id: 'inbox_b', text: '同一句话', createdAt: 2 })
+    rememberMcodeQueueInboxID('aiagent:inst_x', 'ses_q', 'queue_b', 'inbox_b')
+
+    messageStore.handleMessageUpdated({
+      id: 'msg_server_b',
+      sessionID: KEY,
+      role: 'user',
+      time: { created: 5000 },
+      sourceMessageId: 'queue_b',
+      parts: [{ type: 'text', text: '同一句话' }],
+    } as never)
+
+    const users = messageStore.getSessionState(KEY)!.messages.filter(m => m.info.role === 'user')
+    expect(users.map(m => m.info.id).sort()).toEqual(['inbox_a', 'msg_server_b'])
+  })
+
+  it('setMessages 用 source_message_id 队列映射收敛排队中条目', () => {
+    const KEY = 'aiagent:inst_x::ses_q2'
+    rememberMcodeQueueInboxID('aiagent:inst_x', 'ses_q2', 'queue_c', 'inbox_c')
+    messageStore.enqueueQueuedInbox(KEY, { id: 'inbox_c', text: '排队内容', createdAt: 1 })
+    const apiUser = {
+      info: {
+        id: 'msg_c',
+        sessionID: 'ses_q2',
+        role: 'user',
+        time: { created: 5000 },
+        sourceMessageId: 'queue_c',
+        agent: '',
+        model: { providerID: '', modelID: '' },
+      },
+      parts: [
+        {
+          id: 'msg_c-text',
+          sessionID: 'ses_q2',
+          messageID: 'msg_c',
+          type: 'text',
+          text: '排队内容',
+        },
+      ],
+    } as unknown as ApiMessageWithParts
+    messageStore.setMessages(KEY, [apiUser])
+    expect(messageStore.getSessionState(KEY)?.queuedInbox).toBeUndefined()
+  })
+
+  it('promoteQueuedInboxMessage 跳过空文本排队项', () => {
+    messageStore.setMessages('session-1', [])
+    messageStore.enqueueQueuedInbox('session-1', { id: 'q-empty', text: '', createdAt: 1 })
+    messageStore.promoteQueuedInboxMessage('session-1', 'q-empty')
+    expect(messageStore.getSessionState('session-1')?.messages).toEqual([])
   })
 })
 

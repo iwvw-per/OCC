@@ -139,6 +139,76 @@ describe('useFileExplorer change scope', () => {
     })
   })
 
+  it('loads nested directories beyond the first subdirectory level', async () => {
+    listDirectory.mockImplementation(async (parentPath: string) => {
+      if (parentPath === '') {
+        return [{ name: 'src', path: 'src', absolute: '/repo/src', type: 'directory', ignored: false }]
+      }
+      if (parentPath === 'src') {
+        return [
+          {
+            name: 'components',
+            path: 'src/components',
+            absolute: '/repo/src/components',
+            type: 'directory',
+            ignored: false,
+          },
+        ]
+      }
+      if (parentPath === 'src/components') {
+        return [
+          {
+            name: 'ui',
+            path: 'src/components/ui',
+            absolute: '/repo/src/components/ui',
+            type: 'directory',
+            ignored: false,
+          },
+        ]
+      }
+      if (parentPath === 'src/components/ui') {
+        return [
+          {
+            name: 'button.tsx',
+            path: 'src/components/ui/button.tsx',
+            absolute: '/repo/src/components/ui/button.tsx',
+            type: 'file',
+            ignored: false,
+          },
+        ]
+      }
+      return []
+    })
+
+    const { result } = renderHook(() => useFileExplorer({ directory: '/repo', autoLoad: true }))
+    await waitFor(() => {
+      expect(result.current.tree[0]?.path).toBe('src')
+    })
+
+    act(() => {
+      result.current.toggleExpand('src')
+    })
+    await waitFor(() => {
+      expect(result.current.tree[0]?.children?.[0]?.path).toBe('src/components')
+    })
+
+    act(() => {
+      result.current.toggleExpand('src/components')
+    })
+    await waitFor(() => {
+      expect(result.current.tree[0]?.children?.[0]?.children?.[0]?.path).toBe('src/components/ui')
+    })
+
+    act(() => {
+      result.current.toggleExpand('src/components/ui')
+    })
+    await waitFor(() => {
+      expect(result.current.tree[0]?.children?.[0]?.children?.[0]?.children?.[0]?.path).toBe(
+        'src/components/ui/button.tsx',
+      )
+    })
+  })
+
   it('ignores stale child loads after switching directories', async () => {
     let resolveRepoAChildren: (nodes: Array<{ name: string; path: string; absolute: string; type: 'file'; ignored: boolean }>) => void
 

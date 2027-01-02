@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronDownIcon } from '../../../components/Icons'
+import { NativeTooltip } from '../../../components/ui'
 import { cn } from '../../../utils/cn'
 
 export type InputDockIconTone = 'terminal' | 'plan' | 'goal' | 'queue' | 'selection'
@@ -111,22 +112,24 @@ export function InputDockCard({
           {icon}
         </span>
         {collapsible ? (
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-expanded={expanded}
-            title={expanded ? collapseLabel : expandLabel}
-            className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-left font-medium leading-none text-text-300 transition-colors hover:bg-hover active:bg-selected"
-          >
-            <span className="min-w-0 truncate">{label}</span>
-            <ChevronDownIcon
-              size={12}
-              className={cn(
-                'shrink-0 text-text-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                expanded && 'rotate-180',
-              )}
-            />
-          </button>
+          <NativeTooltip>
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={expanded}
+              title={expanded ? collapseLabel : expandLabel}
+              className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-left font-medium leading-none text-text-300 transition-colors hover:bg-hover active:bg-selected"
+            >
+              <span className="min-w-0 truncate">{label}</span>
+              <ChevronDownIcon
+                size={12}
+                className={cn(
+                  'shrink-0 text-text-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                  expanded && 'rotate-180',
+                )}
+              />
+            </button>
+          </NativeTooltip>
         ) : (
           <span className="inline-flex min-w-0 items-center truncate font-medium leading-none text-text-300">
             {label}

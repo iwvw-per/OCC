@@ -109,6 +109,173 @@ describe('adaptMcodeMessage', () => {
     expect((msg!.parts[0] as { text: string }).text).toBe('hi')
   })
 
+  it('maps real mcode attachment shape (meta/local file_path + asset_id) to file part', () => {
+    const msg = adaptMcodeMessage(
+      {
+        msg_id: 'msg_att',
+        role: 'user',
+        timestamp: 10,
+        msg_content: '看看截图',
+        attachments: [
+          {
+            meta: { attachment_type: 1, file_name: 'shot.png', mime_type: 'image/png', size_bytes: 1234 },
+            local: { asset_id: 'asset_1', file_path: 'C:\\tmp\\shot.png' },
+            cloud: {},
+          },
+        ],
+      },
+      'mvs_1',
+    )
+    expect(msg).not.toBeNull()
+    const file = msg!.parts.find(part => part.type === 'file') as unknown as {
+      id: string
+      filename: string
+      mime: string
+      url: string
+      source?: { path?: string }
+    }
+    expect(file).toMatchObject({
+      id: 'asset_1',
+      filename: 'shot.png',
+      mime: 'image/png',
+      url: 'C:\\tmp\\shot.png',
+      source: { path: 'C:\\tmp\\shot.png' },
+    })
+  })
+
+  it('preserves source_message_id, actions and context_usage.components', () => {
+    const assistant = adaptMcodeMessage(
+      {
+        msg_id: 'msg_meta',
+        role: 'assistant',
+        msg_type: 2,
+        timestamp: 1234,
+        msg_content: '完成',
+        finish_reason: 'stop',
+        source_message_id: 'queue_abc',
+        actions: { fork: true, rewind: false },
+        usage: { input_tokens: 10, output_tokens: 20 },
+        raw_json: JSON.stringify({
+          context_usage: {
+            context_window_tokens: 200000,
+            components: [
+              { name: 'system', tokens: 1200 },
+              { name: 'messages', tokens: 800 },
+            ],
+          },
+        }),
+      },
+      'mvs_1',
+    )
+    expect(assistant?.info).toMatchObject({
+      sourceMessageId: 'queue_abc',
+      mcodeActions: { fork: true, rewind: false },
+      contextWindow: 200000,
+      mcodeContextUsage: {
+        contextWindowTokens: 200000,
+        components: [
+          { name: 'system', tokens: 1200 },
+          { name: 'messages', tokens: 800 },
+        ],
+      },
+    })
+
+    const user = adaptMcodeMessage(
+      {
+        msg_id: 'msg_queue',
+        role: 'user',
+        msg_type: 1,
+        timestamp: 10,
+        msg_content: '排队消息',
+        source: 'api',
+        source_message_id: 'queue_1',
+        actions: { fork: false, rewind: true },
+      },
+      'mvs_1',
+    )
+    expect(user?.info).toMatchObject({
+      sourceMessageId: 'queue_1',
+      mcodeActions: { fork: false, rewind: true },
+    })
+  })
+
+  it('falls back to data_url and cloud/att url when file_path is absent', () => {
+    const msg = adaptMcodeMessage(
+      {
+        msg_id: 'msg_fallback',
+        role: 'user',
+        timestamp: 10,
+        msg_content: '附件',
+        attachments: [
+          {
+            meta: { file_name: 'inline.png', mime_type: 'image/png' },
+            local: { asset_id: 'asset_inline', data_url: 'data:image/png;base64,AAAA' },
+          },
+          {
+            meta: { file_name: 'cloud.png', mime_type: 'image/png' },
+            local: { asset_id: 'asset_cloud' },
+            cloud: { url: 'https://example.com/cloud.png' },
+          },
+          {
+            name: 'legacy.png',
+            mime: 'image/png',
+            url: 'https://example.com/legacy.png',
+          },
+        ],
+      },
+      'mvs_1',
+    )
+    const files = msg!.parts.filter(part => part.type === 'file') as unknown as Array<{
+      id: string
+      url: string
+    }>
+    expect(files.map(file => file.url)).toEqual([
+      'data:image/png;base64,AAAA',
+      'https://example.com/cloud.png',
+      'https://example.com/legacy.png',
+    ])
+  })
+
+  it('turns msg_type=3 events into hidden synthetic carrier messages', () => {
+    const runtime = adaptMcodeMessage(
+      {
+        msg_id: 'evt_turn_1_runtime_warning_1',
+        msg_type: 3,
+        timestamp: 1500,
+        msg_content: JSON.stringify({ eventType: 'runtime.warning', message: '上下文接近上限' }),
+      },
+      'mvs_1',
+    )
+    expect(runtime?.info).toMatchObject({
+      id: 'evt_turn_1_runtime_warning_1',
+      role: 'assistant',
+      syntheticSource: 'mcode.runtime-warning',
+      syntheticMeta: { eventType: 'runtime.warning', message: '上下文接近上限' },
+    })
+    expect(runtime?.parts).toEqual([
+      expect.objectContaining({ type: 'text', synthetic: true, text: '上下文接近上限' }),
+    ])
+
+    const subagent = adaptMcodeMessage(
+      {
+        msg_id: 'evt_turn_1_subagent_lifecycle_1',
+        msg_type: 3,
+        timestamp: 1600,
+        msg_content: JSON.stringify({
+          eventType: 'subagent.lifecycle',
+          message: '子代理已完成',
+          task_id: 'bg_1',
+          child_session_id: 'sub_1',
+        }),
+      },
+      'mvs_1',
+    )
+    expect(subagent?.info).toMatchObject({
+      syntheticSource: 'mcode.subagent-lifecycle',
+      syntheticMeta: { taskId: 'bg_1', childSessionId: 'sub_1' },
+    })
+  })
+
   it('returns null for unknown roles', () => {
     expect(adaptMcodeMessage({ msg_id: 'x', role: 'system' }, 's')).toBeNull()
   })
@@ -338,6 +505,38 @@ describe('mcode project/status/path normalization', () => {
     expect(entries[0]?.absolute).toBe('E:\\Code\\OCC\\.github')
     expect(entries[1]?.absolute).toBe('E:\\Code\\OCC\\docs\\README.md')
     expect(entries[1]?.name).toBe('README.md')
+  })
+
+  it('normalizes Windows backslash/trailing-slash nested file tree paths without duplicating parent', () => {
+    const workspaceRelative = adaptMcodeFileEntries(
+      [
+        { name: 'components', path: 'src\\components\\', type: 'directory' },
+        { name: 'button.tsx', path: 'src\\components\\button.tsx', type: 'file' },
+      ],
+      'E:\\Code\\OCC\\',
+      'src\\',
+    )
+    expect(workspaceRelative.map(node => node.path)).toEqual([
+      'src/components',
+      'src/components/button.tsx',
+    ])
+    expect(workspaceRelative[0]).toMatchObject({
+      name: 'components',
+      path: 'src/components',
+      absolute: 'E:\\Code\\OCC\\src\\components',
+      type: 'directory',
+    })
+
+    const childRelative = adaptMcodeFileEntries(
+      [{ name: 'ui', path: 'ui\\', type: 'directory' }],
+      'E:\\Code\\OCC',
+      'src/components',
+    )
+    expect(childRelative[0]).toMatchObject({
+      path: 'src/components/ui',
+      absolute: 'E:\\Code\\OCC\\src\\components\\ui',
+      type: 'directory',
+    })
   })
 })
 

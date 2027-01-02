@@ -27,7 +27,7 @@ import { promptSuggestionStore } from '../store/promptSuggestionStore'
 import { timelineStore } from '../store/timelineStore'
 import { getSessionTimeline, normalizeTimelineState } from '../api/timeline'
 import { getHarness, getHarnessId } from '../api/harness/registry'
-import { isMcodeLocalStreamActive } from '../api/harness/mcode/native'
+import { isMcodeLocalStreamActive, wasMcodeLocalStreamActiveRecently } from '../api/harness/mcode/native'
 import {
   addPending,
   cleanupExpired,
@@ -97,6 +97,8 @@ import type { SessionStatusMap } from '../types/api/session'
 
 /** mcode 的 idle 事件与本地 POST /message 流是两条连接：idle 往往先到，等一小段再核对最终帧。 */
 const MCODE_IDLE_RECONCILE_DELAY_MS = 400
+/** 延迟对账触发快照回拉后的兜底定稿时限：避免快照一直不回来时永久停在处理中。 */
+const MCODE_IDLE_RECONCILE_FALLBACK_MS = 5000
 
 interface McodeIdleMessageLike {
   info?: { role?: string; finish?: string; error?: unknown }
@@ -975,20 +977,80 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
        * 避免「最终回复丢了，发下一条消息才刷出来」。
        */
       const pendingMcodeReconcile = new Map<string, ReturnType<typeof setTimeout>>()
-      const scheduleMcodeIdleReconcile = (scopedId: string): void => {
+      /**
+       * mcode idle 落定：延迟到最终帧或快照到达后再把本地这轮定稿。
+       *
+       * idle 往往先于最终回复帧到达；此前 idle 时立刻 handleSessionIdle 会把停在
+       * toolUse 的过程消息定稿成「已处理」，最终回复被折进折叠块，直到最终帧或
+       * 延迟回拉的快照到达（几秒后）才重新展开显示。这里改为：
+       *   - 400ms 内最终帧已到（本地有终态 finish）→ 立即定稿，回复不会消失；
+       *   - 仍不完整 → 触发快照回拉，等快照 setMessages 清掉 streaming 并带入
+       *     最终回复；若 5s 仍未回来再兜底定稿，避免卡在处理中。
+       */
+      const scheduleMcodeIdleReconcile = (
+        scopedId: string,
+        rawSessionId: string,
+        outcome: string,
+        finalizeIdleTurn: () => void,
+      ): void => {
         const previous = pendingMcodeReconcile.get(scopedId)
         if (previous) clearTimeout(previous)
-        const timer = setTimeout(() => {
-          pendingMcodeReconcile.delete(scopedId)
+        let reloadTriggered = false
+        const clearPending = () => pendingMcodeReconcile.delete(scopedId)
+        const finalize = () => {
+          messageStore.handleSessionIdle(scopedId)
+          feedLiveBridge(scopedId, livePatchBridge.handleSessionIdle(scopedId, outcome))
+          finalizeIdleTurn()
+        }
+        const scheduleNext = (delay: number) => {
+          const timer = setTimeout(tick, delay)
+          pendingMcodeReconcile.set(scopedId, timer)
+        }
+        const tick = (): void => {
+          clearPending()
           const state = messageStore.getSessionState(scopedId)
-          if (!state || state.isStreaming) return
+          if (!state) {
+            finalizeIdleTurn()
+            return
+          }
           const last = state.messages[state.messages.length - 1]
           // 新一轮已经开始（乐观 user 消息/服务端已转 busy）：旧的 idle 不能再触发回拉
           if (!last || last.info.role === 'user') return
-          if (isMcodeTurnLocallyComplete(scopedId)) return
-          dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, true))
-        }, MCODE_IDLE_RECONCILE_DELAY_MS)
-        pendingMcodeReconcile.set(scopedId, timer)
+          if (isMcodeTurnLocallyComplete(scopedId)) {
+            finalize()
+            return
+          }
+          const localActive = isMcodeLocalStreamActive(serverId, rawSessionId)
+          if (localActive) {
+            /**
+             * 本地流仍活跃：mcode 的中段 status idle（模型步收尾/工具执行中）并不代表
+             * 整轮结束。此时不能提前定稿，也不再启动「5s 兜底定稿」——否则工具跑超过
+             * 5s 处理块就会闪成「已处理」，下一步开始又变回「处理中」。继续等最终帧/
+             * 流结束；流结束后再按快照对账。
+             */
+            if (!reloadTriggered) {
+              scheduleNext(MCODE_IDLE_RECONCILE_DELAY_MS)
+              return
+            }
+          }
+          if (!reloadTriggered) {
+            reloadTriggered = true
+            dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, true))
+          }
+          const fallback = setTimeout(() => {
+            clearPending()
+            const latest = messageStore.getSessionState(scopedId)
+            if (!latest) {
+              finalizeIdleTurn()
+              return
+            }
+            const tail = latest.messages[latest.messages.length - 1]
+            if (!tail || tail.info.role === 'user') return
+            finalize()
+          }, MCODE_IDLE_RECONCILE_FALLBACK_MS)
+          pendingMcodeReconcile.set(scopedId, fallback)
+        }
+        scheduleNext(MCODE_IDLE_RECONCILE_DELAY_MS)
       }
       const refreshTimelineForSession = (rawSessionId: string): void => {
         if (getHarnessId(serverId) !== 'mcode') return
@@ -1201,9 +1263,14 @@ onPartDelta: data => {
           scheduleScroll(scopedId)
         },
 
-        /** 入队项被 runner 取走:摘掉「排队中」 */
+        /** 入队项被 runner 取走:摘掉「排队中」，v2 同时把它落成聊天消息 */
         onInboxDelivered: data => {
-          messageStore.removeQueuedInbox(scope(data.sessionID), data.inboxID)
+          const scopedId = scope(data.sessionID)
+          if (data.materialize) {
+            if (data.optimistic) messageStore.promoteQueuedInboxMessage(scopedId, data.inboxID, { optimistic: true })
+            else messageStore.promoteQueuedInboxMessage(scopedId, data.inboxID)
+          }
+          messageStore.removeQueuedInbox(scopedId, data.inboxID)
         },
 
         /**
@@ -1232,14 +1299,20 @@ onPartDelta: data => {
         onInboxEnqueued: data => {
           const scopedId = scope(data.sessionID)
           activeSessionStore.touchSession(scopedId)
-          messageStore.upsertRemoteUserMessage(scopedId, {
-            messageId: data.inboxID,
-            text: data.text,
-            createdAt: data.created,
-          })
-          // 同时登记进「排队中」:enqueued 只代表入队,被取走时会收到 delivered。
+          // 登记进「排队中」:enqueued 只代表入队,被取走时会收到 delivered。
           messageStore.enqueueQueuedInbox(scopedId, { id: data.inboxID, text: data.text, createdAt: data.created })
-          scheduleScroll(scopedId)
+          // 只有明确是立即投递的 steer 消息才在入队时写入聊天流（本端乐观占位按相同
+          // id 原位替换）。排队消息只留在「排队中」条里，否则会立刻出现「聊天气泡 +
+          // 排队条」两份相同内容；投递完成时再由 delivered 落成消息，或由服务端推
+          // canonical 用户消息。事件没带 delivery 时按安全侧（排队）处理，避免重复。
+          if (data.delivery === 'steer') {
+            messageStore.upsertRemoteUserMessage(scopedId, {
+              messageId: data.inboxID,
+              text: data.text,
+              createdAt: data.created,
+            })
+            scheduleScroll(scopedId)
+          }
         },
 
         // session.next.* 事件流兜底：后端若只发 next 工具事件、不补 message.part.updated，
@@ -1328,12 +1401,16 @@ onPartDelta: data => {
           let turnIncomplete: boolean
           let deferMcodeReconcile = false
           if (isMcode) {
-            if (!isMcodeLocalStreamActive(serverId, data.sessionID)) {
-              // 非本端本地流（另一台设备/observer）：本地状态可能整轮都没跟上，保持始终回拉快照
-              turnIncomplete = true
-            } else if (isMcodeTurnLocallyComplete(scopedId)) {
+            const localActive = isMcodeLocalStreamActive(serverId, data.sessionID)
+            // 本地刚刚完整接收过本轮流（idle 可能晚于流终态帧到达）：不能再只凭
+            // 「流已不活跃」就判成本端没跟上，否则会用滞后快照覆盖刚显示的最终回复。
+            const localJustFinished = localActive || wasMcodeLocalStreamActiveRecently(serverId, data.sessionID)
+            if (isMcodeTurnLocallyComplete(scopedId) && localJustFinished) {
               // 本地已经收到 finish=stop/length/error 的结论，不必再拉整份快照
               turnIncomplete = false
+            } else if (!localActive) {
+              // 非本端本地流（另一台设备/observer）：本地状态可能整轮都没跟上，保持始终回拉快照
+              turnIncomplete = true
             } else {
               /**
                * 本地流还在收尾：不能凭「流活跃」就认定本地完整（旧逻辑正是因此
@@ -1347,15 +1424,10 @@ onPartDelta: data => {
             turnIncomplete = !messageStore.isLastTurnComplete(scopedId)
           }
           dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, turnIncomplete))
-          if (deferMcodeReconcile) scheduleMcodeIdleReconcile(scopedId)
+          const idleOutcome = (data as { outcome?: string }).outcome ?? 'succeeded'
+          const finalizeIdleTurn = () => {
           messageStore.handleSessionIdle(scopedId)
-          feedLiveBridge(
-            scopedId,
-            livePatchBridge.handleSessionIdle(
-              scopedId,
-              (data as { outcome?: string }).outcome ?? 'succeeded',
-            ),
-          )
+          feedLiveBridge(scopedId, livePatchBridge.handleSessionIdle(scopedId, idleOutcome))
           /**
            * 压缩完成兜底:v2 的 `session.compaction.*` 事件 schema 里有,但实测
            * **不一定推**,压缩过程也可能只走 `message.part.updated`(而 latest V2
@@ -1429,6 +1501,14 @@ onPartDelta: data => {
           // 子 agent 运行结束：自动关闭其分屏 pane
           paneLayoutStore.closeSubtaskSession(scopedId)
           dispatchToConsumers(scopedId, cb => cb.onSessionIdle?.(scopedId))
+          }
+          if (deferMcodeReconcile) {
+            // 本地流仍在收尾/中段 idle：整轮落定（含 busy 清理与完成通知）一并推迟，
+            // 避免处理块在步骤之间闪成「已处理」；最终帧或快照到达后再落定。
+            scheduleMcodeIdleReconcile(scopedId, data.sessionID, idleOutcome, finalizeIdleTurn)
+          } else {
+            finalizeIdleTurn()
+          }
         },
 
         onSessionCompacted: data =>

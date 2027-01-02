@@ -702,6 +702,7 @@ function connectViaMcode(conn: ServerConnection) {
                       inboxID,
                       created: item.createdAt,
                       text: item.content,
+                      delivery: 'queue',
                     },
                   },
                 } as unknown as GlobalEvent)
@@ -713,12 +714,21 @@ function connectViaMcode(conn: ServerConnection) {
           }
           if (queueUpdate.status === 'accepted' || queueUpdate.status === 'injected' || queueUpdate.status === 'claimed' || queueUpdate.status === 'delivered') {
             deliveredQueueItems.add(queueKey)
-            forgetMcodeQueueInboxID(serverId, queueUpdate.sessionID, queueUpdate.itemID)
+            // 保留 itemID → clientRequestId 映射：投递后的 canonical 用户消息会带
+            // source_message_id=itemID，messageStore 需据此认领乐观占位（同文案多条时
+            // 不能只靠文本匹配）。消费后再由 messageStore 清理映射。
             broadcastEvent(conn, {
               directory: '',
               payload: {
                 type: EventTypes.SESSION_INBOX_DELIVERED,
-                properties: { sessionID: queueUpdate.sessionID, inboxID },
+                properties: {
+                  sessionID: queueUpdate.sessionID,
+                  inboxID,
+                  materialize: true,
+                  // mcode 投递后生成的是新的服务端消息 id：本地先补一条带乐观标记的
+                  // 用户消息，等 canonical 消息到达时按文本认领替换，避免消息空窗/重复。
+                  optimistic: true,
+                },
               },
             } as unknown as GlobalEvent)
             continue
@@ -1372,9 +1382,18 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     return
   }
   if ((payload.type as string) === EventTypes.SESSION_INBOX_DELIVERED) {
-    const props = (payload as { properties?: { sessionID?: unknown; inboxID?: unknown } }).properties
+    const props = (
+      payload as {
+        properties?: { sessionID?: unknown; inboxID?: unknown; materialize?: unknown; optimistic?: unknown }
+      }
+    ).properties
     if (props && typeof props.sessionID === 'string' && typeof props.inboxID === 'string') {
-      callbacks.onInboxDelivered?.({ sessionID: props.sessionID, inboxID: props.inboxID })
+      callbacks.onInboxDelivered?.({
+        sessionID: props.sessionID,
+        inboxID: props.inboxID,
+        ...(props.materialize === true ? { materialize: true } : {}),
+        ...(props.optimistic === true ? { optimistic: true } : {}),
+      })
     }
     return
   }

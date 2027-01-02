@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckIcon, PlusIcon, ShieldIcon } from '../../../components/Icons'
-import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui'
+import { HintTooltip, NativeTooltip, Popover, PopoverContent, PopoverTrigger } from '../../../components/ui'
 import { HarnessIcon } from '../../../components/HarnessIcon'
 import { ModelSelector, type ModelSelectorHandle } from '../ModelSelector'
 import { ContextUsageRing } from '../ContextUsageRing'
@@ -143,23 +143,24 @@ export function InputToolbar({
         {!touchUi &&
           (showHarnessPicker && currentHarness ? (
             <Popover open={harnessOpen} onOpenChange={setHarnessOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  data-harness-selector
-                  data-icon-button
-                  disabled={controlsDisabled}
-                  aria-expanded={harnessOpen}
-                  aria-label={`${t('inputToolbar.harness')}: ${currentHarness.label}`}
-                  title={currentHarness.label}
-                  className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-not-allowed disabled:opacity-50',
-                    interactive.subtle,
-                  )}
-                >
-                  <HarnessIcon harness={currentHarness.harness} size={15} />
-                </button>
-              </PopoverTrigger>
+              <HintTooltip title={currentHarness.label} openOnFocus={false}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    data-harness-selector
+                    data-icon-button
+                    disabled={controlsDisabled}
+                    aria-expanded={harnessOpen}
+                    aria-label={`${t('inputToolbar.harness')}: ${currentHarness.label}`}
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400 transition-colors hover:bg-hover hover:text-text-100 active:bg-selected disabled:cursor-not-allowed disabled:opacity-50',
+                      interactive.subtle,
+                    )}
+                  >
+                    <HarnessIcon harness={currentHarness.harness} size={15} />
+                  </button>
+                </PopoverTrigger>
+              </HintTooltip>
               <PopoverContent
                 align="start"
                 side="top"
@@ -188,39 +189,43 @@ export function InputToolbar({
               </PopoverContent>
             </Popover>
           ) : (
-            <span
-              data-harness-selector
-              data-icon-button
-              title={harnessTitle}
-              aria-label={harnessTitle}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400"
-            >
-              <HarnessIcon harness={currentHarness?.harness} serverId={serverId} size={15} />
-            </span>
+            <NativeTooltip>
+              <span
+                data-harness-selector
+                data-icon-button
+                title={harnessTitle}
+                aria-label={harnessTitle}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control text-text-400"
+              >
+                <HarnessIcon harness={currentHarness?.harness} serverId={serverId} size={15} />
+              </span>
+            </NativeTooltip>
           ))}
       </div>
 
       {/* 右侧：权限 → 上下文圆环 → 附件/命令入口（加号）；发送/停止由最右侧 ChatFab 承担。 */}
       <div className="flex items-center shrink-0 gap-1">
         {showPermissionManager && onTogglePermissionManager && (
-          <button
-            type="button"
-            data-permission-manager-trigger
-            data-icon-button
-            title={t('inputToolbar.permissionManager')}
-            aria-label={t('inputToolbar.permissionManager')}
-            aria-expanded={permissionManagerOpen}
-            onClick={onTogglePermissionManager}
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors',
-              permissionManagerOpen
-                ? 'bg-selected text-text-100'
-                : 'text-text-400 hover:bg-hover hover:text-text-100',
-              interactive.subtle,
-            )}
-          >
-            <ShieldIcon size={15} fill={permissionMode === 'allowAll' ? 'currentColor' : 'none'} />
-          </button>
+          <NativeTooltip>
+            <button
+              type="button"
+              data-permission-manager-trigger
+              data-icon-button
+              title={t('inputToolbar.permissionManager')}
+              aria-label={t('inputToolbar.permissionManager')}
+              aria-expanded={permissionManagerOpen}
+              onClick={onTogglePermissionManager}
+              className={cn(
+                'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors',
+                permissionManagerOpen
+                  ? 'bg-selected text-text-100'
+                  : 'text-text-400 hover:bg-hover hover:text-text-100',
+                interactive.subtle,
+              )}
+            >
+              <ShieldIcon size={15} fill={permissionMode === 'allowAll' ? 'currentColor' : 'none'} />
+            </button>
+          </NativeTooltip>
         )}
 
         {showContextRing && (
@@ -233,23 +238,25 @@ export function InputToolbar({
         )}
 
         {onToggleSlashMenu && (
-          <button
-            type="button"
-            data-slash-command-trigger
-            data-icon-button
-            aria-label={t('inputToolbar.openCommands')}
-            title={t('inputToolbar.openCommands')}
-            aria-expanded={slashMenuOpen}
-            disabled={controlsDisabled}
-            onClick={onToggleSlashMenu}
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors disabled:pointer-events-none disabled:opacity-40',
-              slashMenuOpen ? 'bg-selected text-text-100' : 'text-text-400 hover:text-text-100',
-              interactive.subtle,
-            )}
-          >
-            <PlusIcon size={15} />
-          </button>
+          <NativeTooltip>
+            <button
+              type="button"
+              data-slash-command-trigger
+              data-icon-button
+              aria-label={t('inputToolbar.openCommands')}
+              title={t('inputToolbar.openCommands')}
+              aria-expanded={slashMenuOpen}
+              disabled={controlsDisabled}
+              onClick={onToggleSlashMenu}
+              className={cn(
+                'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors disabled:pointer-events-none disabled:opacity-40',
+                slashMenuOpen ? 'bg-selected text-text-100' : 'text-text-400 hover:text-text-100',
+                interactive.subtle,
+              )}
+            >
+              <PlusIcon size={15} />
+            </button>
+          </NativeTooltip>
         )}
       </div>
     </div>

@@ -14,8 +14,9 @@ import type { ApiMessageWithParts, ApiMessage, ApiPart, ApiSession, Attachment }
 import { logger } from '../utils/logger'
 import { isHumanUserMessage, isTurnBoundaryMessage } from '../types/message'
 import { normalizeMessagesToSnapshot } from '../api/conversation/normalize'
+import { forgetMcodeQueueInboxID, resolveMcodeQueueInboxID } from '../api/harness/mcode/queue'
 import { editTransactionStore } from './editTransactionStore'
-import type { ConversationSnapshot } from '../api/conversation/canonical'
+import type { CanonicalCompaction, ConversationSnapshot } from '../api/conversation/canonical'
 import { isUserUIMessage, toUIMessage, toUIMessageInfo, toUIPart } from '../utils/messageConversion'
 import type { AttachmentOrigin } from '../utils/messageConversion'
 import { compressMessageParts } from './turnCompression'
@@ -539,8 +540,25 @@ class MessageStore {
     ) {
       return state.canonicalSnapshot
     }
-    const snapshot = normalizeMessagesToSnapshot(this.getVisibleMessages(sessionId), rawSessionIdOfKey(sessionId), {
+    const messages = this.getVisibleMessages(sessionId)
+    const compactions: CanonicalCompaction[] = (state.compactions ?? []).map(row => {
+      // Canonical 锚点与消息数组下标同一坐标系：放在最后一条不晚于压缩时间的消息之后。
+      let orderKey = 0
+      for (let i = 0; i < messages.length; i += 1) {
+        const created = messages[i].info.time?.created ?? 0
+        if (created > 0 && created <= row.at) orderKey = i + 1
+      }
+      return {
+        id: row.id,
+        at: row.at,
+        anchor: { orderKey },
+        status: row.status,
+        ...(row.reason ? { reason: row.reason } : {}),
+      }
+    })
+    const snapshot = normalizeMessagesToSnapshot(messages, rawSessionIdOfKey(sessionId), {
       revision: version,
+      compactions,
     })
     state.canonicalSnapshot = snapshot
     state.canonicalSnapshotVersion = version
@@ -1352,6 +1370,72 @@ class MessageStore {
     this.notify([sessionId])
   }
 
+  /**
+   * 把「排队中」消息落成聊天流里的用户消息（v2 的 inbox.delivered 用）。
+   *
+   * 排队期间消息只显示在「排队中」条里，不提前插入聊天流：
+   *   - 否则会同时出现聊天气泡 + 排队条两条相同内容；
+   *   - mcode 投递后服务端会生成新的 canonical 消息 id，旧占位无法按 id 替换，
+   *     会永久留下两条相同的用户消息。
+   *
+   * mcode 投递后直接推 canonical 用户消息（message.updated），不需要也不应走这里，
+   * 否则会多造一条占位。
+   */
+  promoteQueuedInboxMessage(sessionId: string, inboxID: string, options?: { optimistic?: boolean }) {
+    sessionId = this.resolveKey(sessionId)
+    const state = this.sessions.get(sessionId)
+    const item = state?.queuedInbox?.find(q => q.id === inboxID)
+    if (!state || !item || !item.text.trim()) return
+    if (state.messages.some(m => m.info.id === inboxID)) return
+    // canonical 用户消息可能先于 delivered 到达（尤其 mcode）：已有同文本且不早于入队
+    // 时间的用户消息时不再补占位，避免重复。若 canonical 带 source_message_id，
+    // 直接按队列映射命中，避免相同文案误判。
+    const alreadyCanonical = state.messages.some(m => {
+      if (m.info.role !== 'user') return false
+      const sourceMessageId = (m.info as { sourceMessageId?: unknown }).sourceMessageId
+      if (
+        typeof sourceMessageId === 'string' &&
+        sourceMessageId &&
+        this.mcodeQueueClaimCandidates(sessionId, sourceMessageId).has(inboxID)
+      ) {
+        return true
+      }
+      return (
+        (m.info.time?.created ?? 0) >= (item.createdAt || 0) &&
+        m.content.some(part => part.type === 'text' && part.text === item.text)
+      )
+    })
+    if (alreadyCanonical) return
+    const rawSessionID = sessionId
+    const message: Message = {
+      info: {
+        id: inboxID,
+        sessionID: rawSessionID,
+        role: 'user',
+        time: { created: Math.max(Date.now(), item.createdAt || 0) },
+        agent: '',
+        model: { providerID: '', modelID: '' },
+      } as Message['info'],
+      content: [
+        {
+          id: `${inboxID}-text`,
+          type: 'text',
+          text: item.text,
+          synthetic: false,
+          sessionID: rawSessionID,
+          messageID: inboxID,
+        } as TextContent,
+      ],
+      isStreaming: false,
+    }
+    // 追加到队尾：投递发生在上一轮结束之后，不能按入队时间把它排到旧轮次前面。
+    if (options?.optimistic) this.optimisticMessageIds.add(inboxID)
+    state.messages = [...state.messages, message]
+    this.capSessionMessages(state)
+    this.recordUserMessageAnchor(sessionId, message.info)
+    this.notify([sessionId])
+  }
+
   reorderQueuedInbox(sessionId: string, fromId: string, toId: string) {
     sessionId = this.resolveKey(sessionId)
     const state = this.sessions.get(sessionId)
@@ -1686,6 +1770,15 @@ class MessageStore {
     // (delivered 事件丢失时靠这一条保证最终一致,「排队中」不会挂死。)
     if (state.queuedInbox?.length) {
       const present = new Set(state.messages.map(m => m.info.id))
+      for (const message of state.messages) {
+        const sourceMessageId = (message.info as { sourceMessageId?: unknown }).sourceMessageId
+        if (typeof sourceMessageId !== 'string' || !sourceMessageId) continue
+        present.add(sourceMessageId)
+        for (const id of this.mcodeQueueClaimCandidates(sessionId, sourceMessageId)) {
+          present.add(id)
+        }
+        this.forgetMcodeQueueSource(sessionId, sourceMessageId)
+      }
       const rest = state.queuedInbox.filter(item => !present.has(item.id))
       state.queuedInbox = rest.length ? rest : undefined
     }
@@ -2082,6 +2175,19 @@ class MessageStore {
   // SSE Event Handlers
   // ============================================
 
+  /** mcode 队列项 id → 客户端乐观占位 id（clientRequestId）的候选集合。 */
+  private mcodeQueueClaimCandidates(sessionKey: string, sourceMessageId: string): Set<string> {
+    const serverId = serverIdOfSessionKey(sessionKey) || undefined
+    const rawSessionId = rawSessionIdOfKey(sessionKey)
+    const mapped = resolveMcodeQueueInboxID(serverId, rawSessionId, sourceMessageId)
+    return new Set([sourceMessageId, mapped])
+  }
+
+  private forgetMcodeQueueSource(sessionKey: string, sourceMessageId: string): void {
+    const serverId = serverIdOfSessionKey(sessionKey) || undefined
+    forgetMcodeQueueInboxID(serverId, rawSessionIdOfKey(sessionKey), sourceMessageId)
+  }
+
   handleMessageUpdated(apiMsg: ApiMessage) {
     const sessionKey = this.resolveKey(apiMsg.sessionID, true)
     const state = this.ensureSession(sessionKey)
@@ -2099,16 +2205,39 @@ class MessageStore {
         : typeof (apiMsg as unknown as { text?: unknown }).text === 'string'
           ? ((apiMsg as unknown as { text: string }).text)
           : undefined
-      if (incomingText !== undefined) {
-        const optimisticIndex = state.messages.findIndex(message => {
+      const rawSourceMessageId = (apiMsg as unknown as { sourceMessageId?: unknown }).sourceMessageId
+      const sourceMessageId = typeof rawSourceMessageId === 'string' ? rawSourceMessageId : ''
+      const queueCandidates = sourceMessageId
+        ? this.mcodeQueueClaimCandidates(sessionKey, sourceMessageId)
+        : undefined
+      let optimisticIndex = -1
+      if (queueCandidates) {
+        optimisticIndex = state.messages.findIndex(
+          message =>
+            this.optimisticMessageIds.has(message.info.id) &&
+            message.info.role === 'user' &&
+            queueCandidates.has(message.info.id),
+        )
+      }
+      if (optimisticIndex < 0 && incomingText !== undefined) {
+        optimisticIndex = state.messages.findIndex(message => {
           // D19：用显式乐观 id 集合识别，而非永不命中的 msg-local- 前缀
           if (!this.optimisticMessageIds.has(message.info.id) || message.info.role !== 'user') return false
           return message.content.some(part => part.type === 'text' && part.text === incomingText)
         })
-        if (optimisticIndex >= 0) {
-          this.optimisticMessageIds.delete(state.messages[optimisticIndex].info.id)
-          state.messages = state.messages.filter((_, index) => index !== optimisticIndex)
+      }
+      if (optimisticIndex >= 0) {
+        this.optimisticMessageIds.delete(state.messages[optimisticIndex].info.id)
+        state.messages = state.messages.filter((_, index) => index !== optimisticIndex)
+      }
+      if (queueCandidates) {
+        if (state.queuedInbox?.length) {
+          const rest = state.queuedInbox.filter(item => !queueCandidates.has(item.id))
+          if (rest.length !== state.queuedInbox.length) {
+            state.queuedInbox = rest.length ? rest : undefined
+          }
         }
+        this.forgetMcodeQueueSource(sessionKey, sourceMessageId)
       }
     }
     const existingIndex = state.messages.findIndex(m => m.info.id === apiMsg.id)

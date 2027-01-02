@@ -196,6 +196,30 @@ describe('TimelinePanel', () => {
     expect(meta.textContent!.indexOf('P1')).toBeLessThan(meta.textContent!.indexOf('进行中'))
   })
 
+  it('展开/折叠全部合并为单个切换按钮', async () => {
+    timelineStore.set(KEY, {
+      state: {
+        trees: [tree([task('父', { parent: null }), task('子', { parent: '父' })])],
+        selected: 't1',
+        annotations: [],
+        reports: [],
+      },
+      available: true,
+    })
+    const { container } = render(<TimelinePanel sessionId={SESSION} serverId={SERVER} />)
+    const rowToggle = () => container.querySelector('button[aria-expanded]') as HTMLElement
+    expect(rowToggle().getAttribute('aria-expanded')).toBe('true')
+    const toggle = screen.getByLabelText('workStatus.timeline.collapseAll')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByLabelText('workStatus.timeline.expandAll')).toBeNull()
+    fireEvent.click(toggle)
+    await waitFor(() => expect(rowToggle().getAttribute('aria-expanded')).toBe('false'))
+    expect(screen.getByLabelText('workStatus.timeline.expandAll').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByLabelText('workStatus.timeline.expandAll'))
+    await waitFor(() => expect(rowToggle().getAttribute('aria-expanded')).toBe('true'))
+    expect(screen.getByLabelText('workStatus.timeline.collapseAll').getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('折叠父任务后子任务隐藏', async () => {
     timelineStore.set(KEY, {
       state: { trees: [tree([task('父'), task('子', { parent: '父' })])], selected: 't1', annotations: [], reports: [] },
