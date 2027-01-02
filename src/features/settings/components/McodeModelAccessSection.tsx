@@ -32,6 +32,42 @@ function summarize(res: Record<string, unknown>): AccessSummary {
   return { available: true, providers, packages }
 }
 
+interface ModelAccessLoadResult {
+  summary: AccessSummary | null
+  error: string | null
+  domainProbes: DomainProbeState[]
+}
+
+async function loadModelAccess(serverId?: string): Promise<ModelAccessLoadResult> {
+  const [summaryResult, probeResult] = await Promise.allSettled([
+    listMcodeModelAccess(serverId),
+    Promise.all([
+      probeMcodeDomain('channel', '', {}, serverId),
+      probeMcodeDomain('drive', '/websites', { offset: 0, limit: 1 }, serverId),
+      probeMcodeDomain('bunny', '/state', {}, serverId),
+    ]),
+  ])
+  let summary: AccessSummary | null = null
+  let error: string | null = null
+  if (summaryResult.status === 'fulfilled') {
+    summary = summarize(summaryResult.value)
+  } else {
+    const err = summaryResult.reason
+    error = err instanceof Error ? err.message : String(err)
+  }
+  const domainProbes =
+    probeResult.status === 'fulfilled'
+      ? probeResult.value
+          .filter((probe): probe is NonNullable<typeof probe> => Boolean(probe))
+          .map(probe => ({
+            domain: probe.domain,
+            available: probe.available,
+            ...(probe.reason ? { reason: probe.reason } : {}),
+          }))
+      : []
+  return { summary, error, domainProbes }
+}
+
 /** mcode model-access 管理入口：展示可用状态与提供商/包数量，运行时不可用时明确降级。 */
 export function McodeModelAccessSection({ serverId }: McodeModelAccessSectionProps) {
   const { t } = useTranslation('settings')
@@ -43,38 +79,26 @@ export function McodeModelAccessSection({ serverId }: McodeModelAccessSectionPro
   const reload = useCallback(async () => {
     setLoading(true)
     setError(null)
-    const [summaryResult, probeResult] = await Promise.allSettled([
-      listMcodeModelAccess(serverId),
-      Promise.all([
-        probeMcodeDomain('channel', '', {}, serverId),
-        probeMcodeDomain('drive', '/websites', { offset: 0, limit: 1 }, serverId),
-        probeMcodeDomain('bunny', '/state', {}, serverId),
-      ]),
-    ])
-    if (summaryResult.status === 'fulfilled') {
-      setSummary(summarize(summaryResult.value))
-    } else {
-      setSummary(null)
-      const err = summaryResult.reason
-      setError(err instanceof Error ? err.message : String(err))
-    }
-    if (probeResult.status === 'fulfilled') {
-      setDomainProbes(
-        probeResult.value
-          .filter((probe): probe is NonNullable<typeof probe> => Boolean(probe))
-          .map(probe => ({
-            domain: probe.domain,
-            available: probe.available,
-            ...(probe.reason ? { reason: probe.reason } : {}),
-          })),
-      )
-    }
+    const result = await loadModelAccess(serverId)
+    setSummary(result.summary)
+    setError(result.error)
+    setDomainProbes(result.domainProbes)
     setLoading(false)
   }, [serverId])
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    let cancelled = false
+    void loadModelAccess(serverId).then(result => {
+      if (cancelled) return
+      setSummary(result.summary)
+      setError(result.error)
+      setDomainProbes(result.domainProbes)
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [serverId])
 
   return (
     <McodeSectionShell

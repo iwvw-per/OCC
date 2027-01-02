@@ -70,7 +70,7 @@ export function McodeProvidersSection({ serverId }: McodeProvidersSectionProps) 
         setBusyId(null)
       }
     },
-    [reload],
+    [reload, serverId],
   )
 
   const handleTest = useCallback(

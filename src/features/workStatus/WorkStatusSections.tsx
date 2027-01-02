@@ -916,26 +916,33 @@ function pluginDetailTitle(plugin: PluginStatus): string {
 
 // ─── 已固定的消息 ─────────────────────────────
 
+const EMPTY_SUMMARIES: Array<Record<string, unknown>> = []
+
 export const WorkStatusMcodeSessionSection = memo(function WorkStatusMcodeSessionSection({
   sessionId,
   serverId,
 }: WorkStatusSectionContext) {
   const { t } = useTranslation('chat')
   const isMcode = getHarnessId(serverId) === 'mcode'
-  const [peekContext, setPeekContext] = useState('')
-  const [summaries, setSummaries] = useState<Array<Record<string, unknown>>>([])
-  const [sourceCount, setSourceCount] = useState(0)
-  const [sourcedTurnCount, setSourcedTurnCount] = useState(0)
-  const [memoryState, setMemoryState] = useState<string | null>(null)
+  const queryKey = `${serverId ?? ''}::${sessionId ?? ''}`
+  const [loaded, setLoaded] = useState<{
+    key: string
+    peekContext: string
+    summaries: Array<Record<string, unknown>>
+    sourceCount: number
+    sourcedTurnCount: number
+    memoryState: string | null
+  } | null>(null)
+  const current = loaded && loaded.key === queryKey ? loaded : null
+  const peekContext = current?.peekContext ?? ''
+  const summaries = current?.summaries ?? EMPTY_SUMMARIES
+  const sourceCount = current?.sourceCount ?? 0
+  const sourcedTurnCount = current?.sourcedTurnCount ?? 0
+  const memoryState = current?.memoryState ?? null
 
   useEffect(() => {
     if (!isMcode || !sessionId) return
     let cancelled = false
-    setPeekContext('')
-    setSummaries([])
-    setSourceCount(0)
-    setSourcedTurnCount(0)
-    setMemoryState(null)
     void Promise.all([
       getSessionPeekContext(sessionId, serverId).catch(() => ({})),
       listSessionInputSummaries(sessionId, { limit: 5 }, serverId).catch(() => ({})),
@@ -948,19 +955,20 @@ export const WorkStatusMcodeSessionSection = memo(function WorkStatusMcodeSessio
       const peek = peekRaw as Record<string, unknown>
       const input = inputRaw as Record<string, unknown>
       const sources = sourcesRaw as Record<string, unknown>
-      setPeekContext(typeof peek.context === 'string' ? peek.context : '')
-      setSummaries(
-        Array.isArray(input.summaries) ? (input.summaries as Array<Record<string, unknown>>) : [],
-      )
-      setSourceCount(typeof sources.source_count === 'number' ? sources.source_count : 0)
-      setSourcedTurnCount(typeof sources.sourced_turn_count === 'number' ? sources.sourced_turn_count : 0)
       const memory = memoryRaw as Record<string, unknown>
-      setMemoryState(typeof memory.error === 'string' && memory.error ? 'unavailable' : 'ready')
+      setLoaded({
+        key: queryKey,
+        peekContext: typeof peek.context === 'string' ? peek.context : '',
+        summaries: Array.isArray(input.summaries) ? (input.summaries as Array<Record<string, unknown>>) : [],
+        sourceCount: typeof sources.source_count === 'number' ? sources.source_count : 0,
+        sourcedTurnCount: typeof sources.sourced_turn_count === 'number' ? sources.sourced_turn_count : 0,
+        memoryState: typeof memory.error === 'string' && memory.error ? 'unavailable' : 'ready',
+      })
     })
     return () => {
       cancelled = true
     }
-  }, [isMcode, sessionId, serverId])
+  }, [isMcode, queryKey, serverId, sessionId])
 
   if (!isMcode || !sessionId) return null
   if (!peekContext && summaries.length === 0 && sourceCount === 0 && !memoryState) return null

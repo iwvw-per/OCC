@@ -63,25 +63,31 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const stats = useSessionStats(contextLimit)
   const compactionConfig = useCompactionConfig(focusedServerId)
   const isMcode = getHarnessId(focusedServerId) === 'mcode'
-  const [mcodeTriggerAt, setMcodeTriggerAt] = useState<number | null>(null)
+  const [mcodeTriggerState, setMcodeTriggerState] = useState<{ key?: string; value: number | null }>({
+    value: null,
+  })
 
   useEffect(() => {
-    if (!isMcode) {
-      setMcodeTriggerAt(null)
-      return undefined
-    }
+    if (!isMcode) return undefined
     let cancelled = false
+    const key = focusedServerId
     void getMcodeRuntimeConfig(focusedServerId)
       .then(res => {
-        if (!cancelled) setMcodeTriggerAt(typeof res.compactionTriggerAt === 'number' ? res.compactionTriggerAt : null)
+        if (!cancelled) {
+          setMcodeTriggerState({
+            key,
+            value: typeof res.compactionTriggerAt === 'number' ? res.compactionTriggerAt : null,
+          })
+        }
       })
       .catch(() => {
-        if (!cancelled) setMcodeTriggerAt(null)
+        if (!cancelled) setMcodeTriggerState({ key, value: null })
       })
     return () => {
       cancelled = true
     }
   }, [focusedServerId, isMcode])
+  const mcodeTriggerAt = isMcode && mcodeTriggerState.key === focusedServerId ? mcodeTriggerState.value : null
   const [isOpen, setIsOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 260, fromBottom: false })
   const [contextDialogOpen, setContextDialogOpen] = useState(false)

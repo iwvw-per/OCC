@@ -113,7 +113,7 @@ import type { MessageError } from '../../types/message'
 import { isHumanUserMessage } from '../../types/message'
 import { getInternalDragSnapshot, subscribeInternalDrag, subscribeInternalDrop } from '../../lib/internalDragCore'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
-import { harnessLabel, resolveHarnessBrand } from '../../components/HarnessIcon'
+import { harnessLabel, resolveHarnessBrand } from '../../components/harnessBrand'
 
 interface ChatPaneProps {
   paneId: string

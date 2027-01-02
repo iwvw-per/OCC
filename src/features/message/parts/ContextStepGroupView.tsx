@@ -127,7 +127,6 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
     }
     return [{ text: t('contextGroup.commentaryCount', { count: items.length }), type: 'normal' as const, count: items.length }]
   }, [
-    hasActiveTools,
     hasStreamingReasoning,
     isThinkingOnly,
     items.length,
@@ -135,7 +134,6 @@ export const ContextStepGroupView = memo(function ContextStepGroupView({
     t,
     thinkingDurationLabel,
     toolParts,
-    totalDiffStats,
   ])
 
   const expandedNodes = useMemo<ExpandedNode[]>(() => {

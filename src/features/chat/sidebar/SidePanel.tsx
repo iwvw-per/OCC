@@ -483,7 +483,7 @@ export function SidePanel({
         throw e
       }
     },
-    [currentDirectory, refresh],
+    [activeServerId, currentDirectory, refresh],
   )
 
   const handleDeleteFolderSession = useCallback(
@@ -506,7 +506,7 @@ export function SidePanel({
         onNewSessionRef.current()
       }
     },
-    [currentDirectory, refresh],
+    [activeServerId, currentDirectory, refresh],
   )
 
   // ---- 批量删除 session ----

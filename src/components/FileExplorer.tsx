@@ -270,10 +270,7 @@ export const FileExplorer = memo(function FileExplorer({
   }, [])
 
   useEffect(() => {
-    if (!isMcode) {
-      setIdeApps([])
-      return
-    }
+    if (!isMcode) return
     let cancelled = false
     void listIdeApps(serverId)
       .then(apps => {

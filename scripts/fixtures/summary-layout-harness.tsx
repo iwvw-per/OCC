@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 独立布局夹具入口，不参与应用热更新 */
 import { createRoot } from 'react-dom/client'
 import '../../src/index.css'
 import { ToolSummaryText, RollingNumber } from '../../src/features/message/parts/ToolSummaryText'

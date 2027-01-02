@@ -31,7 +31,8 @@ import { cn } from '../../../utils/cn'
 import { interactive } from '../../../utils/interaction'
 import { serverStore, LOCAL_SERVER_ID, type ServerConfig, type ServerHealth } from '../../../store/serverStore'
 import { AiAgentAccountSettings, PreferencesSyncSettings } from './AiAgentAccountSettings'
-import { HarnessIcon, harnessFromProvider, harnessLabel } from '../../../components/HarnessIcon'
+import { HarnessIcon } from '../../../components/HarnessIcon'
+import { harnessFromProvider, harnessLabel } from '../../../components/harnessBrand'
 
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/
 /** 显示名长度上限，避免列表项把右侧操作按钮挤穿 */

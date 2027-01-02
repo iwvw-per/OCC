@@ -12,13 +12,15 @@ export function useSessionInteractionMode(
   serverId?: string,
 ): PlanInteractionMode {
   const target = sessionId ? resolveSessionTarget(sessionId, serverId) : null
-  const key = target && target.sessionId ? makeSessionKey(target.serverId, target.sessionId) : null
+  const targetSessionId = target ? target.sessionId : null
+  const targetServerId = target ? target.serverId : undefined
+  const key = target ? makeSessionKey(target.serverId, target.sessionId) : null
   const mode = useSessionPlanMode(key)
 
   useEffect(() => {
-    if (!target || !target.sessionId) return
+    if (!targetSessionId) return
     let cancelled = false
-    void getSession(target.sessionId, undefined, target.serverId)
+    void getSession(targetSessionId, undefined, targetServerId)
       .then(session => {
         if (cancelled) return
         const next =
@@ -32,7 +34,7 @@ export function useSessionInteractionMode(
     return () => {
       cancelled = true
     }
-  }, [key, target?.serverId, target?.sessionId])
+  }, [key, targetServerId, targetSessionId])
 
   return mode
 }

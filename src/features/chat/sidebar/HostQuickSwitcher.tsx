@@ -44,7 +44,6 @@ export function HostQuickSwitcher({ topSlot }: { topSlot?: ReactNode } = {}) {
     }
     return groups
     // activeId/servers 变化时需要重新选择当前主机对应的 harness 实例
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [servers, activeId, activeHostKey])
   const collapsed = useSyncExternalStore(
     subscribeHostMetricsCollapsed,
