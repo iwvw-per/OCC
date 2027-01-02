@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 export interface MessageSelectionState {
   sessionId: string | null
@@ -75,8 +75,10 @@ export function useMessageSelection(sessionId?: string | null): MessageSelection
     messageSelectionStore.getSnapshot,
     messageSelectionStore.getSnapshot,
   )
-  if (sessionId !== undefined && state.sessionId !== sessionId) {
-    messageSelectionStore.ensureSession(sessionId)
-  }
-  return state
+  const sessionChanged = sessionId !== undefined && state.sessionId !== sessionId
+  useEffect(() => {
+    if (!sessionChanged) return
+    messageSelectionStore.ensureSession(sessionId ?? null)
+  }, [sessionChanged, sessionId])
+  return sessionChanged ? EMPTY_STATE : state
 }
