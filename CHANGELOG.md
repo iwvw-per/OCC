@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.4.46] - 2027-01-02
+
+- chore: optimize validation workflow (b7ad61f6)
+- fix: restore context usage and refine attachment previews (b0e7966f)
+
 ## [v2.4.45] - 2027-01-02
 
 - fix: restore session rendering, mcode adaptation, and nested file tree (4f4254b3)
