@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.47] - 2027-01-02
+
+- feat: adapt OCC to mcode 0.9.4 and add onion projection (0b80b1f6)
+
 ## [v2.4.46] - 2027-01-02
 
 - chore: optimize validation workflow (b7ad61f6)
