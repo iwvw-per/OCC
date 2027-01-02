@@ -2315,14 +2315,19 @@ onPartDelta: data => {
     // 回前台时重新对齐 session 状态：应用在后台被冻结期间 SSE 事件可能未被处理，
     // 而连接靠心跳仍显示存活、不会触发 onReconnected。此时主动拉一次全量状态，
     // 清掉残留的 busy 条目，让 Working 列表与实况通知数量回到真实值。
-    const onVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return
+    const reconcileOnForeground = () => {
       for (const serverId of activeServerIdsRef.current) {
         reconcileServerStatus(serverId)
       }
       reconcileUsage()
     }
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return
+      reconcileOnForeground()
+    }
     document.addEventListener('visibilitychange', onVisibilityChange)
+    // Android 原生 onResume 通知：WebView 被暂停恢复时可能没有 visibilitychange。
+    window.addEventListener('occ:native-resume', reconcileOnForeground)
 
     return () => {
       disposed = true
@@ -2331,6 +2336,7 @@ onPartDelta: data => {
       window.clearInterval(optimisticBusySweepTimer)
       window.clearInterval(activeStatusReconcileTimer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('occ:native-resume', reconcileOnForeground)
       unsubscribes.forEach(unsubscribe => unsubscribe())
       unsubscribeSeqGap()
       // 挂起的缺口批量任务必须清掉：effect 已销毁，再回调会打到已卸载的 consumer

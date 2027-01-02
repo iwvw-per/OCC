@@ -33,6 +33,7 @@ const {
   recoverPendingInboxMock,
   updateSessionMock,
   layoutState,
+  getSessionMessagesMock,
 } = vi.hoisted(() => ({
   createSessionMock: vi.fn(),
   summarizeSessionMock: vi.fn(),
@@ -73,11 +74,13 @@ const {
   recoverPendingInboxMock: vi.fn((..._args: unknown[]) => Promise.resolve()),
   updateSessionMock: vi.fn((..._args: unknown[]): Promise<unknown> => Promise.resolve({})),
   layoutState: { queueFollowupMessages: false },
+  getSessionMessagesMock: vi.fn(),
 }))
 
 const autoApproveState = vi.hoisted(() => ({
   approvePendingOnFullAuto: false,
 }))
+const harnessState = vi.hoisted(() => ({ backend: 'opencode' }))
 
 vi.mock('../store', () => ({
   messageStore: {
@@ -190,7 +193,7 @@ vi.mock('../store/notificationEventSettingsStore', () => ({
 
 vi.mock('../api', () => ({
   sendMessageAsync: sendMessageAsyncMock,
-  getSessionMessages: vi.fn(),
+  getSessionMessages: getSessionMessagesMock,
   abortSession: (sessionId: string, directory?: string, serverId?: string) =>
     abortSessionMock(sessionId, directory, serverId),
   backgroundSessionTools: vi.fn(() => Promise.resolve(true)),
@@ -231,6 +234,7 @@ const healthStore = vi.hoisted(() => {
 vi.mock('../store/serverStore', () => ({
   serverStore: {
     getActiveServerId: () => 'local',
+    getServerBackend: () => harnessState.backend,
     subscribe: (listener: () => void) => {
       healthStore.listeners.add(listener)
       return () => healthStore.listeners.delete(listener)
@@ -613,6 +617,146 @@ describe('useChatSession health recovery', () => {
     })
 
     expect(loadSessionMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('useChatSession refreshOnResume', () => {
+  const renderSession = () =>
+    renderHook(() =>
+      useChatSession({
+        paneId: 'pane-1',
+        chatAreaRef: { current: null },
+        currentModel: { id: 'model-1', providerId: 'provider-1', variants: [] } as never,
+        refetchModels: vi.fn(async () => {}),
+        sessionId: 'session-1',
+        navigateToSession: vi.fn(),
+        navigateHome: vi.fn(),
+      }),
+    )
+
+  beforeEach(() => {
+    harnessState.backend = 'mcode'
+    registerSessionConsumerMock.mockReset()
+    registerSessionConsumerMock.mockReturnValue(vi.fn())
+    useSessionStateMock.mockReset()
+    useSessionStateMock.mockReturnValue({ isStreaming: false, messages: [] })
+    useSessionFamilyMock.mockReset()
+    useSessionFamilyMock.mockReturnValue([])
+    loadSessionMock.mockReset()
+    loadSessionMock.mockResolvedValue(undefined)
+    getSessionMessagesMock.mockReset()
+    getSelectableAgentsMock.mockResolvedValue([])
+    getPaneFullAutoModeMock.mockReturnValue('off')
+    onFullAutoChangeMock.mockReturnValue(vi.fn())
+    autoApproveSubscribeMock.mockReturnValue(vi.fn())
+  })
+
+  afterEach(() => {
+    harnessState.backend = 'opencode'
+    vi.restoreAllMocks()
+  })
+
+  const makeUIContent = (text: string) => [{ type: 'text', text }]
+
+  it('mcode 同一条消息 id 追加最终回复时判定过期并强制补拉，返回已更新', async () => {
+    const { messageStore } = await import('../store')
+    const beforeState = {
+      messages: [
+        {
+          info: {
+            id: 'msg-a1',
+            role: 'assistant',
+            finish: 'stop',
+            time: { created: 1_000, completed: 2_000 },
+          },
+          content: makeUIContent('已经完成一半'),
+        },
+      ],
+      isStreaming: false,
+      loadState: 'loaded',
+      lastTurn: { at: 2_000, outcome: 'succeeded' },
+    }
+    const afterState = {
+      ...beforeState,
+      messages: [
+        {
+          ...beforeState.messages[0],
+          content: makeUIContent('已经完成一半，最终回复在这里。'),
+        },
+      ],
+    }
+    let currentStoreState: typeof beforeState = beforeState
+    vi.mocked(messageStore.getSessionState).mockImplementation(() => currentStoreState as never)
+    loadSessionMock.mockImplementation(async () => {
+      currentStoreState = afterState
+    })
+    getSessionMessagesMock.mockResolvedValue([
+      {
+        info: {
+          id: 'msg-a1',
+          role: 'assistant',
+          finish: 'stop',
+          time: { created: 1_000, completed: 3_000 },
+        },
+        parts: [{ type: 'text', text: '已经完成一半，最终回复在这里。' }],
+      },
+    ])
+
+    const { result } = renderSession()
+    loadSessionMock.mockClear()
+
+    let updated = false
+    await act(async () => {
+      updated = await result.current.refreshOnResume(() => {})
+    })
+
+    expect(getSessionMessagesMock).toHaveBeenCalledWith('session-1', 1, '/workspace/demo', 'local')
+    expect(loadSessionMock).toHaveBeenCalledWith('session-1', { force: true })
+    expect(updated).toBe(true)
+  })
+
+  it('mcode 末条消息 id 与内容都一致时跳过全量补拉', async () => {
+    const { messageStore } = await import('../store')
+    const state = {
+      messages: [
+        {
+          info: {
+            id: 'msg-a1',
+            role: 'assistant',
+            finish: 'stop',
+            time: { created: 1_000, completed: 2_000 },
+          },
+          content: makeUIContent('完整的最终回复'),
+        },
+      ],
+      isStreaming: false,
+      loadState: 'loaded',
+      lastTurn: { at: 2_000, outcome: 'succeeded' },
+    }
+    vi.mocked(messageStore.getSessionState).mockReturnValue(state as never)
+    getSessionMessagesMock.mockResolvedValue([
+      {
+        info: {
+          id: 'msg-a1',
+          role: 'assistant',
+          finish: 'stop',
+          time: { created: 1_000, completed: 2_000 },
+        },
+        parts: [{ type: 'text', text: '完整的最终回复' }],
+      },
+    ])
+
+    const { result } = renderSession()
+    loadSessionMock.mockClear()
+
+    let updated = true
+    await act(async () => {
+      updated = await result.current.refreshOnResume(() => {})
+    })
+
+    expect(getSessionMessagesMock).toHaveBeenCalledWith('session-1', 1, '/workspace/demo', 'local')
+    expect(loadSessionMock).not.toHaveBeenCalled()
+    expect(updated).toBe(false)
   })
 })
 

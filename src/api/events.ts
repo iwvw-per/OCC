@@ -1075,6 +1075,7 @@ function registerLifecycleListeners() {
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('pageshow', handlePageShow)
+  window.addEventListener('occ:native-resume', handleForegroundResume)
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
 }
@@ -1085,6 +1086,7 @@ function unregisterLifecycleListeners() {
 
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('pageshow', handlePageShow)
+  window.removeEventListener('occ:native-resume', handleForegroundResume)
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
 }

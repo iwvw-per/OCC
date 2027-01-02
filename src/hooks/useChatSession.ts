@@ -60,7 +60,7 @@ import type { CompactionRow } from '../types/api/message'
 import { clipboardErrorHandler, copyTextToClipboard, createErrorHandler, isSystemNoiseDirectory } from '../utils'
 import { logger } from '../utils/logger'
 import { clearSessionRuntimeState } from '../utils/sessionLifecycle'
-import { isResumeDataStale } from '../utils/resumeStaleness'
+import { isResumeDataStale, isResumeMessageStale } from '../utils/resumeStaleness'
 import { enqueueLowPriority } from '../utils/lowPriorityQueue'
 import { serverStorage } from '../utils/perServerStorage'
 import { sessionKeyToServerId, splitSessionKey, makeSessionKey } from '../utils/sessionKey'
@@ -1787,10 +1787,8 @@ export function useChatSession({
           // 查询失败时宁可补拉一次，也不能让界面停在离开前。
           try {
             const latest = await getSessionMessages(routeSessionId, 1, effectiveDirectory, paneServerId)
-            const serverLastId = latest[latest.length - 1]?.info.id
-            stale = serverLastId
-              ? serverLastId !== lastLocal?.info.id
-              : (state?.messages.length ?? 0) > 0
+            const serverLast = latest[latest.length - 1]
+            stale = isResumeMessageStale(lastLocal, serverLast)
           } catch {
             stale = true
           }
@@ -1807,11 +1805,16 @@ export function useChatSession({
       if (!stale) return false
       markPulling()
 
-      const before = state?.messages.length ?? 0
+      const beforeState = messageStore.getSessionState(routeSessionId)
+      const before = beforeState?.messages.length ?? 0
+      const beforeLast = beforeState?.messages[beforeState.messages.length - 1]
       markForceRefresh(routeSessionId)
       await loadSession(routeSessionId, { force: true })
-      const after = messageStore.getSessionState(routeSessionId)?.messages.length ?? 0
-      return after > before
+      const afterState = messageStore.getSessionState(routeSessionId)
+      const after = afterState?.messages.length ?? 0
+      const afterLast = afterState?.messages[afterState.messages.length - 1]
+      // 同一条 mcode 消息在后台追加正文时条数不变，仍需反馈「已更新」。
+      return after !== before || isResumeMessageStale(beforeLast, afterLast)
     },
 
     // Animation

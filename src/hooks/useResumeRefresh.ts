@@ -58,8 +58,9 @@ export interface UseResumeRefreshOptions {
 /**
  * 监听「从后台返回」并触发一次补拉。
  *
- * 只监听 `visibilitychange` → visible：`focus` 事件在桌面端切窗口时也会触发，
- * 而我们要的正是「长时间离开后回来」这个语义，visibility 更准确。
+ * 主路径是 `visibilitychange → visible`；移动端 WebView 被原生暂停时可能漏发
+ * visibility/pageshow/focus，因此再用心跳间隔检测 JS 被冻结的时间缺口，并监听
+ * 原生 onResume 派发的 `occ:native-resume` 事件兜底。
  */
 export function useResumeRefresh({
   onResume,
@@ -69,8 +70,10 @@ export function useResumeRefresh({
   const [state, setState] = useState<ResumeRefreshState>({ refreshing: false, updated: false })
   /** 页面隐藏的时刻；0 表示当前在前台 */
   const hiddenAtRef = useRef(0)
-  /** 补拉序号：避免并发补拉互相覆盖 */
-  const runIdRef = useRef(0)
+  /** 页面最近一次处于前台/心跳正常的时刻，兜底漏收 hidden 事件的情况 */
+  const lastActiveAtRef = useRef(0)
+  /** 当前是否已有一轮补拉在进行，避免 visibility + focus 连发两次 */
+  const runningRef = useRef(false)
   /** 用 ref 持有最新回调，避免它变化导致重新注册监听 */
   const onResumeRef = useRef(onResume)
   // 在 effect 里同步而不是渲染期赋值：渲染期写 ref 违反 react-hooks/refs，
@@ -88,12 +91,16 @@ export function useResumeRefresh({
     if (!enabled) return
     if (typeof document === 'undefined') return
 
+    lastActiveAtRef.current = Date.now()
+
     const triggerResume = () => {
-      const runId = ++runIdRef.current
+      if (runningRef.current) return
+      runningRef.current = true
+      lastActiveAtRef.current = Date.now()
       // 只有真正开始全量拉取时才会被调用（轻量校验判定「无需补拉」则不显示状态）
       let pulling = false
       const markPulling = () => {
-        if (runId !== runIdRef.current || pulling) return
+        if (pulling) return
         pulling = true
         setState({ refreshing: true, updated: false })
       }
@@ -106,9 +113,24 @@ export function useResumeRefresh({
           // 补拉失败不打扰用户：SSE 若恢复会自然补齐，且下次回前台还会再试
           updated = false
         }
-        if (runId !== runIdRef.current) return
+        runningRef.current = false
         setState({ refreshing: false, updated })
       })()
+    }
+
+    /** 回前台：更新锚点并返回本次离开/冻结的时长。 */
+    const markForeground = () => {
+      const now = Date.now()
+      const since = hiddenAtRef.current || lastActiveAtRef.current
+      hiddenAtRef.current = 0
+      lastActiveAtRef.current = now
+      return now - since
+    }
+
+    const handleResume = (force = false) => {
+      const elapsed = markForeground()
+      if (!force && elapsed < thresholdMs) return
+      triggerResume()
     }
 
     const handleVisibility = () => {
@@ -116,29 +138,59 @@ export function useResumeRefresh({
         hiddenAtRef.current = Date.now()
         return
       }
-
-      // 回到前台
-      const hiddenAt = hiddenAtRef.current
-      hiddenAtRef.current = 0
-      if (hiddenAt === 0) return
-      // 离开太短：不值得补拉（桌面频繁切窗口）
-      if (Date.now() - hiddenAt < thresholdMs) return
-
-      triggerResume()
+      if (document.visibilityState !== 'visible') return
+      handleResume()
     }
 
     const handlePageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return
+      if (!event.persisted) {
+        lastActiveAtRef.current = Date.now()
+        hiddenAtRef.current = 0
+        return
+      }
       // bfcache 恢复可能不经过成对的 hidden → visible，直接触发一次回前台校验
-      hiddenAtRef.current = 0
-      triggerResume()
+      handleResume(true)
     }
+
+    const handleFocus = () => {
+      if (document.visibilityState !== 'visible') return
+      handleResume()
+    }
+
+    /**
+     * Android WebView 被 WryActivity.onPause 暂停后恢复，可能根本不发
+     * visibilitychange / pageshow / focus。由 MainActivity.onResume 主动派发
+     * 这个事件，强制校验一次当前会话。
+     */
+    const handleNativeResume = () => {
+      handleResume(true)
+    }
+
+    /**
+     * 移动端墓碑冻结期间定时器暂停，恢复后首个 tick 会看到很大的时间缺口。
+     * 即使页面可见性状态始终没变，也能据此补拉；正常前台时每 2s 刷新锚点。
+     */
+    const heartbeatTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      const since = hiddenAtRef.current || lastActiveAtRef.current
+      if (now - since >= thresholdMs) {
+        handleResume(true)
+        return
+      }
+      lastActiveAtRef.current = now
+    }, 2_000)
 
     document.addEventListener('visibilitychange', handleVisibility)
     window.addEventListener('pageshow', handlePageShow)
+    window.addEventListener('focus', handleFocus)
+    window.addEventListener('occ:native-resume', handleNativeResume)
     return () => {
+      window.clearInterval(heartbeatTimer)
       document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('pageshow', handlePageShow)
+      window.removeEventListener('focus', handleFocus)
+      window.removeEventListener('occ:native-resume', handleNativeResume)
     }
   }, [enabled, thresholdMs])
 

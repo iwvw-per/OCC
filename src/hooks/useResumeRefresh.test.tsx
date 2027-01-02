@@ -102,4 +102,83 @@ describe('useResumeRefresh', () => {
     expect(onResume).toHaveBeenCalledTimes(1)
     expect(result.current.updated).toBe(true)
   })
+
+  it('漏收 hidden 事件时 focus 按离开时长兜底触发校验', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(100_000)
+      const onResume = vi.fn(async () => false)
+      renderHook(() => useResumeRefresh({ onResume, thresholdMs: 5_000 }))
+
+      vi.setSystemTime(106_000)
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+
+      expect(onResume).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('JS 被冻结恢复后即使没有生命周期事件，心跳缺口也会触发补拉', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(100_000)
+      const onResume = vi.fn(async () => true)
+      renderHook(() => useResumeRefresh({ onResume, thresholdMs: 5_000 }))
+
+      // 模拟墓碑冻结 60s：系统时间跳过，定时器在恢复后补跑一次
+      vi.setSystemTime(160_000)
+      await act(async () => {
+        vi.advanceTimersByTime(2_000)
+      })
+
+      expect(onResume).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('收到 Android 原生 onResume 事件时强制校验', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(100_000)
+      const onResume = vi.fn(async () => false)
+      renderHook(() => useResumeRefresh({ onResume, thresholdMs: 60_000 }))
+
+      act(() => {
+        window.dispatchEvent(new Event('occ:native-resume'))
+      })
+
+      expect(onResume).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('上一轮补拉尚未结束时，后续回前台事件不重复发起', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(100_000)
+      const onResume = vi.fn(
+        () =>
+          new Promise<boolean>(resolve => {
+            // 保持挂起
+            void resolve
+          }),
+      )
+      renderHook(() => useResumeRefresh({ onResume, thresholdMs: 0 }))
+
+      act(() => setVisibility('hidden'))
+      act(() => setVisibility('visible'))
+      act(() => {
+        window.dispatchEvent(new Event('occ:native-resume'))
+      })
+
+      expect(onResume).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

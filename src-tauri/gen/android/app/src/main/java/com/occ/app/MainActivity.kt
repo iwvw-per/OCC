@@ -98,6 +98,12 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    // WebView 被 WryActivity.onPause 暂停后恢复时不一定派发 visibilitychange，
+    // 主动通知前端做一次回前台补拉与 SSE 活性校验。
+    (cachedWebView ?: findWebView(findViewById(android.R.id.content)))?.evaluateJavascript(
+      "window.dispatchEvent(new Event('occ:native-resume'))",
+      null
+    )
     startThemeSync()
     // 进程被杀后重开、或服务被系统清理：若上次存在未结束的实况状态，恢复前台服务与通知，
     // 不依赖前端 JS（切后台太快时 JS 可能来不及检测到 busy 就被冻结）。
