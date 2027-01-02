@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircularProgress } from '../../components/CircularProgress'
 import { MinimizeIcon } from '../../components/Icons'
@@ -11,14 +11,18 @@ import {
   compactionBufferForThreshold,
   compactionThresholdPercent,
   resolveCompactionThreshold,
+  resolveMcodeCompactionThreshold,
 } from '../../utils/contextWindow'
 import { saveCompactionBuffer, useCompactionConfig } from '../../api/compactionConfig'
-import { getHarnessCapabilities } from '../../api/harness/registry'
+import { getHarnessCapabilities, getHarnessId } from '../../api/harness/registry'
+import { getMcodeRuntimeConfig, setMcodeRuntimeConfig } from '../../api/mcodeAdmin'
 import { cn } from '../../utils/cn'
 import { interactive } from '../../utils/interaction'
 
 interface ContextUsageRingProps {
   contextLimit: number
+  /** 当前模型声明的最大输出 token 数（mcode 自动压缩触发线按它预留输出空间） */
+  modelOutputLimit?: number
   serverId?: string
   onCompact?: () => void
   compactDisabled?: boolean
@@ -29,6 +33,7 @@ const MIN_FILL_PERCENT = 5
 
 export function ContextUsageRing({
   contextLimit,
+  modelOutputLimit = 0,
   serverId,
   onCompact,
   compactDisabled = false,
@@ -41,19 +46,64 @@ export function ContextUsageRing({
   const [draftThreshold, setDraftThreshold] = useState('')
   const [fillDraft, setFillDraft] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
+  const [localError, setLocalError] = useState<string | null>(null)
+  const isMcode = getHarnessId(serverId) === 'mcode'
+  const [mcodeTriggerAt, setMcodeTriggerAt] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!isMcode) {
+      setMcodeTriggerAt(null)
+      return undefined
+    }
+    let cancelled = false
+    void getMcodeRuntimeConfig(serverId)
+      .then(res => {
+        if (!cancelled) setMcodeTriggerAt(typeof res.compactionTriggerAt === 'number' ? res.compactionTriggerAt : null)
+      })
+      .catch(() => {
+        if (!cancelled) setMcodeTriggerAt(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isMcode, serverId])
 
   const buffer = compactionConfig.buffer
-  const thresholdEditable = getHarnessCapabilities(serverId).configWrite
+  const thresholdEditable = getHarnessCapabilities(serverId).configWrite || isMcode
   const windowKnown = stats.contextLimit > 0
   const known = stats.contextPercent !== null
   const percent = known ? Math.min(Math.max(stats.contextPercent ?? 0, 0), 100) : 0
-  const threshold = resolveCompactionThreshold(stats.contextLimit, buffer)
-  const effectiveBuffer =
-    fillDraft === null ? buffer : (compactionBufferForFill(stats.contextLimit, fillDraft) ?? buffer)
-  const effectiveThreshold =
-    fillDraft === null ? threshold : resolveCompactionThreshold(stats.contextLimit, effectiveBuffer)
+  const threshold = isMcode
+    ? resolveMcodeCompactionThreshold(stats.contextLimit, modelOutputLimit, mcodeTriggerAt)
+    : resolveCompactionThreshold(stats.contextLimit, buffer)
+  const effectiveBuffer = isMcode
+    ? fillDraft === null && mcodeTriggerAt === null
+      ? undefined
+      : (() => {
+          const draftPercent =
+            fillDraft !== null
+              ? fillDraft
+              : compactionThresholdPercent(
+                  resolveMcodeCompactionThreshold(stats.contextLimit, modelOutputLimit, mcodeTriggerAt),
+                )
+          return compactionBufferForFill(stats.contextLimit, draftPercent) ?? undefined
+        })()
+    : fillDraft === null
+      ? buffer
+      : (compactionBufferForFill(stats.contextLimit, fillDraft) ?? buffer)
+  const effectiveThreshold = isMcode
+    ? fillDraft === null
+      ? threshold
+      : resolveMcodeCompactionThreshold(stats.contextLimit, modelOutputLimit, fillDraft / 100)
+    : fillDraft === null
+      ? threshold
+      : resolveCompactionThreshold(stats.contextLimit, effectiveBuffer)
   const thresholdPercent = compactionThresholdPercent(effectiveThreshold)
-  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, effectiveBuffer)
+  const ratio = isMcode
+    ? effectiveThreshold && effectiveThreshold.ceiling > 0
+      ? (stats.contextUsed ?? 0) / effectiveThreshold.ceiling
+      : null
+    : compactRatio(stats.contextUsed ?? 0, stats.contextLimit, effectiveBuffer)
   const progressColor =
     percent === 0
       ? 'text-text-400'
@@ -88,18 +138,29 @@ export function ContextUsageRing({
 
   const runSave = async (task: () => Promise<void>) => {
     setSaving(true)
+    setLocalError(null)
     try {
       await task()
       setDraftThreshold('')
-    } catch {
-      // 错误已写入 compactionConfig.error，弹层内展示
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err))
+      // OpenCode 侧错误已写入 compactionConfig.error；mcode bridge 错误放本地 state
     } finally {
       setSaving(false)
     }
   }
 
+  const saveMcodeTrigger = async (value: number | null) => {
+    const res = await setMcodeRuntimeConfig({ compactionTriggerAt: value }, serverId)
+    setMcodeTriggerAt(typeof res.compactionTriggerAt === 'number' ? res.compactionTriggerAt : null)
+  }
+
   const applyThreshold = (value: number) => {
     if (!windowKnown) return
+    if (isMcode) {
+      void runSave(() => saveMcodeTrigger(value / stats.contextLimit))
+      return
+    }
     const nextBuffer = compactionBufferForThreshold(stats.contextLimit, value)
     if (nextBuffer === null) return
     void runSave(() => saveCompactionBuffer(nextBuffer, serverId))
@@ -107,12 +168,20 @@ export function ContextUsageRing({
 
   const applyFill = (value: number) => {
     if (!windowKnown) return
+    if (isMcode) {
+      void runSave(() => saveMcodeTrigger(value / 100))
+      return
+    }
     const nextBuffer = compactionBufferForFill(stats.contextLimit, value)
     if (nextBuffer === null) return
     void runSave(() => saveCompactionBuffer(nextBuffer, serverId))
   }
 
   const resetThreshold = () => {
+    if (isMcode) {
+      void runSave(() => saveMcodeTrigger(null))
+      return
+    }
     void runSave(() => saveCompactionBuffer(undefined, serverId))
   }
 
@@ -341,7 +410,7 @@ export function ContextUsageRing({
               >
                 {t('contextThreshold.apply')}
               </button>
-              {buffer !== undefined && (
+              {(isMcode ? mcodeTriggerAt !== null : buffer !== undefined) && (
                 <button
                   type="button"
                   disabled={saving}
@@ -355,9 +424,9 @@ export function ContextUsageRing({
                 </button>
               )}
             </div>
-            {compactionConfig.error && (
+            {(compactionConfig.error || localError) && (
               <div role="alert" className="mt-1.5 text-ui-xs text-danger-100">
-                {compactionConfig.error}
+                {compactionConfig.error || localError}
               </div>
             )}
           </div>

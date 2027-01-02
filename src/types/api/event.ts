@@ -432,6 +432,8 @@ export const EventTypes = {
   PLUGIN_UPDATED: 'plugin.updated',
   /** 配置热重载（config.updated）：压缩阈值等配置变更后刷新前端缓存 */
   CONFIG_UPDATED: 'config.updated',
+  /** mcode 子代理执行事实（subagent.execution）：父会话时间线上的子代理运行/终态与模型信息 */
+  SUBAGENT_EXECUTION: 'subagent.execution',
 } as const satisfies Record<
   string,
   // 前端自有的补充事件名：SDK 的类型联合里没有，但内部事件总线需要承载。
@@ -454,14 +456,37 @@ export const EventTypes = {
   | 'experimental.job.updated'
   | 'rpc.opencode.goal.changed'
   | 'rpc.timeline.changed'
+  | 'subagent.execution'
 >
 
 // ============================================
 // Event Callbacks Interface
 // ============================================
 
+export type SubagentExecutionStatus = 'started' | 'completed' | 'failed' | 'aborted' | 'interrupted'
+
+/** mcode `subagent.execution` 全局事件载荷（已做 camelCase 归一） */
+export interface SubagentExecutionPayload {
+  parentSessionID: string
+  childSessionID: string
+  turnID: string
+  agent: string
+  agentDisplayName?: string
+  pluginName?: string
+  pluginIconUrl?: string
+  pluginDarkIconUrl?: string
+  status: SubagentExecutionStatus
+  subModel?: string
+  parentModel?: string
+  subModelSource?: string
+  msgID?: string
+  timestamp?: number
+}
+
 export interface EventCallbacks {
   onMessageUpdated?: (message: Message) => void
+  /** mcode 子代理执行事实（subagent.execution） */
+  onSubagentExecution?: (data: SubagentExecutionPayload) => void
   onPartUpdated?: (part: Part) => void
   onPartDelta?: (data: PartDeltaPayload) => void
   /** v2 用户消息入队（session.inbox.enqueued）：让所有端实时看到这条用户消息 */

@@ -32,6 +32,8 @@ export type Session = SDKSession & {
     archived?: number
   }
   outcome?: 'succeeded' | 'failed' | 'interrupted'
+  /** mcode 交互模式（default / plan） */
+  interactionMode?: 'default' | 'plan'
 }
 
 export type SessionListParams = NonNullable<SDKSessionListData['query']>

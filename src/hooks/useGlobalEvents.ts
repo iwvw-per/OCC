@@ -25,9 +25,10 @@ import { handleSessionCompacted } from './compactionEvents'
 import { goalStore } from '../store/goalStore'
 import { promptSuggestionStore } from '../store/promptSuggestionStore'
 import { timelineStore } from '../store/timelineStore'
+import { planModeStore } from '../store/planModeStore'
 import { getSessionTimeline, normalizeTimelineState } from '../api/timeline'
 import { getHarness, getHarnessId } from '../api/harness/registry'
-import { isMcodeLocalStreamActive, wasMcodeLocalStreamActiveRecently } from '../api/harness/mcode/native'
+import { isMcodeLocalStreamActive, wasMcodeLocalStreamActiveRecently, wasMcodeLocalStreamTerminalRecently } from '../api/harness/mcode/native'
 import {
   addPending,
   cleanupExpired,
@@ -101,7 +102,13 @@ const MCODE_IDLE_RECONCILE_DELAY_MS = 400
 const MCODE_IDLE_RECONCILE_FALLBACK_MS = 5000
 
 interface McodeIdleMessageLike {
-  info?: { role?: string; finish?: string; error?: unknown }
+  info?: { role?: string; finish?: string; error?: unknown; syntheticSource?: string }
+  content?: ReadonlyArray<{ type?: string; text?: string; synthetic?: boolean }>
+}
+
+function isMcodeSyntheticCarrier(message: McodeIdleMessageLike): boolean {
+  const source = message.info?.syntheticSource
+  return typeof source === 'string' && source.length > 0
 }
 
 /**
@@ -111,14 +118,36 @@ interface McodeIdleMessageLike {
  */
 function isMcodeTerminalFinish(finish: string | undefined): boolean {
   const normalized = finish?.trim().toLowerCase()
-  return normalized === 'stop' || normalized === 'length' || normalized === 'error'
+  return (
+    normalized === 'stop' ||
+    normalized === 'length' ||
+    normalized === 'error' ||
+    normalized === 'end_turn' ||
+    normalized === 'endturn' ||
+    normalized === 'completed' ||
+    normalized === 'complete' ||
+    normalized === 'stop_sequence' ||
+    normalized === 'stopsequence' ||
+    normalized === 'eos'
+  )
 }
 
-/** 本地这一轮是否已经收到终态结论（不依赖 completed 时间戳，mcode 快照会补假时间）。 */
-function isMcodeTurnLocallyComplete(sessionKey: string): boolean {
+function isMcodeToolCallsFinish(finish: string | undefined): boolean {
+  const normalized = finish?.trim().toLowerCase()
+  return (
+    normalized === 'tool-calls' ||
+    normalized === 'toolcalls' ||
+    normalized === 'tooluse' ||
+    normalized === 'tool_use' ||
+    normalized === 'tool_calls' ||
+    normalized === 'tool-call'
+  )
+}
+
+function mcodeTurnAssistants(sessionKey: string): McodeIdleMessageLike[] {
   const state = messageStore.getSessionState(sessionKey)
   const messages = (state?.messages ?? []) as unknown as readonly McodeIdleMessageLike[]
-  if (messages.length === 0) return false
+  if (messages.length === 0) return []
   let lastUserIndex = -1
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     if (messages[i]?.info?.role === 'user') {
@@ -127,10 +156,58 @@ function isMcodeTurnLocallyComplete(sessionKey: string): boolean {
     }
   }
   const turnMessages = lastUserIndex === -1 ? messages : messages.slice(lastUserIndex + 1)
-  const lastAssistant = turnMessages.filter(message => message.info?.role === 'assistant').at(-1)
-  if (!lastAssistant) return false
-  if (lastAssistant.info?.error != null) return true
-  return isMcodeTerminalFinish(lastAssistant.info?.finish)
+  return turnMessages.filter(message => message.info?.role === 'assistant')
+}
+
+/**
+ * 本地这一轮是否已经收到终态结论（不依赖 completed 时间戳，mcode 快照会补假时间）。
+ *
+ * 不能只看最后一条 assistant：mcode 会在最终回复之后追加 system event 载体
+ * （subagent.lifecycle / runtime.warning，syntheticSource 非空且没有 finish）。
+ * 这类消息排在末尾时，只看末条会误判「本轮还没收尾」，把定稿推迟到快照回拉
+ * 甚至 5s 兜底计时器，表现为最终回复要过几秒才出现。
+ */
+function isMcodeTurnLocallyComplete(sessionKey: string): boolean {
+  const assistants = mcodeTurnAssistants(sessionKey)
+  if (assistants.length === 0) return false
+  if (assistants.some(message => message.info?.error != null)) return true
+  const meaningful = assistants.filter(message => !isMcodeSyntheticCarrier(message))
+  if (meaningful.length === 0) return false
+  return meaningful.some(message => isMcodeTerminalFinish(message.info?.finish))
+}
+
+function mcodeEndsWithVisibleText(message: McodeIdleMessageLike): boolean {
+  const content = message.content
+  if (!Array.isArray(content)) return false
+  for (let i = content.length - 1; i >= 0; i -= 1) {
+    const part = content[i]
+    if (!part) continue
+    if (part.type === 'text') {
+      if (!part.synthetic && (part.text ?? '').trim().length > 0) return true
+      continue
+    }
+    if (part.type === 'reasoning') {
+      if ((part.text ?? '').trim().length > 0) return false
+      continue
+    }
+    return false
+  }
+  return false
+}
+
+/**
+ * 本轮最后一条有意义的回答是否已经写出可见正文（忽略末尾 system event 载体）。
+ * 配合「本端流已收到正常终态帧」使用，覆盖最终回答缺少 finish 标记的情况。
+ */
+function mcodeTurnEndsWithVisibleFinalText(sessionKey: string): boolean {
+  const meaningful = mcodeTurnAssistants(sessionKey).filter(message => !isMcodeSyntheticCarrier(message))
+  const last = meaningful[meaningful.length - 1]
+  if (!last) return false
+  const finish = last.info?.finish
+  if (last.info?.error != null || isMcodeToolCallsFinish(finish) || finish?.trim().toLowerCase() === 'error') {
+    return false
+  }
+  return mcodeEndsWithVisibleText(last)
 }
 
 // ============================================
@@ -1035,6 +1112,18 @@ export function useGlobalEvents(directoriesByServer?: ReadonlyMap<string, readon
           }
           if (!reloadTriggered) {
             reloadTriggered = true
+            /**
+             * 本端流已经收到正常终态帧（turn-terminal / session_status terminal /
+             * [DONE]），且末条有意义的回答已写出可见正文：只是缺 finish 标记。
+             * 此时立即定稿让最终回复出现，再后台回拉快照补齐元数据，避免把用户
+             * 晾在 5s 兜底计时器上（此前表现为「最终回复要等几秒才显示」）。
+             */
+            const terminalRecently = wasMcodeLocalStreamTerminalRecently(serverId, rawSessionId)
+            if (!localActive && terminalRecently && mcodeTurnEndsWithVisibleFinalText(scopedId)) {
+              finalize()
+              dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, true))
+              return
+            }
             dispatchToConsumers(scopedId, cb => cb.onSessionIncomplete?.(scopedId, true))
           }
           const fallback = setTimeout(() => {
@@ -1339,6 +1428,10 @@ onPartDelta: data => {
         // ============================================
         // Session Events → childSessionStore
         // ============================================
+
+        onSubagentExecution: data => {
+          childSessionStore.applySubagentExecution(serverId, data)
+        },
 
         onSessionCreated: session => {
           // 内部临时会话（AI 重命名等）不进入任何用户可见视图：
@@ -1705,6 +1798,12 @@ onPartDelta: data => {
           sessionListIndexStore.invalidateArchivedView(serverId)
           // 更新 session meta 供 active tab 使用
           activeSessionStore.setSessionMeta(scopedId, session.title, session.directory)
+          const interactionMode =
+            session.interactionMode ??
+            (session.metadata as { mcode?: { interactionMode?: 'default' | 'plan' } } | undefined)?.mcode?.interactionMode
+          if (interactionMode === 'plan' || interactionMode === 'default') {
+            planModeStore.set(scopedId, interactionMode)
+          }
           if (session.parentID) {
             childSessionStore.registerChildSession(session, serverId)
           }

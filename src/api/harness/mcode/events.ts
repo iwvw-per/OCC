@@ -216,6 +216,25 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown, serverId = ''): Glob
       }
       return globalEvent(directory, EventTypes.SESSION_UPDATED, { info })
     }
+    case 'session.interaction_mode.changed': {
+      if (!sessionID) return null
+      const modeRaw = str(payload.interactionMode) ?? str(payload.interaction_mode)
+      const interactionMode = modeRaw === 'plan' ? 'plan' : modeRaw === 'default' ? 'default' : undefined
+      if (!interactionMode) return null
+      const info = {
+        id: sessionID,
+        slug: sessionID,
+        projectID: '',
+        ...(directory ? { directory } : {}),
+        version: '',
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { updated: timestamp },
+        interactionMode,
+        metadata: { mcode: { sessionId: sessionID, interactionMode, workspaceDir: directory } },
+      }
+      return globalEvent(directory, EventTypes.SESSION_UPDATED, { info })
+    }
     case 'session.start':
       if (!sessionID) return null
       return globalEvent(directory, EventTypes.SESSION_STATUS, { sessionID, status: { type: 'busy' } })
@@ -531,6 +550,53 @@ export function mcodeGlobalEventToGlobalEvent(raw: unknown, serverId = ''): Glob
     case 'thread_goal.cleared': {
       if (!sessionID) return null
       return globalEvent(directory, EventTypes.GOAL_CHANGED, { sessionID, goal: null })
+    }
+    case 'subagent.execution': {
+      const fact = rec(payload.fact ?? payload)
+      const parentSessionID =
+        str(fact.parent_session_id) ?? str(fact.parentSessionId) ?? str(payload.parent_session_id) ?? sessionID
+      const childSessionID = str(fact.child_session_id) ?? str(fact.childSessionId) ?? ''
+      const turnID = str(fact.turn_id) ?? str(fact.turnId) ?? ''
+      const rawStatus = str(fact.status) ?? ''
+      const status =
+        rawStatus === 'started' ||
+        rawStatus === 'completed' ||
+        rawStatus === 'failed' ||
+        rawStatus === 'aborted' ||
+        rawStatus === 'interrupted'
+          ? rawStatus
+          : undefined
+      const agent = str(fact.agent_name) ?? str(fact.agentName) ?? ''
+      if (!parentSessionID || !childSessionID || !turnID || !status || !agent) return null
+      const agentDisplayName = str(fact.agent_display_name) ?? str(fact.agentDisplayName)
+      const pluginName = str(fact.plugin_name) ?? str(fact.pluginName)
+      const pluginIconUrl = str(fact.plugin_icon_url) ?? str(fact.pluginIconUrl)
+      const pluginDarkIconUrl = str(fact.plugin_dark_icon_url) ?? str(fact.pluginDarkIconUrl)
+      const subModel = str(fact.sub_model) ?? str(fact.subModel)
+      const parentModel = str(fact.parent_model) ?? str(fact.parentModel)
+      const subModelSource = str(fact.sub_model_source) ?? str(fact.subModelSource)
+      const msgID = str(fact.msgId) ?? str(fact.msg_id)
+      const factTimestamp = num(fact.timestamp)
+      return globalEvent(
+        str(fact.workspaceDir) ?? str(fact.workspace_dir) ?? directory,
+        EventTypes.SUBAGENT_EXECUTION,
+        {
+          parentSessionID,
+          childSessionID,
+          turnID,
+          agent,
+          status,
+          ...(agentDisplayName ? { agentDisplayName } : {}),
+          ...(pluginName ? { pluginName } : {}),
+          ...(pluginIconUrl ? { pluginIconUrl } : {}),
+          ...(pluginDarkIconUrl ? { pluginDarkIconUrl } : {}),
+          ...(subModel ? { subModel } : {}),
+          ...(parentModel ? { parentModel } : {}),
+          ...(subModelSource ? { subModelSource } : {}),
+          ...(msgID ? { msgID } : {}),
+          ...(factTimestamp !== undefined ? { timestamp: factTimestamp } : { timestamp }),
+        },
+      )
     }
     default:
       return null

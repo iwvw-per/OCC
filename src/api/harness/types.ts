@@ -52,6 +52,8 @@ export interface HarnessCapabilities {
   revert: boolean
   /** 撤销后是否支持恢复（mcode rewind 物理删除消息，无法 redo） */
   revertRedo?: boolean
+  /** 是否支持原生「编辑并重发」端点（mcode /message/edit） */
+  editMessage?: boolean
   fork: boolean
   compact: boolean
   queue: boolean
@@ -101,8 +103,29 @@ export interface HarnessPromptInput {
   agent?: string
   messageID?: string
   delivery?: 'steer' | 'queue'
+  /** mcode 计划模式等客户端意图（plan-entry / plan-exit） */
+  clientIntent?: string
   skipAgentSwitch?: boolean
   skipModelSwitch?: boolean
+}
+
+export interface HarnessSessionActivityItem {
+  kind: number
+  kindLabel: string
+  sessionID?: string
+  refID?: string
+  status?: string
+  detail?: string
+  atMs?: number
+}
+
+export interface HarnessSessionActivity {
+  state: 0 | 1 | 2 | 3
+  stateLabel: 'idle' | 'running' | 'waiting_for_user' | 'scheduled'
+  sessionCount: number
+  items: HarnessSessionActivityItem[]
+  truncated?: boolean
+  checkedAtMs?: number
 }
 
 export interface HarnessSessionCapability {
@@ -132,7 +155,20 @@ export interface HarnessSessionCapability {
     input: { sessionID: string; messageID: string },
   ): Promise<ApiSession>
   unrevert(serverId: string | undefined, sessionID: string): Promise<ApiSession>
-  fork(serverId: string | undefined, input: { sessionID: string; messageID?: string }): Promise<ApiSession>
+  fork(
+    serverId: string | undefined,
+    input: {
+      sessionID: string
+      messageID?: string
+      title?: string
+      useSuggestedTitle?: boolean
+      createIsolatedWorktree?: boolean
+    },
+  ): Promise<ApiSession>
+  forkOptions?(
+    serverId: string | undefined,
+    input: { sessionID: string; assistantMessageID?: string },
+  ): Promise<Record<string, unknown>>
   compact(serverId: string | undefined, sessionID: string): Promise<boolean>
   listChildren(serverId: string | undefined, parentID: string): Promise<ApiSession[]>
   replyForm(
@@ -150,6 +186,8 @@ export interface HarnessSessionCapability {
     input: { prompt: string; model?: { providerID: string; id: string } },
   ): Promise<string>
   active(serverId: string | undefined): Promise<Record<string, { type: 'busy' }>>
+  /** 会话活动快照（mcode 原生 activity；用于细分运行/等待/定时任务状态） */
+  activity?(serverId: string | undefined, sessionID: string): Promise<HarnessSessionActivity | null>
   /** 会话累计变更（OpenCode 有原生 diff；mcode 走 session/:id/diff） */
   diff?(serverId: string | undefined, input: { sessionID: string; directory?: string }): Promise<FileDiff[]>
   /** 最近一轮变更（mcode 走 turn-diff） */
@@ -223,9 +261,28 @@ export interface HarnessSessionCapability {
   ): Promise<Record<string, unknown>>
 }
 
+export interface HarnessEditMessageInput {
+  sessionID: string
+  userMessageID: string
+  parts?: unknown[]
+  content?: string
+  rewindTurnDiff?: boolean
+}
+
+export interface HarnessEditMessageResult {
+  rewound: boolean
+  turnId?: string
+  userMessageId?: string
+  deletedMessageIds: string[]
+  displayRevision?: string
+  historyRevision?: string
+}
+
 export interface HarnessMessageCapability {
   prompt(serverId: string | undefined, input: HarnessPromptInput): Promise<unknown>
   list(serverId: string | undefined, input: HarnessMessageListInput): Promise<HarnessMessagePage>
+  /** 原生编辑并重发（mcode `POST /session/:id/message/edit`） */
+  edit?(serverId: string | undefined, input: HarnessEditMessageInput): Promise<HarnessEditMessageResult>
 }
 
 export type HarnessPermissionAction = 'allow' | 'deny' | 'ask'
@@ -310,6 +367,13 @@ export interface HarnessCommandCapability {
   ): Promise<void>
 }
 
+export interface HarnessIdeApp {
+  id: string
+  name: string
+  family?: string
+  available?: boolean
+}
+
 export interface HarnessFileCapability {
   listDirectory(serverId: string | undefined, input: { directory?: string; path?: string }): Promise<FileNode[]>
   readFile(serverId: string | undefined, input: { directory?: string; path: string }): Promise<unknown>
@@ -338,6 +402,17 @@ export interface HarnessFileCapability {
   ): Promise<Record<string, unknown>>
   commitUpload?(serverId: string | undefined, uploadID: string): Promise<Record<string, unknown>>
   abortUpload?(serverId: string | undefined, uploadID: string): Promise<void>
+  /** 列出可用的本机 IDE（mcode /file/ide-apps） */
+  listIdeApps?(serverId: string | undefined): Promise<HarnessIdeApp[]>
+  /** 在指定 IDE 中打开文件或目录（mcode /file/open-in-ide） */
+  openInIde?(
+    serverId: string | undefined,
+    input: { ideID: string; directory?: string; path?: string },
+  ): Promise<void>
+  /** 在服务器主机的系统文件管理器中定位文件（mcode /file/reveal） */
+  revealFile?(serverId: string | undefined, input: { directory?: string; path: string }): Promise<void>
+  /** 用主机默认应用打开文件（mcode /file/open） */
+  openFile?(serverId: string | undefined, input: { directory?: string; path: string }): Promise<void>
 }
 
 export interface HarnessVcsCapability {
@@ -400,6 +475,17 @@ export interface HarnessMcpCapability {
     serverId: string | undefined,
     input: { server: string; tool: string; argumentsJSON?: string },
   ): Promise<Record<string, unknown>>
+  /** 项目级 .mcp.json 预览与审批（mcode） */
+  inspectProject?(serverId: string | undefined, input: { workspaceRoot: string; sessionId?: string }): Promise<Record<string, unknown>>
+  approveProjectServer?(
+    serverId: string | undefined,
+    input: { workspaceRoot: string; serverName: string; sessionId?: string; expectedEntryDigest?: string },
+  ): Promise<Record<string, unknown>>
+  revokeProjectServer?(
+    serverId: string | undefined,
+    input: { workspaceRoot: string; serverName: string; sessionId?: string },
+  ): Promise<Record<string, unknown>>
+  runtimeAuthStatus?(serverId: string | undefined): Promise<Record<string, unknown>>
 }
 
 export interface HarnessPluginCapability {

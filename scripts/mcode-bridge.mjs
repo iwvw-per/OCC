@@ -22,9 +22,22 @@ import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, writeFile, rename } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, rename } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import {
+  patchMcodeRuntimeConfigYaml,
+  readMcodeRuntimeConfigYaml,
+  resolveEffectiveSubagentLimit,
+  resolveMcodeConfigPath,
+} from './lib/mcode-runtime-config.mjs'
+import {
+  PROJECTION_VERSION,
+  buildTurnProjection,
+  findMcodeTurn,
+  getPartDetail,
+  getTurnBlockDetail,
+} from './lib/mcode-projection.mjs'
 
 function parseArgs(argv) {
   const args = {}
@@ -97,13 +110,7 @@ function startAppServer() {
     // node 解释器执行。Linux 上指向可执行 symlink/二进制仍走原路径。
     const binIsScript = /\.(?:[cm]?js)$/i.test(BIN)
     const command = binIsScript ? process.execPath : BIN
-    const args = [
-      ...(binIsScript ? [BIN] : []),
-      'app-server',
-      '--stdio',
-      '--workspace',
-      WORKSPACE,
-    ]
+    const args = [...(binIsScript ? [BIN] : []), 'app-server', '--stdio', '--workspace', WORKSPACE]
     if (DATA_DIR) args.push('--data-dir', DATA_DIR)
     const child = spawn(command, args, {
       cwd: WORKSPACE,
@@ -385,19 +392,12 @@ function permissionStorePath() {
 function inferMatcher(pattern) {
   if (!pattern) return { kind: 'tool' }
   const isPath = /^(\/|~\/|\.\/|\.\.\/|[A-Za-z]:[\\/]|\\\\)/.test(pattern)
-  return isPath
-    ? { kind: 'path', pattern, actions: [...PATH_ACTIONS] }
-    : { kind: 'command', pattern }
+  return isPath ? { kind: 'path', pattern, actions: [...PATH_ACTIONS] } : { kind: 'command', pattern }
 }
 
 function normalizeRuleObject(rule) {
   const r = isRecord(rule) ? rule : {}
-  const tool =
-    typeof r.tool_name === 'string'
-      ? r.tool_name
-      : typeof r.toolName === 'string'
-        ? r.toolName
-        : ''
+  const tool = typeof r.tool_name === 'string' ? r.tool_name : typeof r.toolName === 'string' ? r.toolName : ''
   if (!tool) throw new Error('Permission rule requires tool_name')
   const matcher = r.matcher
   if (isRecord(matcher)) {
@@ -427,11 +427,7 @@ function normalizeRuleObject(rule) {
     }
   }
   const content =
-    typeof r.rule_content === 'string'
-      ? r.rule_content
-      : typeof r.ruleContent === 'string'
-        ? r.ruleContent
-        : ''
+    typeof r.rule_content === 'string' ? r.rule_content : typeof r.ruleContent === 'string' ? r.ruleContent : ''
   return { ...r, tool_name: tool, matcher: inferMatcher(content) }
 }
 
@@ -497,6 +493,82 @@ function permissionRuleToResponse(behavior, rule) {
     tool_name: rule.tool_name,
     ...(pattern ? { ruleContent: pattern } : {}),
     matcher,
+  }
+}
+
+// ============================================
+// OCC 扩展：mcode 运行时配置读写（config.yaml 兜底）
+// ============================================
+//
+// app-server 0.9.4 未暴露 subagent.maxConcurrentPerSession /
+// contextManagement.compactionTriggerAt 路由；这两个值由 mcode 进程内动态读取，
+// 且 getConfig() 会按文件签名热加载，所以 bridge 直接原子修改 config.yaml 即可生效。
+
+const RUNTIME_CONFIG_ROUTE = '/minimax-desktop/api/v1/occ/runtime-config'
+
+function runtimeConfigPath() {
+  return resolveMcodeConfigPath({ dataDir: DATA_DIR, profile: PROFILE })
+}
+
+async function readRuntimeConfigText(file) {
+  try {
+    return { exists: true, text: await readFile(file, 'utf8') }
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return { exists: false, text: '' }
+    throw err
+  }
+}
+
+function buildRuntimeConfigResponse(file, exists, text) {
+  const values = readMcodeRuntimeConfigYaml(text)
+  return {
+    configPath: file,
+    exists,
+    subagentMaxConcurrentPerSession: values.subagentMaxConcurrentPerSession,
+    effectiveSubagentMaxConcurrentPerSession: resolveEffectiveSubagentLimit(values),
+    compactionTriggerAt: values.compactionTriggerAt,
+  }
+}
+
+async function handleRuntimeConfigRoute(req, res, pathname) {
+  if (pathname !== RUNTIME_CONFIG_ROUTE) return false
+  const method = req.method || 'GET'
+  const file = runtimeConfigPath()
+  try {
+    if (method === 'GET') {
+      const { exists, text } = await readRuntimeConfigText(file)
+      writeJson(res, 200, buildRuntimeConfigResponse(file, exists, text))
+      return true
+    }
+    if (method === 'PUT' || method === 'POST') {
+      const body = await readJsonBody(req)
+      const patch = {}
+      if (Object.prototype.hasOwnProperty.call(body, 'subagentMaxConcurrentPerSession')) {
+        patch.subagentMaxConcurrentPerSession = body.subagentMaxConcurrentPerSession
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'compactionTriggerAt')) {
+        patch.compactionTriggerAt = body.compactionTriggerAt
+      }
+      if (Object.keys(patch).length === 0) {
+        writeJson(res, 400, { error: 'no supported config fields in request body' })
+        return true
+      }
+      const { text } = await readRuntimeConfigText(file)
+      const next = patchMcodeRuntimeConfigYaml(text, patch)
+      if (next.changed) {
+        await mkdir(path.dirname(file), { recursive: true })
+        const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`
+        await writeFile(tmp, next.text, { encoding: 'utf8', mode: 0o600 })
+        await rename(tmp, file)
+      }
+      writeJson(res, 200, buildRuntimeConfigResponse(file, true, next.text))
+      return true
+    }
+    writeJson(res, 405, { error: 'method_not_allowed' })
+    return true
+  } catch (err) {
+    writeJson(res, 400, { error: err instanceof Error ? err.message : String(err) })
+    return true
   }
 }
 
@@ -902,7 +974,11 @@ function isCompactionMessage(raw) {
 }
 
 function mcodeShortText(text, max = 120) {
-  const first = String(text || '').trim().split(/\r?\n/).find(Boolean) || ''
+  const first =
+    String(text || '')
+      .trim()
+      .split(/\r?\n/)
+      .find(Boolean) || ''
   return first.length > max ? `${first.slice(0, max)}…` : first
 }
 
@@ -930,18 +1006,34 @@ function mcodeReplyUsage(raw) {
   const tokens = {
     input: numOf(usage.input_tokens, usage.inputTokens, rawUsage.input_tokens, rawUsage.inputTokens),
     output: numOf(usage.output_tokens, usage.outputTokens, rawUsage.output_tokens, rawUsage.outputTokens),
-    reasoning: numOf(usage.reasoning_tokens, usage.reasoningTokens, rawUsage.reasoning_tokens, rawUsage.reasoningTokens),
+    reasoning: numOf(
+      usage.reasoning_tokens,
+      usage.reasoningTokens,
+      rawUsage.reasoning_tokens,
+      rawUsage.reasoningTokens,
+    ),
     cache: {
-      read: numOf(usage.cache_read, usage.cache_read_tokens, usage.cacheReadTokens, rawUsage.cache_read, rawUsage.cacheRead),
-      write: numOf(usage.cache_write, usage.cache_write_tokens, usage.cacheWriteTokens, rawUsage.cache_write, rawUsage.cacheWrite),
+      read: numOf(
+        usage.cache_read,
+        usage.cache_read_tokens,
+        usage.cacheReadTokens,
+        rawUsage.cache_read,
+        rawUsage.cacheRead,
+      ),
+      write: numOf(
+        usage.cache_write,
+        usage.cache_write_tokens,
+        usage.cacheWriteTokens,
+        rawUsage.cache_write,
+        rawUsage.cacheWrite,
+      ),
     },
   }
   const cost = numOf(usage.cost_usd, usage.cost, rawUsage.cost_usd, rawUsage.cost)
   const timestamp = Number(raw.timestamp) || 0
   const requestDuration = Number(rawUsage.request_duration_ms ?? rawUsage.requestDurationMs)
   const decodeDuration = Number(rawUsage.decode_duration_ms ?? rawUsage.decodeDurationMs)
-  const total =
-    tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
+  const total = tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
   if (!timestamp && total <= 0 && cost <= 0) return null
   let time
   if (timestamp > 0) {
@@ -1114,7 +1206,12 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
         .map(att => {
           if (!isRecord(att)) return null
           const meta = isRecord(att.meta) ? att.meta : {}
-          const name = typeof meta.file_name === 'string' ? meta.file_name : typeof att.file_name === 'string' ? att.file_name : undefined
+          const name =
+            typeof meta.file_name === 'string'
+              ? meta.file_name
+              : typeof att.file_name === 'string'
+                ? att.file_name
+                : undefined
           const mime = typeof meta.mime_type === 'string' ? meta.mime_type : undefined
           if (!name && !mime) return null
           return { ...(mime ? { mime } : {}), ...(name ? { name } : {}), source: { type: 'inline' } }
@@ -1132,7 +1229,10 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
       const ts = Number(a.timestamp) || 0
       if (ts > completed) completed = ts
     }
-    const finishOf = a => String(a.finish_reason || '').trim().toLowerCase()
+    const finishOf = a =>
+      String(a.finish_reason || '')
+        .trim()
+        .toLowerCase()
     const visibleTextOf = a => (typeof a.msg_content === 'string' ? a.msg_content : '')
     const hasVisibleText = a => visibleTextOf(a).trim().length > 0
     // 与 adaptMcodeMessage 的 parts 顺序一致：正文后面还会追加 tool part，
@@ -1160,18 +1260,21 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
       candidates = lastTextIndex >= 0 ? [assistants[lastTextIndex]] : []
     } else {
       const noFinish = assistants.filter(a => !finishOf(a) && endsWithVisibleText(a))
-      candidates = noFinish.length > 0
-        ? noFinish
-        : assistants.filter(a => {
-            const f = finishOf(a)
-            if (f && f !== 'stop' && f !== 'length') return false
-            return endsWithVisibleText(a)
-          })
+      candidates =
+        noFinish.length > 0
+          ? noFinish
+          : assistants.filter(a => {
+              const f = finishOf(a)
+              if (f && f !== 'stop' && f !== 'length') return false
+              return endsWithVisibleText(a)
+            })
     }
     const lastAssistant = assistants[assistants.length - 1]
     const lastFinish = lastAssistant ? finishOf(lastAssistant) : ''
     const isLastGroup = index === groups.length - 1
-    const settled = !isLastGroup || Boolean(lastFinish && lastFinish !== 'tooluse' && lastFinish !== 'tool_calls' && lastFinish !== 'tool-calls')
+    const settled =
+      !isLastGroup ||
+      Boolean(lastFinish && lastFinish !== 'tooluse' && lastFinish !== 'tool_calls' && lastFinish !== 'tool-calls')
     const replies = candidates
       .map(a => {
         const usage = mcodeReplyUsage(a)
@@ -1185,11 +1288,8 @@ function buildMcodeTurnEntries(rawMessages, targetTurns) {
       .filter(r => r.text.trim().length > 0)
 
     const meta =
-      mcodeTriggerMeta(userSource) ??
-      (group.synthetic ? { kind: 'system', placement: 'notice', label: '续跑' } : null)
-    const triggerFields = meta
-      ? mcodeUserTriggerFields(meta, userSource, userText, group.synthetic)
-      : {}
+      mcodeTriggerMeta(userSource) ?? (group.synthetic ? { kind: 'system', placement: 'notice', label: '续跑' } : null)
+    const triggerFields = meta ? mcodeUserTriggerFields(meta, userSource, userText, group.synthetic) : {}
     const entry = {
       type: 'turn',
       id: userId,
@@ -1269,10 +1369,10 @@ async function handleOcSummaryRoute(req, res, url, pathname) {
     }
     const { entries, droppedOlder, oldestAnchor } = buildMcodeTurnEntries(collected, targetTurns)
     const oldestKeptId = oldestAnchor || ''
-    const firstCollectedId = isRecord(collected[0]) && typeof collected[0].msg_id === 'string'
-      ? collected[0].msg_id
-      : ''
-    const hasOlder = droppedOlder || Boolean(serverNext) || (Boolean(firstCollectedId) && firstCollectedId !== oldestKeptId)
+    const firstCollectedId =
+      isRecord(collected[0]) && typeof collected[0].msg_id === 'string' ? collected[0].msg_id : ''
+    const hasOlder =
+      droppedOlder || Boolean(serverNext) || (Boolean(firstCollectedId) && firstCollectedId !== oldestKeptId)
     const nextCursor = hasOlder && oldestKeptId ? oldestKeptId : undefined
     res.writeHead(200, {
       ...corsHeaders(),
@@ -1285,6 +1385,193 @@ async function handleOcSummaryRoute(req, res, url, pathname) {
     else if (!res.writableEnded) res.end()
   }
   return true
+}
+
+// ============================================
+// 洋葱分层投影路由（onion-v1 / 设计文档 §17）
+// ============================================
+//
+// 每个折叠层级只返回一层摘要，内层数据不离开主机：
+//   GET /session/:id/projection?turn=<turnKey|userMsgId>&layer=turn|block&node=<blockId>
+//   GET /session/:id/projection/part?message=<msgId>&part=<partId>&offset=&limit=&turn=<turnKey>
+// 底层原始消息来自 app-server /message 分页，本层做短 TTL 页缓存，避免 L1/L2/L3 反复拉原始页。
+
+const PROJECTION_PAGE_TTL_MS = 15_000
+const PROJECTION_MAX_PAGES = 25
+const projectionPageCache = new Map()
+
+function projectionCacheSet(key, value) {
+  projectionPageCache.set(key, value)
+  while (projectionPageCache.size > 200) {
+    const oldest = projectionPageCache.keys().next().value
+    if (oldest === undefined) break
+    projectionPageCache.delete(oldest)
+  }
+}
+
+async function fetchProjectionMessagePage(messagePath, cursor) {
+  const cacheKey = `${messagePath}|${cursor || ''}`
+  const cached = projectionPageCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < PROJECTION_PAGE_TTL_MS) {
+    projectionPageCache.delete(cacheKey)
+    projectionPageCache.set(cacheKey, cached)
+    return cached.page
+  }
+  const query = new URLSearchParams({ limit: '200' })
+  if (cursor) query.set('before', cursor)
+  const result = await callDesktopJson('GET', `${messagePath}?${query.toString()}`)
+  if (result.status < 200 || result.status >= 300) {
+    const error = new Error(`mcode_projection_upstream_failed:${result.status}`)
+    error.upstreamStatus = result.status
+    throw error
+  }
+  let payload
+  try {
+    payload = JSON.parse(result.buf.toString('utf8'))
+  } catch {
+    throw new Error('mcode_projection_decode_failed')
+  }
+  const page = {
+    messages: Array.isArray(payload.messages) ? payload.messages : [],
+    nextCursor: typeof payload.next_cursor === 'string' ? payload.next_cursor : '',
+  }
+  projectionCacheSet(cacheKey, { at: Date.now(), page })
+  return page
+}
+
+async function collectProjectionTurn(messagePath, turnKey) {
+  let cursor = ''
+  let collected = []
+  let serverNext = ''
+  for (let pageIndex = 0; pageIndex < PROJECTION_MAX_PAGES; pageIndex += 1) {
+    const page = await fetchProjectionMessagePage(messagePath, cursor)
+    collected = [...page.messages, ...collected]
+    serverNext = page.nextCursor
+    const turn = findMcodeTurn(collected, turnKey)
+    if (turn) {
+      if (turn.user) return turn
+      // 合成续跑轮没有 user 边界：只有当已收集区间最老一条已不属于该轮（或没有更早页）时才算完整
+      const oldest = collected.find(isRecord)
+      const oldestTurnId = oldest ? (oldest.turn_id ?? oldest.turnId ?? '') : ''
+      const stillInsideTurn = Boolean(turn.turnId) && oldestTurnId === turn.turnId
+      if (!serverNext || !stillInsideTurn || page.messages.length === 0) return turn
+    }
+    if (!serverNext || page.messages.length === 0) break
+    if (page.nextCursor === cursor) break
+    cursor = serverNext
+  }
+  return findMcodeTurn(collected, turnKey)
+}
+
+async function findProjectionMessage(messagePath, messageId) {
+  let cursor = ''
+  for (let pageIndex = 0; pageIndex < PROJECTION_MAX_PAGES; pageIndex += 1) {
+    const page = await fetchProjectionMessagePage(messagePath, cursor)
+    const found = page.messages.find(item => isRecord(item) && (item.msg_id === messageId || item.msgId === messageId))
+    if (found) return { messages: [found] }
+    if (!page.nextCursor || page.messages.length === 0) break
+    if (page.nextCursor === cursor) break
+    cursor = page.nextCursor
+  }
+  return null
+}
+
+function writeProjectionJson(res, status, body) {
+  if (res.writableEnded) return
+  res.writeHead(status, {
+    ...corsHeaders(),
+    'content-type': 'application/json; charset=utf-8',
+    'x-occ-projection': 'onion-v1',
+    'x-occ-projection-version': String(PROJECTION_VERSION),
+  })
+  res.end(JSON.stringify(body))
+}
+
+async function handleOcProjectionRoute(req, res, url, pathname) {
+  if (req.method !== 'GET') return false
+  const partMatch = pathname.match(/^\/minimax-desktop\/api\/v1\/session\/([^/]+)\/projection\/part$/)
+  const layerMatch = partMatch ? null : pathname.match(/^\/minimax-desktop\/api\/v1\/session\/([^/]+)\/projection$/)
+  const match = partMatch ?? layerMatch
+  if (!match) return false
+  const encodedSessionId = match[1]
+  const messagePath = `/minimax-desktop/api/v1/session/${encodedSessionId}/message`
+  try {
+    await waitReady()
+    if (partMatch) {
+      const messageId = url.searchParams.get('message') || ''
+      const partId = url.searchParams.get('part') || ''
+      if (!messageId || !partId) {
+        writeProjectionJson(res, 400, { error: 'message and part are required' })
+        return true
+      }
+      const turnKey = url.searchParams.get('turn') || ''
+      let turn = turnKey ? await collectProjectionTurn(messagePath, turnKey) : null
+      if (!turn) turn = await findProjectionMessage(messagePath, messageId)
+      if (!turn) {
+        writeProjectionJson(res, 404, { error: 'part_not_found' })
+        return true
+      }
+      const result = getPartDetail(turn, partId, {
+        offset: url.searchParams.get('offset') || 0,
+        limit: url.searchParams.get('limit') || undefined,
+      })
+      if (!result) {
+        writeProjectionJson(res, 404, { error: 'part_not_found' })
+        return true
+      }
+      writeProjectionJson(res, 200, { data: result })
+      return true
+    }
+
+    const layer = url.searchParams.get('layer') || 'turn'
+    const turnKey = url.searchParams.get('turn') || ''
+    if (!turnKey) {
+      writeProjectionJson(res, 400, { error: 'turn is required' })
+      return true
+    }
+    const turn = await collectProjectionTurn(messagePath, turnKey)
+    if (!turn) {
+      writeProjectionJson(res, 404, { error: 'turn_not_found' })
+      return true
+    }
+    if (layer === 'block') {
+      const nodeId = url.searchParams.get('node') || ''
+      if (!nodeId) {
+        writeProjectionJson(res, 400, { error: 'node is required for layer=block' })
+        return true
+      }
+      const result = getTurnBlockDetail(turn, nodeId, {
+        cursor: url.searchParams.get('cursor') || 0,
+        limit: url.searchParams.get('limit') || undefined,
+      })
+      if (!result) {
+        writeProjectionJson(res, 404, { error: 'block_not_found' })
+        return true
+      }
+      writeProjectionJson(res, 200, {
+        data: result,
+        cursor: result.page.cursor ? { next: result.page.cursor } : {},
+      })
+      return true
+    }
+    if (layer !== 'turn') {
+      writeProjectionJson(res, 400, { error: 'unsupported projection layer' })
+      return true
+    }
+    const result = buildTurnProjection(turn, {
+      cursor: url.searchParams.get('cursor') || 0,
+      limit: url.searchParams.get('limit') || undefined,
+    })
+    writeProjectionJson(res, 200, {
+      data: result,
+      cursor: result.page.cursor ? { next: result.page.cursor } : {},
+    })
+    return true
+  } catch (err) {
+    const status = typeof err?.upstreamStatus === 'number' ? err.upstreamStatus : 502
+    writeProjectionJson(res, status, { error: err instanceof Error ? err.message : String(err) })
+    return true
+  }
 }
 
 async function handleHttp(req, res) {
@@ -1334,8 +1621,10 @@ async function handleHttp(req, res) {
     return
   }
 
+  if (await handleRuntimeConfigRoute(req, res, pathname)) return
   if (await handlePermissionStoreRoute(req, res, pathname)) return
   if (await handleOcSummaryRoute(req, res, url, pathname)) return
+  if (await handleOcProjectionRoute(req, res, url, pathname)) return
   if (await handleTimelineRoute(req, res, url)) return
 
   if (!pathname.startsWith('/minimax-desktop/') && !pathname.startsWith('/api/')) {

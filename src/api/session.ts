@@ -16,7 +16,6 @@ import {
   nativeBackgroundSession,
   nativeRevertMessage,
   nativeUnrevertSession,
-  nativeForkSession,
   nativeCompactSession,
   nativeListChildSessions,
   nativeActiveSessions,
@@ -24,7 +23,7 @@ import {
 import { peekLightweightSupport, probeLightweightSupport } from './message'
 import { resolveSessionTarget } from '../utils/sessionKey'
 import { formatPathForApi } from '../utils/directoryUtils'
-import { getSessionMessages } from './message'
+import { buildPromptParts, getSessionMessages } from './message'
 import { isEphemeralSession } from '../utils/ephemeralSessions'
 import { normalizeFileDiffs } from '../types/api/file'
 import { INITIAL_MESSAGE_LIMIT } from '../constants/pagination'
@@ -41,7 +40,7 @@ import { microCache } from '../utils/microCache'
 import { ttlCacheGet, ttlCacheSet, ttlCacheInvalidate } from '../utils/ttlCache'
 import { stripSessionListDetails } from './sanitize'
 import { collectTurnDiffsFromMessages } from '../features/message/parts/turnDiffs'
-import type { ApiSession, SessionListParams, FileDiff, ApiMessageWithParts, ApiUserMessage } from './types'
+import type { ApiSession, SessionListParams, FileDiff, ApiMessageWithParts, ApiUserMessage, Attachment } from './types'
 import type { SessionStatusMap } from '../types/api/session'
 import type { TodoItem } from '../types/api/event'
 
@@ -495,9 +494,50 @@ export async function forkSession(
   messageId?: string,
   _directory?: string,
   serverId?: string,
+  options?: { title?: string; useSuggestedTitle?: boolean; createIsolatedWorktree?: boolean },
 ): Promise<ApiSession> {
   const target = resolveSessionTarget(sessionId, serverId)
-  return nativeForkSession(target.serverId, { sessionID: target.sessionId, messageID: messageId })
+  const adapter = getHarness(target.serverId)
+  return adapter.session.fork(target.serverId, {
+    sessionID: target.sessionId,
+    messageID: messageId,
+    ...(options ?? {}),
+  })
+}
+
+
+/**
+ * 原生编辑并重发用户消息（mcode `POST /session/:id/message/edit`）。
+ *
+ * 一次请求原子完成 rewind + 替换用户消息内容/附件 + 启动新一轮；不支持该能力的
+ * harness 会抛错，调用方应回退到原有的 rewind + send 两步流程。
+ */
+export async function editSessionMessage(
+  sessionId: string,
+  input: { userMessageID: string; text: string; attachments?: Attachment[]; rewindTurnDiff?: boolean },
+  _directory?: string,
+  serverId?: string,
+): Promise<import('./harness/types').HarnessEditMessageResult> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const edit = getHarness(target.serverId).message.edit
+  if (!edit) throw new Error('Session message editing is not supported by the current backend')
+  return edit(target.serverId, {
+    sessionID: target.sessionId,
+    userMessageID: input.userMessageID,
+    parts: buildPromptParts(input.text, input.attachments ?? []),
+    ...(input.rewindTurnDiff === true ? { rewindTurnDiff: true } : {}),
+  })
+}
+
+export async function getSessionForkOptions(
+  sessionId: string,
+  assistantMessageId?: string,
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = getHarness(target.serverId).session.forkOptions
+  if (!fn) return { canFork: true }
+  return fn(target.serverId, { sessionID: target.sessionId, assistantMessageID: assistantMessageId })
 }
 
 /**
@@ -553,6 +593,16 @@ export async function getSessionTodos(sessionId: string, directory?: string, ser
 
 function sessionExtras(serverId: string | undefined) {
   return getHarness(serverId).session
+}
+
+export async function getSessionActivity(
+  sessionId: string,
+  serverId?: string,
+): Promise<import('./harness/types').HarnessSessionActivity | null> {
+  const target = resolveSessionTarget(sessionId, serverId)
+  const fn = sessionExtras(target.serverId).activity
+  if (!fn) return null
+  return fn(target.serverId, target.sessionId)
 }
 
 export async function listSessionInputSummaries(

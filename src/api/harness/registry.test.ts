@@ -23,7 +23,8 @@ describe('harness registry', () => {
     expect(getHarnessCapabilities('oc').timeline).toBe(true)
     expect(getHarnessCapabilities('mc').pty).toBe(false)
     expect(getHarnessCapabilities('mc').timeline).toBe(true)
-    expect(getHarnessCapabilities('mc').automations).toBe(false)
+    expect(getHarnessCapabilities('mc').automations).toBe(true)
+    expect(getHarnessCapabilities('mc').editMessage).toBe(true)
   })
 
   it('rejects unsupported mcode PTY operations with a capability error', async () => {

@@ -13,6 +13,8 @@ import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
 import { useQuestionAutoSelect } from '../../hooks/useQuestionAutoSelect'
 import { buildAutoSelectAnswers, canAutoSelect } from '../../utils/questionAutoSelect'
 import { OptionCopyFeedback } from './OptionCopyFeedback'
+import { PlanQuestionnaireCard } from './PlanQuestionnaireCard'
+import { extractMcodePlanQuestionnaire } from './planQuestionnaire'
 import { useOptionCopy } from './useOptionCopy'
 
 interface InlineQuestionProps {
@@ -22,7 +24,22 @@ interface InlineQuestionProps {
   isReplying: boolean
 }
 
-export const InlineQuestion = memo(function InlineQuestion({
+export const InlineQuestion = memo(function InlineQuestion(props: InlineQuestionProps) {
+  if (extractMcodePlanQuestionnaire(props.request)) {
+    return (
+      <PlanQuestionnaireCard
+        request={props.request}
+        onReply={props.onReply}
+        onReject={props.onReject}
+        isReplying={props.isReplying}
+        variant="inline"
+      />
+    )
+  }
+  return <InlineQuestionStandard {...props} />
+})
+
+const InlineQuestionStandard = memo(function InlineQuestionStandard({
   request,
   onReply,
   onReject,

@@ -184,8 +184,9 @@ describe('mcode native session adapters', () => {
     requestMock.mockResolvedValue({ state: 1, session_count: 1, items: [{ kind: 1 }] })
     await expect(nativeGetSessionActivity('mcode-server', 'mvs_1')).resolves.toEqual({
       state: 1,
+      stateLabel: 'running',
       sessionCount: 1,
-      items: [{ kind: 1 }],
+      items: [{ kind: 1, kindLabel: 'turn' }],
     })
     expect(requestMock).toHaveBeenCalledWith(
       'mcode-server',
@@ -220,6 +221,117 @@ describe('mcode extended native routes', () => {
           client_request_id: expect.any(String),
         }),
       }),
+    )
+  })
+
+  it('loads fork options and forwards fork title/worktree options', async () => {
+    const { nativeGetSessionForkOptions, nativeForkSession } = await import('./native')
+    requestMock.mockResolvedValueOnce({
+      can_fork: true,
+      suggested_title: 'Fork of original',
+      worktree_eligible: true,
+      resolved_assistant_message_id: 'a1',
+    })
+    const options = await nativeGetSessionForkOptions('mcode-server', {
+      sessionID: 'mvs_1',
+      assistantMessageID: 'a1',
+    })
+    expect(requestMock).toHaveBeenCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/session/mvs_1/fork/options?assistant_message_id=a1',
+    )
+    expect(options).toMatchObject({
+      canFork: true,
+      suggestedTitle: 'Fork of original',
+      worktreeEligible: true,
+      resolvedAssistantMessageID: 'a1',
+    })
+
+    requestMock.mockResolvedValueOnce({ session: { session_id: 'mvs_3' } })
+    await nativeForkSession('mcode-server', {
+      sessionID: 'mvs_1',
+      messageID: 'a1',
+      title: 'My fork',
+      createIsolatedWorktree: true,
+    })
+    expect(requestMock).toHaveBeenLastCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/session/mvs_1/fork',
+      expect.objectContaining({
+        body: expect.objectContaining({
+          assistant_message_id: 'a1',
+          title: 'My fork',
+          create_isolated_worktree: true,
+        }),
+      }),
+    )
+  })
+
+  it('edits and resends a user message through the native message/edit endpoint', async () => {
+    const { nativeEditSessionMessage } = await import('./native')
+    requestMock.mockResolvedValueOnce({
+      rewound: true,
+      turn_id: 'turn_9',
+      user_message_id: 'msg-user-v1-2',
+      deleted_message_ids: ['msg-user-v1-1', 'a1'],
+      display_revision: '12',
+      history_revision: 'h12',
+    })
+    const result = await nativeEditSessionMessage('mcode-server', {
+      sessionID: 'mvs_1',
+      userMessageID: 'msg-user-v1-1',
+      content: 'updated question',
+      rewindTurnDiff: true,
+    })
+    expect(requestMock).toHaveBeenCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/session/mvs_1/message/edit',
+      {
+        method: 'POST',
+        body: {
+          client_request_id: expect.any(String),
+          user_message_id: 'msg-user-v1-1',
+          content: 'updated question',
+          rewind_turn_diff: true,
+        },
+      },
+    )
+    expect(result).toMatchObject({
+      rewound: true,
+      turnId: 'turn_9',
+      userMessageId: 'msg-user-v1-2',
+      deletedMessageIds: ['msg-user-v1-1', 'a1'],
+      displayRevision: '12',
+      historyRevision: 'h12',
+    })
+  })
+
+  it('carries data-url attachments when editing a message', async () => {
+    const { nativeEditSessionMessage } = await import('./native')
+    requestMock.mockResolvedValueOnce({ rewound: true, deleted_message_ids: [] })
+    await nativeEditSessionMessage('mcode-server', {
+      sessionID: 'mvs_1',
+      userMessageID: 'u1',
+      parts: [
+        { type: 'text', text: 'see image' },
+        { type: 'file', mime: 'image/png', filename: 'a.png', url: 'data:image/png;base64,AAAA' },
+      ],
+    })
+    expect(requestMock).toHaveBeenCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/session/mvs_1/message/edit',
+      {
+        method: 'POST',
+        body: expect.objectContaining({
+          content: 'see image',
+          attachments: [
+            {
+              meta: { attachment_type: 1, file_name: 'a.png', mime_type: 'image/png', size_bytes: 3 },
+              local: { data_url: 'data:image/png;base64,AAAA' },
+            },
+          ],
+        }),
+      },
     )
   })
 
@@ -1597,6 +1709,7 @@ describe('mcode extended native routes', () => {
       answers: [['A', 'custom']],
       fields: [{ key: 'step_1', type: 'multiselect' }],
     })
+
     expect(requestMock).toHaveBeenCalledWith(
       'mcode-server',
       '/minimax-desktop/api/v1/agent/worker/questionnaire/q1/reply',
@@ -1616,3 +1729,88 @@ describe('mcode extended native routes', () => {
     )
   })
 })
+
+describe('mcode runtime config bridge endpoints', () => {
+  it('reads and updates runtime config through the occ bridge route', async () => {
+    const { nativeGetMcodeRuntimeConfig, nativeSetMcodeRuntimeConfig } = await import('./native')
+    requestMock.mockResolvedValueOnce({
+      configPath: '/data/config.yaml',
+      exists: true,
+      subagentMaxConcurrentPerSession: null,
+      effectiveSubagentMaxConcurrentPerSession: 4,
+      compactionTriggerAt: null,
+    })
+    const current = await nativeGetMcodeRuntimeConfig('mcode-server')
+    expect(requestMock).toHaveBeenCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/occ/runtime-config',
+    )
+    expect(current.effectiveSubagentMaxConcurrentPerSession).toBe(4)
+
+    requestMock.mockResolvedValueOnce({
+      configPath: '/data/config.yaml',
+      exists: true,
+      subagentMaxConcurrentPerSession: 8,
+      effectiveSubagentMaxConcurrentPerSession: 8,
+      compactionTriggerAt: 0.8,
+    })
+    const next = await nativeSetMcodeRuntimeConfig('mcode-server', {
+      subagentMaxConcurrentPerSession: 8,
+      compactionTriggerAt: 0.8,
+    })
+    expect(requestMock).toHaveBeenLastCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/occ/runtime-config',
+      {
+        method: 'PUT',
+        body: { subagentMaxConcurrentPerSession: 8, compactionTriggerAt: 0.8 },
+      },
+    )
+    expect(next.effectiveSubagentMaxConcurrentPerSession).toBe(8)
+  })
+})
+
+
+describe('mcode IDE launch routes', () => {
+  it('lists IDE apps and opens/reveals workspace files', async () => {
+    const native = await import('./native')
+    requestMock.mockResolvedValueOnce({
+      apps: [
+        { id: 'vscode', name: 'Visual Studio Code', family: 'vscode', available: true },
+        { id: 'missing', name: 'Missing IDE', available: false },
+      ],
+    })
+    await expect(native.nativeListIdeApps('mcode-server')).resolves.toEqual([
+      { id: 'vscode', name: 'Visual Studio Code', family: 'vscode', available: true },
+      { id: 'missing', name: 'Missing IDE', available: false },
+    ])
+    expect(requestMock).toHaveBeenCalledWith('mcode-server', '/minimax-desktop/api/v1/file/ide-apps')
+
+    requestMock.mockReset().mockResolvedValue({})
+    await native.nativeOpenWorkspaceFileInIde('mcode-server', {
+      ideID: 'vscode',
+      directory: '/repo',
+      path: 'src/a.ts',
+    })
+    expect(requestMock).toHaveBeenLastCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/file/open-in-ide',
+      { method: 'POST', body: { ide_id: 'vscode', workspace: '/repo', path: 'src/a.ts' } },
+    )
+
+    await native.nativeRevealWorkspaceFile('mcode-server', { directory: '/repo', path: 'src/a.ts' })
+    expect(requestMock).toHaveBeenLastCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/file/reveal',
+      { method: 'POST', body: { workspace: '/repo', path: 'src/a.ts' } },
+    )
+
+    await native.nativeOpenWorkspaceFile('mcode-server', { directory: '/repo', path: 'src/a.ts' })
+    expect(requestMock).toHaveBeenLastCalledWith(
+      'mcode-server',
+      '/minimax-desktop/api/v1/file/open',
+      { method: 'POST', body: { workspace: '/repo', path: 'src/a.ts' } },
+    )
+  })
+})
+

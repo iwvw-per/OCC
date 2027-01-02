@@ -162,6 +162,32 @@
     "retrying": "重试中（第 {{attempt}} 次）",
     "nextIn": "{{label}} 后重试"
   },
+  "planQuestionnaire": {
+    "entryTitle": "计划模式",
+    "entryPrompt": "进入计划模式并先给出实现计划？",
+    "confirm": "确认进入计划模式",
+    "decline": "保持默认模式",
+    "reviewTitle": "计划审查",
+    "emptyPlan": "计划内容为空，请直接选择是否继续。",
+    "approve": "批准并开始实现",
+    "skip": "暂时跳过",
+    "addFeedback": "补充反馈",
+    "feedbackPlaceholder": "说明需要如何修改计划…",
+    "sendFeedback": "发送反馈",
+    "cancel": "取消"
+  },
+  "llmContextInspector": {
+    "title": "LLM 上下文检查器",
+    "session": "会话",
+    "captureOn": "捕获已开启 · 点击关闭",
+    "captureOff": "开启捕获",
+    "clear": "清空历史",
+    "loading": "加载中…",
+    "loadingDetail": "加载调用详情…",
+    "empty": "当前会话还没有捕获的模型调用",
+    "captureOffHint": "捕获默认关闭。开启后再运行一轮对话即可在这里查看模型请求与响应。",
+    "selectCall": "选择左侧一次调用查看请求与响应"
+  },
   "questionDialog": {
     "title": "问题",
     "moreCount": "还有 {{count}} 个",
@@ -212,6 +238,9 @@
     "harness": "Harness",
     "default": "默认",
     "permissionManager": "权限管理",
+    "planMode": "计划模式",
+    "planModeOn": "计划模式已开启",
+    "planModeArmed": "下一条消息将切换计划模式",
     "openCommands": "命令与附件",
     "filterImages": "图片",
     "filterPdf": "PDF",
@@ -520,7 +549,8 @@
       "mcp": "MCP",
       "plugins": "插件",
       "pinnedMessages": "已固定的消息",
-      "mcodeSession": "会话摘要"
+      "mcodeSession": "会话摘要",
+      "mcodeActivity": "会话活动"
     },
     "turnStats": {
       "summary": "{{turns}} 轮 · {{steps}} 步",
@@ -670,6 +700,9 @@
       "dialogTitle": "子代理详情",
       "detailStatus": "状态",
       "detailAgent": "Agent",
+      "detailPlugin": "插件",
+      "detailModel": "模型",
+      "interrupted": "已中断",
       "detailStarted": "创建于",
       "detailDuration": "已运行",
       "detailScale": "规模",
@@ -754,6 +787,26 @@
       "memoryStatus": "记忆状态",
       "memory_ready": "可用",
       "memory_unavailable": "当前运行时不可用"
+    },
+    "mcodeActivity": {
+      "state": "活动状态",
+      "state_idle": "空闲",
+      "state_running": "运行中",
+      "state_waiting_for_user": "等待你处理",
+      "state_scheduled": "已安排定时任务",
+      "more": "其余 {{count}} 项",
+      "kind_turn": "回合",
+      "kind_queued_messages": "排队消息",
+      "kind_background_task": "后台任务",
+      "kind_task_notification": "任务通知",
+      "kind_thread_goal": "目标模式",
+      "kind_team_plan": "团队计划",
+      "kind_cron_run": "定时任务运行中",
+      "kind_cron_schedule": "定时任务计划",
+      "kind_questionnaire": "等待提问回复",
+      "kind_permission": "等待权限审批",
+      "kind_paused_queue": "队列已暂停",
+      "kind_unknown": "其他活动"
     }
   },
   "resumeRefreshing": "正在更新…",

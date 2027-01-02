@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { WorkStatusMcodeSessionSection } from './WorkStatusSections'
+import { WorkStatusActivitySection, WorkStatusMcodeSessionSection } from './WorkStatusSections'
 
 const sessionApi = vi.hoisted(() => ({
   getSessionPeekContext: vi.fn(),
   listSessionInputSummaries: vi.fn(),
   listSessionSources: vi.fn(),
+  getSessionActivity: vi.fn(),
 }))
 const harness = vi.hoisted(() => ({
   getHarnessId: vi.fn(() => 'mcode'),
@@ -61,3 +62,64 @@ describe('WorkStatusMcodeSessionSection', () => {
     expect(sessionApi.getSessionPeekContext).not.toHaveBeenCalled()
   })
 })
+
+
+describe('WorkStatusActivitySection', () => {
+  beforeEach(() => {
+    harness.getHarnessId.mockReturnValue('mcode')
+    sessionApi.getSessionActivity.mockReset().mockResolvedValue({
+      state: 2,
+      stateLabel: 'waiting_for_user',
+      sessionCount: 1,
+      items: [
+        { kind: 10, kindLabel: 'permission', detail: 'Run shell command' },
+        { kind: 3, kindLabel: 'background_task', status: 'running' },
+      ],
+    })
+  })
+
+  it('renders structured activity state and items for mcode', async () => {
+    render(
+      <WorkStatusActivitySection
+        sessionId="local::ses_1"
+        serverId="local"
+        contextLimit={0}
+        onScrollToMessage={() => {}}
+      />,
+    )
+    expect(await screen.findByText('workStatus.mcodeActivity.state_waiting_for_user')).toBeTruthy()
+    expect(screen.getByText(/workStatus.mcodeActivity.kind_permission/)).toBeTruthy()
+    expect(screen.getByText(/workStatus.mcodeActivity.kind_background_task/)).toBeTruthy()
+    expect(sessionApi.getSessionActivity).toHaveBeenCalledWith('local::ses_1', 'local')
+  })
+
+  it('renders nothing for idle sessions or non-mcode servers', async () => {
+    sessionApi.getSessionActivity.mockResolvedValue({
+      state: 0,
+      stateLabel: 'idle',
+      sessionCount: 1,
+      items: [],
+    })
+    const { container, rerender } = render(
+      <WorkStatusActivitySection
+        sessionId="local::ses_1"
+        serverId="local"
+        contextLimit={0}
+        onScrollToMessage={() => {}}
+      />,
+    )
+    await waitFor(() => expect(sessionApi.getSessionActivity).toHaveBeenCalled())
+    expect(container.textContent).toBe('')
+    harness.getHarnessId.mockReturnValue('opencode')
+    rerender(
+      <WorkStatusActivitySection
+        sessionId="local::ses_1"
+        serverId="local"
+        contextLimit={0}
+        onScrollToMessage={() => {}}
+      />,
+    )
+    expect(container.textContent).toBe('')
+  })
+})
+

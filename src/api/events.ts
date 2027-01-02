@@ -1272,6 +1272,16 @@ function handleEventForSubscriber(payload: GlobalEvent['payload'], callbacks: Ev
     if (part) callbacks.onPartUpdated?.(part)
     return
   }
+  // mcode 子代理执行事实不在 SDK 2.0.28 事件联合里，与 rpc.* 一样提前处理。
+  if ((payload.type as string) === EventTypes.SUBAGENT_EXECUTION) {
+    const props = (payload as { properties?: unknown }).properties
+    if (props && typeof props === 'object') {
+      callbacks.onSubagentExecution?.(
+        props as Parameters<NonNullable<EventCallbacks['onSubagentExecution']>>[0],
+      )
+    }
+    return
+  }
   // 扩展事件：session.renamed 不带完整 session，先于 switch 单独处理。
   if ((payload.type as string) === EventTypes.SESSION_RENAMED) {
     const props = (payload as { properties?: { sessionID?: unknown; title?: unknown } }).properties

@@ -8,6 +8,9 @@ import { useTranslation } from 'react-i18next'
 import { ImageIcon, MessageSquareIcon, PinIcon, SplitIcon, CheckIcon } from '../../components/Icons'
 import { CopyButton, NativeTooltip, Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
+import { ForkMessageDialog } from './ForkMessageDialog'
+import { getHarnessId } from '../../api/harness/registry'
+import { sessionKeyToServerId } from '../../utils/sessionKey'
 import { useTheme } from '../../hooks/useTheme'
 import { forkSession } from '../../api/session'
 import { layoutStore } from '../../store/layoutStore'
@@ -72,9 +75,17 @@ export const ForkActionButton = memo(function ForkActionButton({
 }: ForkActionButtonProps) {
   const { t } = useTranslation('message')
   const [isForking, setIsForking] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const serverId = sessionKeyToServerId(message.info.sessionID)
+  const isMcode = getHarnessId(serverId) === 'mcode'
 
   const handleFork = useCallback(async () => {
-    if (!onFork || isForking) return
+    if (isForking) return
+    if (isMcode) {
+      setDialogOpen(true)
+      return
+    }
+    if (!onFork) return
 
     setIsForking(true)
 
@@ -85,22 +96,34 @@ export const ForkActionButton = memo(function ForkActionButton({
     } finally {
       setIsForking(false)
     }
-  }, [forkMessageId, isForking, message, onFork])
+  }, [forkMessageId, isForking, isMcode, message, onFork])
 
-  if (!onFork || !isMessageActionAllowed(message.info, 'fork')) return null
+  if ((!onFork && !isMcode) || !isMessageActionAllowed(message.info, 'fork')) return null
 
   return (
-    <NativeTooltip>
-      <button
-        onClick={() => void handleFork()}
-        disabled={isForking}
-        className={MESSAGE_ACTION_BUTTON_CLASS}
-        title={isForking ? t('forkingFromHere') : t('forkFromHere')}
-        aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
-      >
-        {isForking ? <Spinner size="xs" tone="current" /> : <SplitIcon size={14} />}
-      </button>
-    </NativeTooltip>
+    <>
+      <NativeTooltip>
+        <button
+          onClick={() => void handleFork()}
+          disabled={isForking}
+          className={MESSAGE_ACTION_BUTTON_CLASS}
+          title={isForking ? t('forkingFromHere') : t('forkFromHere')}
+          aria-label={isForking ? t('forkingFromHere') : t('forkFromHere')}
+        >
+          {isForking ? <Spinner size="xs" tone="current" /> : <SplitIcon size={14} />}
+        </button>
+      </NativeTooltip>
+      {isMcode ? (
+        <ForkMessageDialog
+          isOpen={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          sessionId={message.info.sessionID}
+          message={message}
+          messageId={forkMessageId ?? message.info.id}
+          serverId={serverId}
+        />
+      ) : null}
+    </>
   )
 })
 

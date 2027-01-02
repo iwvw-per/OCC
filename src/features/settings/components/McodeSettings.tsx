@@ -4,11 +4,12 @@ import { HarnessIcon } from '../../../components/HarnessIcon'
 import { McodeAgentsSection } from './McodeAgentsSection'
 import { McodeHooksSection } from './McodeHooksSection'
 import { McodeModelAccessSection } from './McodeModelAccessSection'
+import { McodePreferencesSection } from './McodePreferencesSection'
 import { McodeProjectsSection } from './McodeProjectsSection'
 import { McodeProvidersSection } from './McodeProvidersSection'
 import { McodeSkillEvolveSection } from './McodeSkillEvolveSection'
 
-type McodeSectionKey = 'providers' | 'agents' | 'hooks' | 'skills' | 'access' | 'projects'
+type McodeSectionKey = 'providers' | 'agents' | 'hooks' | 'skills' | 'access' | 'projects' | 'preferences'
 
 const SECTIONS: Array<{ key: McodeSectionKey; labelKey: string; titleKey: string }> = [
   { key: 'providers', labelKey: 'mcodeSettings.sections.providers', titleKey: 'mcodeProviders.title' },
@@ -17,6 +18,7 @@ const SECTIONS: Array<{ key: McodeSectionKey; labelKey: string; titleKey: string
   { key: 'skills', labelKey: 'mcodeSettings.sections.skills', titleKey: 'mcodeSkillEvolve.title' },
   { key: 'access', labelKey: 'mcodeSettings.sections.access', titleKey: 'mcodeModelAccess.title' },
   { key: 'projects', labelKey: 'mcodeSettings.sections.projects', titleKey: 'mcodeProjects.title' },
+  { key: 'preferences', labelKey: 'mcodeSettings.sections.preferences', titleKey: 'mcodePreferences.title' },
 ]
 
 /**
@@ -96,6 +98,7 @@ export function McodeSettings({
       {section === 'skills' ? <McodeSkillEvolveSection serverId={serverId} /> : null}
       {section === 'access' ? <McodeModelAccessSection serverId={serverId} /> : null}
       {section === 'projects' ? <McodeProjectsSection serverId={serverId} /> : null}
+      {section === 'preferences' ? <McodePreferencesSection serverId={serverId} /> : null}
     </div>
   )
 }

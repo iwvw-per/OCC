@@ -102,3 +102,57 @@ export function compactionThresholdPercent(threshold: CompactionThreshold | null
   if (!threshold || threshold.window <= 0) return 0
   return Math.round((threshold.ceiling / threshold.window) * 1000) / 10
 }
+
+// ============================================
+// mcode 自动压缩阈值（对齐 local-runtime-v2 context-manager）
+// ============================================
+//
+// mcode 的自动触发：
+//   providerInputLimit = min(floor(window * 95%), window - 16384, window - min(output, 16384) - 2048)
+//   outputReserve      = min(outputLimit, floor(window / 4))
+//   builtInTrigger     = min(providerInputLimit, floor((window - outputReserve) * 95%))
+// 用户 contextManagement.compactionTriggerAt 只能把触发线提前，不能推后。
+
+export const MCODE_COMPACTION_RESERVE_TOKENS = 16_384
+export const MCODE_COMPACTION_SAFETY_MARGIN_TOKENS = 2_048
+
+export function mcodeBuiltInAutoCompactCeiling(window: number, outputLimit = 0): number {
+  if (!Number.isFinite(window) || window <= 0) return 0
+  const configuredOutput =
+    Number.isFinite(outputLimit) && outputLimit > 0 ? Math.floor(outputLimit) : 0
+  const outputFloor = Math.min(configuredOutput, MCODE_COMPACTION_RESERVE_TOKENS)
+  const providerInputLimit = Math.max(
+    1,
+    Math.min(
+      Math.floor((window * 95) / 100),
+      window - MCODE_COMPACTION_RESERVE_TOKENS,
+      window - outputFloor - MCODE_COMPACTION_SAFETY_MARGIN_TOKENS,
+    ),
+  )
+  const outputReserve = Math.min(configuredOutput, Math.floor(window / 4))
+  const outputReservedTrigger = Math.floor(((window - outputReserve) * 95) / 100)
+  return Math.min(providerInputLimit, Math.max(1, outputReservedTrigger))
+}
+
+export function resolveMcodeCompactionThreshold(
+  window: number,
+  outputLimit = 0,
+  compactionTriggerAt?: number | null,
+): CompactionThreshold | null {
+  if (!Number.isFinite(window) || window <= 0) return null
+  const builtIn = mcodeBuiltInAutoCompactCeiling(window, outputLimit)
+  let configured: number | undefined
+  if (
+    typeof compactionTriggerAt === 'number' &&
+    Number.isFinite(compactionTriggerAt) &&
+    compactionTriggerAt > 0
+  ) {
+    configured =
+      compactionTriggerAt <= 1
+        ? Math.max(1, Math.floor(window * compactionTriggerAt))
+        : Math.floor(compactionTriggerAt)
+  }
+  const ceiling = configured === undefined ? builtIn : Math.min(builtIn, configured)
+  return { window, ceiling, reserve: window - ceiling, custom: configured !== undefined }
+}
+

@@ -13,6 +13,7 @@ import { isUserUIMessage, toApiMessageWithParts, toUIMessage } from '../utils/me
 import { preferCompatibleText } from '../store/messagePartMerge'
 import { activeSessionStore, messageStore, type RevertState, type SessionState } from '../store'
 import { editTransactionStore } from '../store/editTransactionStore'
+import { onionProjectionStore } from '../store/onionProjectionStore'
 import { turnDetailCache } from '../store/conversationCache'
 import { sessionKeyToServerId, sessionKeyToSessionId } from '../utils/sessionKey'
 import { getHarnessId } from '../api/harness/registry'
@@ -98,7 +99,8 @@ export function resolveUnsettledTurnIds(
 export function dropSkeletonTurns(
   messages: ApiMessageWithParts[],
   turnIds: ReadonlySet<string>,
-): ApiMessageWithParts[] {  if (turnIds.size === 0) return messages
+): ApiMessageWithParts[] {
+  if (turnIds.size === 0) return messages
   const out: ApiMessageWithParts[] = []
   let skipping = false
   for (const message of messages) {
@@ -377,6 +379,7 @@ export function useSessionManager({
        * 唯一能纠错的路径被「正在流式」挡掉，而只想刷新标题的调用又不敢传 force。
        */
       const metaOnly = options?.metaOnly ?? false
+      if (force && !metaOnly) onionProjectionStore.clearSession(sid)
 
       /**
        * 本地内容代际：请求发出前记一份，落地时比对。
@@ -635,8 +638,7 @@ export function useSessionManager({
             unsettledTurns.length > 0 &&
             unsettledTurns.every(
               turnId =>
-                turnId === inlineTailTurnId ||
-                tailMessages.some(m => m.info.role === 'user' && m.info.id === turnId),
+                turnId === inlineTailTurnId || tailMessages.some(m => m.info.role === 'user' && m.info.id === turnId),
             )
           /**
            * ⚠️ 不能在尾轮补拉完成前先把 skeleton.messages 单独上屏。
@@ -660,8 +662,7 @@ export function useSessionManager({
              */
             // mcode 没有轻量投影，小页足以覆盖多数最新轮，避免为一条
             // 刚开始的轮次把整页 200 条（约 2MB）原始消息拉回来。
-            const tailPageLimit =
-              getHarnessId(serverId) === 'mcode' ? 20 : LIGHTWEIGHT_MESSAGE_LIMIT
+            const tailPageLimit = getHarnessId(serverId) === 'mcode' ? 20 : LIGHTWEIGHT_MESSAGE_LIMIT
             const MAX_TAIL_PAGES = Math.max(10, Math.ceil(2000 / tailPageLimit))
 
             const pickTurnStart = (messages: ApiMessageWithParts[]) => {
@@ -733,9 +734,7 @@ export function useSessionManager({
            * 否则两份并存 → 步数双倍 + needsHydrate 为真 → 展开时再次回拉并显示加载占位。
            */
           const replacedTurnId =
-            tailMessages.length > 0
-              ? tailMessages.find(message => message.info.role === 'user')?.info.id
-              : undefined
+            tailMessages.length > 0 ? tailMessages.find(message => message.info.role === 'user')?.info.id : undefined
           const skeletonForMerge = replacedTurnId
             ? dropSkeletonTurns(skeleton.messages, new Set([replacedTurnId]))
             : skeleton.messages
@@ -901,9 +900,7 @@ export function useSessionManager({
           // changedFiles 时才有必要 —— 给了清单就已经能渲染 DiffChips；此前无条件
           // 回拉，大会话里最新一轮可达数百条/数 MB，首屏刚出来就立刻再拉一遍，
           // 在隧道上会把后续交互（发消息、切会话）挤到队列后面。
-          const inlineTailIsFull = tailMessages.some(
-            m => m.info.role === 'user' && m.info.id === tailTurnId,
-          )
+          const inlineTailIsFull = tailMessages.some(m => m.info.role === 'user' && m.info.id === tailTurnId)
           if (tailTurnId && !inlineTailIsFull && !unsettledTurns.includes(tailTurnId)) {
             const tailTurn = turnsMap?.get(tailTurnId)
             const missingChangedFiles = !tailTurn?.changedFiles || tailTurn.changedFiles.length === 0
@@ -1210,7 +1207,13 @@ export function useSessionManager({
               ...(prefetched.compactions ? { compactions: prefetched.compactions } : {}),
             }
             if (Object.keys(prefetchOptions).length > 0) {
-              messageStore.prependMessages(sid, prepend, prefetched.nextCursor != null, prefetched.nextCursor, prefetchOptions)
+              messageStore.prependMessages(
+                sid,
+                prepend,
+                prefetched.nextCursor != null,
+                prefetched.nextCursor,
+                prefetchOptions,
+              )
             } else {
               messageStore.prependMessages(sid, prepend, prefetched.nextCursor != null, prefetched.nextCursor)
             }
@@ -1475,75 +1478,76 @@ export function useSessionManager({
         }
 
         if (usable.length === 0) {
-        // 按轮拉取本身就是 Capability 判定，无需再单独 probe 一次。
-        const turnSupported = peekTurnSupport(serverId)
-        if (turnSupported === true && !isContinuationTurn) {
-          try {
-            const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
-            if (turnPage && turnPage.messages.length > 0) {
-              const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
-              if (anchorIndex >= 0) {
-                usable = turnPage.messages.slice(anchorIndex)
-                usedProjectedTurn = true
+          // 按轮拉取本身就是 Capability 判定，无需再单独 probe 一次。
+          const turnSupported = peekTurnSupport(serverId)
+          if (turnSupported === true && !isContinuationTurn) {
+            try {
+              const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
+              if (turnPage && turnPage.messages.length > 0) {
+                const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
+                if (anchorIndex >= 0) {
+                  usable = turnPage.messages.slice(anchorIndex)
+                  usedProjectedTurn = true
+                }
               }
+            } catch {
+              // 新档位失败时回退到普通分页，避免展开入口直接报错
             }
-          } catch {
-            // 新档位失败时回退到普通分页，避免展开入口直接报错
-          }
-        } else if (turnSupported === undefined && !isContinuationTurn) {
-          // 未探测过（极端情况）：直接尝试按轮请求，结果会写回能力缓存（成功/不支持）。
-          try {
-            const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
-            if (turnPage && turnPage.messages.length > 0) {
-              const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
-              if (anchorIndex >= 0) {
-                usable = turnPage.messages.slice(anchorIndex)
-                usedProjectedTurn = true
+          } else if (turnSupported === undefined && !isContinuationTurn) {
+            // 未探测过（极端情况）：直接尝试按轮请求，结果会写回能力缓存（成功/不支持）。
+            try {
+              const turnPage = await getSessionTurnMessages(sessionId, turnUserMessageId, before, dir, serverId)
+              if (turnPage && turnPage.messages.length > 0) {
+                const anchorIndex = turnPage.messages.findIndex(m => m.info.id === anchorId)
+                if (anchorIndex >= 0) {
+                  usable = turnPage.messages.slice(anchorIndex)
+                  usedProjectedTurn = true
+                }
               }
+            } catch {
+              // 同上：失败回退普通分页
             }
-          } catch {
-            // 同上：失败回退普通分页
           }
-        }
 
-        if (!usedProjectedTurn) {
-          try {
-            const MAX_HYDRATE_PAGES = 10
-            let collected: ApiMessageWithParts[] = []
-            let pageCursor = before
-            for (let pageIndex = 0; pageIndex < MAX_HYDRATE_PAGES; pageIndex++) {
-              const page = await getSessionMessagePage(sessionId, requestLimit, pageCursor, dir, serverId, {
-                timeoutMs: 15_000,
-              })
-              collected = [...page.messages, ...collected]
-              if (page.messages.some(m => m.info.id === anchorId)) break
-              if (!page.nextCursor) break
-              pageCursor = page.nextCursor
-            }
+          if (!usedProjectedTurn) {
+            try {
+              const MAX_HYDRATE_PAGES = 10
+              let collected: ApiMessageWithParts[] = []
+              let pageCursor = before
+              for (let pageIndex = 0; pageIndex < MAX_HYDRATE_PAGES; pageIndex++) {
+                const page = await getSessionMessagePage(sessionId, requestLimit, pageCursor, dir, serverId, {
+                  timeoutMs: 15_000,
+                })
+                collected = [...page.messages, ...collected]
+                if (page.messages.some(m => m.info.id === anchorId)) break
+                if (!page.nextCursor) break
+                pageCursor = page.nextCursor
+              }
 
-            const nextTurnId = nextTurnAnchorId
-            const anchorIndex = collected.findIndex(m => m.info.id === anchorId)
-            if (anchorIndex >= 0) {
-              const nextIndex = nextTurnId ? collected.findIndex(m => m.info.id === nextTurnId) : -1
-              usable = nextIndex > anchorIndex ? collected.slice(anchorIndex, nextIndex) : collected.slice(anchorIndex)
-            } else {
-              const turnStart = turnMessages[0].info.time?.created ?? 0
-              const turnEnd = nextTurnUser?.info.time?.created ?? Number.POSITIVE_INFINITY
-              usable = collected.filter(m => {
-                const created = m.info.time?.created ?? 0
-                return created >= turnStart && created < turnEnd
-              })
+              const nextTurnId = nextTurnAnchorId
+              const anchorIndex = collected.findIndex(m => m.info.id === anchorId)
+              if (anchorIndex >= 0) {
+                const nextIndex = nextTurnId ? collected.findIndex(m => m.info.id === nextTurnId) : -1
+                usable =
+                  nextIndex > anchorIndex ? collected.slice(anchorIndex, nextIndex) : collected.slice(anchorIndex)
+              } else {
+                const turnStart = turnMessages[0].info.time?.created ?? 0
+                const turnEnd = nextTurnUser?.info.time?.created ?? Number.POSITIVE_INFINITY
+                usable = collected.filter(m => {
+                  const created = m.info.time?.created ?? 0
+                  return created >= turnStart && created < turnEnd
+                })
+              }
+              if (usable.length === 0) usable = collected
+              if (usable.length === 0) return
+            } catch (error) {
+              sessionErrorHandler('hydrate turn', error)
+              throw error
             }
-            if (usable.length === 0) usable = collected
-            if (usable.length === 0) return
-          } catch (error) {
-            sessionErrorHandler('hydrate turn', error)
-            throw error
           }
-        }
-        if (usable.length > 0) {
-          void turnDetailCache.put(sessionId, turnUserMessageId, usable)
-        }
+          if (usable.length > 0) {
+            void turnDetailCache.put(sessionId, turnUserMessageId, usable)
+          }
         }
 
         if (usable.length === 0) return

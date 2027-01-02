@@ -9,6 +9,7 @@
 // 这里统一转成 OCC 的 ApiSession / ApiMessageWithParts / ModelInfo 形状。
 
 import type { ApiSession, ApiMessageWithParts, Part, TextPart, ReasoningPart, ToolPart, FilePart } from '../../types'
+import type { HarnessSessionActivity, HarnessSessionActivityItem } from '../types'
 import type { TokenUsage } from '../../../types/message'
 import { rec, str, num, list } from '../../v2/adapt'
 import {
@@ -92,6 +93,13 @@ export function adaptMcodeSession(raw: unknown, projectKey?: string): ApiSession
   const archived = s.archived === true
   const statusSource = s.status !== undefined ? s.status : s
   const statusType = normalizeMcodeSessionStatusType(statusSource)
+  const rawInteractionMode = s.interaction_mode ?? s.interactionMode
+  const interactionMode =
+    rawInteractionMode === 'plan' || rawInteractionMode === 1
+      ? 'plan'
+      : rawInteractionMode === 'default' || rawInteractionMode === 0
+        ? 'default'
+        : undefined
   const outcome =
     statusType === 2 ? 'failed' : statusType === 3 ? 'interrupted' : statusType === 0 && updated > created ? 'succeeded' : undefined
   return {
@@ -116,6 +124,7 @@ export function adaptMcodeSession(raw: unknown, projectKey?: string): ApiSession
     },
     parentID: str(s.parent_session_id) ?? str(s.parentSessionId),
     outcome,
+    ...(interactionMode ? { interactionMode } : {}),
     metadata: {
       mcode: {
         sessionId: id,
@@ -125,6 +134,7 @@ export function adaptMcodeSession(raw: unknown, projectKey?: string): ApiSession
         statusType,
         status: s.status,
         workspaceDir: directory,
+        ...(interactionMode ? { interactionMode } : {}),
       },
     },
   } as unknown as ApiSession
@@ -1345,6 +1355,72 @@ function isMultipleSelection(raw: unknown): boolean {
 }
 
 /** mcode questionnaire pending requests → OCC QuestionRequest[]。 */
+
+const MCODE_ACTIVITY_KIND_LABELS: Record<number, string> = {
+  1: 'turn',
+  2: 'queued_messages',
+  3: 'background_task',
+  4: 'task_notification',
+  5: 'thread_goal',
+  6: 'team_plan',
+  7: 'cron_run',
+  8: 'cron_schedule',
+  9: 'questionnaire',
+  10: 'permission',
+  11: 'paused_queue',
+}
+
+const MCODE_ACTIVITY_STATE_LABELS: Record<number, HarnessSessionActivity['stateLabel']> = {
+  0: 'idle',
+  1: 'running',
+  2: 'waiting_for_user',
+  3: 'scheduled',
+}
+
+/** mcode /session/:id/activity → 结构化活动快照；缺失 state 时返回 null。 */
+export function adaptMcodeSessionActivity(raw: unknown): HarnessSessionActivity | null {
+  const root = rec(raw)
+  const rawState = num(root.state)
+  if (rawState === null || rawState === undefined || !Number.isFinite(rawState)) return null
+  const state = Math.min(3, Math.max(0, Math.trunc(rawState))) as HarnessSessionActivity['state']
+  const items: HarnessSessionActivityItem[] = list(root.items).flatMap(itemRaw => {
+    const item = rec(itemRaw)
+    const kindRaw = num(item.kind)
+    if (kindRaw === null || kindRaw === undefined) return []
+    const kind = Math.trunc(kindRaw)
+    const sessionID = str(item.sessionId) ?? str(item.session_id)
+    const refID = str(item.refId) ?? str(item.ref_id)
+    const status = str(item.status)
+    const detail = str(item.detail)
+    const atMs = num(item.atMs) ?? num(item.at_ms)
+    return [
+      {
+        kind,
+        kindLabel: MCODE_ACTIVITY_KIND_LABELS[kind] ?? 'unknown',
+        ...(sessionID ? { sessionID } : {}),
+        ...(refID ? { refID } : {}),
+        ...(status ? { status } : {}),
+        ...(detail ? { detail } : {}),
+        ...(atMs !== null && atMs !== undefined ? { atMs } : {}),
+      },
+    ]
+  })
+  const checkedAtMs = num(root.checkedAtMs) ?? num(root.checked_at_ms)
+  return {
+    state,
+    stateLabel: MCODE_ACTIVITY_STATE_LABELS[state] ?? 'idle',
+    sessionCount: num(root.sessionCount) ?? num(root.session_count) ?? 1,
+    items,
+    ...(root.truncated === true ? { truncated: true } : {}),
+    ...(checkedAtMs !== null && checkedAtMs !== undefined ? { checkedAtMs } : {}),
+  }
+}
+
+export interface McodePlanReviewInfo {
+  markdown: string
+  path: string
+}
+
 export function adaptMcodeQuestionRequests(raw: unknown): Array<{
   id: string
   sessionID: string
@@ -1352,6 +1428,9 @@ export function adaptMcodeQuestionRequests(raw: unknown): Array<{
   tool?: { messageID?: string; callID?: string }
   questions: Array<Record<string, unknown>>
   mcode: Record<string, unknown>
+  mcodeMode?: string
+  mcodePlanReview?: McodePlanReviewInfo
+  mcodePlanEntry?: boolean
 }> {
   const root = rec(raw)
   const rows = Array.isArray(raw) ? raw : list(root.requests)
@@ -1398,6 +1477,20 @@ export function adaptMcodeQuestionRequests(raw: unknown): Array<{
         fieldType: multiple ? 'multiselect' : 'string',
       }
     })
+    const mode = str(r.mode) ?? str(r.mcodeMode) ?? undefined
+    const modePayload = rec(r.modePayload ?? r.mode_payload)
+    const planReviewRaw = rec(modePayload.planReview ?? modePayload.plan_review)
+    const planReviewMarkdown = str(planReviewRaw.markdown) ?? ''
+    const planReviewPath = str(planReviewRaw.path) ?? ''
+    const planReview: McodePlanReviewInfo | undefined =
+      planReviewMarkdown || planReviewPath
+        ? { markdown: planReviewMarkdown, path: planReviewPath }
+        : undefined
+    const planEntry = steps.some(stepRaw => {
+      const step = rec(stepRaw)
+      const stepId = str(step.id) ?? str(step.step_id) ?? ''
+      return stepId === 'plan-enter'
+    })
     return [
       {
         id,
@@ -1406,6 +1499,9 @@ export function adaptMcodeQuestionRequests(raw: unknown): Array<{
         ...(toolCallID ? { tool: { ...(toolMessageID ? { messageID: toolMessageID } : {}), callID: toolCallID } } : {}),
         questions,
         mcode: r,
+        ...(mode ? { mcodeMode: mode } : {}),
+        ...(planReview ? { mcodePlanReview: planReview } : {}),
+        ...(planEntry ? { mcodePlanEntry: true } : {}),
       },
     ]
   })

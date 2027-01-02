@@ -39,6 +39,7 @@ import { getMcpStatus, connectMcpServer, disconnectMcpServer } from '../../api/m
 import { getHarnessId } from '../../api/harness/registry'
 import { getMcodeMemoryStatus } from '../../api/mcodeAdmin'
 import {
+  getSessionActivity,
   getSessionPeekContext,
   listSessionInputSummaries,
   listSessionSources,
@@ -270,6 +271,9 @@ export const WorkStatusSubagentsSection = memo(function WorkStatusSubagentsSecti
       if (child.status === 'idle') completed.push(child)
       else active.push(child)
     }
+    // 执行时间线：进行中按开始时间正序，已完成按结束时间倒序（最近结束的在最上面）。
+    active.sort((a, b) => a.createdAt - b.createdAt)
+    completed.sort((a, b) => (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt))
     return { active, completed }
   }, [children])
 
@@ -332,6 +336,8 @@ export const WorkStatusSubagentsSection = memo(function WorkStatusSubagentsSecti
           <WorkStatusValue tone="info">{t('workStatus.subagent.working')}</WorkStatusValue>
         ) : child.status === 'error' ? (
           <WorkStatusValue tone="error">{t('workStatus.subagent.failed')}</WorkStatusValue>
+        ) : child.executionStatus === 'aborted' || child.executionStatus === 'interrupted' ? (
+          <WorkStatusValue tone="muted">{t('workStatus.subagent.interrupted')}</WorkStatusValue>
         ) : (
           <WorkStatusValue tone="muted">{t('workStatus.subagent.done')}</WorkStatusValue>
         )
@@ -1004,6 +1010,87 @@ export const WorkStatusMcodeSessionSection = memo(function WorkStatusMcodeSessio
             />
           )
         })}
+      </WorkStatusRows>
+    </WorkStatusCollapsibleSection>
+  )
+})
+
+
+// ─── 会话活动（mcode 原生 activity） ───────────
+
+export const WorkStatusActivitySection = memo(function WorkStatusActivitySection({
+  sessionId,
+  serverId,
+}: WorkStatusSectionContext) {
+  const { t } = useTranslation('chat')
+  const isMcode = getHarnessId(serverId) === 'mcode'
+  const [activity, setActivity] = useState<Awaited<ReturnType<typeof getSessionActivity>>>(null)
+
+  useEffect(() => {
+    if (!isMcode || !sessionId) return
+    let cancelled = false
+    const load = () => {
+      void getSessionActivity(sessionId, serverId)
+        .then(next => {
+          if (!cancelled) setActivity(next)
+        })
+        .catch(() => {
+          if (!cancelled) setActivity(null)
+        })
+    }
+    load()
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      load()
+    }, 5000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [isMcode, sessionId, serverId])
+
+  if (!isMcode || !sessionId || !activity) return null
+  if (activity.state === 0 && activity.items.length === 0) return null
+
+  const visibleItems = activity.items.slice(0, 5)
+  const hiddenCount = activity.items.length - visibleItems.length
+  const stateLabel = t(`workStatus.mcodeActivity.state_${activity.stateLabel}`)
+  const summary =
+    activity.items.length > 0 ? `${stateLabel} · ${activity.items.length}` : stateLabel
+
+  return (
+    <WorkStatusCollapsibleSection
+      id="mcodeActivity"
+      title={t('workStatus.section.mcodeActivity')}
+      icon={<ClockIcon size={13} />}
+      summary={summary}
+    >
+      <WorkStatusRows>
+        <WorkStatusRow
+          label={t('workStatus.mcodeActivity.state')}
+          value={<WorkStatusValue tone={activity.state === 2 ? 'warning' : activity.state === 1 ? 'info' : 'muted'}>{stateLabel}</WorkStatusValue>}
+        />
+        {visibleItems.map((item, index) => {
+          const kindLabel = t(`workStatus.mcodeActivity.kind_${item.kindLabel}`, {
+            defaultValue: item.kindLabel,
+          })
+          const detail = item.detail?.trim() || item.status?.trim() || item.refID || ''
+          const label = detail ? `${kindLabel} · ${detail}` : kindLabel
+          return (
+            <WorkStatusRow
+              key={`${item.kind}-${item.refID ?? item.sessionID ?? index}`}
+              muted
+              label={<span className="min-w-0 truncate" title={label}>{label}</span>}
+              value={item.status ? <WorkStatusValue tone="muted">{item.status}</WorkStatusValue> : undefined}
+            />
+          )
+        })}
+        {hiddenCount > 0 ? (
+          <WorkStatusRow
+            muted
+            label={t('workStatus.mcodeActivity.more', { count: hiddenCount })}
+          />
+        ) : null}
       </WorkStatusRows>
     </WorkStatusCollapsibleSection>
   )

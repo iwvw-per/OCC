@@ -4,6 +4,7 @@ import { McodeAgentsSection } from './McodeAgentsSection'
 import { McodeSkillEvolveSection } from './McodeSkillEvolveSection'
 import { McodeHooksSection } from './McodeHooksSection'
 import { McodeProjectsSection } from './McodeProjectsSection'
+import { McodePreferencesSection } from './McodePreferencesSection'
 
 const api = vi.hoisted(() => ({
   listMcodeAgents: vi.fn(),
@@ -20,6 +21,8 @@ const api = vi.hoisted(() => ({
   queryMcodeProjectSidebar: vi.fn(),
   moveMcodeProjectSidebar: vi.fn(),
   setMcodeProjectFlag: vi.fn(),
+  getMcodeRuntimeConfig: vi.fn(),
+  setMcodeRuntimeConfig: vi.fn(),
 }))
 
 vi.mock('../../../api/mcodeAdmin', () => api)
@@ -223,3 +226,52 @@ describe('McodeProjectsSection sorting guards', () => {
     )
   })
 })
+
+describe('McodePreferencesSection', () => {
+  beforeEach(() => {
+    api.getMcodeRuntimeConfig.mockReset().mockResolvedValue({
+      configPath: '/data/config.yaml',
+      exists: true,
+      subagentMaxConcurrentPerSession: null,
+      effectiveSubagentMaxConcurrentPerSession: 4,
+      compactionTriggerAt: 0.8,
+    })
+    api.setMcodeRuntimeConfig.mockReset().mockResolvedValue({
+      configPath: '/data/config.yaml',
+      exists: true,
+      subagentMaxConcurrentPerSession: 8,
+      effectiveSubagentMaxConcurrentPerSession: 8,
+      compactionTriggerAt: 0.75,
+    })
+  })
+
+  it('loads runtime config and saves subagent limit / compaction trigger', async () => {
+    render(<McodePreferencesSection serverId="mcode-server" />)
+    const limitInput = await screen.findByTestId('mcode-preferences-subagent-limit')
+    expect((limitInput as HTMLInputElement).value).toBe('')
+    const triggerInput = screen.getByTestId('mcode-preferences-compaction-trigger') as HTMLInputElement
+    expect(triggerInput.value).toBe('80%')
+    expect(screen.getByTestId('mcode-preferences-path')).toBeTruthy()
+
+    fireEvent.change(limitInput, { target: { value: '8' } })
+    fireEvent.change(triggerInput, { target: { value: '75%' } })
+    fireEvent.click(screen.getByTestId('mcode-preferences-save'))
+    await waitFor(() =>
+      expect(api.setMcodeRuntimeConfig).toHaveBeenCalledWith(
+        { subagentMaxConcurrentPerSession: 8, compactionTriggerAt: 0.75 },
+        'mcode-server',
+      ),
+    )
+    expect(await screen.findByTestId('mcode-preferences-saved')).toBeTruthy()
+  })
+
+  it('shows validation errors without calling the API', async () => {
+    render(<McodePreferencesSection serverId="mcode-server" />)
+    const limitInput = await screen.findByTestId('mcode-preferences-subagent-limit')
+    fireEvent.change(limitInput, { target: { value: '0' } })
+    fireEvent.click(screen.getByTestId('mcode-preferences-save'))
+    expect(await screen.findByText('mcodePreferences.subagentLimitInvalid')).toBeTruthy()
+    expect(api.setMcodeRuntimeConfig).not.toHaveBeenCalled()
+  })
+})
+

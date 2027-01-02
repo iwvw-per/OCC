@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Dialog, NativeTooltip } from '../../../components/ui'
+import { Button, Dialog, NativeTooltip } from '../../../components/ui'
+import { LlmContextInspectorDialog } from '../LlmContextInspectorDialog'
+import { sessionKeyToSessionId } from '../../../utils/sessionKey'
 import { CodeBlock } from '../../../components/CodeBlock'
 import { ChevronDownIcon, ChevronUpIcon, CpuIcon, DollarSignIcon } from '../../../components/Icons'
 import { useCurrentSessionId, useMessages } from '../../../store'
@@ -14,6 +16,23 @@ interface ContextDetailsDialogProps {
   onClose: () => void
   contextLimit: number
   buffer?: CompactionBuffer
+  /** 调用方已按当前 harness 计算好的自动压缩触发线（mcode 与 OpenCode 公式不同） */
+  autoCompactAt?: number
+  /** 当前会话（用于打开 LLM 上下文检查器） */
+  sessionId?: string | null
+  serverId?: string
+}
+
+function normalizeContextComponents(raw: unknown): Array<{ kind: string; tokens: number }> {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap(item => {
+    if (!item || typeof item !== 'object') return []
+    const rec = item as Record<string, unknown>
+    const kind = typeof rec.kind === 'string' ? rec.kind : ''
+    const tokens = typeof rec.tokens === 'number' && Number.isFinite(rec.tokens) ? rec.tokens : 0
+    if (!kind && tokens <= 0) return []
+    return [{ kind: kind || 'component', tokens }]
+  })
 }
 
 function tokenTotal(tokens: TokenUsage | undefined): number {
@@ -40,18 +59,37 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function ContextDetailsDialog({ isOpen, onClose, contextLimit, buffer }: ContextDetailsDialogProps) {
+export function ContextDetailsDialog({ isOpen, onClose, contextLimit, buffer, autoCompactAt, sessionId, serverId }: ContextDetailsDialogProps) {
   const { t } = useTranslation(['chat', 'common'])
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const rawSessionId = sessionId ? sessionKeyToSessionId(sessionId) : ''
 
   return (
-    <Dialog isOpen={isOpen} onClose={onClose} title={t('contextDetails.context')} width={900} className="w-full">
-      {/* 关闭时不挂 body，避免 useMessages / stats 在流式时空转 */}
-      {isOpen ? <ContextDetailsBody contextLimit={contextLimit} buffer={buffer} /> : null}
-    </Dialog>
+    <>
+      <Dialog isOpen={isOpen} onClose={onClose} title={t('contextDetails.context')} width={900} className="w-full">
+        {/* 关闭时不挂 body，避免 useMessages / stats 在流式时空转 */}
+        {isOpen ? (
+          <ContextDetailsBody
+            contextLimit={contextLimit}
+            buffer={buffer}
+            autoCompactAt={autoCompactAt}
+            onOpenInspector={rawSessionId ? () => setInspectorOpen(true) : undefined}
+          />
+        ) : null}
+      </Dialog>
+      {rawSessionId ? (
+        <LlmContextInspectorDialog
+          isOpen={inspectorOpen}
+          onClose={() => setInspectorOpen(false)}
+          sessionID={rawSessionId}
+          serverId={serverId}
+        />
+      ) : null}
+    </>
   )
 }
 
-function ContextDetailsBody({ contextLimit, buffer }: { contextLimit: number; buffer?: CompactionBuffer }) {
+function ContextDetailsBody({ contextLimit, buffer, autoCompactAt, onOpenInspector }: { contextLimit: number; buffer?: CompactionBuffer; autoCompactAt?: number; onOpenInspector?: () => void }) {
   const { t } = useTranslation(['chat', 'common'])
   const sessionId = useCurrentSessionId()
   const messages = useMessages()
@@ -88,6 +126,10 @@ function ContextDetailsBody({ contextLimit, buffer }: { contextLimit: number; bu
 
   const contextMsg = lastAssistantWithTokens?.msg
   const contextTokens = contextMsg?.info.role === 'assistant' ? contextMsg.info.tokens : undefined
+  const contextComponents =
+    contextMsg?.info.role === 'assistant'
+      ? normalizeContextComponents(contextMsg.info.mcodeContextUsage?.components)
+      : []
 
   const handleToggleMessage = useCallback((msg: Message) => {
     const id = msg.info.id
@@ -114,7 +156,13 @@ function ContextDetailsBody({ contextLimit, buffer }: { contextLimit: number; bu
           <Stat label={t('contextDetails.contextLimit')} value={formatTokens(contextLimit)} />
           <Stat
             label={t('contextDetails.autoCompactAt')}
-            value={contextLimit > 0 ? formatTokens(autoCompactCeiling(contextLimit, buffer)) : '—'}
+            value={
+              autoCompactAt !== undefined && autoCompactAt > 0
+                ? formatTokens(autoCompactAt)
+                : contextLimit > 0
+                  ? formatTokens(autoCompactCeiling(contextLimit, buffer))
+                  : '—'
+            }
           />
           <Stat
             label={t('contextDetails.totalTokens')}
@@ -144,6 +192,26 @@ function ContextDetailsBody({ contextLimit, buffer }: { contextLimit: number; bu
             />
           </div>
         )}
+
+        {contextComponents.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl border border-card-border bg-card/80" data-testid="context-components">
+            {contextComponents.map((component, index) => (
+              <Stat
+                key={`${component.kind}-${index}`}
+                label={component.kind}
+                value={formatTokens(component.tokens)}
+              />
+            ))}
+          </div>
+        )}
+
+        {onOpenInspector ? (
+          <div className="flex justify-end">
+            <Button size="sm" variant="secondary" onClick={onOpenInspector} data-testid="open-llm-inspector">
+              {t('contextDetails.llmInspector', { defaultValue: 'LLM 上下文检查' })}
+            </Button>
+          </div>
+        ) : null}
 
         {contextMsg && (
           <div className="flex items-center justify-between text-ui-sm text-text-400">

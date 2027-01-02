@@ -230,10 +230,11 @@ vi.mock('../api/harness/registry', async () => {
   }
 })
 
-const MCODE_STREAM = vi.hoisted(() => ({ active: false, recent: false }))
+const MCODE_STREAM = vi.hoisted(() => ({ active: false, recent: false, terminal: false }))
 vi.mock('../api/harness/mcode/native', () => ({
   isMcodeLocalStreamActive: () => MCODE_STREAM.active,
   wasMcodeLocalStreamActiveRecently: () => MCODE_STREAM.recent,
+  wasMcodeLocalStreamTerminalRecently: () => MCODE_STREAM.terminal,
 }))
 
 vi.mock('../store/activeSessionStore', () => ({
@@ -307,6 +308,7 @@ describe('useGlobalEvents', () => {
     HARNESS.mcodeServerId = ''
     MCODE_STREAM.active = false
     MCODE_STREAM.recent = false
+    MCODE_STREAM.terminal = false
     Object.values(activeSessionStoreMock).forEach(value => {
       if (typeof value === 'function' && 'mockClear' in value) value.mockClear()
     })
@@ -1812,6 +1814,90 @@ it('does not idle or finalize a streaming turn when a manual compaction starts (
     expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-mid', true)
     expect(messageStore.handleSessionIdle).not.toHaveBeenCalledWith('local::mcode-mid')
     expect(activeSessionStoreMock.updateStatus).not.toHaveBeenCalledWith('local::mcode-mid', { type: 'idle' })
+    unregister()
+    vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
+  })
+
+
+  it('finalizes immediately when a trailing synthetic event carrier follows the final reply', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    HARNESS.mcodeServerId = 'local'
+    MCODE_STREAM.active = true
+    vi.mocked(messageStore.getSessionState).mockImplementation((key: string) =>
+      key === 'local::mcode-carrier'
+        ? ({
+            isStreaming: true,
+            messages: [
+              { info: { id: 'u1', role: 'user', time: { created: 1 } }, content: [] },
+              {
+                info: { id: 'a1', role: 'assistant', finish: 'stop', time: { created: 2, completed: 2 } },
+                content: [{ id: 't1', type: 'text', text: '最终回复' }],
+              },
+              {
+                info: { id: 'evt_1', role: 'assistant', syntheticSource: 'mcode.subagent-lifecycle' },
+                content: [{ id: 't2', type: 'text', text: '子代理已结束', synthetic: true }],
+              },
+            ],
+          } as never)
+        : undefined,
+    )
+    const onSessionIncomplete = vi.fn()
+    const unregister = registerSessionConsumer('mcode-pane', 'local::mcode-carrier', { onSessionIncomplete })
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({ sessionID: 'mcode-carrier', timestamp: 1_700_000_001_000, outcome: 'succeeded' })
+
+    // 末尾事件载体不应把「已收到 finish=stop 结论」误判成未完成并推迟定稿
+    await waitFor(() => expect(messageStore.handleSessionIdle).toHaveBeenCalledWith('local::mcode-carrier'))
+    expect(onSessionIncomplete).not.toHaveBeenCalledWith('local::mcode-carrier', true)
+    unregister()
+    vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
+  })
+
+  it('finalizes promptly when the stream terminated with visible final text but no finish marker', async () => {
+    let callbacks: Parameters<typeof subscribeToEventsMock>[0] | undefined
+    subscribeToEventsMock.mockImplementation(cb => {
+      callbacks = cb
+      return vi.fn()
+    })
+    HARNESS.mcodeServerId = 'local'
+    MCODE_STREAM.active = true
+    vi.mocked(messageStore.getSessionState).mockImplementation((key: string) =>
+      key === 'local::mcode-nofinish'
+        ? ({
+            isStreaming: true,
+            messages: [
+              { info: { id: 'u1', role: 'user', time: { created: 1 } }, content: [] },
+              {
+                info: { id: 'a1', role: 'assistant', time: { created: 2 } },
+                content: [{ id: 't1', type: 'text', text: '已经写完的最终回复' }],
+              },
+            ],
+          } as never)
+        : undefined,
+    )
+    const onSessionIncomplete = vi.fn()
+    const unregister = registerSessionConsumer('mcode-pane', 'local::mcode-nofinish', { onSessionIncomplete })
+    renderHook(() => useGlobalEvents())
+
+    await waitFor(() => expect(callbacks).toBeDefined())
+    callbacks!.onSessionIdle?.({ sessionID: 'mcode-nofinish', timestamp: 1_700_000_001_000, outcome: 'succeeded' })
+    await new Promise(resolve => setTimeout(resolve, 120))
+
+    // 模拟本地流收到正常终态后结束：正文已在本地，只是缺 finish 标记
+    MCODE_STREAM.active = false
+    MCODE_STREAM.recent = true
+    MCODE_STREAM.terminal = true
+
+    await waitFor(() => expect(messageStore.handleSessionIdle).toHaveBeenCalledWith('local::mcode-nofinish'), {
+      timeout: 1800,
+    })
+    expect(onSessionIncomplete).toHaveBeenCalledWith('local::mcode-nofinish', true)
     unregister()
     vi.mocked(messageStore.getSessionState).mockReturnValue(undefined)
   })

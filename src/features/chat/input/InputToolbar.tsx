@@ -5,6 +5,7 @@ import { HintTooltip, NativeTooltip, Popover, PopoverContent, PopoverTrigger } f
 import { HarnessIcon } from '../../../components/HarnessIcon'
 import { ModelSelector, type ModelSelectorHandle } from '../ModelSelector'
 import { ContextUsageRing } from '../ContextUsageRing'
+import { TodoListIcon } from '../../../components/Icons'
 import { useIsMobile } from '../../../hooks'
 import { useInputCapabilities } from '../../../hooks/useInputCapabilities'
 import { cn } from '../../../utils/cn'
@@ -38,6 +39,13 @@ interface InputToolbarProps {
   showContextRing?: boolean
   /** 当前模型上下文窗口上限 */
   contextLimit?: number
+  /** 当前模型最大输出 token 数（mcode 压缩触发线按它预留） */
+  modelOutputLimit?: number
+  /** 计划模式开关（仅 mcode 显示） */
+  showPlanMode?: boolean
+  planMode?: boolean
+  planModeArmed?: boolean
+  onTogglePlanMode?: () => void
   /** 当前 pane 绑定的服务器 id（压缩阈值按服务器读写配置） */
   serverId?: string
   /** 新建对话时可选的主机 harness 列表 */
@@ -75,6 +83,11 @@ export function InputToolbar({
   onRequestModels,
   showContextRing = false,
   contextLimit = 0,
+  modelOutputLimit = 0,
+  showPlanMode = false,
+  planMode = false,
+  planModeArmed = false,
+  onTogglePlanMode,
   serverId,
   harnessOptions,
   onHarnessChange,
@@ -205,6 +218,35 @@ export function InputToolbar({
 
       {/* 右侧：权限 → 上下文圆环 → 附件/命令入口（加号）；发送/停止由最右侧 ChatFab 承担。 */}
       <div className="flex items-center shrink-0 gap-1">
+        {showPlanMode && onTogglePlanMode && (
+          <NativeTooltip>
+            <button
+              type="button"
+              data-plan-mode-trigger
+              data-icon-button
+              title={
+                planModeArmed
+                  ? t('inputToolbar.planModeArmed', { defaultValue: '下一条消息将切换计划模式' })
+                  : planMode
+                    ? t('inputToolbar.planModeOn', { defaultValue: '计划模式已开启' })
+                    : t('inputToolbar.planMode', { defaultValue: '计划模式' })
+              }
+              aria-label={t('inputToolbar.planMode', { defaultValue: '计划模式' })}
+              aria-pressed={planMode}
+              onClick={onTogglePlanMode}
+              className={cn(
+                'flex h-7 w-7 shrink-0 items-center justify-center rounded-composer-control transition-colors',
+                planMode
+                  ? 'bg-selected text-accent-main-100'
+                  : 'text-text-400 hover:bg-hover hover:text-text-100',
+                interactive.subtle,
+              )}
+            >
+              <TodoListIcon size={15} />
+            </button>
+          </NativeTooltip>
+        )}
+
         {showPermissionManager && onTogglePermissionManager && (
           <NativeTooltip>
             <button
@@ -231,6 +273,7 @@ export function InputToolbar({
         {showContextRing && (
           <ContextUsageRing
             contextLimit={contextLimit}
+            modelOutputLimit={modelOutputLimit}
             serverId={serverId}
             onCompact={onCompact}
             compactDisabled={compactDisabled}

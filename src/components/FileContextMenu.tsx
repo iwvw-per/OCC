@@ -38,9 +38,13 @@ interface FileContextMenuProps {
   onReveal?: () => void
   /** 平台相关的「在资源管理器中显示」文案 */
   revealLabel?: string
+  /** 可用的 IDE 列表（mcode /file/ide-apps） */
+  ideApps?: Array<{ id: string; name: string }>
+  /** 在指定 IDE 中打开当前文件/目录 */
+  onOpenInIde?: (ideId: string) => void | Promise<void>
 }
 
-export function FileContextMenu({ state, onClose, onDownload, onReveal, revealLabel }: FileContextMenuProps) {
+export function FileContextMenu({ state, onClose, onDownload, onReveal, revealLabel, ideApps, onOpenInIde }: FileContextMenuProps) {
   const { t } = useTranslation(['components', 'common'])
   const [busy, setBusy] = useState(false)
   const { path, absolute, isDirectory } = state
@@ -68,6 +72,13 @@ export function FileContextMenu({ state, onClose, onDownload, onReveal, revealLa
     onReveal?.()
   }
 
+  const handleOpenInIde = (ideId: string) => {
+    if (!onOpenInIde) return
+    void run(async () => {
+      await onOpenInIde(ideId)
+    })
+  }
+
   const handleCopyRelative = () => {
     onClose()
     void copyTextToClipboard(path).catch(() => {})
@@ -91,6 +102,18 @@ export function FileContextMenu({ state, onClose, onDownload, onReveal, revealLa
           {revealLabel ?? t('fileExplorer.revealInExplorer', { defaultValue: '在资源管理器中显示' })}
         </ContextMenuItem>
       )}
+      {onOpenInIde && ideApps
+        ? ideApps.slice(0, 4).map(ide => (
+            <ContextMenuItem
+              key={ide.id}
+              icon={<ExternalLinkIcon size={14} />}
+              onClick={() => handleOpenInIde(ide.id)}
+              disabled={busy}
+            >
+              {t('fileExplorer.openInIde', { name: ide.name, defaultValue: `在 ${ide.name} 中打开` })}
+            </ContextMenuItem>
+          ))
+        : null}
       <ContextMenuItem icon={<FileIcon size={14} />} onClick={handleCopyRelative} disabled={busy}>
         {t('fileExplorer.copyRelativePath', { defaultValue: '复制相对路径' })}
       </ContextMenuItem>

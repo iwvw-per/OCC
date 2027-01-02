@@ -44,6 +44,7 @@ import {
   summarizeSession,
   updateSession,
   forkSession,
+  editSessionMessage,
   cancelInboxItem,
   extractUserMessageContent,
   type ApiPermissionRequest,
@@ -853,6 +854,7 @@ export function useChatSession({
        */
       interruptCurrentTurn?: boolean
       delivery?: 'steer' | 'queue'
+      clientIntent?: string
     }) => {
       let sessionId = input.sessionId ?? routeSessionId
 
@@ -987,6 +989,7 @@ export function useChatSession({
             //   1. 服务端未来改默认值时行为不漂移；
             //   2. 读代码的人不必去翻服务端实现才知道语义。
             delivery: input.delivery ?? 'steer',
+            ...(input.clientIntent ? { clientIntent: input.clientIntent } : {}),
           },
           paneServerId,
         )
@@ -1078,7 +1081,7 @@ export function useChatSession({
     async (
       content: string,
       attachments: Attachment[],
-      options?: { agent?: string; variant?: string; deliveryMode?: 'queue' | 'immediate' },
+      options?: { agent?: string; variant?: string; deliveryMode?: 'queue' | 'immediate'; clientIntent?: string },
     ) => {
       if (!currentModel) {
         void refetchModels().catch(() => {})
@@ -1094,6 +1097,42 @@ export function useChatSession({
         if (pendingUndo && editTransactionStore.shouldWaitForSync(routeSessionId)) {
           const synced = await editTransactionStore.waitForSync(routeSessionId, pendingUndo.revertTxId)
           if (!synced) {
+            // mcode 原生 /message/edit 可原子完成「回退旧轮次 + 替换用户消息 + 重发」。
+            // 撤回同步失败时（服务端仍保留原用户消息）优先走它，避免把用户卡在重试撤回上。
+            const failedTx = editTransactionStore.get(routeSessionId)
+            if (
+              failedTx &&
+              failedTx.revertTxId === pendingUndo.revertTxId &&
+              failedTx.phase === 'failed' &&
+              getHarnessCapabilities(paneServerId).editMessage
+            ) {
+              try {
+                await editSessionMessage(
+                  routeSessionId,
+                  {
+                    userMessageID: failedTx.target.messageId,
+                    text: content,
+                    attachments,
+                    rewindTurnDiff: true,
+                  },
+                  effectiveDirectory || undefined,
+                  paneServerId,
+                )
+                editTransactionStore.markSynced(routeSessionId, failedTx.revertTxId)
+                clearRevert()
+                activeSessionStore.applyOptimisticBusy(routeSessionId)
+                void loadSession(routeSessionId, { force: true })
+                return true
+              } catch (error) {
+                editTransactionStore.fail(
+                  routeSessionId,
+                  failedTx.revertTxId,
+                  error instanceof Error ? error.message : String(error),
+                )
+                handleError('edit message', error)
+                return false
+              }
+            }
             handleError('send edited message', new Error('Undo sync was not confirmed'))
             return false
           }
@@ -1122,9 +1161,10 @@ export function useChatSession({
         allowCreateSession: true,
         interruptCurrentTurn: shouldInterrupt,
         delivery: shouldQueue ? 'queue' : 'steer',
+        ...(options?.clientIntent ? { clientIntent: options.clientIntent } : {}),
       })
     },
-    [currentModel, routeSessionId, isSessionBusy, effectiveDirectory, sendMessageNow, refetchModels],
+    [currentModel, routeSessionId, isSessionBusy, effectiveDirectory, sendMessageNow, refetchModels, clearRevert, loadSession, paneServerId],
   )
 
   // 排队消息已改由服务端承载（prompt delivery=queue），本机不再有「待发队列」，

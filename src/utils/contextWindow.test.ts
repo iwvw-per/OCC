@@ -11,6 +11,8 @@ import {
   effectiveContextWindow,
   isValidCompactionBuffer,
   resolveCompactionThreshold,
+  mcodeBuiltInAutoCompactCeiling,
+  resolveMcodeCompactionThreshold,
 } from './contextWindow'
 
 describe('effectiveContextWindow', () => {
@@ -214,3 +216,23 @@ describe('resolveCompactionThreshold', () => {
     expect(compactionThresholdPercent(null)).toBe(0)
   })
 })
+
+describe('mcode compaction threshold', () => {
+  it('matches mcode built-in trigger formula and caps by output budget', () => {
+    // 200k window / 32k output: outputReserve 32k -> 95% of 168k = 159.6k
+    expect(mcodeBuiltInAutoCompactCeiling(200_000, 32_000)).toBe(159_600)
+    // output > window/4 is capped at 25%
+    expect(mcodeBuiltInAutoCompactCeiling(200_000, 128_000)).toBe(142_500)
+    // missing output: providerInputLimit caps at window - reserveTokens (16k)
+    expect(mcodeBuiltInAutoCompactCeiling(200_000, 0)).toBe(183_616)
+  })
+
+  it('lets configured trigger only move compaction earlier', () => {
+    const earlier = resolveMcodeCompactionThreshold(200_000, 32_000, 0.7)
+    expect(earlier).toMatchObject({ ceiling: 140_000, reserve: 60_000, custom: true })
+    const later = resolveMcodeCompactionThreshold(200_000, 32_000, 0.95)
+    expect(later).toMatchObject({ ceiling: 159_600, custom: true })
+    expect(resolveMcodeCompactionThreshold(200_000, 32_000, 300_000)?.ceiling).toBe(159_600)
+  })
+})
+

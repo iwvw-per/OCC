@@ -76,6 +76,7 @@ import { useVisibleQueuedInbox } from './useVisibleQueuedInbox'
 import { GoalBar } from './GoalBar'
 import { PermissionManagerDock } from './PermissionManagerCard'
 import { getHarness, getHarnessId } from '../../api/harness/registry'
+import { useSessionInteractionMode } from '../../hooks/useSessionInteractionMode'
 import {
   ensureMcodeSessionObserver,
   isMcodeLocalStreamActive,
@@ -644,6 +645,36 @@ export const ChatPane = memo(function ChatPane({
    * `useSessionRunning`，优先级：服务端权威 > 消息是否定稿 > 会话标志。
    */
   const sessionRunning = useSessionRunning(routeSessionId ?? null)
+
+  const sessionInteractionMode = useSessionInteractionMode(routeSessionId, paneServerId)
+  const [planIntent, setPlanIntent] = useState<'plan-entry' | 'plan-exit' | null>(null)
+  const mcodePlanAvailable = getHarnessId(paneServerId) === 'mcode'
+  useEffect(() => {
+    setPlanIntent(null)
+  }, [routeSessionId])
+  const planModeActive = sessionInteractionMode === 'plan' || planIntent === 'plan-entry'
+  const handleTogglePlanMode = useCallback(() => {
+    setPlanIntent(prev => {
+      if (prev) return null
+      return sessionInteractionMode === 'plan' ? 'plan-exit' : 'plan-entry'
+    })
+  }, [sessionInteractionMode])
+  const handleSendWithPlan = useCallback(
+    async (
+      text: string,
+      attachments: Parameters<typeof handleSend>[1],
+      options?: Parameters<typeof handleSend>[2],
+    ) => {
+      const intent = planIntent
+      const ok = await handleSend(text, attachments, {
+        ...(options ?? {}),
+        ...(intent ? { clientIntent: intent } : {}),
+      })
+      if (ok && intent) setPlanIntent(null)
+      return ok
+    },
+    [handleSend, planIntent],
+  )
 
   /**
    * mcode 的实时正文只走发起消息的那条 POST /message 流，全局 /events 不带
@@ -1876,7 +1907,7 @@ export const ChatPane = memo(function ChatPane({
           inputBoxProps={{
             paneId,
             onInputPopupOpenChange: setInputPopupOpen,
-            onSend: handleSend,
+            onSend: handleSendWithPlan,
             hasQueuedMessages: (visibleQueuedInbox?.length ?? 0) > 0,
             onPromoteQueued: () => handlePromoteQueued(undefined, { agent: selectedAgent, variant: selectedVariant }),
             onAbort: handleAbort,
@@ -1904,6 +1935,11 @@ export const ChatPane = memo(function ChatPane({
             rootPath: effectiveDirectory,
             sessionId: routeSessionId,
             contextLimit: contextLimit ?? 0,
+            modelOutputLimit: currentModel?.outputLimit ?? 0,
+            showPlanMode: mcodePlanAvailable,
+            planMode: planModeActive,
+            planModeArmed: planIntent !== null,
+            onTogglePlanMode: handleTogglePlanMode,
             serverId: paneServerId,
             harnessOptions: hostHarnessOptions,
             onHarnessChange: handleHarnessChange,

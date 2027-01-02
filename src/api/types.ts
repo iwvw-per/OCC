@@ -76,6 +76,8 @@ export interface SendMessageParams {
    * `session.inbox.enqueued`，所有端同时可见。
    */
   delivery?: 'steer' | 'queue'
+  /** mcode 计划模式等客户端意图（plan-entry / plan-exit） */
+  clientIntent?: string
 }
 
 export interface SendMessageResponse {

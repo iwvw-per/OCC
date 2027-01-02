@@ -6,6 +6,22 @@
   "undoFromHere": "Undo from here",
   "forkFromHere": "Fork from here",
   "forkingFromHere": "Forking...",
+  "forkDialog": {
+    "title": "Fork session",
+    "loading": "Loading fork options…",
+    "unavailable": "This message cannot be forked right now",
+    "reasonUnsupported": "This session type does not support forking",
+    "reasonBoundaryNotFound": "No usable message boundary was found",
+    "reasonBoundaryInvalid": "This message boundary cannot be forked (it may still be streaming or expired)",
+    "reasonSourceNotFound": "Source session was not found",
+    "titleLabel": "New session title",
+    "titlePlaceholder": "Leave empty to use the suggested title",
+    "worktree": "Use an isolated Git worktree",
+    "worktreeUnavailable": "This session cannot use an isolated worktree",
+    "cancel": "Cancel",
+    "confirm": "Fork",
+    "forking": "Forking…"
+  },
   "sidechatFromHere": "Ask in sidechat",
   "openingSidechat": "Opening sidechat...",
   "exportImage": "Export as image",
@@ -213,6 +229,20 @@
     "unknownErrorDesc": "An unknown error occurred."
   },
   "loadingProcess": "Loading processing details…",
+  "onion": {
+    "loading": "Loading processing details…",
+    "loadingMore": "Loading…",
+    "loadMore": "Load more",
+    "retry": "Retry",
+    "empty": "No process content for this turn",
+    "emptyDetail": "No details to expand",
+    "loadFailed": "Failed to load process content",
+    "itemsCount": "{{count}} items",
+    "thinking": "Thinking",
+    "text": "Text",
+    "input": "Input",
+    "output": "Output"
+  },
   "process": {
     "emptyAfterExpand": "No process content to expand for this turn (only stats were recorded).",
     "hydrateFailed": "Failed to load process content",

@@ -7,6 +7,8 @@ import { keybindingStore, matchesKeybinding } from '../../store/keybindingStore'
 import { useQuestionAutoSelect } from '../../hooks/useQuestionAutoSelect'
 import { buildAutoSelectAnswers, canAutoSelect } from '../../utils/questionAutoSelect'
 import { OptionCopyFeedback } from './OptionCopyFeedback'
+import { PlanQuestionnaireCard } from './PlanQuestionnaireCard'
+import { extractMcodePlanQuestionnaire } from './planQuestionnaire'
 import { useOptionCopy } from './useOptionCopy'
 
 interface QuestionDialogProps {
@@ -19,7 +21,25 @@ interface QuestionDialogProps {
   onCollapsedChange?: (collapsed: boolean) => void
 }
 
-export function QuestionDialog({
+export function QuestionDialog(props: QuestionDialogProps) {
+  if (extractMcodePlanQuestionnaire(props.request)) {
+    return (
+      <PlanQuestionnaireCard
+        request={props.request}
+        onReply={(requestId, answers) => {
+          void requestId
+          props.onReply(answers)
+        }}
+        onReject={props.onReject}
+        isReplying={props.isReplying ?? false}
+        variant="dialog"
+      />
+    )
+  }
+  return <QuestionDialogStandard {...props} />
+}
+
+function QuestionDialogStandard({
   request,
   onReply,
   onReject,

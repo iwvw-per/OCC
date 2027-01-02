@@ -795,8 +795,25 @@
       "hooks": "Hooks",
       "skills": "Skill Evolve",
       "access": "Model Access",
-      "projects": "Projects"
+      "projects": "Projects",
+      "preferences": "Runtime"
     }
+  },
+  "mcodePreferences": {
+    "title": "MiniMax Code Runtime Preferences",
+    "description": "Read and update the connected mcode config.yaml through the OCC bridge (subagent concurrency and compaction trigger)",
+    "subagentLimit": "Subagent concurrency limit",
+    "subagentLimitHint": "Maximum concurrent subagents per session, default 4. Leave empty to reset. Effective value: {{count}}",
+    "subagentLimitInvalid": "Subagent concurrency limit must be a positive integer",
+    "compactionTrigger": "Automatic compaction trigger",
+    "compactionTriggerPlaceholder": "Empty uses built-in trigger, e.g. 80% or 300000",
+    "compactionTriggerHint": "Percent (e.g. 80%) or token count (e.g. 300000). It can only make compaction start earlier; leave empty for the built-in value",
+    "compactionTriggerInvalid": "Enter a percentage between 0%-100%, or an integer token count above 1",
+    "configPath": "Config file: {{path}}",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved; mcode reads the new value dynamically",
+    "reload": "Reload"
   },
   "mcodeProviders": {
     "title": "MiniMax Code Providers",

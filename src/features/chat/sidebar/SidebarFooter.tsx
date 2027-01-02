@@ -11,7 +11,9 @@ import { formatTokens, formatCost, useTheme, useSessionStats, useIsMobile } from
 import { useCompactionConfig } from '../../../api/compactionConfig'
 import { paneLayoutStore } from '../../../store/paneLayoutStore'
 import { sessionKeyToServerId } from '../../../utils/sessionKey'
-import { compactRatio, compactionThresholdPercent, resolveCompactionThreshold } from '../../../utils/contextWindow'
+import { compactRatio, compactionThresholdPercent, resolveCompactionThreshold, resolveMcodeCompactionThreshold } from '../../../utils/contextWindow'
+import { getHarnessId } from '../../../api/harness/registry'
+import { getMcodeRuntimeConfig } from '../../../api/mcodeAdmin'
 import { interactive } from '../../../utils/interaction'
 
 // 状态指示器 - 上下文占用圆环
@@ -60,6 +62,26 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const focusedServerId = focusedSessionId ? sessionKeyToServerId(focusedSessionId) : undefined
   const stats = useSessionStats(contextLimit)
   const compactionConfig = useCompactionConfig(focusedServerId)
+  const isMcode = getHarnessId(focusedServerId) === 'mcode'
+  const [mcodeTriggerAt, setMcodeTriggerAt] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!isMcode) {
+      setMcodeTriggerAt(null)
+      return undefined
+    }
+    let cancelled = false
+    void getMcodeRuntimeConfig(focusedServerId)
+      .then(res => {
+        if (!cancelled) setMcodeTriggerAt(typeof res.compactionTriggerAt === 'number' ? res.compactionTriggerAt : null)
+      })
+      .catch(() => {
+        if (!cancelled) setMcodeTriggerAt(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [focusedServerId, isMcode])
   const [isOpen, setIsOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 260, fromBottom: false })
   const [contextDialogOpen, setContextDialogOpen] = useState(false)
@@ -81,10 +103,15 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
   const windowKnown = stats.contextLimit > 0
   /** 占用是否已知:决定百分比与进度条能否画(见 contextPercent 为 null 的约定) */
   const contextKnown = stats.contextPercent !== null
-  const ratio = compactRatio(stats.contextUsed ?? 0, stats.contextLimit, compactionConfig.buffer)
-  const thresholdPercent = compactionThresholdPercent(
-    resolveCompactionThreshold(stats.contextLimit, compactionConfig.buffer),
-  )
+  const effectiveThreshold = isMcode
+    ? resolveMcodeCompactionThreshold(stats.contextLimit, 0, mcodeTriggerAt)
+    : resolveCompactionThreshold(stats.contextLimit, compactionConfig.buffer)
+  const ratio = isMcode
+    ? effectiveThreshold && effectiveThreshold.ceiling > 0
+      ? (stats.contextUsed ?? 0) / effectiveThreshold.ceiling
+      : null
+    : compactRatio(stats.contextUsed ?? 0, stats.contextLimit, compactionConfig.buffer)
+  const thresholdPercent = compactionThresholdPercent(effectiveThreshold)
   const statsColor = !contextKnown
     ? 'bg-text-400/40'
     : ratio !== null && ratio >= 1
@@ -364,6 +391,9 @@ export function SidebarFooter({ showLabels, contextLimit = 0, onOpenSettings }: 
         onClose={() => setContextDialogOpen(false)}
         contextLimit={stats.contextLimit}
         buffer={compactionConfig.buffer}
+        autoCompactAt={isMcode ? effectiveThreshold?.ceiling : undefined}
+        sessionId={focusedSessionId}
+        serverId={focusedServerId}
       />
     </div>
   )

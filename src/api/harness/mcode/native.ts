@@ -9,6 +9,7 @@ import { mcodeRequest, mcodeApi } from '../../mcodeClient'
 import { buildHeaders, getApiRequestGeneration, trackedFetch } from '../../sdk'
 import {
   adaptMcodeSession,
+  adaptMcodeSessionActivity,
   adaptMcodeMessage,
   adaptMcodeModels,
   adaptMcodeProviders,
@@ -31,6 +32,7 @@ import type {
   HarnessPermissionPolicy,
   HarnessPermissionRule,
   HarnessPermissionRuleInput,
+  HarnessSessionActivity,
 } from '../types'
 import type { ProvidersResponse } from '../../../types/api/model'
 import type { CompactionRow } from '../../../types/api/message'
@@ -257,9 +259,71 @@ export async function nativeUnrevertSession(serverId: string | undefined, sessio
   return nativeGetSession(serverId, sessionID)
 }
 
+export interface McodeForkOptions {
+  canFork: boolean
+  unavailableReason?: string
+  suggestedTitle?: string
+  nextForkOrdinal?: number
+  sourceTitle?: string
+  worktreeVisible: boolean
+  worktreeEligible: boolean
+  worktreeUnavailableReason?: string
+  resolvedAssistantMessageID?: string
+  historyRevision?: string
+  displayRevision?: string
+}
+
+export async function nativeGetSessionForkOptions(
+  serverId: string | undefined,
+  input: { sessionID: string; assistantMessageID?: string },
+): Promise<McodeForkOptions> {
+  const params = new URLSearchParams()
+  if (input.assistantMessageID) params.set('assistant_message_id', input.assistantMessageID)
+  const qs = params.toString()
+  const res = await mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/fork/options${qs ? `?${qs}` : ''}`),
+  )
+  return {
+    canFork: res.canFork !== false && res.can_fork !== false,
+    ...(str(res.unavailableReason) ?? str(res.unavailable_reason)
+      ? { unavailableReason: str(res.unavailableReason) ?? str(res.unavailable_reason) }
+      : {}),
+    ...(str(res.suggestedTitle) ?? str(res.suggested_title)
+      ? { suggestedTitle: str(res.suggestedTitle) ?? str(res.suggested_title) }
+      : {}),
+    ...(num(res.nextForkOrdinal) ?? num(res.next_fork_ordinal) !== undefined
+      ? { nextForkOrdinal: num(res.nextForkOrdinal) ?? num(res.next_fork_ordinal) }
+      : {}),
+    ...(str(res.sourceTitle) ?? str(res.source_title)
+      ? { sourceTitle: str(res.sourceTitle) ?? str(res.source_title) }
+      : {}),
+    worktreeVisible: res.worktreeVisible === true || res.worktree_visible === true,
+    worktreeEligible: res.worktreeEligible === true || res.worktree_eligible === true,
+    ...(str(res.worktreeUnavailableReason) ?? str(res.worktree_unavailable_reason)
+      ? { worktreeUnavailableReason: str(res.worktreeUnavailableReason) ?? str(res.worktree_unavailable_reason) }
+      : {}),
+    ...(str(res.resolvedAssistantMessageId) ?? str(res.resolved_assistant_message_id)
+      ? { resolvedAssistantMessageID: str(res.resolvedAssistantMessageId) ?? str(res.resolved_assistant_message_id) }
+      : {}),
+    ...(str(res.historyRevision) ?? str(res.history_revision)
+      ? { historyRevision: str(res.historyRevision) ?? str(res.history_revision) }
+      : {}),
+    ...(str(res.displayRevision) ?? str(res.display_revision)
+      ? { displayRevision: str(res.displayRevision) ?? str(res.display_revision) }
+      : {}),
+  }
+}
+
 export async function nativeForkSession(
   serverId: string | undefined,
-  input: { sessionID: string; messageID?: string },
+  input: {
+    sessionID: string
+    messageID?: string
+    title?: string
+    useSuggestedTitle?: boolean
+    createIsolatedWorktree?: boolean
+  },
 ): Promise<ApiSession> {
   const forkAt = (assistantMessageID: string | undefined) =>
     mcodeRequest<Record<string, unknown>>(
@@ -269,8 +333,9 @@ export async function nativeForkSession(
         method: 'POST',
         body: {
           client_request_id: clientRequestId(),
-          use_suggested_title: false,
-          create_isolated_worktree: false,
+          use_suggested_title: input.useSuggestedTitle === true,
+          create_isolated_worktree: input.createIsolatedWorktree === true,
+          ...(input.title ? { title: input.title } : {}),
           ...(assistantMessageID ? { assistant_message_id: assistantMessageID } : {}),
         },
       },
@@ -309,7 +374,7 @@ export async function nativeForkSession(
     const parent = await nativeGetSession(serverId, input.sessionID).catch(() => null)
     const created = await nativeCreateSession(serverId, {
       directory: parent?.directory,
-      title: parent?.title ?? '',
+      title: input.title ?? parent?.title ?? '',
     })
     return { ...created, parentID: input.sessionID, metadata: { ...(created.metadata ?? {}), mcodeForkFrom: input.sessionID } } as ApiSession
   }
@@ -354,23 +419,17 @@ export async function nativeActiveSessions(serverId: string | undefined): Promis
   return map
 }
 
-/** 单会话运行态（比扫描整张会话列表轻量）：state 0=idle，非 0=仍有活动项。 */
+/** 单会话活动快照（比扫描整张会话列表轻量）：结构化 state / items，供 UI 细分运行与等待状态。 */
 export async function nativeGetSessionActivity(
   serverId: string | undefined,
   sessionID: string,
-): Promise<{ state: number; sessionCount: number; items: unknown[] } | null> {
+): Promise<HarnessSessionActivity | null> {
   try {
     const res = await mcodeRequest<Record<string, unknown>>(
       serverId,
       mcodeApi(`/session/${encodeURIComponent(sessionID)}/activity`),
     )
-    const state = num(res.state)
-    if (state == null) return null
-    return {
-      state,
-      sessionCount: num(res.session_count) ?? num(res.sessionCount) ?? 1,
-      items: list(res.items),
-    }
+    return adaptMcodeSessionActivity(res)
   } catch {
     return null
   }
@@ -648,21 +707,10 @@ export async function nativeViewSession(_serverId: string | undefined, _input: {
 // Message
 // ============================================
 
-export async function nativePrompt(
-  serverId: string | undefined,
-  input: {
-    sessionID: string
-    parts?: unknown[]
-    model?: { providerID: string; modelID: string; variant?: string }
-    variant?: string
-    agent?: string
-    messageID?: string
-    delivery?: 'steer' | 'queue'
-    skipAgentSwitch?: boolean
-    skipModelSwitch?: boolean
-  },
-): Promise<unknown> {
-  const parts = input.parts ?? []
+function extractMcodePromptPayload(parts: unknown[]): {
+  content: string
+  attachments: Array<Record<string, unknown>>
+} {
   const textChunks: string[] = []
   const attachments: Array<Record<string, unknown>> = []
   for (const raw of parts) {
@@ -688,7 +736,81 @@ export async function nativePrompt(
       }
     }
   }
-  const content = textChunks.join('\n')
+  return { content: textChunks.join('\n'), attachments }
+}
+
+
+export interface McodeEditMessageResult {
+  rewound: boolean
+  turnId?: string
+  userMessageId?: string
+  deletedMessageIds: string[]
+  displayRevision?: string
+  historyRevision?: string
+}
+
+export async function nativeEditSessionMessage(
+  serverId: string | undefined,
+  input: {
+    sessionID: string
+    userMessageID: string
+    parts?: unknown[]
+    content?: string
+    rewindTurnDiff?: boolean
+  },
+): Promise<McodeEditMessageResult> {
+  const payload = extractMcodePromptPayload(input.parts ?? [])
+  const content = input.content ?? payload.content
+  const res = await mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/message/edit`),
+    {
+      method: 'POST',
+      body: {
+        client_request_id: clientRequestId(),
+        user_message_id: input.userMessageID,
+        content,
+        ...(payload.attachments.length > 0 ? { attachments: payload.attachments } : {}),
+        ...(input.rewindTurnDiff === true ? { rewind_turn_diff: true } : {}),
+      },
+    },
+  )
+  const result = rec(res.result ?? res)
+  const deleted = result.deletedMessageIds ?? result.deleted_message_ids
+  return {
+    rewound: result.rewound !== false,
+    ...(str(result.turnId) ?? str(result.turn_id)
+      ? { turnId: str(result.turnId) ?? str(result.turn_id) }
+      : {}),
+    ...(str(result.userMessageId) ?? str(result.user_message_id)
+      ? { userMessageId: str(result.userMessageId) ?? str(result.user_message_id) }
+      : {}),
+    deletedMessageIds: Array.isArray(deleted) ? deleted.map(item => String(item)) : [],
+    ...(str(result.displayRevision) ?? str(result.display_revision)
+      ? { displayRevision: str(result.displayRevision) ?? str(result.display_revision) }
+      : {}),
+    ...(str(result.historyRevision) ?? str(result.history_revision)
+      ? { historyRevision: str(result.historyRevision) ?? str(result.history_revision) }
+      : {}),
+  }
+}
+
+export async function nativePrompt(
+  serverId: string | undefined,
+  input: {
+    sessionID: string
+    parts?: unknown[]
+    model?: { providerID: string; modelID: string; variant?: string }
+    variant?: string
+    agent?: string
+    messageID?: string
+    delivery?: 'steer' | 'queue'
+    clientIntent?: string
+    skipAgentSwitch?: boolean
+    skipModelSwitch?: boolean
+  },
+): Promise<unknown> {
+  const { content, attachments } = extractMcodePromptPayload(input.parts ?? [])
   const variant = input.model?.variant ?? input.variant
   // mcode 的思维档位放在 model.thinking.effort；none/off 走 reasoning=false。
   const effort = variant && ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(variant) ? variant : undefined
@@ -709,6 +831,7 @@ export async function nativePrompt(
   const body: Record<string, unknown> = { content }
   if (model) body.model = model
   if (attachments.length > 0) body.attachments = attachments
+  if (input.clientIntent) body.client_intent = input.clientIntent
   if (input.delivery === 'queue') {
     return mcodeRequest(serverId, mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/queue`), {
       method: 'POST',
@@ -805,6 +928,7 @@ interface McodeStreamSlot {
 
 const mcodeStreamSlots = new Map<string, McodeStreamSlot>()
 const mcodeLocalStreamActivityAt = new Map<string, number>()
+const mcodeStreamTerminalAt = new Map<string, number>()
 
 function streamSlotKey(serverId: string, sessionID: string): string {
   return `${serverId}::${sessionID}`
@@ -885,14 +1009,22 @@ async function runMcodeObserver(serverId: string, sessionID: string, slot: Mcode
           if (!trimmed) return
           if (trimmed === '[DONE]') {
             finished = true
+            markMcodeStreamTerminal(serverId, sessionID)
             return
           }
           const frames = parseMcodeSessionStreamChunk(trimmed)
           if (frames.length === 0) return
+          let terminalSeen = false
           for (const frame of frames) {
             if (frame.cursor) lastCursor = frame.cursor
-            if (isMcodeStreamTerminalFrame(frame)) finished = true
+            if (isMcodeStreamTerminalFrame(frame)) {
+              finished = true
+              terminalSeen = true
+            }
           }
+          if (terminalSeen) markMcodeStreamTerminal(serverId, sessionID)
+          // 观察流同样可靠收到了这一帧：idle 时据此信任本地完整度，避免多余快照回拉拖慢最终回复显示
+          markMcodeLocalStreamActivity(serverId, sessionID)
           try {
             emitMcodeSessionStream(serverId, sessionID, frames, sessionDirectory(serverId, sessionID))
           } catch {
@@ -949,6 +1081,29 @@ async function runMcodeObserver(serverId: string, sessionID: string, slot: Mcode
  * 本端发起的轮次由本地流可靠接收终态，结束时可跳过强制回拉；
  * 其它端发起的轮次没有本地流，必须在状态变化时回拉服务端快照对齐。
  */
+function markMcodeStreamTerminal(serverId: string, sessionID: string): void {
+  const key = streamSlotKey(serverId, sessionID)
+  mcodeStreamTerminalAt.set(key, Date.now())
+  while (mcodeStreamTerminalAt.size > 200) {
+    const oldest = mcodeStreamTerminalAt.keys().next().value
+    if (oldest === undefined) break
+    mcodeStreamTerminalAt.delete(oldest)
+  }
+}
+
+/**
+ * 本端（或观察流）最近是否收到过正常的终态帧（turn-terminal / session_status terminal / [DONE]）。
+ * 用于区分「流正常收尾但最终消息缺 finish 标记」与「流被断开、仍需回拉快照」。
+ */
+export function wasMcodeLocalStreamTerminalRecently(
+  serverId: string,
+  sessionID: string,
+  withinMs = 15_000,
+): boolean {
+  const at = mcodeStreamTerminalAt.get(streamSlotKey(serverId, sessionID))
+  return at != null && Date.now() - at <= withinMs
+}
+
 export function isMcodeLocalStreamActive(serverId: string, sessionID: string): boolean {
   return (mcodeStreamSlots.get(streamSlotKey(serverId, sessionID))?.localStreams ?? 0) > 0
 }
@@ -1105,17 +1260,23 @@ async function readMcodeMessageStreamLoop(
           if (!trimmed) return
           if (trimmed === '[DONE]') {
             finished = true
+            markMcodeStreamTerminal(serverId, sessionID)
             return
           }
           const frames = parseMcodeSessionStreamChunk(trimmed)
           if (frames.length === 0) return
+          let terminalSeen = false
           for (const frame of frames) {
             if (frame.cursor) {
               if (frame.cursor !== lastCursor) advanced = true
               lastCursor = frame.cursor
             }
-            if (isMcodeStreamTerminalFrame(frame)) finished = true
+            if (isMcodeStreamTerminalFrame(frame)) {
+              finished = true
+              terminalSeen = true
+            }
           }
+          if (terminalSeen) markMcodeStreamTerminal(serverId, sessionID)
           markMcodeLocalStreamActivity(serverId, sessionID)
           try {
             emitMcodeSessionStream(serverId, sessionID, frames, sessionDirectory(serverId, sessionID))
@@ -4068,6 +4229,234 @@ export async function nativeInvalidateWorkspaceGitSnapshots(
   return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/file/git/invalidate-all'), {
     method: 'POST',
     body: {},
+  })
+}
+
+
+
+// ============================================
+// IDE / 系统打开（mcode /file/ide-apps 等）
+// ============================================
+
+export interface McodeIdeApp {
+  id: string
+  name: string
+  family?: string
+  available?: boolean
+}
+
+function adaptIdeApps(raw: unknown): McodeIdeApp[] {
+  const root = rec(raw)
+  const rows = Array.isArray(raw) ? raw : list(root.apps ?? root.items)
+  return rows.flatMap(item => {
+    const app = rec(item)
+    const id = str(app.id) ?? str(app.app_id) ?? str(app.appId) ?? ''
+    if (!id) return []
+    return [
+      {
+        id,
+        name: str(app.name) ?? id,
+        ...(str(app.family) ? { family: str(app.family) } : {}),
+        ...(app.available !== undefined ? { available: app.available !== false } : {}),
+      },
+    ]
+  })
+}
+
+export async function nativeListIdeApps(serverId: string | undefined): Promise<McodeIdeApp[]> {
+  const res = await mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/file/ide-apps'))
+  return adaptIdeApps(res)
+}
+
+export async function nativeOpenWorkspaceFileInIde(
+  serverId: string | undefined,
+  input: { ideID: string; directory?: string; path?: string },
+): Promise<void> {
+  const body: Record<string, unknown> = { ide_id: input.ideID }
+  if (input.directory) body.workspace = workspaceOfInput(input.directory)
+  if (input.path) body.path = input.path
+  await mcodeRequest(serverId, mcodeApi('/file/open-in-ide'), { method: 'POST', body })
+}
+
+export async function nativeRevealWorkspaceFile(
+  serverId: string | undefined,
+  input: { directory?: string; path: string },
+): Promise<void> {
+  await mcodeRequest(serverId, mcodeApi('/file/reveal'), {
+    method: 'POST',
+    body: { workspace: workspaceOfInput(input.directory), path: input.path },
+  })
+}
+
+export async function nativeOpenWorkspaceFile(
+  serverId: string | undefined,
+  input: { directory?: string; path: string },
+): Promise<void> {
+  await mcodeRequest(serverId, mcodeApi('/file/open'), {
+    method: 'POST',
+    body: { workspace: workspaceOfInput(input.directory), path: input.path },
+  })
+}
+
+
+// ============================================
+// LLM 上下文检查器（app-server 调试路由）
+// ============================================
+
+export async function nativeGetLlmContextCapture(serverId: string | undefined): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/debug/llm-context/capture'))
+}
+
+export async function nativeSetLlmContextCapture(
+  serverId: string | undefined,
+  enabled: boolean,
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/debug/llm-context/capture'), {
+    method: 'PUT',
+    body: { enabled },
+  })
+}
+
+export async function nativeListLlmContextSessions(serverId: string | undefined): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/debug/llm-context/sessions'))
+}
+
+export async function nativeGetSessionLlmContextOverview(
+  serverId: string | undefined,
+  input: { sessionID: string; knownRevision?: string },
+): Promise<Record<string, unknown>> {
+  const params = new URLSearchParams()
+  if (input.knownRevision) params.set('known_revision', input.knownRevision)
+  const qs = params.toString()
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/session/${encodeURIComponent(input.sessionID)}/debug/llm-context${qs ? `?${qs}` : ''}`),
+  )
+}
+
+export async function nativeGetSessionLlmContextCall(
+  serverId: string | undefined,
+  input: { sessionID: string; callID: string },
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(
+      `/session/${encodeURIComponent(input.sessionID)}/debug/llm-context/calls/${encodeURIComponent(input.callID)}`,
+    ),
+  )
+}
+
+export async function nativeClearSessionLlmContextHistory(
+  serverId: string | undefined,
+  sessionID: string,
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/session/${encodeURIComponent(sessionID)}/debug/llm-context`),
+    { method: 'DELETE' },
+  )
+}
+
+
+// ============================================
+// Cron 自动化（v2 definitions）
+// ============================================
+
+export async function nativeListCronDefinitions(
+  serverId: string | undefined,
+  input: { limit?: number; cursor?: string; includeDeleted?: boolean; agentName?: string } = {},
+): Promise<Record<string, unknown>> {
+  const params = new URLSearchParams()
+  if (input.limit !== undefined) params.set('limit', String(input.limit))
+  if (input.cursor) params.set('cursor', input.cursor)
+  if (input.includeDeleted !== undefined) params.set('include_deleted', String(input.includeDeleted))
+  if (input.agentName) params.set('agent_name', input.agentName)
+  const qs = params.toString()
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/cron/definitions${qs ? `?${qs}` : ''}`),
+  )
+}
+
+export async function nativeCreateCronDefinition(
+  serverId: string | undefined,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(serverId, mcodeApi('/cron/definitions'), {
+    method: 'POST',
+    body,
+  })
+}
+
+export async function nativeUpdateCronDefinition(
+  serverId: string | undefined,
+  cronID: string,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/cron/definitions/${encodeURIComponent(cronID)}`),
+    { method: 'PATCH', body },
+  )
+}
+
+export async function nativeDeleteCronDefinition(
+  serverId: string | undefined,
+  cronID: string,
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/cron/definitions/${encodeURIComponent(cronID)}`),
+    { method: 'DELETE' },
+  )
+}
+
+export async function nativeTriggerCronRun(
+  serverId: string | undefined,
+  cronID: string,
+): Promise<Record<string, unknown>> {
+  return mcodeRequest<Record<string, unknown>>(
+    serverId,
+    mcodeApi(`/cron/definitions/${encodeURIComponent(cronID)}/runs`),
+    { method: 'POST', body: {} },
+  )
+}
+
+// ============================================
+// OCC bridge 扩展：mcode 运行时配置
+// ============================================
+
+export interface McodeRuntimeConfigValues {
+  configPath?: string
+  exists?: boolean
+  subagentMaxConcurrentPerSession: number | null
+  effectiveSubagentMaxConcurrentPerSession: number
+  compactionTriggerAt: number | null
+}
+
+export async function nativeGetMcodeRuntimeConfig(
+  serverId: string | undefined,
+): Promise<McodeRuntimeConfigValues> {
+  return mcodeRequest<McodeRuntimeConfigValues>(serverId, mcodeApi('/occ/runtime-config'))
+}
+
+export async function nativeSetMcodeRuntimeConfig(
+  serverId: string | undefined,
+  input: {
+    subagentMaxConcurrentPerSession?: number | null
+    compactionTriggerAt?: number | null
+  },
+): Promise<McodeRuntimeConfigValues> {
+  const body: Record<string, unknown> = {}
+  if (Object.prototype.hasOwnProperty.call(input, 'subagentMaxConcurrentPerSession')) {
+    body.subagentMaxConcurrentPerSession = input.subagentMaxConcurrentPerSession
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'compactionTriggerAt')) {
+    body.compactionTriggerAt = input.compactionTriggerAt
+  }
+  return mcodeRequest<McodeRuntimeConfigValues>(serverId, mcodeApi('/occ/runtime-config'), {
+    method: 'PUT',
+    body,
   })
 }
 

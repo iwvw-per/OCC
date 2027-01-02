@@ -122,3 +122,50 @@ export async function callMcpRuntimeTool(
   if (!fn) throw new Error('MCP runtime tool call is not supported by this harness')
   return fn(sid, input)
 }
+
+// ============================================
+// 项目级 MCP 审批 / 运行时认证状态（mcode）
+// ============================================
+
+export async function inspectProjectMcp(
+  workspaceRoot: string,
+  sessionId?: string,
+  serverId?: string,
+): Promise<Record<string, unknown> | null> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.inspectProject
+  if (!fn) return null
+  return fn(sid, { workspaceRoot, sessionId })
+}
+
+export async function approveProjectMcpServer(
+  input: { workspaceRoot: string; serverName: string; sessionId?: string; expectedEntryDigest?: string },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.approveProjectServer
+  if (!fn) throw new Error('project MCP approval is not supported by this harness')
+  const result = await fn(sid, input)
+  invalidateMcpStatus(input.workspaceRoot, sid)
+  return result
+}
+
+export async function revokeProjectMcpServer(
+  input: { workspaceRoot: string; serverName: string; sessionId?: string },
+  serverId?: string,
+): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.revokeProjectServer
+  if (!fn) throw new Error('project MCP revoke is not supported by this harness')
+  const result = await fn(sid, input)
+  invalidateMcpStatus(input.workspaceRoot, sid)
+  return result
+}
+
+export async function getMcpRuntimeAuthStatus(serverId?: string): Promise<Record<string, unknown>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).mcp.runtimeAuthStatus
+  if (!fn) return {}
+  return fn(sid)
+}
+

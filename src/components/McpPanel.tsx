@@ -27,7 +27,13 @@ import {
   startMcpAuth,
   authenticateMcp,
   addMcpServer,
+  inspectProjectMcp,
+  approveProjectMcpServer,
+  revokeProjectMcpServer,
+  getMcpRuntimeAuthStatus,
 } from '../api/mcp'
+import { getHarnessId } from '../api/harness/registry'
+import { normalizeMcpAuthStatuses, normalizeProjectMcpPreview, type ProjectMcpPreview, type ProjectMcpServerRow } from './mcpProjectPreview'
 import type { MCPResource, MCPStatus, McpServerConfig } from '../types/api/mcp'
 import { Button, Chip, IconButton, Input, NativeTooltip, Spinner, Tabs, TabsList, TabsTrigger, type ChipTone } from './ui'
 import { cn } from '../utils/cn'
@@ -65,6 +71,11 @@ export const McpPanel = memo(function McpPanel({ isResizing: _isResizing, onClos
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [showAddForm, setShowAddForm] = useState(false)
   const [resourceError, setResourceError] = useState<string | null>(null)
+  const isMcode = getHarnessId() === 'mcode'
+  const [projectMcp, setProjectMcp] = useState<ProjectMcpPreview | null>(null)
+  const [projectAuth, setProjectAuth] = useState<Record<string, string>>({})
+  const [projectBusy, setProjectBusy] = useState<string | null>(null)
+  const [projectError, setProjectError] = useState<string | null>(null)
 
   // 加载 MCP 状态
   const loadStatus = useCallback(async () => {
@@ -101,10 +112,60 @@ export const McpPanel = memo(function McpPanel({ isResizing: _isResizing, onClos
     }
   }, [currentDirectory, t])
 
+  const loadProjectMcp = useCallback(async () => {
+    if (!isMcode || !currentDirectory) {
+      setProjectMcp(null)
+      setProjectAuth({})
+      setProjectError(null)
+      return
+    }
+    try {
+      const [previewRaw, authRaw] = await Promise.all([
+        inspectProjectMcp(currentDirectory),
+        getMcpRuntimeAuthStatus().catch(() => ({})),
+      ])
+      setProjectMcp(normalizeProjectMcpPreview(previewRaw))
+      setProjectAuth(normalizeMcpAuthStatuses(authRaw))
+      setProjectError(null)
+    } catch (err) {
+      setProjectError(err instanceof Error ? err.message : String(err))
+      setProjectMcp(null)
+    }
+  }, [currentDirectory, isMcode])
+
   // 初始加载
   useEffect(() => {
     loadStatus()
   }, [loadStatus])
+
+  useEffect(() => {
+    void loadProjectMcp()
+  }, [loadProjectMcp])
+
+  const handleProjectApproval = useCallback(
+    async (row: ProjectMcpServerRow, approve: boolean) => {
+      if (!currentDirectory) return
+      setProjectBusy(row.name)
+      try {
+        if (approve) {
+          await approveProjectMcpServer({
+            workspaceRoot: currentDirectory,
+            serverName: row.name,
+            expectedEntryDigest: row.entryDigest,
+          })
+        } else {
+          await revokeProjectMcpServer({ workspaceRoot: currentDirectory, serverName: row.name })
+        }
+        await Promise.all([loadProjectMcp(), loadStatus()])
+      } catch (err) {
+        apiErrorHandler('project MCP approval', err)
+        setProjectError(err instanceof Error ? err.message : String(err))
+      } finally {
+        setProjectBusy(null)
+      }
+    },
+    [currentDirectory, loadProjectMcp, loadStatus],
+  )
 
   // 刷新
   const handleRefresh = useCallback(() => {
@@ -254,6 +315,67 @@ export const McpPanel = memo(function McpPanel({ isResizing: _isResizing, onClos
             isLoading={actionLoading === '__adding__'}
           />
         )}
+
+        {isMcode && (projectMcp || projectError) ? (
+          <div className="mx-1 mb-2 rounded-lg border border-edge-muted/70 bg-tint-subtle/60 p-2" data-testid="project-mcp-section">
+            <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+              <span className="text-ui-caption font-medium text-text-200">{t('mcpPanel.projectTitle', { defaultValue: '项目 MCP (.mcp.json)' })}</span>
+              {projectMcp?.path ? (
+                <NativeTooltip>
+                  <span className="min-w-0 truncate text-ui-xs text-text-500" title={projectMcp.path}>{projectMcp.path}</span>
+                </NativeTooltip>
+              ) : null}
+            </div>
+            {projectError ? (
+              <div className="px-1 py-1 text-ui-caption text-danger-100" role="alert">{projectError}</div>
+            ) : null}
+            {projectMcp?.error ? (
+              <div className="px-1 py-1 text-ui-caption text-warning-100">{projectMcp.error}</div>
+            ) : null}
+            {projectMcp && projectMcp.servers.length === 0 && !projectMcp.error ? (
+              <div className="px-1 py-1 text-ui-caption text-text-500">{t('mcpPanel.projectEmpty', { defaultValue: '当前工作区没有 .mcp.json 服务器' })}</div>
+            ) : null}
+            {projectMcp?.servers.map(row => {
+              const auth = projectAuth[row.name]
+              const approved = row.approved || row.status === 'approved' || row.status === 'available'
+              return (
+                <div key={row.name} className="flex items-start gap-2 rounded-md px-1.5 py-1.5 hover:bg-hover/40" data-testid={`project-mcp-${row.name}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-ui-caption font-medium text-text-100">{row.name}</span>
+                      <Chip tone={approved ? 'success' : 'warning'} size="sm">
+                        {row.status || (approved ? t('mcpPanel.projectApproved', { defaultValue: '已批准' }) : t('mcpPanel.projectPending', { defaultValue: '待批准' }))}
+                      </Chip>
+                      {auth ? (
+                        <Chip tone={auth === 'authenticated' ? 'success' : 'neutral'} size="sm">
+                          {t('mcpPanel.projectAuth', { defaultValue: '认证' })}: {auth}
+                        </Chip>
+                      ) : null}
+                    </div>
+                    {row.target ? (
+                      <div className="mt-0.5 truncate text-ui-xs text-text-500" title={row.target}>{row.transport ? `${row.transport} · ` : ''}{row.target}</div>
+                    ) : null}
+                    {row.referencedEnvVars.length > 0 ? (
+                      <div className="mt-0.5 truncate text-ui-xs text-text-500">
+                        {t('mcpPanel.projectEnv', { defaultValue: '环境变量' })}: {row.referencedEnvVars.join(', ')}
+                      </div>
+                    ) : null}
+                    {row.error ? <div className="mt-0.5 text-ui-xs text-danger-100">{row.error}</div> : null}
+                  </div>
+                  {approved ? (
+                    <Button size="sm" variant="ghost" disabled={projectBusy === row.name} onClick={() => void handleProjectApproval(row, false)}>
+                      {t('mcpPanel.projectRevoke', { defaultValue: '撤销' })}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" disabled={projectBusy === row.name} onClick={() => void handleProjectApproval(row, true)}>
+                      {t('mcpPanel.projectApprove', { defaultValue: '批准' })}
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
 
         {loading && servers.length === 0 ? (
           <div className="flex flex-col gap-1 p-1" role="status" aria-label={t('mcpPanel.loadingServers')}>

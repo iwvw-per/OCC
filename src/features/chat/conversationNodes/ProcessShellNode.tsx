@@ -4,7 +4,7 @@
  * 外层保留「已处理 / 处理中」折叠壳，外部仅保留最终回复；
  * 壳内过程区直接使用单层语义步骤视图（TurnStepsBody），消除旧版双层套娃折叠。
  */
-import { memo, useMemo } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProcessCollapseBlock } from '../../message'
 import { AlertCircleIcon } from '../../../components/Icons'
@@ -12,8 +12,17 @@ import { processReasoningCount, processStepCount } from '../chatAreaTimeline'
 import type { ProcessTimelineItem } from '../chatPageModel'
 import type { ChangedFile } from '../../message/parts/changedFiles'
 import { sessionKeyToServerId } from '../../../utils/sessionKey'
+import { getHarnessId } from '../../../api/harness/registry'
+import {
+  OnionProjectionUnsupportedError,
+  isOnionProjectionEnabled,
+  peekOnionProjectionSupport,
+  setOnionProjectionSupport,
+} from '../../../api/onionProjection'
+import { onionProjectionStore, useOnionTurn } from '../../../store/onionProjectionStore'
 import { MessageBody } from './MessageBody'
 import { TurnStepsBody } from './TurnStepsNode'
+import { OnionTurnProcess } from '../OnionTurnProcess'
 
 type ProcessShellItem = Extract<ProcessTimelineItem, { kind: 'process-shell' }>
 
@@ -83,6 +92,37 @@ export const ProcessShellNode = memo(function ProcessShellNode({
   const serverId = sessionKeyToServerId(
     sessionId ?? item.finalMessage?.info.sessionID ?? item.children[0]?.message.info.sessionID ?? '',
   )
+  const [onionFallback, setOnionFallback] = useState(false)
+  const onionTurnKey = item.userMessageId ?? ''
+  const onionEligible =
+    !onionFallback &&
+    isOnionProjectionEnabled() &&
+    Boolean(sessionId) &&
+    Boolean(onionTurnKey) &&
+    !item.isActive &&
+    needsHydrate &&
+    getHarnessId(serverId) === 'mcode' &&
+    peekOnionProjectionSupport(serverId) !== false
+  const onionEntry = useOnionTurn(onionEligible ? sessionId : null, onionEligible ? onionTurnKey : null)
+  const onionLoaded = Boolean(onionEligible && onionEntry?.data)
+  const handleExpand = useCallback(async () => {
+    if (!onionTurnKey) return
+    if (onionEligible && sessionId) {
+      try {
+        await onionProjectionStore.ensureTurn(sessionId, serverId, onionTurnKey)
+        return
+      } catch (error) {
+        if (error instanceof OnionProjectionUnsupportedError) {
+          setOnionProjectionSupport(serverId, false)
+          setOnionFallback(true)
+          if (onHydrateTurn) await onHydrateTurn(onionTurnKey)
+          return
+        }
+        throw error
+      }
+    }
+    await onHydrateTurn?.(onionTurnKey)
+  }, [onHydrateTurn, onionEligible, onionTurnKey, serverId, sessionId])
 
   return (
     <div
@@ -101,10 +141,12 @@ export const ProcessShellNode = memo(function ProcessShellNode({
           serverId={serverId}
           stepCount={processStepCount(item.children)}
           reasoningCount={processReasoningCount(item.children)}
-          onExpand={item.userMessageId && onHydrateTurn ? () => onHydrateTurn(item.userMessageId!) : undefined}
-          needsHydrate={needsHydrate}
+          onExpand={item.userMessageId && (onHydrateTurn || onionEligible) ? handleExpand : undefined}
+          needsHydrate={onionEligible ? !onionLoaded : needsHydrate}
         >
-          {item.children.length > 0 && hasLocalContent ? (
+          {onionEligible && onionLoaded && sessionId ? (
+            <OnionTurnProcess sessionId={sessionId} serverId={serverId} turnKey={onionTurnKey} />
+          ) : item.children.length > 0 && hasLocalContent ? (
             <div className="flex flex-col gap-2">
               <TurnStepsBody
                 assistants={childAssistants}

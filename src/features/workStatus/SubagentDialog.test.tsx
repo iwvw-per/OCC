@@ -178,4 +178,28 @@ describe('WorkStatusSubagentsSection 详情弹窗', () => {
     })
     expect(screen.queryByText('chat:workStatus.subagent.working')).not.toBeInTheDocument()
   })
+
+  it('展示执行事实补充的展示名、模型与中断状态', async () => {
+    childSessionStore.applySubagentExecution('server-a', {
+      parentSessionID: 'parent-1',
+      childSessionID: 'c2',
+      turnID: 'turn_1',
+      agent: 'explore',
+      agentDisplayName: '代码侦察',
+      pluginName: 'review-kit',
+      subModel: 'openai/gpt-5',
+      status: 'interrupted',
+      timestamp: 1_700_000_000_000,
+    })
+    renderSection()
+    fireEvent.click(screen.getByLabelText('workStatus.subagent.openDetail'))
+
+    await waitFor(() => {
+      expect(screen.getByText('chat:workStatus.subagent.interrupted')).toBeInTheDocument()
+    })
+    expect(screen.getAllByText('代码侦察').length).toBeGreaterThan(0)
+    expect(screen.getByText('openai/gpt-5')).toBeInTheDocument()
+    expect(screen.getByText('review-kit')).toBeInTheDocument()
+  })
 })
+

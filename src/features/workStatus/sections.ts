@@ -18,6 +18,7 @@ export const WORK_STATUS_SECTION_IDS = [
   'plugins',
   'pinnedMessages',
   'mcodeSession',
+  'mcodeActivity',
 ] as const
 
 export type WorkStatusSectionId = (typeof WORK_STATUS_SECTION_IDS)[number]

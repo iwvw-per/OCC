@@ -151,7 +151,7 @@ export interface InputBoxProps {
   onSend: (
     text: string,
     attachments: Attachment[],
-    options?: { agent?: string; variant?: string; deliveryMode?: 'queue' | 'immediate' },
+    options?: { agent?: string; variant?: string; deliveryMode?: 'queue' | 'immediate'; clientIntent?: string },
   ) => Promise<boolean> | boolean
   hasQueuedMessages?: boolean
   onPromoteQueued?: () => void | Promise<unknown>
@@ -180,6 +180,13 @@ export interface InputBoxProps {
   sessionId?: string | null
   /** 当前模型上下文窗口上限（用于输入框底栏上下文圆环） */
   contextLimit?: number
+  /** 当前模型最大输出 token 数（mcode 压缩触发线按它预留） */
+  modelOutputLimit?: number
+  /** 计划模式开关（mcode） */
+  showPlanMode?: boolean
+  planMode?: boolean
+  planModeArmed?: boolean
+  onTogglePlanMode?: () => void
   /** 当前 pane 绑定的服务器 id（压缩阈值按服务器读写配置） */
   serverId?: string
   /** 新建对话时可选的主机 harness 列表 */
@@ -271,6 +278,11 @@ function InputBoxComponent({
   rootPath = '',
   sessionId,
   contextLimit = 0,
+  modelOutputLimit = 0,
+  showPlanMode = false,
+  planMode = false,
+  planModeArmed = false,
+  onTogglePlanMode,
   serverId,
   harnessOptions,
   onHarnessChange,
@@ -2466,6 +2478,11 @@ function InputBoxComponent({
                             modelSelectorRef={modelSelectorRef}
                             showContextRing={!!sessionId && !hideFooter}
                             contextLimit={contextLimit}
+                            modelOutputLimit={modelOutputLimit}
+                            showPlanMode={showPlanMode}
+                            planMode={planMode}
+                            planModeArmed={planModeArmed}
+                            onTogglePlanMode={onTogglePlanMode}
                             serverId={serverId}
                             harnessOptions={harnessOptions}
                             onHarnessChange={onHarnessChange}

@@ -12,6 +12,13 @@
 // 这类情况统一抛 AutomationRequestError 且 unsupported=true,由上层降级展示。
 
 import { getUnifiedFetch } from '../store/serverStore'
+import { getHarnessId } from './harness/registry'
+import {
+  createMcodeAutomation,
+  deleteMcodeAutomation,
+  listMcodeAutomations,
+  setMcodeAutomationEnabled,
+} from './mcodeCron'
 import { getNormalizedApiBaseUrl, readApiErrorMessage } from './http'
 import { buildHeaders } from './sdk'
 import type {
@@ -67,6 +74,7 @@ async function request<T>(
 
 /** 列出自动化任务,最旧的在前。 */
 export function listAutomations(serverId: string | undefined, query: AutomationListQuery = {}): Promise<AutomationInfo[]> {
+  if (getHarnessId(serverId) === 'mcode') return listMcodeAutomations(serverId, query)
   const params = new URLSearchParams()
   if (query.sessionID) params.set('sessionID', query.sessionID)
   if (query.directory) params.set('directory', query.directory)
@@ -80,20 +88,24 @@ export function createAutomation(
   serverId: string | undefined,
   input: AutomationCreateInput,
 ): Promise<AutomationInfo> {
+  if (getHarnessId(serverId) === 'mcode') return createMcodeAutomation(serverId, input)
   return request<AutomationInfo>(serverId, 'POST', PATH, input)
 }
 
 /** 暂停:保留配置,不再触发。 */
 export function pauseAutomation(serverId: string | undefined, id: AutomationID): Promise<AutomationInfo> {
+  if (getHarnessId(serverId) === 'mcode') return setMcodeAutomationEnabled(serverId, id, false)
   return request<AutomationInfo>(serverId, 'POST', `${PATH}/${encodeURIComponent(id)}/pause`)
 }
 
 /** 恢复:错过的 at 补跑一次,周期任务从下一个时间点继续。 */
 export function resumeAutomation(serverId: string | undefined, id: AutomationID): Promise<AutomationInfo> {
+  if (getHarnessId(serverId) === 'mcode') return setMcodeAutomationEnabled(serverId, id, true)
   return request<AutomationInfo>(serverId, 'POST', `${PATH}/${encodeURIComponent(id)}/resume`)
 }
 
 /** 永久删除。 */
 export async function deleteAutomation(serverId: string | undefined, id: AutomationID): Promise<void> {
+  if (getHarnessId(serverId) === 'mcode') return deleteMcodeAutomation(serverId, id)
   await request<void>(serverId, 'DELETE', `${PATH}/${encodeURIComponent(id)}`)
 }

@@ -147,9 +147,10 @@ export const SubagentDialog = memo(function SubagentDialog({
   const { turns, steps } = countTurns(messages)
 
   const [openedAt] = useState(() => Date.now())
+  const finishedAt = child?.finishedAt ?? openedAt
   const duration =
-    child && child.createdAt > 0 && child.status !== 'running' && openedAt > child.createdAt
-      ? openedAt - child.createdAt
+    child && child.createdAt > 0 && child.status !== 'running' && finishedAt > child.createdAt
+      ? finishedAt - child.createdAt
       : null
 
   const handleJump = useCallback(() => {
@@ -169,7 +170,9 @@ export const SubagentDialog = memo(function SubagentDialog({
       ? t('chat:workStatus.subagent.working')
       : child.status === 'error'
         ? t('chat:workStatus.subagent.failed')
-        : t('chat:workStatus.subagent.done')
+        : child.executionStatus === 'aborted' || child.executionStatus === 'interrupted'
+          ? t('chat:workStatus.subagent.interrupted')
+          : t('chat:workStatus.subagent.done')
     : ''
 
   return (
@@ -187,9 +190,24 @@ export const SubagentDialog = memo(function SubagentDialog({
                 {statusLabel}
               </span>
             </DetailRow>
-            {child.agent ? (
+            {child.agent || child.agentDisplayName ? (
               <DetailRow label={t('chat:workStatus.subagent.detailAgent')}>
-                <span className="font-mono text-ui-xs">{child.agent}</span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {child.agentDisplayName ? <span>{child.agentDisplayName}</span> : null}
+                  {child.agent && child.agent !== child.agentDisplayName ? (
+                    <span className="font-mono text-ui-xs">{child.agent}</span>
+                  ) : null}
+                </span>
+              </DetailRow>
+            ) : null}
+            {child.pluginName ? (
+              <DetailRow label={t('chat:workStatus.subagent.detailPlugin')}>{child.pluginName}</DetailRow>
+            ) : null}
+            {child.subModel ? (
+              <DetailRow label={t('chat:workStatus.subagent.detailModel')}>
+                <span className="font-mono text-ui-xs" title={child.parentModel ? `${child.subModel} / ${child.parentModel}` : child.subModel}>
+                  {child.subModel}
+                </span>
               </DetailRow>
             ) : null}
             {child.createdAt > 0 ? (

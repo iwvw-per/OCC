@@ -5,6 +5,7 @@
 
 import { nativeListDirectory, nativeReadFile, nativeFindFiles } from './v2NativeFile'
 import { nativeGetVcsStatus } from './v2NativeAgent'
+import { getHarness } from './harness/registry'
 import { directoryCacheKey } from '../utils/directoryUtils'
 import type { FileNode, FileContent, FileStatusItem, TextSearchMatch } from './types'
 import { serverStore } from '../store/serverStore'
@@ -163,3 +164,46 @@ export async function getFileStatus(directory?: string, serverId?: string): Prom
 export async function searchText(_pattern: string, _directory?: string, _serverId?: string): Promise<TextSearchMatch[]> {
   return []
 }
+
+// ============================================
+// IDE 打开 / 主机文件管理器定位（mcode）
+// ============================================
+
+export async function listIdeApps(serverId?: string): Promise<Array<{ id: string; name: string; family?: string; available?: boolean }>> {
+  const sid = serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).file.listIdeApps
+  if (!fn) return []
+  return fn(sid)
+}
+
+export async function openFileInIde(
+  path: string,
+  ideID: string,
+  options: { directory?: string; serverId?: string } = {},
+): Promise<void> {
+  const sid = options.serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).file.openInIde
+  if (!fn) throw new Error('IDE launch is not supported by this harness')
+  await fn(sid, { ideID, directory: options.directory, path })
+}
+
+export async function revealFileInHost(
+  path: string,
+  options: { directory?: string; serverId?: string } = {},
+): Promise<void> {
+  const sid = options.serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).file.revealFile
+  if (!fn) throw new Error('host reveal is not supported by this harness')
+  await fn(sid, { directory: options.directory, path })
+}
+
+export async function openFileWithHostApp(
+  path: string,
+  options: { directory?: string; serverId?: string } = {},
+): Promise<void> {
+  const sid = options.serverId ?? serverStore.getActiveServerId()
+  const fn = getHarness(sid).file.openFile
+  if (!fn) throw new Error('host open is not supported by this harness')
+  await fn(sid, { directory: options.directory, path })
+}
+

@@ -624,6 +624,64 @@ export async function mergeMcodeMergeRequest(
   return mr.nativeMergeMergeRequest(serverId, input)
 }
 
+
+
+// ─── LLM 上下文检查器 ────────────────────────
+
+export async function getMcodeLlmContextCapture(serverId?: string) {
+  assertMcode(serverId)
+  return native.nativeGetLlmContextCapture(serverId)
+}
+
+export async function setMcodeLlmContextCapture(enabled: boolean, serverId?: string) {
+  assertMcode(serverId)
+  return native.nativeSetLlmContextCapture(serverId, enabled)
+}
+
+export async function listMcodeLlmContextSessions(serverId?: string) {
+  assertMcode(serverId)
+  return native.nativeListLlmContextSessions(serverId)
+}
+
+export async function getMcodeSessionLlmContextOverview(
+  input: { sessionID: string; knownRevision?: string },
+  serverId?: string,
+) {
+  assertMcode(serverId)
+  return native.nativeGetSessionLlmContextOverview(serverId, input)
+}
+
+export async function getMcodeSessionLlmContextCall(
+  input: { sessionID: string; callID: string },
+  serverId?: string,
+) {
+  assertMcode(serverId)
+  return native.nativeGetSessionLlmContextCall(serverId, input)
+}
+
+export async function clearMcodeSessionLlmContextHistory(sessionID: string, serverId?: string) {
+  assertMcode(serverId)
+  return native.nativeClearSessionLlmContextHistory(serverId, sessionID)
+}
+
+// ─── Runtime config（bridge 本地兜底） ────────
+
+export async function getMcodeRuntimeConfig(serverId?: string) {
+  assertMcode(serverId)
+  return native.nativeGetMcodeRuntimeConfig(serverId)
+}
+
+export async function setMcodeRuntimeConfig(
+  input: {
+    subagentMaxConcurrentPerSession?: number | null
+    compactionTriggerAt?: number | null
+  },
+  serverId?: string,
+) {
+  assertMcode(serverId)
+  return native.nativeSetMcodeRuntimeConfig(serverId, input)
+}
+
 export async function inspectMcodeTurnContinuation(
   sessionID: string,
   serverId?: string,

@@ -162,6 +162,32 @@
     "retrying": "Retrying (attempt {{attempt}})",
     "nextIn": "next in {{label}}"
   },
+  "planQuestionnaire": {
+    "entryTitle": "Plan Mode",
+    "entryPrompt": "Enter Plan Mode and draft an implementation plan first?",
+    "confirm": "Enter Plan Mode",
+    "decline": "Stay in Default Mode",
+    "reviewTitle": "Plan Review",
+    "emptyPlan": "The plan snapshot is empty. Choose whether to continue.",
+    "approve": "Approve and implement",
+    "skip": "Skip for now",
+    "addFeedback": "Add feedback",
+    "feedbackPlaceholder": "Describe how the plan should change…",
+    "sendFeedback": "Send feedback",
+    "cancel": "Cancel"
+  },
+  "llmContextInspector": {
+    "title": "LLM Context Inspector",
+    "session": "Session",
+    "captureOn": "Capture on · click to stop",
+    "captureOff": "Enable capture",
+    "clear": "Clear history",
+    "loading": "Loading…",
+    "loadingDetail": "Loading call detail…",
+    "empty": "No captured model calls in this session yet",
+    "captureOffHint": "Capture is off by default. Enable it, run a turn, then inspect requests and responses here.",
+    "selectCall": "Select a call on the left to inspect its request and response"
+  },
   "questionDialog": {
     "title": "Question",
     "moreCount": "+{{count}} more",
@@ -212,6 +238,9 @@
     "harness": "Harness",
     "default": "Default",
     "permissionManager": "Permission manager",
+    "planMode": "Plan mode",
+    "planModeOn": "Plan mode is on",
+    "planModeArmed": "Next message switches plan mode",
     "openCommands": "Commands and attachments",
     "filterImages": "Images",
     "filterPdf": "PDF",
@@ -520,7 +549,8 @@
       "mcp": "MCP",
       "plugins": "Plugins",
       "pinnedMessages": "Pinned messages",
-      "mcodeSession": "Session summary"
+      "mcodeSession": "Session summary",
+      "mcodeActivity": "Session activity"
     },
     "turnStats": {
       "summary": "{{turns}} turns · {{steps}} steps",
@@ -670,6 +700,9 @@
       "dialogTitle": "Subagent details",
       "detailStatus": "Status",
       "detailAgent": "Agent",
+      "detailPlugin": "Plugin",
+      "detailModel": "Model",
+      "interrupted": "Interrupted",
       "detailStarted": "Created",
       "detailDuration": "Elapsed",
       "detailScale": "Scale",
@@ -754,6 +787,26 @@
       "memoryStatus": "Memory status",
       "memory_ready": "Available",
       "memory_unavailable": "Unavailable in this runtime"
+    },
+    "mcodeActivity": {
+      "state": "Activity",
+      "state_idle": "Idle",
+      "state_running": "Running",
+      "state_waiting_for_user": "Waiting for you",
+      "state_scheduled": "Scheduled",
+      "more": "{{count}} more",
+      "kind_turn": "Turn",
+      "kind_queued_messages": "Queued messages",
+      "kind_background_task": "Background task",
+      "kind_task_notification": "Task notification",
+      "kind_thread_goal": "Goal mode",
+      "kind_team_plan": "Team plan",
+      "kind_cron_run": "Cron run",
+      "kind_cron_schedule": "Cron schedule",
+      "kind_questionnaire": "Waiting for answer",
+      "kind_permission": "Waiting for permission",
+      "kind_paused_queue": "Paused queue",
+      "kind_unknown": "Other activity"
     }
   },
   "resumeRefreshing": "Updating…",

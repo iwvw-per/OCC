@@ -244,3 +244,57 @@ describe('mcodeStreamFrameToGlobalEvents', () => {
     expect(isMcodeStreamTerminalFrame({ dataJson: JSON.stringify({ type: 6, agent_message_chunk: { msg_id: 'a1' } }) })).toBe(false)
   })
 })
+
+describe('subagent.execution mapping', () => {
+  it('maps snake_case execution facts into SUBAGENT_EXECUTION payload', () => {
+    const evt = mcodeGlobalEventToGlobalEvent(
+      {
+        kind: 'event',
+        type: 'subagent.execution',
+        payload_json: JSON.stringify({
+          parent_session_id: 'mvs_parent',
+          child_session_id: 'mvs_child',
+          turn_id: 'turn_1',
+          agent_name: 'explore',
+          agent_display_name: '代码侦察',
+          plugin_name: 'review-kit',
+          plugin_icon_url: 'https://example.test/icon.png',
+          status: 'started',
+          sub_model: 'openai/gpt-5',
+          parent_model: 'anthropic/claude',
+          sub_model_source: 'subagent_model_rule',
+          msgId: 'msg_1',
+          timestamp: 1234,
+        }),
+      },
+      'srv',
+    )
+    expect(evt?.payload.type).toBe(EventTypes.SUBAGENT_EXECUTION)
+    const props = (evt?.payload as unknown as { properties: Record<string, unknown> }).properties
+    expect(props).toMatchObject({
+      parentSessionID: 'mvs_parent',
+      childSessionID: 'mvs_child',
+      turnID: 'turn_1',
+      agent: 'explore',
+      agentDisplayName: '代码侦察',
+      pluginName: 'review-kit',
+      pluginIconUrl: 'https://example.test/icon.png',
+      status: 'started',
+      subModel: 'openai/gpt-5',
+      parentModel: 'anthropic/claude',
+      subModelSource: 'subagent_model_rule',
+      msgID: 'msg_1',
+      timestamp: 1234,
+    })
+  })
+
+  it('drops malformed execution facts', () => {
+    const evt = mcodeGlobalEventToGlobalEvent({
+      kind: 'event',
+      type: 'subagent.execution',
+      payload_json: JSON.stringify({ parent_session_id: 'p', child_session_id: 'c', status: 'weird' }),
+    })
+    expect(evt).toBeNull()
+  })
+})
+

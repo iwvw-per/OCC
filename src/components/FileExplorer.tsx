@@ -48,7 +48,8 @@ import {
   type PreviewCategory,
 } from '../utils/mimeUtils'
 import { downloadFileContent } from '../utils/downloadUtils'
-import { searchText, searchFiles, getFileContent } from '../api/file'
+import { searchText, searchFiles, getFileContent, listIdeApps, openFileInIde, revealFileInHost } from '../api/file'
+import { getHarnessId } from '../api/harness/registry'
 import type { FileContent, TextSearchMatch } from '../api/types'
 import { startInternalDrag } from '../lib/internalDragCore'
 import { toAbsolutePath } from '../features/mention'
@@ -153,7 +154,9 @@ export const FileExplorer = memo(function FileExplorer({
   const touchMovedRef = useRef(false)
   // 系统文件管理器只能显示本机磁盘：远程服务器（经网关访问）的路径在本机不存在，
   // 「在资源管理器中显示」只会打开本机同名路径或报错，因此仅本机目标才提供该项。
-  const canRevealFiles = canUseNativeFileIntegration(serverId)
+  const isMcode = getHarnessId(serverId) === 'mcode'
+  const canRevealFiles = canUseNativeFileIntegration(serverId) || isMcode
+  const [ideApps, setIdeApps] = useState<Array<{ id: string; name: string }>>([])
   const revealInSystemExplorerLabel = useMemo(() => getRevealInSystemExplorerLabel(t), [t])
   const [searchError, setSearchError] = useState<string | null>(null)
 
@@ -266,11 +269,44 @@ export const FileExplorer = memo(function FileExplorer({
     }
   }, [])
 
+  useEffect(() => {
+    if (!isMcode) {
+      setIdeApps([])
+      return
+    }
+    let cancelled = false
+    void listIdeApps(serverId)
+      .then(apps => {
+        if (!cancelled) {
+          setIdeApps(apps.filter(app => app.available !== false).map(app => ({ id: app.id, name: app.name })))
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setIdeApps([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isMcode, serverId])
+
   const handleRevealInSystemExplorer = useCallback(() => {
-    const absolutePath = fileContextMenu?.absolute
+    if (!fileContextMenu) return
+    if (isMcode) {
+      void revealFileInHost(fileContextMenu.path, { directory, serverId }).catch(() => {})
+      return
+    }
+    const absolutePath = fileContextMenu.absolute
     if (!absolutePath) return
     void revealPathInSystemExplorer(absolutePath).catch(() => {})
-  }, [fileContextMenu])
+  }, [directory, fileContextMenu, isMcode, serverId])
+
+  const handleOpenInIde = useCallback(
+    (ideId: string) => {
+      if (!fileContextMenu) return
+      return openFileInIde(fileContextMenu.path, ideId, { directory, serverId })
+    },
+    [directory, fileContextMenu, serverId],
+  )
 
   // 从文件树直接下载：文件节点才可下载（目录跳过）。
   const handleDownloadFile = useCallback(async () => {
@@ -284,8 +320,10 @@ export const FileExplorer = memo(function FileExplorer({
       state={fileContextMenu}
       onClose={() => setFileContextMenu(null)}
       onDownload={handleDownloadFile}
-      onReveal={canRevealFiles && fileContextMenu.absolute ? handleRevealInSystemExplorer : undefined}
+      onReveal={canRevealFiles && (isMcode || fileContextMenu.absolute) ? handleRevealInSystemExplorer : undefined}
       revealLabel={revealInSystemExplorerLabel}
+      ideApps={isMcode ? ideApps : undefined}
+      onOpenInIde={isMcode && ideApps.length > 0 ? handleOpenInIde : undefined}
     />
   ) : null
 

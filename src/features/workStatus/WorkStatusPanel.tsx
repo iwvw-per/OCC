@@ -23,6 +23,7 @@ import {
   sanitizeWorkStatusSectionOrder,
 } from './sections'
 import {
+  WorkStatusActivitySection,
   WorkStatusBackgroundJobsSection,
   WorkStatusMcpSection,
   WorkStatusMcodeSessionSection,
@@ -165,6 +166,7 @@ export const WorkStatusPanel = memo(function WorkStatusPanel({
       plugins: <WorkStatusPluginsSection {...sectionContext} />,
       pinnedMessages: <WorkStatusPinnedSection {...sectionContext} />,
       mcodeSession: <WorkStatusMcodeSessionSection {...sectionContext} />,
+      mcodeActivity: <WorkStatusActivitySection {...sectionContext} />,
     }),
     [sectionContext],
   )

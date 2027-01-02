@@ -68,6 +68,7 @@ type PromptParams = {
   model?: { providerID: string; modelID: string }
   agent?: string
   variant?: string
+  clientIntent?: string
 }
 
 // ============================================
@@ -1693,9 +1694,8 @@ function toFileUrl(path: string): string {
 /**
  * 构建发送消息所需的参数
  */
-function buildPromptParams(params: SendMessageParams, _serverId?: string): PromptParams {
-  const { sessionId, text, attachments, model, agent, variant, messageID } = params
-
+/** 把输入框文本+附件转换为 v2 prompt parts（发送与原生编辑共用）。 */
+export function buildPromptParts(text: string, attachments: Attachment[]): NonNullable<PromptParams['parts']> {
   const parts: NonNullable<PromptParams['parts']> = []
 
   // 文本 part
@@ -1747,6 +1747,12 @@ function buildPromptParams(params: SendMessageParams, _serverId?: string): Promp
       parts.push(filePart)
     }
   }
+  return parts
+}
+
+function buildPromptParams(params: SendMessageParams, _serverId?: string): PromptParams {
+  const { sessionId, text, attachments, model, agent, variant, messageID, clientIntent } = params
+  const parts = buildPromptParts(text, attachments)
 
   return {
     sessionID: sessionId,
@@ -1755,6 +1761,7 @@ function buildPromptParams(params: SendMessageParams, _serverId?: string): Promp
     model,
     agent,
     variant,
+    ...(clientIntent ? { clientIntent } : {}),
   }
 }
 
@@ -1839,6 +1846,7 @@ export async function sendMessage(params: SendMessageParams, serverId?: string):
     agent: built.agent,
     messageID: built.messageID,
     delivery: params.delivery,
+    ...(built.clientIntent ? { clientIntent: built.clientIntent } : {}),
     ...skips,
   })
   return { info: {} as SendMessageResponse['info'], parts: [] }
@@ -1866,6 +1874,7 @@ export async function sendMessageAsync(params: SendMessageParams, serverId?: str
     agent: built.agent,
     messageID: built.messageID,
     delivery: params.delivery,
+    ...(built.clientIntent ? { clientIntent: built.clientIntent } : {}),
     ...skips,
   })
   // 发送成功后把「这轮用的 agent/model」写回元数据缓存。

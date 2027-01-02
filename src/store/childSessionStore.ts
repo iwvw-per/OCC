@@ -8,6 +8,7 @@
 // 3. 存储子 session 的基本信息（用于显示来源）
 
 import type { ApiSession } from '../api/types'
+import type { SubagentExecutionPayload, SubagentExecutionStatus } from '../types/api/event'
 import { makeSessionKey } from '../utils/sessionKey'
 import { serverStore } from './serverStore'
 import i18n from '../i18n'
@@ -23,6 +24,21 @@ export interface ChildSessionInfo {
   agent?: string // 子 agent 名称
   status: 'running' | 'idle' | 'error'
   createdAt: number
+  /** 展示名（插件/自定义 Agent 可覆盖内部 agent 名称） */
+  agentDisplayName?: string
+  pluginName?: string
+  pluginIconUrl?: string
+  pluginDarkIconUrl?: string
+  /** 子代理执行的冻结模型（<providerId>/<modelId>） */
+  subModel?: string
+  /** 子代理启动时父会话的模型 */
+  parentModel?: string
+  subModelSource?: string
+  /** 当前/最近一次执行的 turn id（mcode subagent.execution） */
+  turnId?: string
+  /** mcode 执行事实的原始终态，用于区分完成/失败/中断 */
+  executionStatus?: SubagentExecutionStatus
+  finishedAt?: number
 }
 
 type Subscriber = () => void
@@ -95,15 +111,91 @@ class ChildSessionStore {
       // 已终态（idle/error）不允许被重复注册冲回 running
       (existing?.status === 'idle' || existing?.status === 'error' ? existing.status : 'running')
 
+    const fallbackTitle = i18n.t('chat:permissionDialog.subtaskFallback')
+    // 保留 subagent.execution 事件补充的展示/模型字段：session.created/updated
+    // 迟早会再注册一次，不能把事件带来的元数据冲掉。
     this.sessionInfo.set(childKey, {
+      ...(existing ?? {}),
       id: childKey,
       parentID: parentKey,
-      title: session.title || i18n.t('chat:permissionDialog.subtaskFallback'),
-      agent: session.agent,
+      title: session.title || existing?.title || fallbackTitle,
+      agent: session.agent ?? existing?.agent,
       status: resolvedStatus,
-      createdAt: session.time?.created ?? 0,
+      createdAt: existing?.createdAt || (session.time?.created ?? 0),
     })
 
+    this.notify()
+  }
+
+  /**
+   * 应用 mcode `subagent.execution` 事实：补齐子代理的展示名/模型/插件信息，
+   * 并按 started / completed / failed / aborted / interrupted 驱动状态。
+   *
+   * 同一 turn 的终态先到、started 后到（乱序）时不让状态回滚；新 turn 的
+   * started 会把已完成的子代理重新置为 running。
+   */
+  applySubagentExecution(serverId: string | undefined, execution: SubagentExecutionPayload) {
+    const parentRaw = execution.parentSessionID
+    const childRaw = execution.childSessionID
+    if (!parentRaw || !childRaw || parentRaw === childRaw) return
+
+    const sid = serverId ?? serverStore.getActiveServerId()
+    const childKey = makeSessionKey(sid, childRaw)
+    const parentKey = makeSessionKey(sid, parentRaw)
+
+    let children = this.childrenByParent.get(parentKey)
+    if (!children) {
+      children = new Set()
+      this.childrenByParent.set(parentKey, children)
+    }
+    children.add(childKey)
+
+    const pending = this.pendingTerminalStatus.get(childKey)
+    if (pending) this.pendingTerminalStatus.delete(childKey)
+
+    const existing = this.sessionInfo.get(childKey)
+    const terminal = execution.status !== 'started'
+    const isTerminalPhase = (value: SubagentExecutionStatus | undefined) =>
+      value === 'completed' || value === 'failed' || value === 'aborted' || value === 'interrupted'
+    const staleStarted =
+      execution.status === 'started' &&
+      existing?.turnId === execution.turnID &&
+      isTerminalPhase(existing.executionStatus)
+
+    const mappedStatus: ChildSessionInfo['status'] =
+      execution.status === 'started' ? 'running' : execution.status === 'failed' ? 'error' : 'idle'
+    const now = execution.timestamp ?? Date.now()
+    const fallbackTitle = i18n.t('chat:permissionDialog.subtaskFallback')
+    const hasRealTitle = Boolean(existing?.title && existing.title !== fallbackTitle)
+
+    const next: ChildSessionInfo = {
+      ...(existing ?? {}),
+      id: childKey,
+      parentID: parentKey,
+      title:
+        hasRealTitle ? existing!.title
+        : execution.agentDisplayName || execution.agent || existing?.title || fallbackTitle,
+      agent: execution.agent || existing?.agent,
+      status: staleStarted ? existing!.status : mappedStatus,
+      createdAt: existing?.createdAt || now,
+      ...(execution.agentDisplayName ? { agentDisplayName: execution.agentDisplayName } : {}),
+      ...(execution.pluginName ? { pluginName: execution.pluginName } : {}),
+      ...(execution.pluginIconUrl ? { pluginIconUrl: execution.pluginIconUrl } : {}),
+      ...(execution.pluginDarkIconUrl ? { pluginDarkIconUrl: execution.pluginDarkIconUrl } : {}),
+      ...(execution.subModel ? { subModel: execution.subModel } : {}),
+      ...(execution.parentModel ? { parentModel: execution.parentModel } : {}),
+      ...(execution.subModelSource ? { subModelSource: execution.subModelSource } : {}),
+      turnId: execution.turnID,
+      ...(staleStarted ? {} : { executionStatus: execution.status }),
+    }
+    if (staleStarted) {
+      // 保留原终态时间
+    } else if (terminal) {
+      next.finishedAt = now
+    } else {
+      delete next.finishedAt
+    }
+    this.sessionInfo.set(childKey, next)
     this.notify()
   }
 
