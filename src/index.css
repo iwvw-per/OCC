@@ -410,16 +410,21 @@ html.tauri-app[data-win-backdrop] [data-sidebar] [data-sidebar-search]:focus-wit
   border-color: hsl(var(--text-100) / 0.24) !important;
 }
 
+/* 主机资源卡片：浅色材质下用语义卡片面（近白），不再用逐层黑雾叠成灰块；
+ * 当前主机按钮回到常规白色抬起面，保持与普通页面一致的层次。
+ * 暗色主题同样由 --surface-card / --bg-000 自动适配。 */
 html.tauri-app[data-win-backdrop] [data-sidebar] [data-host-switcher-card] {
-  background-color: hsl(var(--text-100) / 0.045) !important;
-  border-color: hsl(var(--text-100) / 0.09) !important;
-  box-shadow: none !important;
+  background-color: color-mix(in srgb, hsl(var(--surface-card)) var(--win-card-alpha), transparent) !important;
+  border-color: hsl(var(--border-200) / 0.55) !important;
+  box-shadow: 0 1px 2px hsl(var(--always-black) / 0.05) !important;
 }
 
 html.tauri-app[data-win-backdrop] [data-sidebar] [data-host-switcher-card] [data-active] {
-  background-color: hsl(var(--text-100) / 0.11) !important;
-  box-shadow: inset 0 1px 0 hsl(var(--always-white) / 0.05) !important;
-  --tw-ring-color: hsl(var(--text-100) / 0.1) !important;
+  background-color: hsl(var(--bg-000) / 0.94) !important;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--always-white) / 0.05),
+    0 1px 0 hsl(var(--always-black) / 0.06) !important;
+  --tw-ring-color: hsl(var(--border-200) / 0.8) !important;
 }
 
 /* 3. 卡片面：保留 --surface-card 语义层次，略高于主画布不透明度 */
