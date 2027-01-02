@@ -824,20 +824,6 @@ export const ModelSelector = memo(
                 <div className="p-1.5">{endpointRow}</div>
                 <div className="mx-1.5 h-px bg-edge-muted/60" />
                 {modelList}
-                {visibleModels.length > 0 && onRequestModels && (
-                  <>
-                    <div className="mx-1.5 h-px bg-edge-muted/60" />
-                    <div className="p-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void onRequestModels()}
-                        className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md px-2 text-ui-caption text-text-300 transition-colors duration-100 hover:bg-hover active:bg-selected"
-                      >
-                        {t('modelSelector.refreshModels')}
-                      </button>
-                    </div>
-                  </>
-                )}
                 {thoughtSection && (
                   <>
                     <div className="mx-1.5 h-px bg-edge-muted/60" />

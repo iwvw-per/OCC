@@ -65,6 +65,11 @@ export interface CompactionUsageHint {
   at: number
 }
 
+/** OpenCode 的消息 id 为 `msg_` + 升序编码；其它格式（如 mcode 随机 id）不能按字典序比较。 */
+function isSortableOpenCodeMessageId(id: string | undefined): boolean {
+  return !!id && /^msg_[0-9A-Za-z]+$/.test(id)
+}
+
 function tokenUsageTotal(tokens: TokenUsage | undefined): number {
   if (!tokens) return 0
   return (
@@ -234,10 +239,27 @@ export function computeSessionStats(
     lastAssistant && (lastAssistant.info as AssistantMessageInfo).summary,
   )
   const compactionBoundaryId = compactionMarker?.id
+  const markerAt =
+    typeof compactionMarker?.at === 'number' && Number.isFinite(compactionMarker.at)
+      ? compactionMarker.at
+      : null
+  const markerIndex = compactionBoundaryId
+    ? messages.findIndex(message => message.info.id === compactionBoundaryId)
+    : -1
+  const measuredIndex = lastAssistantWithTokens
+    ? messages.findIndex(message => message.info.id === lastAssistantWithTokens.id)
+    : -1
+  const measuredBeforeMarkerTime =
+    typeof lastMeasuredAt === 'number' && markerAt !== null && lastMeasuredAt < markerAt
   const measuredPredatesCompaction =
     compactionBoundaryId != null &&
     lastAssistantWithTokens != null &&
-    lastAssistantWithTokens.id < compactionBoundaryId
+    (markerIndex >= 0 && measuredIndex >= 0
+      ? measuredIndex < markerIndex
+      : isSortableOpenCodeMessageId(lastAssistantWithTokens.id) &&
+          isSortableOpenCodeMessageId(compactionBoundaryId)
+        ? lastAssistantWithTokens.id < compactionBoundaryId
+        : measuredBeforeMarkerTime)
   const compactionAfterMeasured =
     measuredPredatesCompaction ||
     (compactionAt !== null && typeof lastMeasuredAt === 'number' && lastMeasuredAt < compactionAt) ||

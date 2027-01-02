@@ -43,6 +43,10 @@ function AttachmentItemComponent({
   const { Icon, colorClass } = getAttachmentIcon(attachment)
   const canExpand = expandable && hasExpandableContent(attachment)
 
+  const isImage = attachment.mime?.startsWith('image/') === true
+  const showImagePreview = isImage && !!attachment.url && !imageError
+  const showImageTile = showImagePreview && !expandable
+
   // file/folder 使用 material icon，其他类型用通用 SVG 图标
   const useMaterialIcon = attachment.type === 'file' || attachment.type === 'folder'
   const materialIconUrl = useMaterialIcon
@@ -57,6 +61,51 @@ function AttachmentItemComponent({
   // 不用 w-auto（无法过渡），用 w-full（百分比 → 计算像素 → 可过渡）
   const collapsedWidth = className ? '' : 'w-[140px]'
   const expandedWidth = 'w-full min-w-[140px] max-w-[440px]'
+
+  // 输入框附件里的图片：隐藏文件名，显示更大缩略图；点击图片打开大图预览，
+  // 删除按钮悬浮在右上角。加载失败时回退到普通文件 chip。
+  if (showImageTile) {
+    return (
+      <div className="relative shrink-0 snap-start">
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          aria-label={attachment.displayName}
+          title={attachment.displayName}
+          className="block size-16 overflow-hidden rounded-lg border border-edge bg-bg-300/50 transition-shadow duration-150 hover:shadow-[0_2px_8px_hsl(var(--always-black)/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-main-100/60"
+        >
+          <img
+            src={attachment.url}
+            alt={attachment.displayName}
+            className="h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageError(true)}
+            data-attachment-thumbnail
+          />
+        </button>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={event => {
+              event.stopPropagation()
+              onRemove(attachment.id)
+            }}
+            className={cn(
+              'absolute right-1 top-1 z-10 grid size-5 place-items-center rounded-full',
+              'bg-bg-000/85 text-text-100 shadow-[0_1px_3px_hsl(var(--always-black)/0.35)] backdrop-blur-sm',
+              'transition-colors duration-150 hover:bg-danger-100/90 active:bg-danger-100/80',
+            )}
+            aria-label={t('attachment.removeAttachment')}
+            title={t('attachment.removeAttachment')}
+          >
+            <CloseIcon size={10} />
+          </button>
+        )}
+        <AttachmentDetailModal attachment={attachment} isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      </div>
+    )
+  }
 
   return (
     <div
@@ -83,7 +132,19 @@ function AttachmentItemComponent({
         onClick={canExpand ? () => setIsExpanded(!isExpanded) : undefined}
         data-haptic={canExpand ? 'light' : undefined}
       >
-        {materialIconUrl ? (
+        {showImagePreview ? (
+          <img
+            src={attachment.url}
+            alt={attachment.displayName}
+            width={28}
+            height={28}
+            className="size-7 shrink-0 rounded-md bg-bg-300/50 object-cover"
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageError(true)}
+            data-attachment-thumbnail
+          />
+        ) : materialIconUrl ? (
           <img
             src={materialIconUrl}
             alt=""

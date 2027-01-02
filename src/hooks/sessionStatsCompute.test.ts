@@ -458,6 +458,34 @@ describe('v2 compaction marker → context usage', () => {
     expect(withCompactionId.contextUsed).toBeNull()
     expect(withCompactionId.contextPercent).toBeNull()
   })
+
+  it('mcode 随机消息 id 不按字典序判断压缩前后，改用时间顺序', () => {
+    const usage = { input: 5000, output: 100, reasoning: 0, cache: { read: 0, write: 0 } }
+    const marker = {
+      at: BASE + 2000,
+      id: 'msg-Mr6S_41WtRmgCWyJDqt86Cb7xGdUUXP_2CVwSYoVrMY',
+      summaryChars: 4000,
+      recentChars: 0,
+    }
+    // 随机 id 首字符 '0' 字典序小于 marker id 的 'M'，旧实现会误判为压缩前。
+    const after = computeSessionStats(
+      [assistantMessage('msg-00W22ss-UMPmhyleP3btwIetagwcFpVpKXcjWuLBDgE', 3000, usage)],
+      1_000_000,
+      undefined,
+      undefined,
+      marker,
+    )
+    expect(after.contextUsed).toBe(5100)
+
+    const before = computeSessionStats(
+      [assistantMessage('msg-00W22ss-UMPmhyleP3btwIetagwcFpVpKXcjWuLBDgE', 1000, usage)],
+      1_000_000,
+      undefined,
+      undefined,
+      marker,
+    )
+    expect(before.contextUsed).toBeNull()
+  })
 })
 
 describe('contextPercent 在窗口未知时为 null（不猜默认窗口）', () => {

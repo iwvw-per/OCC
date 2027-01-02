@@ -418,7 +418,7 @@ describe('ModelSelector', () => {
     expect(onRequestModels).not.toHaveBeenCalled()
   })
 
-  it('shows a refresh button after models load and only calls onRequestModels on click', () => {
+  it('does not show a manual refresh button after models load', () => {
     const onRequestModels = vi.fn()
     render(
       <ModelSelector
@@ -431,8 +431,6 @@ describe('ModelSelector', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^GPT-4\.1/ }))
     expect(onRequestModels).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }))
-    expect(onRequestModels).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Refresh models' })).toBeNull()
   })
 })
