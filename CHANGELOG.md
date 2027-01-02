@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.42] - 2027-01-02
+
+- fix(chat): keep final replies and quiet mobile attach menu (c5b0089a)
+
 ## [v2.4.41] - 2027-01-01
 
 - fix(chat): keep background task receipts out of foreground turns (202a09d7)
