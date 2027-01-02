@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.45] - 2027-01-02
+
+- fix: restore session rendering, mcode adaptation, and nested file tree (4f4254b3)
+
 ## [v2.4.44] - 2027-01-02
 
 - fix(chat): hydrate skeleton interrupted shells and queue follow-ups by default (b3a98a50)
