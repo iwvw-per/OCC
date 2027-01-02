@@ -5,12 +5,21 @@ OpenCodeUI (OCC) —— OpenCode 第三方 Web / 桌面前端界面。基于 Rea
 ## 常用命令与校验流程
 
 - **启动开发服务器**：`npm run dev` (Vite, 前端默认端口 5173)
-- **类型检查**：`npm run typecheck` (`tsc -b`)
-- **运行单元测试**：`npm run test:run` (Vitest，单次运行)
-- **代码规范检查**：`npm run lint` (ESLint)
-- **完整流水线验证**：`npm run validate` (`typecheck` -> `lint` -> `test:run` -> `build`)
-  - 修改重要接口、核心 store 或通信层代码后，必须保证 `npm run validate` 通过。
+- **类型检查**：`npm run typecheck` (TypeScript 增量检查)
+- **运行单元测试**：`npm run test:run` (Vitest，全量单次运行)
+- **代码规范检查**：`npm run lint` (ESLint，带缓存)
+- **变更相关校验**：`npm run validate:changed` (增量 typecheck + 缓存 lint + 仅运行变更相关单测 + build)
+  - 默认比较 `HEAD` 的未提交变更；跨分支校验可加 `-- --base origin/main`。
+  - 若变更涉及全局构建/测试配置（vitest/vite/tsconfig/package/setup），自动回退到全量单测。
+- **完整流水线验证**：`npm run validate` (`typecheck` + `lint` + 全部单测 + 插件检查 + `build`)
+  - 资源紧张时可用 `npm run validate -- --low-resource`（串行 + Vitest 2 workers）或 `--serial`。
 - **单测执行**：`npx vitest run path/to/target.test.ts`
+
+### 分级校验流程
+
+1. **小范围局部改动**：运行对应的 `npx vitest run <相关测试>`，必要时补 `npm run typecheck`。
+2. **跨模块 / 业务逻辑 / UI 改动**：运行 `npm run validate:changed`（只跑变更相关单测）。
+3. **提交前 / 发布前 / 修改重要接口、核心 store、通信层、全局构建或测试配置**：必须保证完整 `npm run validate` 通过。
 - **部署到 occ.dmuk.org**:`npm run deploy:local`(构建 -> 校验产物版本 -> 重启 `occ-preview.service` -> 探活)
 - **自动部署守护**:`npm run deploy:watch`(前台调试用;常驻由 systemd `occ-autodeploy.service` 托管,源码保存后自动重建并刷新站点)
 - **时间线面板联调**:`node scripts/playwright-timeline.mjs --session="<serverId>::<sessionId>"`(Playwright 直连,一次跑完打开面板/切标签/进详情/返回全流程,失败自动截图并输出结构化 JSON)
