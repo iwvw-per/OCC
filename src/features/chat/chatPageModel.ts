@@ -825,6 +825,24 @@ export function buildProcessTimeline(
         const finish = finishOf(assistants[i])
         if ((finish === 'stop' || finish === 'length') && hasFinalText(assistants[i])) finalIndexes.push(i)
       }
+      /**
+       * 混合 finish 的兜底：前面的步骤已有 finish=tool-calls，但最后那条回答在
+       * 本地收尾时仍缺少 finish（例如移动端/弱网漏掉末帧，用户随后发送新消息时
+       * 本地 handleSessionIdle 先把它定稿）。此时若只认 stop/length，整轮会归入
+       * 过程块，收起后上一条最终回复直接消失。
+       *
+       * 只回退到「无 finish 且以可见正文收尾」的最后一条消息；带 tool-calls /
+       * error 的过程说明仍严格折叠，不改变既有中断轮语义。
+       */
+      if (finalIndexes.length === 0) {
+        for (let i = assistants.length - 1; i >= 0; i--) {
+          if (finishOf(assistants[i]) != null) continue
+          if (endsWithVisibleText(assistants[i]) && hasFinalText(assistants[i])) {
+            finalIndexes.push(i)
+            break
+          }
+        }
+      }
     } else {
       /**
        * 轮内完全没有 `finish`。有两种来源，可靠性不同：

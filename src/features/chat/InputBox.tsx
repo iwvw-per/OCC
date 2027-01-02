@@ -21,6 +21,7 @@ import { ChatFab, type ChatFabMode } from './input/ChatFab'
 import { ArrowUpIcon, CheckIcon, CloseIcon, MessageSquareIcon } from '../../components/Icons'
 import { Spinner } from '../../components/ui'
 import { useInputCapabilities } from '../../hooks/useInputCapabilities'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import { useDelayedRender } from '../../hooks/useDelayedRender'
 import { useMobileCollapse } from './input/useMobileCollapse'
 import { useAttachmentRail } from './input/useAttachmentRail'
@@ -311,6 +312,9 @@ function InputBoxComponent({
   const sendOnEnter = useLayoutSelector(s => s.sendOnEnter)
   const queueFollowupMessages = useLayoutSelector(s => s.queueFollowupMessages)
   const { preferTouchUi } = useInputCapabilities()
+  const isMobile = useIsMobile()
+  // 触摸端没有键盘导航；禁止加号菜单主动聚焦输入框，避免点击附件入口直接弹出软键盘。
+  const touchUi = preferTouchUi || isMobile
   // 触屏设备没有 Shift 键，若沿用「Enter 发送」，用户将无法输入多行文本。
   // 因此触摸端强制走「Enter 换行、点发送按钮发送」——与微信/Telegram 等消息应用
   // 一致；可 hover 的设备（含触屏电脑）仍遵循 sendOnEnter 设置，桌面行为不变。
@@ -709,6 +713,7 @@ function InputBoxComponent({
     setText,
     setAttachments,
     textareaRef,
+    autoFocusInput: !touchUi,
     onCommand,
     submitCommandOptimistically,
   })

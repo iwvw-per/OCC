@@ -177,6 +177,17 @@ describe('最终回答判据矩阵', () => {
     ])
     expect(outside(t)).toEqual(['这是一段被长度截断的回答'])
   })
+
+  it('轮内有 tool-calls 但末条回答缺少 finish 时，仍露出最后一条正文', () => {
+    // 弱网/移动端漏掉末帧后本地先定稿：前一步有 finish=tool-calls，最后一条
+    // 正文没有 finish。不能让整轮回答被折叠回过程块里消失。
+    const t = build([
+      user('u1'),
+      assistant('m1', [text('m1', 't1', '先删除旧文件。'), tool('m1', 'c1')], 'tool-calls'),
+      assistant('m2', [text('m2', 't2', '已经删除旧补丁文件。')]),
+    ])
+    expect(outside(t)).toEqual(['已经删除旧补丁文件。'])
+  })
 })
 
 describe('多段执行（后台任务唤醒）', () => {

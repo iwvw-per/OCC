@@ -15,6 +15,12 @@ export interface UseSlashTriggerOptions {
   setText: (value: string) => void
   setAttachments: (updater: (prev: Attachment[]) => Attachment[]) => void
   textareaRef: MutableRefObject<HTMLTextAreaElement | null>
+  /**
+   * 打开/关闭菜单时是否把焦点交回输入框。
+   * 桌面端依赖焦点接收方向键与 Enter；触摸端保持 false，避免点击加号或
+   * 选择「上传附件」时主动唤起软键盘。
+   */
+  autoFocusInput?: boolean
   /** 前端命令（如 /new）：不走消息流，直接执行 */
   onCommand?: (command: string) => Promise<boolean> | boolean
   submitCommandOptimistically: (command: string) => void
@@ -36,6 +42,7 @@ export function useSlashTrigger({
   setText,
   setAttachments,
   textareaRef,
+  autoFocusInput = true,
   onCommand,
   submitCommandOptimistically,
 }: UseSlashTriggerOptions): UseSlashTriggerResult {
@@ -99,14 +106,15 @@ export function useSlashTrigger({
     setQuery('')
     setStartIndex(-1)
     setOpen(true)
+    if (!autoFocusInput) return
     // 加号入口不会自动聚焦输入框；不聚焦时键盘导航收不到事件，且 Enter 会再次触发加号按钮把菜单关掉。
     requestAnimationFrame(() => textareaRef.current?.focus())
-  }, [textareaRef])
+  }, [autoFocusInput, textareaRef])
 
   const close = useCallback(() => {
     setOpen(false)
-    textareaRef.current?.focus()
-  }, [textareaRef])
+    if (autoFocusInput) textareaRef.current?.focus()
+  }, [autoFocusInput, textareaRef])
 
   return { open, query, startIndex, setOpen, updateQuery, openMenu, select, close }
 }
