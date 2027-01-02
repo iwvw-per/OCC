@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.4.49] - 2027-01-02
+
+- fix: avoid render-phase selection store updates (ced9d15f)
+
 ## [v2.4.48] - 2027-01-02
 
 - fix: clear eslint warnings and hook dependency issues (fd6279e1)
