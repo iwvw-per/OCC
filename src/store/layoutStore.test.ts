@@ -549,14 +549,27 @@ describe('LayoutStore reloadFromStorage', () => {
     expect(store.getState().rightPanelOpen).toBe(false)
   })
 
-  it('persists queueFollowupMessages preference and defaults to false', () => {
+  it('persists queueFollowupMessages preference and defaults to true', () => {
     const store = new LayoutStore()
-    expect(store.getState().queueFollowupMessages).toBe(false)
-
-    store.setQueueFollowupMessages(true)
     expect(store.getState().queueFollowupMessages).toBe(true)
 
+    store.setQueueFollowupMessages(false)
+    expect(store.getState().queueFollowupMessages).toBe(false)
+
     const restored = new LayoutStore()
-    expect(restored.getState().queueFollowupMessages).toBe(true)
+    expect(restored.getState().queueFollowupMessages).toBe(false)
+  })
+
+  it('keeps an explicitly disabled queueFollowupMessages preference (no silent override)', () => {
+    localStorage.setItem('opencode-queue-followup', 'false')
+    const store = new LayoutStore()
+    expect(store.getState().queueFollowupMessages).toBe(false)
+  })
+
+  it('defaults queueFollowupMessages to true when an old backup omits the field', async () => {
+    localStorage.clear()
+    const { layoutStore, importLayoutBackup } = await import('./layoutStore')
+    importLayoutBackup({ sidebarExpanded: true })
+    expect(layoutStore.getState().queueFollowupMessages).toBe(true)
   })
 })

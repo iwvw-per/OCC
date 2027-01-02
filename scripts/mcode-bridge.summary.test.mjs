@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 process.env.MCODE_BRIDGE_NO_SERVE = '1'
@@ -6,7 +7,11 @@ let buildMcodeTurnEntries
 let countMcodeTurns
 
 beforeAll(async () => {
-  const mod = await import('./mcode-bridge.mjs')
+  // mcode-bridge.mjs 首行是 node shebang；Vitest 的 module evaluator 会把
+  // import 提到前面再用 vm.Script 执行，shebang 落到非首行会报 SyntaxError。
+  // 这里去掉 shebang 后用 data URL 直接加载（模块只依赖 node: 内建模块）。
+  const source = readFileSync(new URL('./mcode-bridge.mjs', import.meta.url), 'utf8').replace(/^#!.*\r?\n/, '')
+  const mod = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
   buildMcodeTurnEntries = mod.buildMcodeTurnEntries
   countMcodeTurns = mod.countMcodeTurns
 })

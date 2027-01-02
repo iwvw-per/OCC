@@ -161,7 +161,7 @@
     "sendModeEnter": "Enter 发送",
     "sendModeShiftEnter": "Shift+Enter 发送",
     "queueFollowupMessages": "运行中发送跟进消息",
-    "queueFollowupMessagesDesc": "开启后新消息默认排队，等当前轮次结束再发送；关闭则中断当前轮次立即发送（Alt+Enter 可临时反向）",
+    "queueFollowupMessagesDesc": "默认开启：新消息排队等当前轮次结束再发送，避免打断正在生成的回复；关闭则中断当前轮次立即发送（Alt+Enter 可临时反向）",
     "inputHistoryScope": "输入历史范围",
     "inputHistoryScopeDesc": "按 ↑↓ 翻阅已发送提示词的范围",
     "inputHistoryScopeSession": "当前会话",

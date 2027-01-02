@@ -1055,8 +1055,16 @@ export function buildProcessTimeline(
          *
          * 单步中断时那条消息**本身有内容**（reasoning/text/tool），走下面的
          * 正常分支进壳即可：它的正文属于过程，`interrupted` 已保证不会被当成回答。
+         *
+         * ⚠️ 骨架轮例外：中断且无最终回复的轮次，主机骨架返回 `reply: null`，
+         * `adaptTurnSkeleton` 会合成一条空 content 的占位消息并挂上 lightweight
+         * 统计（`skeletonSnapshot` + `compressedStats`）。它是这轮唯一的助手消息，
+         * 也是 `needsHydrate` / header 步数的唯一来源。过滤掉它会让过程壳变成
+         * 空壳（`children: []`、`needsHydrate: false`），展开时永远不触发
+         * `hydrateTurn`，界面显示「这一轮没有可展开的过程内容」。因此仅对
+         * **非骨架快照**的空中断占位跳过。
          */
-        if (isAbortedMessage(m.info) && m.content.length === 0) continue
+        if (isAbortedMessage(m.info) && m.content.length === 0 && !m.skeletonSnapshot) continue
         if (finalIndexSet.has(index)) {
           /**
            * 结论消息：过程部分进壳（`process`），正文由壳外的 `finalMessages` 渲染。

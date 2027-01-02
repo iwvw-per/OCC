@@ -168,7 +168,7 @@ interface LayoutState {
   sidebarExpandedProjects: string[]
   /** 发送消息快捷键：Enter（默认 true）或 Shift+Enter（false） */
   sendOnEnter: boolean
-  /** 运行中发送跟进消息的默认方式：true = 排队等待（queue），false = 立即发送（中断当前轮次，默认） */
+  /** 运行中发送跟进消息的默认方式：true = 排队等待（queue，默认），false = 立即发送（中断当前轮次） */
   queueFollowupMessages: boolean
   /** 输入历史范围：session = 当前会话，all = 全部项目 */
   inputHistoryScope: 'session' | 'all'
@@ -502,7 +502,7 @@ export class LayoutStore {
     sidebarProjectSortDesc: DEFAULT_PROJECT_SORT_DESC,
     sidebarExpandedProjects: [],
     sendOnEnter: true,
-    queueFollowupMessages: false,
+    queueFollowupMessages: true,
     inputHistoryScope: 'session',
     inputHistoryLimit: 100,
     inputHistoryEmptyOnly: true,
@@ -1910,7 +1910,7 @@ export function importLayoutBackup(raw: unknown): void {
     sidebarProjectSortDesc:
       typeof parsed?.sidebarProjectSortDesc === 'boolean' ? parsed.sidebarProjectSortDesc : DEFAULT_PROJECT_SORT_DESC,
     sendOnEnter: parsed?.sendOnEnter !== false,
-    queueFollowupMessages: parsed?.queueFollowupMessages === true,
+    queueFollowupMessages: parsed?.queueFollowupMessages !== false,
     wakeLock: parsed?.wakeLock === true,
     rightPanelWidth,
     bottomPanelHeight,

@@ -110,4 +110,35 @@ describe('ProcessShellNode', () => {
     expect(screen.getByTestId('process-collapse')).toHaveAttribute('data-needs-hydrate', 'true')
     expect(screen.getByTestId('empty-body')).toBeInTheDocument()
   })
+
+  it('treats a skeleton aborted placeholder as hydrate-needed, not local content', () => {
+    const placeholder = makeAssistant('u1-reply', { isCompressed: true, hasTool: false })
+    placeholder.skeletonSnapshot = true
+    placeholder.compressedStats = { stepCount: 9, reasoningCount: 3 }
+    ;(placeholder.info as { error?: unknown }).error = { type: 'aborted', message: 'Step interrupted' }
+    const item: Extract<ProcessTimelineItem, { kind: 'process-shell' }> = {
+      kind: 'process-shell',
+      key: 'process-shell:u1',
+      userMessageId: 'u1',
+      startedAt: 1,
+      isActive: false,
+      interrupted: true,
+      children: [{ message: placeholder, processContentScope: 'inline' }],
+    }
+
+    render(
+      <ProcessShellNode
+        item={item}
+        forkMap={new Map()}
+        turnDurationMap={new Map()}
+        turnLatestAssistantIds={new Set(['u1-reply'])}
+        allowStreamingLayoutAnimation={false}
+        sessionId="local::ses_1"
+      />,
+    )
+
+    expect(screen.getByTestId('process-collapse')).toHaveAttribute('data-needs-hydrate', 'true')
+    expect(screen.getByTestId('empty-body')).toBeInTheDocument()
+    expect(screen.queryByTestId('turn-steps-body')).not.toBeInTheDocument()
+  })
 })

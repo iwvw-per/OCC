@@ -161,7 +161,7 @@
     "sendModeEnter": "Enter to send",
     "sendModeShiftEnter": "Shift+Enter to send",
     "queueFollowupMessages": "Follow-up messages while running",
-    "queueFollowupMessagesDesc": "When on, new messages queue until the current turn finishes; when off, the current turn is interrupted and the message is sent immediately (Alt+Enter flips this temporarily)",
+    "queueFollowupMessagesDesc": "On by default: new messages queue until the current turn finishes, so the reply being generated is not cut off; when off, the current turn is interrupted and the message is sent immediately (Alt+Enter flips this temporarily)",
     "inputHistoryScope": "Input history scope",
     "inputHistoryScopeDesc": "Scope of sent prompts recalled with ArrowUp/ArrowDown",
     "inputHistoryScopeSession": "This session",

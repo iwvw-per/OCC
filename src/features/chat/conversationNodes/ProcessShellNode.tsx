@@ -55,8 +55,15 @@ export const ProcessShellNode = memo(function ProcessShellNode({
     Boolean(item.finalMessage?.isCompressed) ||
     Boolean(item.finalMessages?.some(m => m.isCompressed))
 
+  /**
+   * 骨架中断占位（`skeletonSnapshot` 且 content 为空）只带 error 与压缩统计，
+   * 本地没有任何过程可画；若把它按 `Boolean(error)` 算作本地内容，展开首帧会先
+   * 渲染一条错误而不是加载占位，`needsHydrate` 对应的回拉流程也就被绕过了。
+   */
   const hasLocalContent = item.children.some(
-    child => child.message.content.length > 0 || Boolean((child.message.info as { error?: unknown }).error),
+    child =>
+      child.message.content.length > 0 ||
+      (Boolean((child.message.info as { error?: unknown }).error) && !child.message.skeletonSnapshot),
   )
 
   const hasRawAll = item.children.some(child => child.processContentScope === 'all')
